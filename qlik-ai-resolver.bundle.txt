@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 44
+# Dosya sayısı: 45
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -65,7 +65,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "appInfoTtlMs": 10000
   },
   "cache": {
-    "maxCachedValues": 3000000,
+    "maxCachedValues": 1000000,
     "valuesTtlMs": 3600000,
     "maxMetadataEntries": 1000
   },
@@ -83,15 +83,15 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "fieldBlacklist": { "*": [] }
   },
   "matching": {
-    "accept": 90,
+    "accept": 88,
     "review": 75,
-    "ambiguityGap": 5,
+    "ambiguityGap": 4,
     "suggestionMin": 65,
     "maxSuggestions": 5,
     "shortCodeMaxLen": 3,
     "minStem": 4,
-    "fuzzyCandidateLimit": 300,
-    "localMaxCardinality": 50000,
+    "fuzzyCandidateLimit": 400,
+    "localMaxCardinality": 100000,
     "engineSearchLimit": 200,
     "includeFieldMatches": true,
     "fieldMatchMinScore": 80,
@@ -6022,7 +6022,7 @@ Gereksinim: Node.js 20 veya üstü.
 
 ```bash
 npm install
-npm test                 # 68 test (birim testleri + mock üzerinde API testi)
+npm test                 # 103 test (birim testleri + mock üzerinde API testi)
 
 # 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
 npm run start:mock       # http://localhost:3000
@@ -6062,7 +6062,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `qlik.maxOpenApps` | Aynı anda açık tutulacak en fazla app oturumu (LRU). 500-1000 app için 20-50 arası önerilir |
 | `qlik.sessionIdleMs / sessionMaxAgeMs` | Boşta kalan oturum kapatma süresi ve oturumun en uzun ömrü |
 | `qlik.appInfoTtlMs` | Reload zamanı kontrolünün kısa cache süresi |
-| `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU) |
+| `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU, değer başına ~1,1 KB) |
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
 | `metadata.includeSamples` | Boyut alanları için örnek değer (varsayılan 5 adet) |
@@ -6348,6 +6348,7 @@ Kurallar:
 - Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
 - Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct) kullan; agg belirtilmemişse alanın agg'ı.
 - Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
+- Eşleştirme sonucunda "suggestedFilter" varsa ve kullanıcı o ailenin tamamını kastediyorsa (ör. "nolimit paketleri") onu filters içine aynen koy.
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
   "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
 - "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
@@ -6390,20 +6391,29 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 
 ## Eşleştirme mantığı ve eşikler
 
-1. **Normalizasyon:** Türkçe küçük harf dönüşümü yapılır (`İ→i`, `I→ı`), ardından ASCII katlama (`ı→i ş→s ğ→g ü→u ö→o ç→c`) uygulanır. Kesme işaretinden sonraki ekler atılır (`İstanbul'da→istanbul`), noktalama temizlenir. Hafif ek kırpma da yapılır (`bölgesinde→bolge`).
-2. **Sıra:** alias, sonra birebir (exact), sonra normalize eşitlik, sonra kök eşitliği, en son fuzzy.
-3. **Fuzzy skoru:** Levenshtein oranı, token-sort, token-set, Jaro-Winkler ve kapsama ağırlıklı partial-ratio skorlarının en iyisi alınır (0-100). Büyük listelerde önce trigram ile ön eleme yapılır.
-4. **Kısa kodlar** (≤3 karakter ya da `BE-1001` gibi rakamlı kodlar) **sadece birebir** eşleşir.
-5. **Kardinalite:** ≤ `localMaxCardinality` (50k) olan alanların tüm tekil değerleri bellekte tutulur ve yerelde fuzzy eşleştirilir. Daha büyük alanlarda Engine `SearchResults` ile terim ve 4 harflik önek araması yapılır, sonuçlar yerelde yeniden sıralanır.
-6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `measure`, `key` ve `date` alanları aranmaz. `fieldHints` ile kapsam daraltılabilir ve ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
+1. **Normalizasyon:** Türkçe küçük harf dönüşümü yapılır (`İ→i`, `I→ı`), ardından ASCII katlama (`ı→i ş→s ğ→g ü→u ö→o ç→c`) uygulanır. Kesme işaretinden sonraki ekler atılır, noktalama temizlenir. Her değerin bir de **boşluksuz** hali tutulur: `no limit` = `nolimit`, `BE1001` = `BE-1001`.
+2. **Sıra:** alias, sonra birebir veya boşluksuz eşitlik, sonra kök eşitliği (`Marmarada` → `Marmara`), en son fuzzy. Birebir eşleşme bulunursa fuzzy'ye geçilmez.
+3. **Kelime bazlı fuzzy skor (0-100):**
+   - Terimdeki her kelime, değerdeki en benzer kelimeyle (veya yan yana iki kelimenin birleşimiyle) eşleştirilir. Böylece uzun isimlerin içindeki kelimeler de bulunur: `nolmiit` → `Nolimit 20GB Faturalı Tarife`.
+   - Kelime benzerliği **ağırlıklı Damerau-Levenshtein** ile hesaplanır. Yer değiştirmenin maliyeti 0.6, eksik veya fazla harfin 0.75, harf değişiminin 1.0'dır. Tipik klavye hataları (`nolmiit`, `nolimt`, `noolimit`) kabul bandına girer. Gerçekten farklı kelimeler (`antakya` ≠ `Antalya`) ise otomatik kabul edilmez.
+   - Jaro-Winkler yalnızca baştaki harfleri doğru, sonu bozuk yazımları (`nolimoty`) "fuzzy" bandına taşıyabilir. Hiçbir zaman tek başına otomatik kabul sağlamaz.
+   - Kelimeler **IDF** ile ağırlıklanır: alanda çok geçen "Ltd, Şti, Paket, Tarife" gibi kelimeler az, nadir kelimeler çok sayılır.
+4. **Kısa kodlar** (≤3 karakter ya da `BE-1001` gibi rakamlı kodlar) sadece birebir veya boşluksuz eşleşir.
+5. **Aday üretimi:** Her alan için bellekte bir ters trigram indeksi tutulur. 200 bin değerli bir alanda bir sorgu 0,5 saniyenin altında yanıtlanır. İndeksin ilk kurulumu yaklaşık 3,5 saniye sürer (ölçülen: 200 bin değer, ~220 MB), sonrasında cache'ten kullanılır. `localMaxCardinality` (varsayılan 100 bin) değerini aşan alanlarda Qlik araması kullanılır. Bu durumda yazım hatalarına karşı terimin kendisi, boşluksuz hali, 3 harflik önek ve 3 harflik sonek varyantlarıyla aranır ve sonuçlar yerelde yeniden sıralanır.
+6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `fieldHints` ile kapsam daraltılabilir; ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
+7. **Ortak kelime önerisi:** Birbirine yakın adaylar aynı kelimeyi paylaşıyorsa (`Nolimit 20GB…` ve `Nolimit Gençlik…` gibi) sonuçta `suggestedFilter: {field, op:"like", values:["*Nolimit*"]}` döner. Kullanıcı ailenin tamamını kastediyorsa planlayıcı bu filtreyi doğrudan kullanabilir.
 
 | Ayar | Varsayılan | Etki |
 |---|---|---|
-| `accept` | 90 | Bu skorun üstü ve 2. adayla fark ≥ `ambiguityGap` ise `matched` |
-| `review` | 75 | 75-90 arası `fuzzy` (not düşülerek kabul) |
-| `ambiguityGap` | 5 | İlk iki aday arası fark bundan küçükse `ambiguous` |
+| `accept` | 88 | Bu skorun üstü ve 2. adayla fark ≥ `ambiguityGap` ise `matched` |
+| `review` | 75 | 75-88 arası `fuzzy` (eşleşme döner, cevapta belirtilmesi için not düşülür) |
+| `ambiguityGap` | 4 | İlk iki aday arası fark bundan küçükse `ambiguous` |
 | `suggestionMin` | 65 | Öneri listesine girmek için alt sınır |
 | `shortCodeMaxLen` | 3 | Bu uzunluğa kadar terimler sadece birebir eşleşir |
+| `localMaxCardinality` | 100000 | Bu sayıya kadar değeri olan alanlar bellekte indekslenir (değer başına ~1,1 KB) |
+| `cache.maxCachedValues` | 1000000 | Tüm alanlarda bellekte tutulacak toplam değer (~1,1 GB). Sunucu belleğine göre ayarlayın |
+
+**Altın test seti:** `test/golden-match.spec.ts` dosyası gerçek yazım hatalarını ve beklenen eşleşmeleri içerir (örn. `nolimt`, `nolmiit`, `nolimti`, `no limit`, `noolimit`, `nolimoty` → `Nolimit`). Kötü çalışan her yeni örneği buraya eklemeniz önerilir; algoritma ve eşik değişiklikleri bu setle ölçülür.
 
 Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem Okul adında geçiyorsa) sonuç `ambiguous` olur ve `note` alanında hangi alanlarda bulunduğu yazar.
 
@@ -6453,7 +6463,7 @@ src/
 - **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
-- **Engine araması fuzzy değildir.** Yüksek kardinaliteli alanlarda ağır yazım hataları için ilk 4 harflik önek araması yapılır. Daha iyisi gerekirse bu alanlar için `localMaxCardinality` artırılabilir (bellek maliyeti artar).
+- **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Dönem karşılaştırması** (ör. bu yıl ve geçen yıl yan yana) için iki ayrı ölçü gerekir. Şimdilik planlayıcı bunu iki çağrıyla ya da `rawExpression` ile çözebilir. İleride ölçü başına `time` desteği eklenebilir.
 - Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, ölçü bazında zaman karşılaştırması.
 
@@ -7496,8 +7506,9 @@ export * from './util/coerce';
 <<<<<<<<<< BUNDLE END: src/core/index.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/matching/value-matcher.ts >>>>>>>>>>
-import { combinedScore, trigramSimilarity, trigrams } from '../text/fuzzy';
-import { isShortCode, normalize, stem } from '../text/normalize';
+import { jaroWinkler, osaSimilarity, tokenSimilarity, trigrams } from '../text/fuzzy';
+import { isShortCode, normalize, stem, tokens as splitTokens } from '../text/normalize';
+import { combinedScore } from '../text/fuzzy';
 
 export type MatchType = 'exact' | 'normalized' | 'alias' | 'fuzzy';
 export type TermStatus = 'matched' | 'ambiguous' | 'fuzzy' | 'not_found';
@@ -7520,34 +7531,73 @@ export interface MatchThresholds {
 }
 
 export const DEFAULT_THRESHOLDS: MatchThresholds = {
-  accept: 90,
+  accept: 88,
   review: 75,
-  ambiguityGap: 5,
+  ambiguityGap: 4,
   suggestionMin: 65,
   maxSuggestions: 5,
   shortCodeMaxLen: 3,
   minStem: 4,
-  fuzzyCandidateLimit: 300,
+  fuzzyCandidateLimit: 400,
 };
 
-/** Önceden normalize edilmiş değer (cache'te tutulur). */
+/** Önceden normalize edilmiş değer. */
 export interface IndexedValue {
   value: string;
+  /** normalize edilmiş, boşluklu */
   norm: string;
+  /** boşluksuz (no limit = nolimit, BE-1001 = be1001) */
+  compact: string;
   stem: string;
-  tri: Set<string>;
+  tokens: string[];
 }
 
-export function indexValue(value: string, minStem = DEFAULT_THRESHOLDS.minStem): IndexedValue {
-  const norm = normalize(value);
-  return { value, norm, stem: stem(norm, minStem), tri: trigrams(norm) };
-}
-
+/** Bir alanın arama indeksi: değerler + kelime frekansı (IDF) + ters trigram indeksi. */
 export interface FieldValues {
   field: string;
   values: IndexedValue[];
   /** Değerler tam liste mi yoksa Engine arama sonucu mu */
   complete: boolean;
+  /** kelime -> kaç değerde geçtiği */
+  df: Map<string, number>;
+  /** trigram -> değer indeksleri */
+  tri: Map<string, number[]>;
+  /** compact -> değer indeksleri (birebir boşluksuz eşleşme için) */
+  byCompact: Map<string, number[]>;
+}
+
+export function indexValue(value: string, minStem = DEFAULT_THRESHOLDS.minStem): IndexedValue {
+  const norm = normalize(value);
+  return { value, norm, compact: norm.replace(/ /g, ''), stem: stem(norm, minStem), tokens: splitTokens(norm) };
+}
+
+/** Kelime trigramları (kelime sınırlarıyla). Yer değiştirme hatalarında da birkaç trigram ortak kalır. */
+function termGrams(norm: string): Set<string> {
+  const out = new Set<string>();
+  for (const t of splitTokens(norm)) for (const g of trigrams(t)) out.add(g);
+  // boşluksuz biçim: "no limit" ↔ "nolimit"
+  const c = norm.replace(/ /g, '');
+  if (c !== norm) for (const g of trigrams(c)) out.add(g);
+  return out;
+}
+
+export function buildFieldIndex(field: string, raw: string[], complete = true, minStem = DEFAULT_THRESHOLDS.minStem): FieldValues {
+  const values = raw.map((v) => indexValue(v, minStem));
+  const df = new Map<string, number>();
+  const tri = new Map<string, number[]>();
+  const byCompact = new Map<string, number[]>();
+  values.forEach((v, i) => {
+    for (const t of new Set(v.tokens)) df.set(t, (df.get(t) ?? 0) + 1);
+    for (const g of termGrams(v.norm)) {
+      const list = tri.get(g);
+      if (list) list.push(i);
+      else tri.set(g, [i]);
+    }
+    const lc = byCompact.get(v.compact);
+    if (lc) lc.push(i);
+    else byCompact.set(v.compact, [i]);
+  });
+  return { field, values, complete, df, tri, byCompact };
 }
 
 export interface ValueMatch {
@@ -7563,6 +7613,8 @@ export interface TermResult {
   matches: ValueMatch[];
   suggestions: ValueMatch[];
   note?: string;
+  /** Adaylar ortak bir kelimeyi paylaşıyorsa: hepsini kapsayan like filtresi önerisi */
+  suggestedFilter?: { field: string; op: 'like'; values: string[]; covers: number };
 }
 
 /** Alias haritası: normalize edilmiş alias -> [{field?, value}] */
@@ -7580,48 +7632,171 @@ export function buildAliasIndex(entries: Array<{ alias: string; value: string; f
   return idx;
 }
 
+// ---------------------------------------------------------------------------
+// Skorlama
+// ---------------------------------------------------------------------------
+
+interface Unit {
+  text: string;
+  /** Bu birimi oluşturan değer kelimelerinin indeksleri */
+  parts: number[];
+}
+
+/** Değer birimleri: kelimeler + yan yana iki kelimenin birleşimi ("no limit" -> "nolimit"). */
+function valueUnits(tokens: string[]): Unit[] {
+  const out: Unit[] = tokens.map((t, i) => ({ text: t, parts: [i] }));
+  for (let i = 0; i + 1 < tokens.length; i++) out.push({ text: tokens[i] + tokens[i + 1], parts: [i, i + 1] });
+  return out;
+}
+
+const idf = (df: Map<string, number>, n: number, t: string) => Math.log(1 + n / (df.get(t) ?? 1));
+
+export interface ScoreDetail {
+  score: number;
+  /** Terimin eşleştiği değer kelimeleri (like önerisi için) */
+  matchedTokens: string[];
+}
+
+/**
+ * Terimi bir değere karşı skorlar (0-100).
+ * 1) Boşluksuz biçim eşitliği -> 100
+ * 2) Kelime hizalama: her terim kelimesi değerdeki en iyi kelimeye/kelime çiftine eşlenir (OSA + JW),
+ *    nadir kelimeler (IDF) daha ağır sayılır. Değerde eşlenmeyen kelimeler küçük bir ceza getirir.
+ * 3) Bütün metin benzerliği (tek kelimelik değerler ve tam yazımlar için)
+ */
+export function scoreValue(termNorm: string, termTokens: string[], v: IndexedValue, fv: Pick<FieldValues, 'df' | 'values'>): ScoreDetail {
+  const tCompact = termNorm.replace(/ /g, '');
+  if (tCompact === v.compact) return { score: 100, matchedTokens: v.tokens };
+
+  const n = Math.max(1, fv.values.length);
+  const units = valueUnits(v.tokens);
+
+  // Terim kelimeleri (ve tek parça birleşik hali) için iki hizalama dene, iyisini al
+  const termVariants: string[][] = [termTokens];
+  if (termTokens.length > 1) termVariants.push([tCompact]);
+
+  let best: ScoreDetail = { score: 0, matchedTokens: [] };
+  for (const tt of termVariants) {
+    let wSum = 0;
+    let sSum = 0;
+    const covered = new Set<number>();
+    const matched: string[] = [];
+    for (const t of tt) {
+      let bs = 0;
+      let bu: Unit | undefined;
+      for (const u of units) {
+        const s = tokenSimilarity(t, u.text);
+        if (s > bs) {
+          bs = s;
+          bu = u;
+        }
+      }
+      // Ağırlık: eşleşen değer kelimesinin nadirliği; eşleşme zayıfsa terim kelimesi önemli kabul edilir
+      const w = bu && bs >= 0.6 ? Math.max(...bu.parts.map((p) => idf(fv.df, n, v.tokens[p]))) : Math.log(1 + n);
+      wSum += w;
+      sSum += w * bs;
+      if (bu && bs >= 0.75) {
+        bu.parts.forEach((p) => covered.add(p));
+        matched.push(...bu.parts.map((p) => v.tokens[p]));
+      }
+    }
+    if (!wSum) continue;
+    const termScore = sSum / wSum;
+    // Değer kapsaması (IDF ağırlıklı): terimin değerin ne kadarını karşıladığı
+    let vAll = 0;
+    let vCov = 0;
+    v.tokens.forEach((t, i) => {
+      const w = idf(fv.df, n, t);
+      vAll += w;
+      if (covered.has(i)) vCov += w;
+    });
+    const coverage = vAll ? vCov / vAll : 0;
+    const s = termScore * (0.88 + 0.12 * coverage) * 100;
+    if (s > best.score) best = { score: s, matchedTokens: matched };
+  }
+
+  // Bütün metin benzerliği
+  const whole = Math.max(osaSimilarity(tCompact, v.compact), Math.min(jaroWinkler(termNorm, v.norm) / 100 - 0.08, 0.86)) * 100;
+  if (whole > best.score) best = { score: whole, matchedTokens: v.tokens };
+
+  return { score: Math.round(Math.min(100, best.score) * 10) / 10, matchedTokens: best.matchedTokens };
+}
+
+/** Trigram ters indeksi ile en olası adayları getirir. */
+function candidateIds(fv: FieldValues, termNorm: string, limit: number): number[] {
+  if (fv.values.length <= limit) return fv.values.map((_, i) => i);
+  const hits = new Map<number, number>();
+  for (const g of termGrams(termNorm)) {
+    const list = fv.tri.get(g);
+    if (!list || list.length > fv.values.length * 0.5) continue; // çok yaygın trigramları atla
+    for (const id of list) hits.set(id, (hits.get(id) ?? 0) + 1);
+  }
+  return [...hits.entries()]
+    .sort((a, b) => b[1] - a[1] || fv.values[a[0]].norm.length - fv.values[b[0]].norm.length)
+    .slice(0, limit)
+    .map(([id]) => id);
+}
+
+interface ScoredMatch extends ValueMatch {
+  matchedTokens?: string[];
+}
+
 /** Tek bir alanın değerleri içinde terimi skorlar. */
-export function scoreInField(term: string, fv: FieldValues, th: MatchThresholds = DEFAULT_THRESHOLDS): ValueMatch[] {
+export function scoreInField(term: string, fv: FieldValues, th: MatchThresholds = DEFAULT_THRESHOLDS): ScoredMatch[] {
   const tNorm = normalize(term);
   if (!tNorm) return [];
+  const tCompact = tNorm.replace(/ /g, '');
   const tStem = stem(tNorm, th.minStem);
   const exactOnly = isShortCode(term, th.shortCodeMaxLen);
-  const out: ValueMatch[] = [];
   const rawTrim = term.trim();
+  const out: ScoredMatch[] = [];
 
-  let hadDirect = false;
-  for (const v of fv.values) {
-    if (v.value === rawTrim) {
-      out.push({ field: fv.field, value: v.value, matchType: 'exact', score: 100 });
-      hadDirect = true;
-    } else if (v.norm === tNorm) {
-      out.push({ field: fv.field, value: v.value, matchType: 'normalized', score: 99 });
-      hadDirect = true;
-    } else if (!exactOnly && v.stem === tStem && tStem.length >= th.minStem) {
-      out.push({ field: fv.field, value: v.value, matchType: 'normalized', score: 97 });
-      hadDirect = true;
+  // 1) Birebir / normalize / boşluksuz (kodlar: BE1001 = BE-1001)
+  for (const id of fv.byCompact.get(tCompact) ?? []) {
+    const v = fv.values[id];
+    out.push({ field: fv.field, value: v.value, matchType: v.value === rawTrim ? 'exact' : 'normalized', score: v.value === rawTrim ? 100 : 99, matchedTokens: v.tokens });
+  }
+  if (out.length || exactOnly) return out;
+
+  // 2) Kök eşitliği ("Marmarada" -> "Marmara")
+  if (tStem.length >= th.minStem) {
+    for (const v of fv.values) {
+      if (v.stem === tStem || v.norm === tStem) out.push({ field: fv.field, value: v.value, matchType: 'normalized', score: 96, matchedTokens: v.tokens });
     }
+    if (out.length) return out;
   }
-  if (hadDirect || exactOnly) return out;
 
-  // Fuzzy: trigram ile ön eleme, sonra birleşik skor
-  const tTri = trigrams(tNorm);
-  let pool = fv.values;
-  if (pool.length > th.fuzzyCandidateLimit) {
-    pool = pool
-      .map((v) => ({ v, s: trigramSimilarity(tTri, v.tri) + (v.norm.includes(tNorm) ? 50 : 0) }))
-      .sort((a, b) => b.s - a.s)
-      .slice(0, th.fuzzyCandidateLimit)
-      .map((x) => x.v);
-  }
-  for (const v of pool) {
-    const s = Math.max(combinedScore(tNorm, v.norm), combinedScore(tStem, v.stem) - 1);
-    if (s >= th.suggestionMin) out.push({ field: fv.field, value: v.value, matchType: 'fuzzy', score: s });
+  // 3) Fuzzy
+  const tTokens = splitTokens(tNorm);
+  for (const id of candidateIds(fv, tNorm, th.fuzzyCandidateLimit)) {
+    const v = fv.values[id];
+    const d = scoreValue(tNorm, tTokens, v, fv);
+    if (d.score >= th.suggestionMin) out.push({ field: fv.field, value: v.value, matchType: 'fuzzy', score: d.score, matchedTokens: d.matchedTokens });
   }
   return out;
 }
 
 const DIRECT: MatchType[] = ['exact', 'normalized', 'alias'];
+
+/** Değerin orijinal yazımından, normalize hali verilen kelimeyi bulur ("gençlik" için "Gençlik"). */
+function originalToken(value: string, normTok: string): string {
+  for (const part of value.split(/[\s\p{P}]+/u)) if (normalize(part).replace(/ /g, '') === normTok) return part;
+  return normTok;
+}
+
+/** Yakın adaylar aynı alanda ortak bir kelimeyi paylaşıyorsa like önerisi üretir. */
+function commonTokenFilter(cands: ScoredMatch[]): TermResult['suggestedFilter'] {
+  if (cands.length < 2) return undefined;
+  const field = cands[0].field;
+  if (!cands.every((c) => c.field === field)) return undefined;
+  const sets = cands.map((c) => new Set(c.matchedTokens ?? []));
+  const common = [...sets[0]].filter((t) => t.length >= 4 && sets.every((s) => s.has(t)));
+  if (!common.length) return undefined;
+  const tok = common.sort((a, b) => b.length - a.length)[0];
+  return { field, op: 'like', values: [`*${originalToken(cands[0].value, tok)}*`], covers: cands.length };
+}
+
+const strip = (m: ScoredMatch): ValueMatch => ({ field: m.field, value: m.value, matchType: m.matchType, score: m.score });
 
 /**
  * Terimi verilen alanların değerleriyle eşleştirip durum kararını verir.
@@ -7632,21 +7807,19 @@ export function matchTerm(
   aliases: AliasIndex | undefined,
   th: MatchThresholds = DEFAULT_THRESHOLDS,
 ): TermResult {
-  const candidates: ValueMatch[] = [];
+  const candidates: ScoredMatch[] = [];
   const allowed = new Set(fields.map((f) => f.field));
 
   // 1) Alias
-  const aliasHits = aliases?.get(normalize(term)) ?? [];
-  for (const a of aliasHits) {
+  for (const a of aliases?.get(normalize(term)) ?? []) {
     if (a.field && !allowed.has(a.field)) continue;
     if (a.field) {
       candidates.push({ field: a.field, value: a.value, matchType: 'alias', score: 100 });
     } else {
-      // Alan belirtilmemiş alias: hedef değeri tüm alanlarda birebir ara
+      const target = normalize(a.value).replace(/ /g, '');
       for (const fv of fields) {
-        const target = normalize(a.value);
-        for (const v of fv.values) {
-          if (v.norm === target) candidates.push({ field: fv.field, value: v.value, matchType: 'alias', score: 100 });
+        for (const id of fv.byCompact.get(target) ?? []) {
+          candidates.push({ field: fv.field, value: fv.values[id].value, matchType: 'alias', score: 100 });
         }
       }
     }
@@ -7656,13 +7829,13 @@ export function matchTerm(
   for (const fv of fields) candidates.push(...scoreInField(term, fv, th));
 
   // Tekilleştir (field,value) -> en yüksek skor
-  const best = new Map<string, ValueMatch>();
+  const best = new Map<string, ScoredMatch>();
   for (const c of candidates) {
     const k = `${c.field}\u0000${c.value}`;
     const prev = best.get(k);
     if (!prev || c.score > prev.score) best.set(k, c);
   }
-  const sorted = [...best.values()].sort((a, b) => b.score - a.score || a.value.localeCompare(b.value));
+  const sorted = [...best.values()].sort((a, b) => b.score - a.score || a.value.length - b.value.length || a.value.localeCompare(b.value));
 
   if (!sorted.length) return { term, status: 'not_found', matches: [], suggestions: [] };
 
@@ -7676,46 +7849,49 @@ export function matchTerm(
       return {
         term,
         status: 'ambiguous',
-        matches: direct,
+        matches: direct.map(strip),
         suggestions: [],
         note: `Terim birden fazla alanda birebir bulundu: ${[...fieldsHit].join(', ')}. fieldHints ile alan belirtin veya kullanıcıya sorun.`,
       };
     }
-    return { term, status: 'matched', matches: direct, suggestions: [] };
+    return { term, status: 'matched', matches: direct.map(strip), suggestions: [] };
   }
 
   // Fuzzy karar
-  const second = sorted.find((c) => !(c.field === top.field && c.value === top.value));
+  const second = sorted[1];
   const gapOk = !second || top.score - second.score >= th.ambiguityGap;
-  const suggestions = sorted.slice(0, th.maxSuggestions);
 
   if (top.score >= th.accept && gapOk) {
-    return { term, status: 'matched', matches: [top], suggestions: sorted.slice(1, th.maxSuggestions) };
+    return { term, status: 'matched', matches: [strip(top)], suggestions: sorted.slice(1, th.maxSuggestions).map(strip) };
   }
   if (top.score >= th.review && !gapOk) {
-    const close = sorted.filter((c) => top.score - c.score < th.ambiguityGap).slice(0, th.maxSuggestions);
+    const close = sorted.filter((c) => top.score - c.score < th.ambiguityGap).slice(0, Math.max(th.maxSuggestions, 10));
+    const filter = commonTokenFilter(close);
     return {
       term,
       status: 'ambiguous',
-      matches: close,
-      suggestions: sorted.filter((c) => !close.includes(c)).slice(0, th.maxSuggestions),
-      note: 'Birbirine çok yakın skorlu birden fazla aday var; kullanıcıya hangisini kastettiğini sorun.',
+      matches: close.map(strip),
+      suggestions: sorted.filter((c) => !close.includes(c)).slice(0, th.maxSuggestions).map(strip),
+      suggestedFilter: filter,
+      note: filter
+        ? `Birden fazla değer "${filter.values[0]}" içeriyor. Kullanıcı hepsini kastediyorsa suggestedFilter'ı (like) kullanın, değilse hangisini kastettiğini sorun.`
+        : 'Birbirine çok yakın skorlu birden fazla aday var; kullanıcıya hangisini kastettiğini sorun.',
     };
   }
   if (top.score >= th.review) {
     return {
       term,
-      status: 'fuzzy',
-      matches: [top],
-      suggestions: sorted.slice(1, th.maxSuggestions),
-      note: `Yaklaşık eşleşme (skor ${top.score}). Cevapta "${term}" yerine "${top.value}" kullanıldığını belirtin.`,
+      status: top.score >= th.accept ? 'matched' : 'fuzzy',
+      matches: [strip(top)],
+      suggestions: sorted.slice(1, th.maxSuggestions).map(strip),
+      note: top.score >= th.accept ? undefined : `Yaklaşık eşleşme (skor ${top.score}). Cevapta "${term}" yerine "${top.value}" kullanıldığını belirtin.`,
     };
   }
   return {
     term,
     status: 'not_found',
     matches: [],
-    suggestions,
+    suggestions: sorted.slice(0, th.maxSuggestions).map(strip),
     note: 'Güvenilir eşleşme yok; önerileri kullanıcıya sunun.',
   };
 }
@@ -8175,6 +8351,61 @@ export function combinedScore(term: string, candidate: string): number {
     best = Math.max(best, pr * (0.8 + 0.15 * coverage));
   }
   return Math.round(Math.min(100, best) * 10) / 10;
+}
+
+/**
+ * Ağırlıklı Optimal String Alignment (kısıtlı Damerau-Levenshtein) mesafesi.
+ * Tipik klavye hataları daha ucuzdur:
+ *  - yan yana iki harfin yer değiştirmesi ("nolmiit" ↔ "nolimit"): 0.6
+ *  - eksik / fazla harf ("nolimt", "noolimit"): 0.75
+ *  - harf değişimi ("antakya" ↔ "antalya"): 1.0 (farklı gerçek kelimeler çoğunlukla böyle ayrışır)
+ */
+export const EDIT_COST = { sub: 1, indel: 0.75, transpose: 0.6 };
+
+export function osaDistance(a: string, b: string, cost = EDIT_COST): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length * cost.indel;
+  if (!b.length) return a.length * cost.indel;
+  const n = b.length;
+  let prev2 = new Array<number>(n + 1).fill(0);
+  let prev = Array.from({ length: n + 1 }, (_, j) => j * cost.indel);
+  let cur = new Array<number>(n + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i * cost.indel;
+    for (let j = 1; j <= n; j++) {
+      const sub = a[i - 1] === b[j - 1] ? 0 : cost.sub;
+      let v = Math.min(prev[j] + cost.indel, cur[j - 1] + cost.indel, prev[j - 1] + sub);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + cost.transpose);
+      cur[j] = v;
+    }
+    [prev2, prev, cur] = [prev, cur, prev2];
+  }
+  return prev[n];
+}
+
+/** OSA tabanlı benzerlik (0-1). */
+export function osaSimilarity(a: string, b: string): number {
+  const m = Math.max(a.length, b.length);
+  return m === 0 ? 1 : Math.max(0, 1 - osaDistance(a, b) / m);
+}
+
+/**
+ * İki kelime arasındaki yazım-hatası toleranslı benzerlik (0-1).
+ * - Kısa kelimeler (<=3) yalnızca birebir
+ * - 4 harfli kelimelerde en fazla 1 hata
+ * - Diğerlerinde ağırlıklı OSA; Jaro-Winkler yalnızca "inceleme" bandına kadar katkı verir
+ *   (baştaki harfler doğru, sonu bozuk yazımlar: "nolimoty" -> Nolimit, not düşülerek)
+ */
+export function tokenSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  const minLen = Math.min(a.length, b.length);
+  if (minLen <= 3) return 0;
+  const d = osaDistance(a, b);
+  const m = Math.max(a.length, b.length);
+  if (minLen === 4) return d <= 1 ? 1 - d / m : 0;
+  const osa = Math.max(0, 1 - d / m);
+  const jw = Math.min(jaroWinkler(a, b) / 100 - 0.08, 0.86);
+  return Math.max(osa, jw);
 }
 
 <<<<<<<<<< BUNDLE END: src/core/text/fuzzy.ts >>>>>>>>>>
@@ -9097,8 +9328,8 @@ import { LruCache } from '../core/cache/lru-cache';
 import {
   AliasIndex,
   buildAliasIndex,
+  buildFieldIndex,
   FieldValues,
-  indexValue,
   matchFieldNames,
   matchTerm,
   TermResult,
@@ -9177,11 +9408,7 @@ export class MatchService {
     const p = (async () => {
       const t0 = Date.now();
       const raw = await this.qlik.getFieldValues(ctx, appId, field.name, this.cfg.matching.localMaxCardinality);
-      const fv: FieldValues = {
-        field: field.name,
-        values: raw.map((v) => indexValue(v, this.cfg.matching.minStem)),
-        complete: true,
-      };
+      const fv = buildFieldIndex(field.name, raw, true, this.cfg.matching.minStem);
       this.values.set(k, fv, Math.max(1, fv.values.length));
       this.log.debug(`Değerler yüklendi ${appId}/${field.name}: ${raw.length} (${Date.now() - t0} ms)`);
       return fv;
@@ -9193,13 +9420,17 @@ export class MatchService {
   /** Yüksek kardinaliteli alanlarda Engine araması + yerel yeniden sıralama için aday üretir. */
   private async engineCandidates(ctx: QlikContext, appId: string, fields: FieldMeta[], term: string): Promise<FieldValues[]> {
     if (!fields.length) return [];
+    // Engine araması fuzzy değildir: yazım hatalarına karşı birden fazla varyantla arayıp yerelde yeniden sıralarız
     const n = normalize(term);
-    const searchTerms = [term];
-    // Yazım hatalarına karşı önek araması (Engine araması fuzzy değildir)
-    const firstTok = n.split(' ')[0] ?? '';
-    if (firstTok.length >= 5) searchTerms.push(`${firstTok.slice(0, 4)}*`);
+    const toks = n.split(' ').filter((t) => t.length >= 3);
+    const searchTerms = new Set<string>([term]);
+    if (toks.length > 1) searchTerms.add(toks.join('')); // "no limit" -> "nolimit"
+    for (const t of toks) {
+      if (t.length >= 4) searchTerms.add(`${t.slice(0, 3)}*`); // önek
+      if (t.length >= 6) searchTerms.add(`*${t.slice(-3)}`); // sonek (ilk harflerde hata varsa)
+    }
     const found: Array<{ field: string; value: string }> = [];
-    for (const st of searchTerms) {
+    for (const st of [...searchTerms].slice(0, 6)) {
       try {
         found.push(...(await this.qlik.searchFieldValues(ctx, appId, fields.map((f) => f.name), [st], this.cfg.matching.engineSearchLimit)));
       } catch (e: any) {
@@ -9212,11 +9443,7 @@ export class MatchService {
       s.add(r.value);
       byField.set(r.field, s);
     }
-    return [...byField.entries()].map(([field, vals]) => ({
-      field,
-      values: [...vals].map((v) => indexValue(v, this.cfg.matching.minStem)),
-      complete: false,
-    }));
+    return [...byField.entries()].map(([field, vals]) => buildFieldIndex(field, [...vals], false, this.cfg.matching.minStem));
   }
 
   private resolveHints(md: FieldMeta[], hints: string[]): FieldMeta[] {
@@ -9820,6 +10047,107 @@ describe('fuzzy skorlar', () => {
 
 <<<<<<<<<< BUNDLE END: test/fuzzy.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/golden-match.spec.ts >>>>>>>>>>
+/**
+ * Altın test seti: kullanıcıların gerçek yazım hataları -> beklenen değer.
+ * Yeni bir hatalı örnek geldiğinde buraya ekleyin; eşik/algoritma değişiklikleri bu setle ölçülür.
+ */
+import { buildFieldIndex, matchTerm } from '../src/core/matching/value-matcher';
+
+const TARIFE_KISA = buildFieldIndex('Tarife', ['Nolimit', 'Limitsiz Paket', 'Kolay Limit', 'Mobil Online', 'Novel', 'Nostalji', 'Limit Aşımı']);
+const TARIFE_UZUN = buildFieldIndex('Tarife', [
+  'Nolimit 20GB Faturalı Tarife', 'Nolimit Gençlik Paketi', 'Limitsiz Konuşma Paketi', 'Kolay Limit 5GB',
+  'Mobil Online Paket', 'Novel Faturasız', 'Süper Limit Ek Paket',
+]);
+const TEK_UZUN = buildFieldIndex('Tarife', ['Nolimit 20GB Faturalı Tarife', 'Limitsiz Konuşma Paketi', 'Kolay Limit 5GB', 'Süper Limit Ek Paket']);
+const SEHIR = buildFieldIndex('Şehir', ['İstanbul', 'Ankara', 'Antalya', 'İzmir', 'Samsun']);
+const MARKA = buildFieldIndex('Marka', ['Arçelik', 'Samsung', 'Beko']);
+const KOD = buildFieldIndex('Ürün Kodu', ['BE-1001', 'BE-1002', 'KEA-200']);
+const MUSTERI = buildFieldIndex('Müşteri', ['Özdemir Elektronik Ltd. Şti.', 'Yıldız Ticaret Ltd. Şti.', 'Çelik Mobilya San. ve Tic. A.Ş.']);
+
+// Harf sırası değişikliği, eksik harf, fazla harf, boşluk
+const NOLIMIT_TYPOS = ['nolimt', 'nolmiit', 'nolimti', 'no limit', 'noolimit', 'nlimit', 'onlimit', 'NOLİMİT'];
+// İki hatalı yazımlar: eşleşir ama 'fuzzy' (not düşülerek) dönebilir
+const NOLIMIT_TWO_ERRORS = ['nolimoty', 'nolimittt'];
+
+describe('altın set: tek kelimelik değer', () => {
+  it.each(NOLIMIT_TYPOS)('%s -> Nolimit (matched)', (t) => {
+    const r = matchTerm(t, [TARIFE_KISA, SEHIR], undefined);
+    expect(r.status).toBe('matched');
+    expect(r.matches[0].value).toBe('Nolimit');
+  });
+
+  it.each(NOLIMIT_TWO_ERRORS)('%s (2 hata) -> Nolimit, gerekirse not düşülerek (fuzzy)', (t) => {
+    const r = matchTerm(t, [TARIFE_KISA], undefined);
+    expect(['matched', 'fuzzy']).toContain(r.status);
+    expect(r.matches[0].value).toBe('Nolimit');
+  });
+});
+
+describe('altın set: değer uzun isim içinde', () => {
+  it.each([...NOLIMIT_TYPOS.filter((t) => t !== 'nlimit'), ...NOLIMIT_TWO_ERRORS])('%s -> iki Nolimit paketi + like önerisi', (t) => {
+    const r = matchTerm(t, [TARIFE_UZUN], undefined);
+    expect(r.status).toBe('ambiguous');
+    expect(r.matches.slice(0, 2).map((m) => m.value).sort()).toEqual(['Nolimit 20GB Faturalı Tarife', 'Nolimit Gençlik Paketi']);
+    expect(r.suggestedFilter).toMatchObject({ field: 'Tarife', op: 'like', values: ['*Nolimit*'] });
+  });
+
+  it('nlimit hem "nolimit" hem "limit" olabilir -> belirsiz, Nolimit paketleri önde', () => {
+    const r = matchTerm('nlimit', [TARIFE_UZUN], undefined);
+    expect(r.status).toBe('ambiguous');
+    expect(r.matches[0].value.startsWith('Nolimit')).toBe(true);
+  });
+
+  it.each(['nolimt', 'nolmiit', 'no limit', 'noolimit'])('%s -> tek Nolimit paketi varsa eşleşir', (t) => {
+    const r = matchTerm(t, [TEK_UZUN], undefined);
+    expect(['matched', 'fuzzy']).toContain(r.status);
+    expect(r.matches[0].value).toBe('Nolimit 20GB Faturalı Tarife');
+  });
+});
+
+describe('altın set: diğer', () => {
+  it.each([
+    ['istnbul', 'İstanbul'],
+    ['arcleik', 'Arçelik'],
+    ['arcelk', 'Arçelik'],
+    ['BE1001', 'BE-1001'],
+    ['be 1001', 'BE-1001'],
+    ['özdemir elektronk', 'Özdemir Elektronik Ltd. Şti.'],
+    ['yildiz ticaret', 'Yıldız Ticaret Ltd. Şti.'],
+  ])('%s -> %s', (t, v) => {
+    const r = matchTerm(t, [SEHIR, MARKA, KOD, MUSTERI], undefined);
+    expect(r.status).toBe('matched');
+    expect(r.matches[0].value).toBe(v);
+  });
+
+  it('farklı gerçek kelime (harf değişimi) otomatik kabul edilmez: antakya ≠ Antalya', () => {
+    expect(matchTerm('antakya', [SEHIR], undefined).status).not.toBe('matched');
+  });
+
+  it('kısa kod yalnızca birebir: BE1003 bulunmaz', () => {
+    expect(matchTerm('BE1003', [KOD], undefined).status).toBe('not_found');
+  });
+
+  it('genel kelime tek başına eşleşmez: ltd', () => {
+    expect(matchTerm('ltd', [MUSTERI], undefined).status).toBe('not_found');
+  });
+});
+
+describe('büyük alan performansı (trigram indeksi)', () => {
+  it('200 bin değerde yazım hatalı terim < 500 ms', () => {
+    const vals: string[] = [];
+    for (let i = 0; i < 200_000; i++) vals.push(`Müşteri ${i} ${['Ticaret', 'Gıda', 'İnşaat', 'Tekstil'][i % 4]} Ltd. Şti.`);
+    vals.push('Nolimit Bilişim A.Ş.');
+    const fv = buildFieldIndex('Müşteri', vals);
+    const t0 = Date.now();
+    const r = matchTerm('nolmiit bilisim', [fv], undefined);
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(r.matches[0].value).toBe('Nolimit Bilişim A.Ş.');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/golden-match.spec.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/normalize.spec.ts >>>>>>>>>>
 import { foldTurkish, isShortCode, normalize, stem, stemToken, turkishLower, variants } from '../src/core/text/normalize';
 
@@ -10074,9 +10402,9 @@ describe('plan ayrıştırıcı', () => {
 <<<<<<<<<< BUNDLE END: test/plan-compiler.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/value-matcher.spec.ts >>>>>>>>>>
-import { buildAliasIndex, DEFAULT_THRESHOLDS, FieldValues, indexValue, matchFieldNames, matchTerm, scoreInField } from '../src/core/matching/value-matcher';
+import { buildAliasIndex, buildFieldIndex, DEFAULT_THRESHOLDS, FieldValues, matchFieldNames, matchTerm, scoreInField } from '../src/core/matching/value-matcher';
 
-const fv = (field: string, values: string[]): FieldValues => ({ field, values: values.map((v) => indexValue(v)), complete: true });
+const fv = (field: string, values: string[]): FieldValues => buildFieldIndex(field, values);
 
 const SEHIR = fv('Şehir', ['İstanbul', 'İzmir', 'Ankara', 'Antalya', 'Iğdır']);
 const BOLGE = fv('Bölge', ['Marmara', 'Ege', 'İç Anadolu', 'Doğu Anadolu', 'Güneydoğu Anadolu']);

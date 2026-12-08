@@ -35,7 +35,7 @@ Gereksinim: Node.js 20 veya üstü.
 
 ```bash
 npm install
-npm test                 # 68 test (birim testleri + mock üzerinde API testi)
+npm test                 # 103 test (birim testleri + mock üzerinde API testi)
 
 # 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
 npm run start:mock       # http://localhost:3000
@@ -75,7 +75,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `qlik.maxOpenApps` | Aynı anda açık tutulacak en fazla app oturumu (LRU). 500-1000 app için 20-50 arası önerilir |
 | `qlik.sessionIdleMs / sessionMaxAgeMs` | Boşta kalan oturum kapatma süresi ve oturumun en uzun ömrü |
 | `qlik.appInfoTtlMs` | Reload zamanı kontrolünün kısa cache süresi |
-| `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU) |
+| `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU, değer başına ~1,1 KB) |
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
 | `metadata.includeSamples` | Boyut alanları için örnek değer (varsayılan 5 adet) |
@@ -361,6 +361,7 @@ Kurallar:
 - Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
 - Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct) kullan; agg belirtilmemişse alanın agg'ı.
 - Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
+- Eşleştirme sonucunda "suggestedFilter" varsa ve kullanıcı o ailenin tamamını kastediyorsa (ör. "nolimit paketleri") onu filters içine aynen koy.
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
   "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
 - "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
@@ -403,20 +404,29 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 
 ## Eşleştirme mantığı ve eşikler
 
-1. **Normalizasyon:** Türkçe küçük harf dönüşümü yapılır (`İ→i`, `I→ı`), ardından ASCII katlama (`ı→i ş→s ğ→g ü→u ö→o ç→c`) uygulanır. Kesme işaretinden sonraki ekler atılır (`İstanbul'da→istanbul`), noktalama temizlenir. Hafif ek kırpma da yapılır (`bölgesinde→bolge`).
-2. **Sıra:** alias, sonra birebir (exact), sonra normalize eşitlik, sonra kök eşitliği, en son fuzzy.
-3. **Fuzzy skoru:** Levenshtein oranı, token-sort, token-set, Jaro-Winkler ve kapsama ağırlıklı partial-ratio skorlarının en iyisi alınır (0-100). Büyük listelerde önce trigram ile ön eleme yapılır.
-4. **Kısa kodlar** (≤3 karakter ya da `BE-1001` gibi rakamlı kodlar) **sadece birebir** eşleşir.
-5. **Kardinalite:** ≤ `localMaxCardinality` (50k) olan alanların tüm tekil değerleri bellekte tutulur ve yerelde fuzzy eşleştirilir. Daha büyük alanlarda Engine `SearchResults` ile terim ve 4 harflik önek araması yapılır, sonuçlar yerelde yeniden sıralanır.
-6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `measure`, `key` ve `date` alanları aranmaz. `fieldHints` ile kapsam daraltılabilir ve ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
+1. **Normalizasyon:** Türkçe küçük harf dönüşümü yapılır (`İ→i`, `I→ı`), ardından ASCII katlama (`ı→i ş→s ğ→g ü→u ö→o ç→c`) uygulanır. Kesme işaretinden sonraki ekler atılır, noktalama temizlenir. Her değerin bir de **boşluksuz** hali tutulur: `no limit` = `nolimit`, `BE1001` = `BE-1001`.
+2. **Sıra:** alias, sonra birebir veya boşluksuz eşitlik, sonra kök eşitliği (`Marmarada` → `Marmara`), en son fuzzy. Birebir eşleşme bulunursa fuzzy'ye geçilmez.
+3. **Kelime bazlı fuzzy skor (0-100):**
+   - Terimdeki her kelime, değerdeki en benzer kelimeyle (veya yan yana iki kelimenin birleşimiyle) eşleştirilir. Böylece uzun isimlerin içindeki kelimeler de bulunur: `nolmiit` → `Nolimit 20GB Faturalı Tarife`.
+   - Kelime benzerliği **ağırlıklı Damerau-Levenshtein** ile hesaplanır. Yer değiştirmenin maliyeti 0.6, eksik veya fazla harfin 0.75, harf değişiminin 1.0'dır. Tipik klavye hataları (`nolmiit`, `nolimt`, `noolimit`) kabul bandına girer. Gerçekten farklı kelimeler (`antakya` ≠ `Antalya`) ise otomatik kabul edilmez.
+   - Jaro-Winkler yalnızca baştaki harfleri doğru, sonu bozuk yazımları (`nolimoty`) "fuzzy" bandına taşıyabilir. Hiçbir zaman tek başına otomatik kabul sağlamaz.
+   - Kelimeler **IDF** ile ağırlıklanır: alanda çok geçen "Ltd, Şti, Paket, Tarife" gibi kelimeler az, nadir kelimeler çok sayılır.
+4. **Kısa kodlar** (≤3 karakter ya da `BE-1001` gibi rakamlı kodlar) sadece birebir veya boşluksuz eşleşir.
+5. **Aday üretimi:** Her alan için bellekte bir ters trigram indeksi tutulur. 200 bin değerli bir alanda bir sorgu 0,5 saniyenin altında yanıtlanır. İndeksin ilk kurulumu yaklaşık 3,5 saniye sürer (ölçülen: 200 bin değer, ~220 MB), sonrasında cache'ten kullanılır. `localMaxCardinality` (varsayılan 100 bin) değerini aşan alanlarda Qlik araması kullanılır. Bu durumda yazım hatalarına karşı terimin kendisi, boşluksuz hali, 3 harflik önek ve 3 harflik sonek varyantlarıyla aranır ve sonuçlar yerelde yeniden sıralanır.
+6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `fieldHints` ile kapsam daraltılabilir; ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
+7. **Ortak kelime önerisi:** Birbirine yakın adaylar aynı kelimeyi paylaşıyorsa (`Nolimit 20GB…` ve `Nolimit Gençlik…` gibi) sonuçta `suggestedFilter: {field, op:"like", values:["*Nolimit*"]}` döner. Kullanıcı ailenin tamamını kastediyorsa planlayıcı bu filtreyi doğrudan kullanabilir.
 
 | Ayar | Varsayılan | Etki |
 |---|---|---|
-| `accept` | 90 | Bu skorun üstü ve 2. adayla fark ≥ `ambiguityGap` ise `matched` |
-| `review` | 75 | 75-90 arası `fuzzy` (not düşülerek kabul) |
-| `ambiguityGap` | 5 | İlk iki aday arası fark bundan küçükse `ambiguous` |
+| `accept` | 88 | Bu skorun üstü ve 2. adayla fark ≥ `ambiguityGap` ise `matched` |
+| `review` | 75 | 75-88 arası `fuzzy` (eşleşme döner, cevapta belirtilmesi için not düşülür) |
+| `ambiguityGap` | 4 | İlk iki aday arası fark bundan küçükse `ambiguous` |
 | `suggestionMin` | 65 | Öneri listesine girmek için alt sınır |
 | `shortCodeMaxLen` | 3 | Bu uzunluğa kadar terimler sadece birebir eşleşir |
+| `localMaxCardinality` | 100000 | Bu sayıya kadar değeri olan alanlar bellekte indekslenir (değer başına ~1,1 KB) |
+| `cache.maxCachedValues` | 1000000 | Tüm alanlarda bellekte tutulacak toplam değer (~1,1 GB). Sunucu belleğine göre ayarlayın |
+
+**Altın test seti:** `test/golden-match.spec.ts` dosyası gerçek yazım hatalarını ve beklenen eşleşmeleri içerir (örn. `nolimt`, `nolmiit`, `nolimti`, `no limit`, `noolimit`, `nolimoty` → `Nolimit`). Kötü çalışan her yeni örneği buraya eklemeniz önerilir; algoritma ve eşik değişiklikleri bu setle ölçülür.
 
 Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem Okul adında geçiyorsa) sonuç `ambiguous` olur ve `note` alanında hangi alanlarda bulunduğu yazar.
 
@@ -466,6 +476,6 @@ src/
 - **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
-- **Engine araması fuzzy değildir.** Yüksek kardinaliteli alanlarda ağır yazım hataları için ilk 4 harflik önek araması yapılır. Daha iyisi gerekirse bu alanlar için `localMaxCardinality` artırılabilir (bellek maliyeti artar).
+- **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Dönem karşılaştırması** (ör. bu yıl ve geçen yıl yan yana) için iki ayrı ölçü gerekir. Şimdilik planlayıcı bunu iki çağrıyla ya da `rawExpression` ile çözebilir. İleride ölçü başına `time` desteği eklenebilir.
 - Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, ölçü bazında zaman karşılaştırması.
