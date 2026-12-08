@@ -1,0 +1,471 @@
+# qlik-ai-resolver
+
+Şirket içi workflow aracındaki LLM'in (qwen3nextinstruct) Qlik Sense uygulamalarıyla konuşabilmesi için hazırlanmış bir REST servisi. NestJS, TypeScript ve enigma.js ile yazıldı.
+
+Servisin yaptığı işler:
+
+1. **get_metadata:** Uygulamanın ham veri modeli alanlarını (master item değil) etiket, eş anlamlı, rol ve aggregation bilgisiyle döner.
+2. **match_values:** Kullanıcının yazdığı terimleri ("istanbul", "beyaz esya", "arcelk") gerçek alan değerleriyle eşleştirir. Türkçe normalizasyon ve fuzzy eşleştirme kullanır.
+3. **compile_and_run:** LLM'in ürettiği yapılandırılmış planı **deterministik** olarak set expression'a derler, Engine'de `CheckExpression` ile doğrular, session hypercube ile çalıştırır ve sonuç tablosunu döner.
+
+LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçışları, alan adı köşeli parantezleri ve tarih ifadeleri kodda üretilir.
+
+> Vektör DB yoktur. Her şey Engine'den canlı okunur. Cache anahtarı `kimlik + appId + son reload zamanı` olduğundan uygulama reload edildiğinde cache kendiliğinden geçersizleşir.
+
+---
+
+## İçindekiler
+
+- [Hızlı başlangıç](#hızlı-başlangıç)
+- [Yapılandırma](#yapılandırma)
+- [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
+- [Uç noktalar (API)](#uç-noktalar-api)
+- [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
+- [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
+- [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
+- [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
+- [Mimari](#mimari)
+- [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
+
+---
+
+## Hızlı başlangıç
+
+Gereksinim: Node.js 20 veya üstü.
+
+```bash
+npm install
+npm test                 # 68 test (birim testleri + mock üzerinde API testi)
+
+# 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
+npm run start:mock       # http://localhost:3000
+
+# 2) Gerçek Qlik Engine
+cp config/default.json config/local.json   # sadece değiştirmek istediğiniz anahtarları bırakın
+#   certs/ klasörüne QMC'den export edilen client.pem, client_key.pem, root.pem
+npm run build && npm start
+```
+
+Hızlı deneme:
+
+```bash
+curl "http://localhost:3000/health?deep=true"
+curl "http://localhost:3000/tools/get_metadata?appId=demo-satis&format=compact"
+curl -X POST localhost:3000/tools/match_values -H "content-type: application/json" \
+     -d '{"appId":"demo-satis","terms":"istanbul, beyaz esya, arcelk"}'
+curl -X POST localhost:3000/tools/compile_and_run -H "content-type: application/json" \
+     -d '{"appId":"demo-satis","plan":{"measures":[{"field":"Satış Tutarı","agg":"sum"}],"dimensions":["Bölge"],"time":{"type":"YTD"},"topN":5}}'
+```
+
+> Mock modda metadata ve eşleştirme gerçekçidir, `compile_and_run` sayıları ise sahtedir (`"mock": true` döner). Amaç akış bağlantısını Qlik'e dokunmadan test etmektir.
+
+---
+
+## Yapılandırma
+
+Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json` (varsa), sonra `CONFIG_FILE` ortam değişkeni (varsa), en son da ortam değişkenleri.
+
+| Anahtar | Açıklama |
+|---|---|
+| `qlik.mode` | `enigma` (gerçek) veya `mock` |
+| `qlik.engineUrl` | Örn. `wss://qlik:4747/app/{appId}` (sertifika) veya `wss://qlik/vp/app/{appId}` (virtual proxy). `{identity}` yer tutucusu da kullanılabilir |
+| `qlik.auth.type` | `cert` (4747 + client sertifikası + `X-Qlik-User`), `header` (header auth virtual proxy) veya `none` |
+| `qlik.auth.userDirectory/userId` | Servis kullanıcısı (şimdilik tüm istekler bu kullanıcıyla) |
+| `qlik.auth.rejectUnauthorized` | Self-signed sertifikada test için `false` |
+| `qlik.maxOpenApps` | Aynı anda açık tutulacak en fazla app oturumu (LRU). 500-1000 app için 20-50 arası önerilir |
+| `qlik.sessionIdleMs / sessionMaxAgeMs` | Boşta kalan oturum kapatma süresi ve oturumun en uzun ömrü |
+| `qlik.appInfoTtlMs` | Reload zamanı kontrolünün kısa cache süresi |
+| `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU) |
+| `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
+| `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
+| `metadata.includeSamples` | Boyut alanları için örnek değer (varsayılan 5 adet) |
+| `matching.*` | Eşikler (aşağıya bakın), `localMaxCardinality` (varsayılan 50000), `aliasesFile` |
+| `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
+| `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
+| `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
+| `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
+
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`.
+
+**Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
+
+---
+
+## Alan yorumları (COMMENT) formatı
+
+Alan anlamlarının **birincil kaynağı Qlik alan yorumlarıdır**. Engine'de `Doc.GetTablesAndKeys` çağrısının döndürdüğü `FieldInTableData` yapısındaki `qComment` ve `qTags` alanlarından okunur ([Qlik dokümantasyonu](https://help.qlik.com/en-US/sense-developer/february2018/apis/EngineAPI/definitions-FieldInTableData.html)).
+
+```
+label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=KDV hariç net satış (TL)
+```
+
+| Anahtar | Değerler | Not |
+|---|---|---|
+| `label` | Kullanıcı dostu ad | Yoksa alan adı kullanılır |
+| `syn` | Virgülle ayrılmış eş anlamlılar | Terim ve alan eşleştirmede kullanılır |
+| `role` | `measure`, `dimension`, `date`, `key` (Türkçe: `ölçü`, `boyut`, `tarih`, `anahtar`) | Yoksa sezgisel tahmin yapılır |
+| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
+| `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
+| `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
+
+Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
+
+**Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
+
+### Script tarafı: merkezi sözlükten yorum basmak
+
+```qlik
+// Merkezi sözlük QVD: FieldName, Comment kolonları
+FieldComments:
+MAPPING LOAD FieldName, Comment
+FROM [lib://Sozluk/alan_sozlugu.qvd] (qvd);
+
+// ... tüm veri yüklemeleri bittikten sonra, script sonunda:
+COMMENT FIELDS USING FieldComments;
+
+// Tek tek de verilebilir:
+COMMENT FIELD [Satış Tutarı] WITH 'label=Ciro; syn=hasılat,gelir; role=measure; agg=sum; priority=1';
+```
+
+> `COMMENT FIELDS USING` script'in sonunda, alanlar oluştuktan sonra çalışmalıdır. Yorumlar reload ile gelir, servis de reload zamanına göre cache'i yeniler.
+
+Yorumu olmayan alanlar için `config/dictionary.json` yedek sözlüğü kullanılır (aynı format, `"*"` tüm uygulamalar, `"<appId>"` uygulamaya özel).
+
+---
+
+## Uç noktalar (API)
+
+Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri JSON string olarak da gönderilebilir (`"terms": "[\"a\",\"b\"]"`), diziler virgülle ayrılmış metin olarak da gelebilir (`"terms": "a, b"`). Yanıtlar her zaman `{ "ok": true, ... }` ya da `{ "ok": false, "error": { "code", "message", "hint", "details" } }` biçimindedir.
+
+| Metot | Yol | Açıklama |
+|---|---|---|
+| GET/POST | `/tools/get_metadata` | `appId`, `includeSamples?`, `roles?`, `format?` (`json` veya `compact`) |
+| GET | `/apps/:appId/metadata` | Aynısı, REST tarzı |
+| POST | `/tools/match_values` (`/apps/:appId/match`) | `appId`, `terms`, `fieldHints?`, `limit?` |
+| POST | `/tools/compile_and_run` (`/apps/:appId/query`) | `appId`, `plan` (nesne veya JSON string), `dryRun?`, `maxRows?` |
+| GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
+| POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
+| GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
+
+### get_metadata yanıtı (kısaltılmış)
+
+```json
+{ "ok": true, "appId": "demo-satis", "appTitle": "Satış Analizi", "lastReloadTime": "...", "fieldCount": 14,
+  "fields": [
+    { "name": "Satış Tutarı", "label": "Ciro", "role": "measure", "agg": "sum",
+      "syn": ["hasılat","gelir"], "desc": "KDV hariç net satış (TL)", "cardinality": 180000, "priority": 1 },
+    { "name": "Bölge", "label": "Satış Bölgesi", "role": "dimension", "syn": ["bölge"],
+      "cardinality": 7, "samples": ["Marmara","Ege","İç Anadolu"] } ] }
+```
+
+`format=compact` verilirse `fieldsText` adında satır başına bir alan içeren kısa bir metin döner. Bu, LLM bağlamını küçük tutmak için önerilir.
+
+### match_values yanıtı (kısaltılmış)
+
+```json
+{ "ok": true, "needsClarification": true,
+  "summary": { "matched": 2, "ambiguous": 1, "fuzzy": 0, "not_found": 1 },
+  "results": [
+    { "term": "istanbul", "status": "matched",
+      "matches": [{ "field": "Şehir", "value": "İstanbul", "matchType": "normalized", "score": 99 }] },
+    { "term": "arcelk", "status": "matched",
+      "matches": [{ "field": "Marka", "value": "Arçelik", "matchType": "fuzzy", "score": 92.3 }] },
+    { "term": "anadolu", "status": "ambiguous", "note": "…kullanıcıya sorun",
+      "matches": [{ "field": "Bölge", "value": "İç Anadolu", "score": 97 }, { "field": "Bölge", "value": "Doğu Anadolu", "score": 97 }] },
+    { "term": "ciro", "status": "not_found",
+      "fieldMatches": [{ "field": "Satış Tutarı", "label": "Ciro", "role": "measure", "score": 100, "via": "label" }],
+      "note": "Bu terim bir değer değil, alan adı/ölçü gibi görünüyor…" } ] }
+```
+
+`status` alanının değerleri:
+
+- `matched`: güvenle eşleşti, filtreye konabilir.
+- `fuzzy`: yaklaşık eşleşme. Kullanılabilir ama cevapta bu belirtilmeli.
+- `ambiguous`: birden fazla aday var, kullanıcıya sorulmalı.
+- `not_found`: değer bulunamadı. Varsa `suggestions` gösterilir. `fieldMatches` doluysa terim bir değer değil, alan veya ölçü adıdır.
+
+### compile_and_run yanıtı (kısaltılmış)
+
+```json
+{ "ok": true,
+  "setExpression": "{1<[Kanal]={'Online'}, [Tarih]={\">=$(=Date(YearStart(Max({1} [Tarih]))))<=$(=Date(Max({1} [Tarih])))\"}>}",
+  "measures": [{ "label": "Ciro", "expression": "Sum({1<…>} [Satış Tutarı])" }],
+  "dimensions": [{ "field": "Bölge", "label": "Satış Bölgesi" }],
+  "rows": [{ "Satış Bölgesi": "Marmara", "Ciro": 1250000.5 }],
+  "rowCount": 5, "totalRows": 7, "truncated": true,
+  "grandTotals": { "Ciro": 4262318 }, "warnings": [] }
+```
+
+Hata örneği (LLM bunu okuyup planı düzeltir):
+
+```json
+{ "ok": false, "error": { "code": "UNKNOWN_FIELD", "message": "measures[0]: 'Kar' alanı uygulamada yok.",
+  "hint": "get_metadata çıktısındaki \"name\" değerini birebir kullanın." } }
+```
+
+Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`, `NO_DATE_FIELD`, `EXPRESSION_INVALID`, `RAW_EXPRESSION_FIELDS`, `RAW_EXPRESSION_DISABLED`, `APP_NOT_FOUND`, `ACCESS_DENIED`, `QLIK_CONNECTION`, `QLIK_TIMEOUT`, `QLIK_CALC_ERROR`, `QLIK_ERROR`.
+
+---
+
+## Plan şeması (compile_and_run)
+
+```jsonc
+{
+  "measures":   [{ "field": "Satış Tutarı", "agg": "sum", "label": "Ciro" }],   // agg yoksa alanın varsayılanı
+  "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur
+  "filters": [
+    { "field": "Şehir", "op": "in",      "values": ["İstanbul", "İzmir"] },
+    { "field": "Kanal", "op": "not_in",  "values": ["Online"] },
+    { "field": "Adet",  "op": ">=",      "values": [10] },
+    { "field": "Tarih", "op": "between", "values": ["2025-01-01", "2025-03-31"] },
+    { "field": "Müşteri Adı", "op": "like", "values": ["Yıldız"] }               // *Yıldız*
+  ],
+  "time": { "type": "YTD", "field": "Tarih", "anchor": "max" },                  // field yoksa en öncelikli tarih alanı
+  "sort": { "by": "measure", "index": 0, "direction": "desc" },                  // varsayılan: ilk ölçü azalan
+  "topN": 10,
+  "ignoreSelections": true,                                                       // {1}: seçimleri yok say (varsayılan)
+  "rawExpression": "Sum($(SET) [Satış Tutarı]) / Sum($(SET) [Adet])",             // deneysel
+  "rawLabel": "Ortalama birim fiyat"
+}
+```
+
+| `time.type` | Anlamı | Ek alanlar |
+|---|---|---|
+| `YTD`, `QTD`, `MTD` | Yıl, çeyrek veya ay başından anchor gününe kadar | |
+| `CY` | Anchor'ın içinde bulunduğu tam yıl | |
+| `PY` | Önceki tam yıl | |
+| `PYTD` | Geçen yılın aynı dönemi (YTD karşılaştırması için) | |
+| `PM` | Önceki tam ay | |
+| `R12` | Son 12 ay (rolling) | |
+| `last_n` | Son n gün, hafta, ay veya yıl | `n`, `unit`: `day`/`week`/`month`/`year` |
+| `year` | Belirli bir yıl | `year` |
+| `month` | Belirli bir ay | `year`, `month` |
+| `range` | Tarih aralığı | `from`, `to` (`YYYY-MM-DD`) |
+
+`anchor` değeri `max` (varsayılan) ise referans gün veride bulunan en büyük tarihtir, yani `Max({1} [Tarih])`. `today` ise `Today()` kullanılır. Gece yüklenen uygulamalarda `max` daha doğru sonuç verir.
+
+**Op takma adları:** `=`, `eq` → `in`; `!=`, `<>`, `ne` → `not_in`; `contains` → `like`; `gt`, `gte`, `lt`, `lte` sırasıyla `>`, `>=`, `<`, `<=` olarak yorumlanır.
+
+**Güvenlik:** Değerler tek tırnak içinde literal olarak yazılır (`'` karakteri `''` olarak kaçışlanır). Arama ifadeleri çift tırnak içindedir (`"` karakteri `""` olarak kaçışlanır). Karşılaştırma değerlerinde `"` ve `$` karakterleri reddedilir. Alan adları `[...]` içine alınır ve `]` karakteri `]]` olarak kaçışlanır. Tüm alanlar metadata listesine karşı doğrulanır. `rawExpression` içindeki alanlar da beyaz listeye karşı kontrol edilir ve ifade `CheckExpression` ile doğrulanır.
+
+---
+
+## Dinamik Tool tanımları (Admin UI)
+
+Her araç **Tip: `http_request`** olarak tanımlanır. Base URL örneği: `http://qlik-ai-resolver:3000`. Parametre şeması düz (flat) olmalıdır. İç içe yapılar (`plan`, `fieldHints`) **string (JSON)** tipinde tanımlanır, servis bunları kendisi ayrıştırır.
+
+> `appId` normalde akışın State'inden (ör. kullanıcının seçtiği dashboard) gelir. LLM'in bu değeri uydurmaması için mümkünse AssignValue veya State ile sabit doldurun.
+
+### 1) `qlik_get_metadata`
+
+- **Method/URL:** `POST {BASE}/tools/get_metadata`
+- **Açıklama (LLM'e görünen):** *"Qlik uygulamasındaki kullanılabilir alanları (ölçüler, boyutlar, tarih alanları) etiket, eş anlamlı ve açıklamalarıyla listeler. Bir soruya cevap planlamadan önce mutlaka çağır. Plan'da alan adı olarak 'name' değerini birebir kullan."*
+
+| Parametre | Tip | Zorunlu | Açıklama |
+|---|---|---|---|
+| `appId` | string | evet | Qlik uygulama ID'si |
+| `format` | string | hayır | `compact` (önerilen, kısa metin) veya `json` |
+| `roles` | string | hayır | Virgülle ayrılmış filtre: `measure,dimension,date` |
+| `includeSamples` | boolean | hayır | Boyutlar için örnek değerler (varsayılan true) |
+
+### 2) `qlik_match_values`
+
+- **Method/URL:** `POST {BASE}/tools/match_values`
+- **Açıklama:** *"Kullanıcının sorusundaki filtre değerlerini (şehir, ürün, müşteri, bölge adları vb.) uygulamadaki gerçek değerlerle eşleştirir. Yazım hatalarını ve Türkçe karakter farklarını tolere eder. Her terim için status döner: matched, fuzzy, ambiguous veya not_found. ambiguous ya da not_found varsa kullanıcıya sor."*
+
+| Parametre | Tip | Zorunlu | Açıklama |
+|---|---|---|---|
+| `appId` | string | evet | |
+| `terms` | string | evet | Virgülle ayrılmış terimler veya JSON dizi: `istanbul, beyaz eşya` |
+| `fieldHints` | string | hayır | Aranacak alanlar: `Şehir,Bölge`, ya da terim bazında JSON: `{"anadolu":["Bölge"]}` |
+| `limit` | integer | hayır | Terim başına en fazla eşleşme sayısı (varsayılan 10) |
+
+### 3) `qlik_compile_and_run`
+
+- **Method/URL:** `POST {BASE}/tools/compile_and_run`
+- **Açıklama:** *"Yapılandırılmış sorgu planını Qlik set expression'a derler, doğrular ve çalıştırır. Plan JSON string olarak verilir: measures [{field, agg}], dimensions [{field}], filters [{field, op, values}], time {type,...}, sort, topN. Alan adlarını get_metadata'dan, filtre değerlerini match_values'tan al. ok:false dönerse error.message ve hint'e göre planı düzeltip tekrar dene."*
+
+| Parametre | Tip | Zorunlu | Açıklama |
+|---|---|---|---|
+| `appId` | string | evet | |
+| `plan` | string | evet | Plan JSON'u (yukarıdaki şema) |
+| `dryRun` | boolean | hayır | `true` ise sadece derler ve doğrular, çalıştırmaz |
+| `maxRows` | integer | hayır | Dönen satır sınırı (topN yoksa) |
+
+### (Opsiyonel) `qlik_refresh_cache`
+
+`POST {BASE}/cache/refresh`. Parametreleri `appId` (string, opsiyonel) ve `closeSessions` (boolean, opsiyonel). LLM'e değil, yönetim akışlarına açılması önerilir.
+
+---
+
+## Örnek akış (workflow) kurgusu
+
+Deterministik ve adım adım bir akış önerilir. Ajanın serbestçe araç seçmesine göre lokal modelde çok daha kararlı çalışır. Her blok bir **Subgraph** olarak paketlenebilir.
+
+```
+Start
+  │  (State: appId, question, history)
+  ▼
+Guardrail ── konu dışı / zararlı ──► Result("Bu soruya yardımcı olamıyorum")
+  ▼
+Tool: qlik_get_metadata  {appId, format:"compact"}          → State.metadata
+  ▼
+LLM: Terim ayırıcı (structured output)                        → State.terms
+  ▼
+Condition: terms.values boş mu? ── evet ──► (match atla)
+  ▼
+Tool: qlik_match_values  {appId, terms: terms.values}        → State.matches
+  ▼
+Condition: matches.needsClarification ?
+  ├─ evet ─► HumanInput("'anadolu' için hangisi: İç Anadolu / Doğu Anadolu?") ─► (seçimi State'e yaz) ─┐
+  ▼                                                                                                   │
+LLM: Planlayıcı (structured output: plan JSON)  ◄──────────────────────────────────────────────────────┘
+  ▼                                                                         → State.plan
+Tool: qlik_compile_and_run  {appId, plan}                                   → State.result
+  ▼
+Condition: result.ok == false && State.retry < 2 ?
+  ├─ evet ─► AssignValue(retry+1) ─► LLM Planlayıcı (hata mesajı + hint bağlama eklenir) ─► Tool ...
+  ▼
+LLM: Özetleyici (rows + grandTotals + warnings + fuzzy notları → Türkçe cevap)
+  ▼
+Result
+```
+
+### Terim ayırıcı LLM, sistem istemi (örnek)
+
+```
+Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
+- "values": filtre olarak kullanılacak somut değerler (şehir, bölge, müşteri, ürün, marka, kanal adları ...).
+  Ölçü/alan adlarını (ciro, satış, adet ...) ve zaman ifadelerini (bu yıl, geçen ay ...) BURAYA KOYMA.
+- "fieldTerms": ölçü veya boyut olarak geçen kelimeler (ciro, bölge bazında ...).
+- "timeText": zaman ifadesi varsa olduğu gibi.
+Alan listesi:
+{{metadata.fieldsText}}
+```
+
+Structured output şeması:
+
+```json
+{ "type": "object", "properties": {
+    "values":     { "type": "array", "items": { "type": "string" } },
+    "fieldTerms": { "type": "array", "items": { "type": "string" } },
+    "timeText":   { "type": "string" } },
+  "required": ["values"] }
+```
+
+### Planlayıcı LLM, sistem istemi (örnek)
+
+```
+Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
+Kurallar:
+- Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
+- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct) kullan; agg belirtilmemişse alanın agg'ı.
+- Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
+- "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
+  "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
+- "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
+Alanlar:
+{{metadata.fieldsText}}
+Eşleşen değerler:
+{{matches.results}}
+Önceki hata (varsa): {{result.error}}
+```
+
+Planlayıcı structured output şeması (kısaltılmış):
+
+```json
+{ "type": "object", "properties": {
+  "measures":   { "type": "array", "items": { "type": "object", "properties": {
+      "field": {"type":"string"}, "agg": {"type":"string","enum":["sum","avg","min","max","count","countDistinct"]}, "label": {"type":"string"} }, "required": ["field"] } },
+  "dimensions": { "type": "array", "items": { "type": "object", "properties": { "field": {"type":"string"} }, "required": ["field"] } },
+  "filters":    { "type": "array", "items": { "type": "object", "properties": {
+      "field": {"type":"string"}, "op": {"type":"string","enum":["in","not_in",">",">=","<","<=","between","like"]},
+      "values": {"type":"array","items":{"type":["string","number"]}} }, "required": ["field","op","values"] } },
+  "time": { "type": "object", "properties": {
+      "type": {"type":"string","enum":["YTD","QTD","MTD","CY","PY","PYTD","PM","last_n","R12","year","month","range"]},
+      "field": {"type":"string"}, "n": {"type":"integer"}, "unit": {"type":"string","enum":["day","week","month","year"]},
+      "year": {"type":"integer"}, "month": {"type":"integer"}, "from": {"type":"string"}, "to": {"type":"string"} } },
+  "sort": { "type": "object", "properties": { "by": {"type":"string","enum":["measure","dimension"]}, "index": {"type":"integer"}, "direction": {"type":"string","enum":["asc","desc"]} } },
+  "topN": { "type": "integer" } },
+  "required": ["measures"] }
+```
+
+Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` parametresi string tipindedir). Servis nesne olarak gelen planı da kabul eder.
+
+### Özetleyici LLM, ipuçları
+
+- `rows`, `grandTotals` ve `truncated` değerlerini kullanarak cevap ver. Sayıları yuvarla ve binlik ayraç kullan.
+- `fuzzy` eşleşme olduysa belirt: *"'arcelk' için Arçelik kullanıldı."*
+- `warnings` doluysa kısaca değin.
+- İstenirse `measures[].expression` cevabın sonunda "Kullanılan ifade" olarak gösterilebilir (şeffaflık).
+
+---
+
+## Eşleştirme mantığı ve eşikler
+
+1. **Normalizasyon:** Türkçe küçük harf dönüşümü yapılır (`İ→i`, `I→ı`), ardından ASCII katlama (`ı→i ş→s ğ→g ü→u ö→o ç→c`) uygulanır. Kesme işaretinden sonraki ekler atılır (`İstanbul'da→istanbul`), noktalama temizlenir. Hafif ek kırpma da yapılır (`bölgesinde→bolge`).
+2. **Sıra:** alias, sonra birebir (exact), sonra normalize eşitlik, sonra kök eşitliği, en son fuzzy.
+3. **Fuzzy skoru:** Levenshtein oranı, token-sort, token-set, Jaro-Winkler ve kapsama ağırlıklı partial-ratio skorlarının en iyisi alınır (0-100). Büyük listelerde önce trigram ile ön eleme yapılır.
+4. **Kısa kodlar** (≤3 karakter ya da `BE-1001` gibi rakamlı kodlar) **sadece birebir** eşleşir.
+5. **Kardinalite:** ≤ `localMaxCardinality` (50k) olan alanların tüm tekil değerleri bellekte tutulur ve yerelde fuzzy eşleştirilir. Daha büyük alanlarda Engine `SearchResults` ile terim ve 4 harflik önek araması yapılır, sonuçlar yerelde yeniden sıralanır.
+6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `measure`, `key` ve `date` alanları aranmaz. `fieldHints` ile kapsam daraltılabilir ve ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
+
+| Ayar | Varsayılan | Etki |
+|---|---|---|
+| `accept` | 90 | Bu skorun üstü ve 2. adayla fark ≥ `ambiguityGap` ise `matched` |
+| `review` | 75 | 75-90 arası `fuzzy` (not düşülerek kabul) |
+| `ambiguityGap` | 5 | İlk iki aday arası fark bundan küçükse `ambiguous` |
+| `suggestionMin` | 65 | Öneri listesine girmek için alt sınır |
+| `shortCodeMaxLen` | 3 | Bu uzunluğa kadar terimler sadece birebir eşleşir |
+
+Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem Okul adında geçiyorsa) sonuç `ambiguous` olur ve `note` alanında hangi alanlarda bulunduğu yazar.
+
+---
+
+## Mimari
+
+```
+src/
+├── core/                 # Framework'ten bağımsız saf mantık (MCP sarmalayıcı da bunu kullanacak)
+│   ├── text/             # normalize.ts (Türkçe), fuzzy.ts (ratio, token-set, JW, trigram)
+│   ├── metadata/         # comment-parser.ts, field-classifier.ts, types.ts
+│   ├── matching/         # value-matcher.ts (karar mantığı, alias, alan adı eşleştirme)
+│   ├── compiler/         # plan-parser.ts (hoşgörülü giriş), plan-compiler.ts (set expression)
+│   ├── cache/            # lru-cache.ts
+│   └── util/             # coerce.ts (string→dizi/JSON), errors.ts (ToolError)
+├── qlik/
+│   ├── qlik-gateway.ts   # Engine arayüzü
+│   ├── enigma-gateway.ts # enigma.js + WebSocket oturum havuzu (LRU, idle timeout)
+│   ├── mock-gateway.ts   # Qlik'siz geliştirme/test
+│   └── identity.ts       # Kimlik çözümleyici (şimdilik sabit servis kullanıcısı)
+├── services/             # MetadataService, MatchService, QueryService (cache + orkestrasyon)
+├── api/                  # ToolsController (araç uçları), AdminController (health, cache)
+├── common/               # ToolErrorFilter (ok:false yanıtları)
+└── config/               # app-config.ts (default.json + local.json + env)
+```
+
+**Engine çağrıları:**
+
+| İş | Engine çağrısı |
+|---|---|
+| Uygulama bilgisi ve reload zamanı | `Doc.GetAppLayout` (`qLastReloadTime`) |
+| Alan listesi, yorum, etiket, kardinalite | `Doc.GetTablesAndKeys` (`FieldInTableData.qComment/qTags/qnTotalDistinctValues`) |
+| Tekil değerler ve örnekler | session ListObject + `GetListObjectData` (10.000 hücrelik sayfalar) |
+| Yüksek kardinalite araması | `Doc.SearchResults` (`qContext: Cleared`) |
+| Doğrulama | `Doc.CheckExpression`, `Doc.GetFieldsFromExpression` (yoksa regex yedeği) |
+| Sonuç | session HyperCube + `GetHyperCubeData` (iş bitince `DestroySessionObject`) |
+
+**Section access için hazırlık:** `IdentityResolver` arayüzü gelen isteğin header'larından bir `QlikContext` üretir. Şimdilik tüm istekler sabit servis kullanıcısıyla çalışır. İleride kullanıcının JWT'sini veya ticket'ını çözen bir resolver yazıldığında `identityKey` kullanıcıya özel olur. Böylece oturum havuzu da cache anahtarları da kullanıcı bazında ayrışır ve geri kalan kod değişmez.
+
+**MCP sarmalayıcı (sonraki adım):** `core/` ve `services/` katmanları controller'dan bağımsızdır. MCP sunucusu aynı `MetadataService`, `MatchService` ve `QueryService` sınıflarını `get_metadata`, `match_values` ve `compile_and_run` araçları olarak açan ince bir katman olacak.
+
+---
+
+## Bilinen sınırlar ve sonraki adımlar
+
+- **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
+- **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
+- **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
+- **Engine araması fuzzy değildir.** Yüksek kardinaliteli alanlarda ağır yazım hataları için ilk 4 harflik önek araması yapılır. Daha iyisi gerekirse bu alanlar için `localMaxCardinality` artırılabilir (bellek maliyeti artar).
+- **Dönem karşılaştırması** (ör. bu yıl ve geçen yıl yan yana) için iki ayrı ölçü gerekir. Şimdilik planlayıcı bunu iki çağrıyla ya da `rawExpression` ile çözebilir. İleride ölçü başına `time` desteği eklenebilir.
+- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, ölçü bazında zaman karşılaştırması.
