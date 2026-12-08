@@ -35,7 +35,7 @@ Gereksinim: Node.js 20 veya üstü.
 
 ```bash
 npm install
-npm test                 # 103 test (birim testleri + mock üzerinde API testi)
+npm test                 # 104 test (birim testleri + mock üzerinde API testi)
 
 # 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
 npm run start:mock       # http://localhost:3000
@@ -276,7 +276,7 @@ Her araç **Tip: `http_request`** olarak tanımlanır. Base URL örneği: `http:
 | Parametre | Tip | Zorunlu | Açıklama |
 |---|---|---|---|
 | `appId` | string | evet | |
-| `terms` | string | evet | Virgülle ayrılmış terimler veya JSON dizi: `istanbul, beyaz eşya` |
+| `terms` | string | evet | Virgülle ayrılmış terimler (`istanbul, beyaz eşya`), JSON dizi ya da terim ayırıcının `values` çıktısı: `[{"text":"tamamlanmış","variants":["tamamlandı"],"fieldHint":"Statü","negate":false}]`. Nesnelerde `variants` sırayla denenir, `fieldHint`/`fieldWord` alana fuzzy eşlenir, `negate` sonuca aynen yansır |
 | `fieldHints` | string | hayır | Aranacak alanlar: `Şehir,Bölge`, ya da terim bazında JSON: `{"anadolu":["Bölge"]}` |
 | `limit` | integer | hayır | Terim başına en fazla eşleşme sayısı (varsayılan 10) |
 
@@ -332,6 +332,8 @@ Result
 ```
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
+
+> Ayrıntılı ve güncel sürüm: [`docs/terim-ayirici-prompt.md`](docs/terim-ayirici-prompt.md) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.

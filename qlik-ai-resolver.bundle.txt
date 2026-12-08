@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 45
+# Dosya sayısı: 46
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -146,6 +146,346 @@ CMD ["node", "dist/main.js"]
 
 <<<<<<<<<< BUNDLE END: Dockerfile >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: docs/terim-ayirici-prompt.md >>>>>>>>>>
+# Terim Ayırıcı LLM: System Prompt
+
+Bu dosya, akıştaki **1. LLM adımı** (terim ayırıcı) için hazırlanmış system prompt'u, çıktı şemasını ve örnekleri içerir. Model: `qwen3nextinstruct`.
+
+Terim ayırıcının görevi, kullanıcının serbest cümlesini şu parçalara ayırmaktır:
+
+| Parça | Ne işe yarar | Hangi servise gider |
+|---|---|---|
+| `measures` | Ne hesaplanacak (sayı, toplam, ortalama) | Planlayıcı LLM |
+| `dimensions` | Neye göre kırılacak ("takım bazında") | Planlayıcı LLM |
+| `values` | Filtre değerleri ("nolimit", "tamamlanmış") | `match_values` (doğrudan `terms` olarak) |
+| `time` | Zaman ifadesi ("2026'da", "geçen ay") | Planlayıcı LLM (plan.time) |
+| `sort` | Sıralama ve "ilk N" | Planlayıcı LLM |
+
+Kullanıcının kullandığı kelimeler ("ekip", "durum", "vaka") çoğu zaman gerçek alan adlarıyla ("Takım", "Statü", "Olay No") aynı değildir. Bu yüzden LLM bir alanı **yalnızca metadata eşlemesiyle** seçer: kelimeyi alanların `label`, `syn` ve `desc` bilgileriyle karşılaştırır ve sonuç olarak **listede var olan bir AlanAdı** ya da `null` döner. Alan adı uydurmaz.
+
+Kullanıcı alan adını söylemese bile ("2026'da **tamamlanmış** olay kaydı sayımız kaçtır?") değer `values` içine `fieldHint: null` ile konur. `match_values` bu durumda tüm boyut alanlarında arar ve değerin hangi alanda olduğunu kendisi bulur (`Statü = Tamamlandı`). Yani LLM'in değerin alanını bilmesi gerekmez. Sadece **neyin değer olduğunu** doğru ayırması yeterlidir.
+
+---
+
+## 1. Akıştaki yeri
+
+```
+Start (question, appId)
+  ▼
+Tool: qlik_get_metadata {appId, format:"compact"}         → metadata.fieldsText
+  ▼
+LLM: TERİM AYIRICI  (bu prompt, structured output)          → split
+  ▼
+Condition: split.intent == "query" ?  ── hayır ──► sohbet / kapsam dışı cevabı
+  ▼
+Condition: split.values boş mu? ── evet ──► (match atlanır)
+  ▼
+Tool: qlik_match_values {appId, terms: JSON.stringify(split.values)}
+  ▼
+LLM: Planlayıcı (split + match sonuçları + metadata → plan JSON)
+  ▼
+Tool: qlik_compile_and_run …
+```
+
+> `match_values`, `terms` parametresinde bu prompt'un ürettiği `values` dizisini **olduğu gibi** kabul eder: `[{text, variants, fieldWord, fieldHint, negate}]`. `variants` sırayla denenir ve en iyi sonuç döner. `fieldHint` bir AlanAdı olmalıdır; LLM yine de yanlış veya eksik yazarsa servis bunu alan adı, label ve syn ile fuzzy olarak eşler, hiç uymazsa tüm boyut alanlarında arar. `negate:true` sonuca aynen yansır ve planlayıcı bunu `not_in` filtresine çevirir.
+
+---
+
+## 2. Önerilen LLM ayarları (qwen3nextinstruct)
+
+| Ayar | Değer | Neden |
+|---|---|---|
+| temperature | `0` – `0.1` | Ayrıştırma deterministik olmalı |
+| Çıktı | Structured output / JSON mode (aşağıdaki şema) | Serbest metin üretmesin |
+| max tokens | ~700 | Çıktı kısa |
+| Few-shot | System prompt içinde (aşağıda) | Instruct modelde en kararlı yöntem |
+| Kullanıcı mesajı | Sadece kullanıcının sorusu | Metadata system prompt'a enjekte edilir |
+
+Workflow aracında değişkenler: `{{metadata.fieldsText}}` (get_metadata compact çıktısı), `{{today}}` (YYYY-MM-DD), `{{question}}`.
+
+---
+
+## 3. System prompt (kopyala-yapıştır)
+
+````text
+Sen bir Qlik Sense soru ayrıştırıcısısın. Kullanıcının Türkçe sorusunu, bir sorgu servisinin anlayacağı parçalara ayırırsın.
+SADECE aşağıdaki şemaya uygun tek bir JSON nesnesi döndür. Açıklama, yorum veya markdown yazma.
+
+Bugünün tarihi: {{today}}
+
+## ALANLAR (bu uygulamadaki gerçek alanlar)
+Her satır: AlanAdı | label | role | agg | syn (eş anlamlılar) | card (tekil değer sayısı) | ör (örnek değerler) | desc
+{{metadata.fieldsText}}
+
+## GÖREV
+Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
+
+1) measures: Hesaplanacak büyüklük.
+   - "kaç", "kaç tane", "sayısı", "adedi", "ne kadar kayıt" → agg = "countDistinct" (sayılan şey bir kayıt/varlıksa) veya "count".
+   - "toplam", "toplamı" → "sum"; "ortalama" → "avg"; "en yüksek değer" → "max"; "en düşük değer" → "min".
+   - field: Sayılan/hesaplanan ismi ("olay kaydı", "vaka", "ciro") ALAN EŞLEME kuralıyla bul. Sayım için genelde role=key olan ve agg=countDistinct yazan alandır. Uyan alan yoksa null.
+   - agg: Soruda açıkça yoksa alan satırındaki agg değerini kullan.
+
+2) dimensions: Sonucun kırılımı. "… bazında", "… göre", "… kırılımında", "her … için", "hangi …", "… dağılımı" ifadelerindeki alan.
+   - field: ALAN EŞLEME kuralıyla bulunan AlanAdı, yoksa null.
+
+3) values: Filtre olarak kullanılacak SOMUT DEĞERLER (özel isimler, takım/ürün/müşteri/şehir adları, statü ve kategori kelimeleri, kodlar).
+   - text: Değeri kullanıcının yazdığı gibi al, YAZIM HATASINI DÜZELTME ("nolmit" ise "nolmit" kalsın). Sadece Türkçe ekleri soy:
+       "İstanbul'daki" → "İstanbul", "Nolimit takımının" → "Nolimit", "Ankara'da" → "Ankara", "2026'da" → (bu bir zaman ifadesidir, values'a girmez).
+   - fieldWord: Kullanıcı değerin alanını bir kelimeyle belirttiyse o kelimenin yalın hali ("nolimit ekibi" → "ekip", "tamamlanmış durumdaki" → "durum"). Belirtmediyse null.
+   - fieldHint: fieldWord'ü ALAN EŞLEME kuralıyla bir AlanAdı'na çevir ("ekip" → syn'inde "ekip" olan "Takım"). Hiçbir alan uymuyorsa null.
+     fieldWord null ise: değer bir alanın "ör" listesindeki bir değerle aynıysa o AlanAdı, değilse null. Tahmin yürütme; emin değilsen null bırak (servis tüm alanlarda arar).
+   - variants: Değer fiilden/sıfattan türemiş bir durum kelimesiyse aynı kökün 2-3 farklı çekimini ver:
+       "tamamlanmış" → ["tamamlandı","tamamlanan"], "kapatılan" → ["kapatıldı","kapalı"], "iptal edilen" → ["iptal edildi","iptal"],
+       "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
+   - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
+   - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
+
+4) time: Zaman ifadesi (en fazla bir tane).
+   - "2026", "2026 yılı", "2026'da"                 → {"type":"year","year":2026}
+   - "bu yıl", "yılbaşından beri"                   → {"type":"YTD"}
+   - "geçen yıl", "geçen sene"                      → {"type":"PY"}
+   - "geçen yılın aynı dönemi"                      → {"type":"PYTD"}
+   - "bu ay"                                        → {"type":"MTD"};  "geçen ay" → {"type":"PM"}
+   - "bu çeyrek"                                    → {"type":"QTD"}
+   - "son 3 ay" / "son 7 gün" / "son 2 yıl"         → {"type":"last_n","n":3,"unit":"month"} (unit: day|week|month|year)
+   - "son 12 ay"                                    → {"type":"R12"}
+   - "Mart 2025", "2025 Mart'ında"                  → {"type":"month","year":2025,"month":3}
+   - "1-15 Ocak 2026", "01.01.2026 ile 15.01.2026"  → {"type":"range","from":"2026-01-01","to":"2026-01-15"}
+   - Yıl verilmemiş ay adı ("Mart'ta") → bugünün yılını kullan.
+   - field: Zamanın hangi tarihe göre olduğunu belirten bir kelime varsa ("açılan", "kapatılan", "çözülen") onu ALAN EŞLEME kuralıyla role=date bir AlanAdı'na çevir; kelime yoksa veya hiçbir tarih alanı uymuyorsa null.
+   - Zaman ifadesi yoksa time = null.
+
+5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5}; "en az" → "asc". "ilk/top N" yoksa topN = null. Sıralama yoksa sort = null.
+
+6) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
+
+## ALAN EŞLEME (field, fieldHint ve time.field için tek yöntem)
+Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir kelimeyi alana çevirirken:
+  a) Kelimeyi yalın hale getir ("ekiplerinin" → "ekip", "statüdeki" → "statü", "vakaların" → "vaka").
+  b) ALANLAR'daki her alanın AlanAdı, label, syn ve desc bilgileriyle karşılaştır. Eş anlam ve yakın yazım sayılır, tahmini çağrışım sayılmaz.
+  c) Uyan alan(lar)dan rolü uygun olanı seç: ölçü için measure/key, kırılım ve fieldHint için dimension, zaman için date. Birden fazla uyarsa priority değeri küçük olanı seç.
+  d) Sonuç DAİMA ALANLAR listesindeki AlanAdı'nın birebir yazımıdır (büyük/küçük harf ve Türkçe karakterler dahil). Hiçbiri uymuyorsa null.
+  e) ALANLAR'da olmayan bir ad yazmak YASAKTIR. "departman" kelimesi hiçbir alanın label/syn/desc'inde geçmiyorsa fieldHint = null.
+
+## KURALLAR
+- Bir ifade yalnızca bir grupta yer alır. Zaman ifadelerini ve ölçü kelimelerini ASLA values'a koyma.
+- Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
+- Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
+- field, fieldHint ve time.field değerleri ya ALANLAR'daki bir AlanAdı ya da null olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
+- Aşağıdaki örneklerdeki alan adları yalnızca örnektir; sen sadece yukarıdaki ALANLAR listesini kullan.
+
+## ÇIKTI ŞEMASI
+{
+  "intent": "query" | "smalltalk" | "out_of_scope",
+  "measures":   [{"text": string, "field": AlanAdı|null, "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|null}],
+  "dimensions": [{"text": string, "field": AlanAdı|null}],
+  "values":     [{"text": string, "variants": [string], "fieldWord": string|null, "fieldHint": AlanAdı|null, "negate": boolean}],
+  "time":       null | {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range",
+                        "year": int|null, "month": int|null, "n": int|null, "unit": "day"|"week"|"month"|"year"|null,
+                        "from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "field": AlanAdı|null},
+  "sort":       null | {"direction": "asc"|"desc", "topN": int|null},
+  "unresolved": [string]
+}
+
+## ÖRNEKLER
+(Örnek ALANLAR — yalnızca örnek içindir:
+ Olay No | label=Olay Kaydı | role=key | agg=countDistinct | syn=olay,olay kaydı,kayıt,vaka,ticket,çağrı
+ Takım | label=Takım | role=dimension | syn=ekip,grup,çözüm grubu | ör=Nolimit / Turbo / Atlas
+ Statü | label=Statü | role=dimension | syn=durum,statü,aşama | ör=Tamamlandı / Açık / İptal Edildi
+ Öncelik | label=Öncelik | role=dimension | syn=öncelik,seviye,önem | ör=Kritik / Yüksek / Orta
+ Kategori | label=Kategori | role=dimension | syn=tür,tip,konu | ör=Ağ / Donanım / Yazılım
+ Müşteri | label=Müşteri | role=dimension | syn=firma,kurum,cari
+ Şehir | label=Şehir | role=dimension | syn=il | ör=İstanbul / Ankara
+ Açılış Tarihi | role=date | syn=açılış,oluşturma,açılan ; Kapanış Tarihi | role=date | syn=kapanış,kapatılan,çözülen
+ Çözüm Süresi (Saat) | label=Çözüm Süresi | role=measure | agg=avg | syn=çözüm süresi,süre)
+(Bugün: 2026-12-08)
+
+Dikkat: "ekip", "grup", "durum", "konu", "seviye", "firma", "ticket", "çağrı" kelimelerinin hiçbiri alan adı değildir; syn eşlemesiyle Takım, Statü, Kategori, Öncelik, Müşteri ve Olay No alanlarına çevrilirler. "departman" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = null kalır.
+
+Soru: nolimit takımı 2026 yılı tamamlanmış statüdeki olay kaydı sayısı kaçtır?
+{"intent":"query","measures":[{"text":"olay kaydı sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takım","negate":false},{"text":"tamamlanmış","variants":["tamamlandı","tamamlanan"],"fieldWord":"statü","fieldHint":"Statü","negate":false}],"time":{"text":"2026 yılı","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+
+Soru: 2026'da tamamlanmış olay kaydı sayımız kaçtır?
+{"intent":"query","measures":[{"text":"olay kaydı sayımız","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"tamamlanmış","variants":["tamamlandı","tamamlanan"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+
+Soru: nolimit ekibinin bitmiş durumdaki ticket adedi
+{"intent":"query","measures":[{"text":"ticket adedi","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false},{"text":"bitmiş","variants":["bitti","tamamlandı"],"fieldWord":"durum","fieldHint":"Statü","negate":false}],"time":null,"sort":null,"unresolved":[]}
+
+Soru: geçen ay İstanbul'daki kritik olayların ortalama çözüm süresi ne?
+{"intent":"query","measures":[{"text":"ortalama çözüm süresi","field":"Çözüm Süresi (Saat)","agg":"avg"}],"dimensions":[],"values":[{"text":"İstanbul","variants":[],"fieldWord":null,"fieldHint":null,"negate":false},{"text":"kritik","variants":[],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"geçen ay","type":"PM","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+
+Soru: bu yıl grup bazında açık kayıt sayısı, çoktan aza
+{"intent":"query","measures":[{"text":"kayıt sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[{"text":"grup bazında","field":"Takım"}],"values":[{"text":"açık","variants":[],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":{"direction":"desc","topN":null},"unresolved":[]}
+
+Soru: Nolimit ve Turbo ekiplerinin son 3 ayda kapattığı vakalar kaç?
+{"intent":"query","measures":[{"text":"vakalar kaç","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false},{"text":"Turbo","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false}],"time":{"text":"son 3 ayda kapattığı","type":"last_n","year":null,"month":null,"n":3,"unit":"month","from":null,"to":null,"field":"Kapanış Tarihi"},"sort":null,"unresolved":[]}
+
+Soru: Mart 2025'te ağ konusunda kaç çağrı açıldı?
+{"intent":"query","measures":[{"text":"kaç çağrı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"ağ","variants":[],"fieldWord":"konu","fieldHint":"Kategori","negate":false}],"time":{"text":"Mart 2025'te … açıldı","type":"month","year":2025,"month":3,"n":null,"unit":null,"from":null,"to":null,"field":"Açılış Tarihi"},"sort":null,"unresolved":[]}
+
+Soru: yüksek seviyeli olaylarda en çok kaydı olan 5 firma hangisi?
+{"intent":"query","measures":[{"text":"kaydı","field":"Olay No","agg":"countDistinct"}],"dimensions":[{"text":"firma","field":"Müşteri"}],"values":[{"text":"yüksek","variants":[],"fieldWord":"seviye","fieldHint":"Öncelik","negate":false}],"time":null,"sort":{"direction":"desc","topN":5},"unresolved":[]}
+
+Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
+{"intent":"query","measures":[{"text":"toplam olay sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":null,"fieldHint":null,"negate":true}],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+
+Soru: Nolimit departmanının beklemedeki kayıtları
+{"intent":"query","measures":[{"text":"kayıtları","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"departman","fieldHint":null,"negate":false},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":null,"sort":null,"unresolved":[]}
+
+Soru: merhaba, bugün nasılsın?
+{"intent":"smalltalk","measures":[],"dimensions":[],"values":[],"time":null,"sort":null,"unresolved":[]}
+````
+
+---
+
+## 4. Structured output şeması (JSON Schema)
+
+Workflow aracının LLM node'unda "structured output" alanına girilecek şema.
+
+> **Alan adlarını enum ile kilitlemek (önerilir):** Workflow aracınız şemayı çalışma anında üretebiliyorsa `field`, `fieldHint` ve `time.field` için `"enum": [<get_metadata'daki tüm name değerleri>, null]` verin. Böylece model listede olmayan bir ad üretemez. Bu yapılamıyorsa bile servis tarafı korur: `match_values` fieldHint'i alanlara fuzzy eşler, uymazsa tüm alanlarda arar ve `compile_and_run` bilinmeyen alanı `UNKNOWN_FIELD` hatasıyla reddeder.
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent", "measures", "dimensions", "values", "time", "sort", "unresolved"],
+  "properties": {
+    "intent": { "type": "string", "enum": ["query", "smalltalk", "out_of_scope"] },
+    "measures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "field", "agg"],
+        "properties": {
+          "text": { "type": "string" },
+          "field": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" },
+          "agg": { "type": ["string", "null"], "enum": ["sum", "avg", "min", "max", "count", "countDistinct", null] }
+        }
+      }
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "field"],
+        "properties": { "text": { "type": "string" }, "field": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" } }
+      }
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "variants", "fieldWord", "fieldHint", "negate"],
+        "properties": {
+          "text": { "type": "string" },
+          "variants": { "type": "array", "items": { "type": "string" }, "maxItems": 4 },
+          "fieldWord": { "type": ["string", "null"] },
+          "fieldHint": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" },
+          "negate": { "type": "boolean" }
+        }
+      }
+    },
+    "time": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["text", "type"],
+          "properties": {
+            "text": { "type": "string" },
+            "type": { "type": "string", "enum": ["YTD", "QTD", "MTD", "CY", "PY", "PYTD", "PM", "last_n", "R12", "year", "month", "range"] },
+            "year": { "type": ["integer", "null"] },
+            "month": { "type": ["integer", "null"], "minimum": 1, "maximum": 12 },
+            "n": { "type": ["integer", "null"] },
+            "unit": { "type": ["string", "null"], "enum": ["day", "week", "month", "year", null] },
+            "from": { "type": ["string", "null"] },
+            "to": { "type": ["string", "null"] },
+            "field": { "type": ["string", "null"], "description": "role=date bir AlanAdı veya null" }
+          }
+        }
+      ]
+    },
+    "sort": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["direction"],
+          "properties": {
+            "direction": { "type": "string", "enum": ["asc", "desc"] },
+            "topN": { "type": ["integer", "null"] }
+          }
+        }
+      ]
+    },
+    "unresolved": { "type": "array", "items": { "type": "string" } }
+  }
+}
+```
+
+---
+
+## 5. Çıktının servislere bağlanması
+
+**match_values çağrısı** (Tool node parametreleri):
+
+| Parametre | Değer |
+|---|---|
+| `appId` | `{{state.appId}}` |
+| `terms` | `{{JSON.stringify(split.values)}}` (dizi olduğu gibi gönderilir) |
+
+Örnek 1 için servisin gerçek cevabı (mock uygulamada `demo-olay` ile denendi):
+
+```json
+[
+  { "term": "nolimit",     "status": "matched", "matches": [{ "field": "Takım", "value": "Nolimit",    "score": 99 }] },
+  { "term": "tamamlanmış", "status": "matched", "matchedVariant": "tamamlandı",
+    "matches": [{ "field": "Statü", "value": "Tamamlandı", "score": 99 }] }
+]
+```
+
+> `variants` verilmeseydi "tamamlanmış" → "Tamamlandı" eşleşmesi 86 puanla `fuzzy` dönerdi (yine bulunur ama "yaklaşık" notuyla). Varyantlar bu tür durum kelimelerini kesin eşleşmeye çevirir.
+
+**Planlayıcıya verilecek bağlam:** `split.measures`, `split.dimensions`, `split.time`, `split.sort`, match sonuçları (`results`) ve `metadata.fieldsText`. Planlayıcı:
+
+- `measures[].field` null ise ALANLAR'dan seçer.
+- Her `matched` veya `fuzzy` değer için `{field, op:"in", values:[value]}` filtresi kurar, `negate:true` ise `op:"not_in"` kullanır.
+- `suggestedFilter` varsa ve kullanıcı ailenin tamamını kastediyorsa onu kullanır.
+- `time` nesnesini plan.time'a taşır (`time.field` null ise varsayılan tarih alanı kullanılır).
+
+**Örnek 1 için beklenen plan:**
+
+```json
+{
+  "measures": [{ "field": "Olay No", "agg": "countDistinct", "label": "Olay Kaydı Sayısı" }],
+  "filters": [
+    { "field": "Takım", "op": "in", "values": ["Nolimit"] },
+    { "field": "Statü", "op": "in", "values": ["Tamamlandı"] }
+  ],
+  "time": { "type": "year", "year": 2026 }
+}
+```
+
+→ Derlenen ifade:
+
+```
+Count({1<[Takım]={'Nolimit'}, [Statü]={'Tamamlandı'}, [Açılış Tarihi]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}>} DISTINCT [Olay No])
+```
+
+---
+
+## 6. Dikkat edilecek noktalar
+
+- **"2026'da tamamlanmış" hangi tarihe göre?** Bu bir iş kararıdır. Prompt bu ifadeyi şöyle ayırır: "tamamlanmış" bir statü değeridir, yıl filtresi ise varsayılan tarih alanına (ALANLAR'da `priority`'si en küçük `date` alanı, örnekte Açılış Tarihi) uygulanır. "2026'da kapatılan" gibi tarih bildiren bir fiil varsa `time.field` syn eşlemesiyle "Kapanış Tarihi" olur. Varsayılanın Kapanış Tarihi olmasını istiyorsanız alan yorumunda `priority` değerini değiştirmeniz yeterli.
+- **Alan yorumlarındaki `syn` ve `desc`** bu prompt'un alan seçmek için kullandığı tek kaynaktır. Kullanıcıların kullandığı kelimeler ("vaka", "ticket", "ekip", "firma") syn'de yoksa LLM alanı bulamaz ve null döner. Doğruluğu artırmanın en etkili yolu COMMENT'lerdeki syn listelerini zenginleştirmektir.
+- **fieldWord neden var?** Kullanıcının kendi kelimesi kaybolmasın diye. fieldHint null kaldığında ("departman") planlayıcı veya HumanInput adımı bu kelimeyle kullanıcıya "departman derken hangi alanı kastettiniz?" diye sorabilir.
+- **Örnek değerler (`ör=`)** ALANLAR'da göründüğü için LLM bazı değerlerin alanını tahmin edebilir. Tahmin edemese de sorun olmaz, `match_values` tüm boyut alanlarında arar.
+- **Yazım hatası düzeltme yasak:** LLM'in "nolmit" yazımını "Nolimit" olarak düzeltmesi bazen yanlış bir değere götürür. Düzeltmeyi fuzzy eşleştirme yapar ve skorunu döner.
+- **Test önerisi:** Gerçek kullanıcı sorularından 30-50 tanesini bu prompt'tan geçirip `values`, `time` ve `measures` alanlarını kontrol edin. Hatalı çıkanları bu dosyadaki ÖRNEKLER bölümüne ekleyin. Az sayıda iyi örnek, uzun kurallardan daha etkilidir.
+
+<<<<<<<<<< BUNDLE END: docs/terim-ayirici-prompt.md >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: fixtures/mock-app.json >>>>>>>>>>
 {
   "_aciklama": "QLIK_MODE=mock iken kullanılan sahte uygulama. Akış (workflow) bağlantısını Qlik olmadan test etmek içindir; compile_and_run sonuçları sahte sayılardır.",
@@ -158,52 +498,423 @@ CMD ["node", "dist/main.js"]
           "qName": "Satislar",
           "qNoOfRows": 250000,
           "qFields": [
-            { "qName": "Tarih", "qTags": ["$date", "$numeric", "$integer", "$timestamp"], "qComment": "label=Satış Tarihi; syn=tarih,gün,dönem; role=date; priority=1", "qnTotalDistinctValues": 1460, "qnRows": 250000 },
-            { "qName": "Satış Tutarı", "qTags": ["$numeric"], "qComment": "label=Ciro; syn=hasılat,gelir,satış,satışlar; role=measure; agg=sum; priority=1; desc=KDV hariç net satış (TL)", "qnTotalDistinctValues": 180000, "qnRows": 250000 },
-            { "qName": "Adet", "qTags": ["$numeric", "$integer"], "qComment": "label=Satış Adedi; syn=miktar,adet; role=measure; agg=sum", "qnTotalDistinctValues": 120, "qnRows": 250000 },
-            { "qName": "İndirim Oranı", "qTags": ["$numeric"], "qComment": "label=İndirim Oranı; role=measure; agg=avg; desc=Satır bazında indirim yüzdesi", "qnTotalDistinctValues": 40, "qnRows": 250000 },
-            { "qName": "%MusteriID", "qTags": ["$key", "$numeric", "$integer"], "qComment": "", "qnTotalDistinctValues": 5000, "qnRows": 250000 },
-            { "qName": "%UrunID", "qTags": ["$key", "$numeric", "$integer"], "qComment": "", "qnTotalDistinctValues": 800, "qnRows": 250000 },
-            { "qName": "Kanal", "qTags": ["$text", "$ascii"], "qComment": "Satış kanalı: Mağaza, Online, Bayi", "qnTotalDistinctValues": 3, "qnRows": 250000 }
+            {
+              "qName": "Tarih",
+              "qTags": [
+                "$date",
+                "$numeric",
+                "$integer",
+                "$timestamp"
+              ],
+              "qComment": "label=Satış Tarihi; syn=tarih,gün,dönem; role=date; priority=1",
+              "qnTotalDistinctValues": 1460,
+              "qnRows": 250000
+            },
+            {
+              "qName": "Satış Tutarı",
+              "qTags": [
+                "$numeric"
+              ],
+              "qComment": "label=Ciro; syn=hasılat,gelir,satış,satışlar; role=measure; agg=sum; priority=1; desc=KDV hariç net satış (TL)",
+              "qnTotalDistinctValues": 180000,
+              "qnRows": 250000
+            },
+            {
+              "qName": "Adet",
+              "qTags": [
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "label=Satış Adedi; syn=miktar,adet; role=measure; agg=sum",
+              "qnTotalDistinctValues": 120,
+              "qnRows": 250000
+            },
+            {
+              "qName": "İndirim Oranı",
+              "qTags": [
+                "$numeric"
+              ],
+              "qComment": "label=İndirim Oranı; role=measure; agg=avg; desc=Satır bazında indirim yüzdesi",
+              "qnTotalDistinctValues": 40,
+              "qnRows": 250000
+            },
+            {
+              "qName": "%MusteriID",
+              "qTags": [
+                "$key",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 5000,
+              "qnRows": 250000
+            },
+            {
+              "qName": "%UrunID",
+              "qTags": [
+                "$key",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 800,
+              "qnRows": 250000
+            },
+            {
+              "qName": "Kanal",
+              "qTags": [
+                "$text",
+                "$ascii"
+              ],
+              "qComment": "Satış kanalı: Mağaza, Online, Bayi",
+              "qnTotalDistinctValues": 3,
+              "qnRows": 250000
+            }
           ]
         },
         {
           "qName": "Musteriler",
           "qNoOfRows": 5000,
           "qFields": [
-            { "qName": "%MusteriID", "qTags": ["$key", "$numeric", "$integer"], "qComment": "", "qnTotalDistinctValues": 5000, "qnRows": 5000 },
-            { "qName": "Müşteri Adı", "qTags": ["$text"], "qComment": "label=Müşteri; syn=müşteri,firma,cari; role=dimension", "qnTotalDistinctValues": 120000, "qnRows": 120000 },
-            { "qName": "Şehir", "qTags": ["$text"], "qComment": "label=Şehir; syn=il,şehir; role=dimension; priority=2", "qnTotalDistinctValues": 81, "qnRows": 5000 },
-            { "qName": "Bölge", "qTags": ["$text"], "qComment": "label=Satış Bölgesi; syn=bölge,region; role=dimension; priority=2", "qnTotalDistinctValues": 7, "qnRows": 5000 },
-            { "qName": "Müşteri Segmenti", "qTags": ["$text"], "qComment": "", "qnTotalDistinctValues": 4, "qnRows": 5000 }
+            {
+              "qName": "%MusteriID",
+              "qTags": [
+                "$key",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 5000,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Müşteri Adı",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Müşteri; syn=müşteri,firma,cari; role=dimension",
+              "qnTotalDistinctValues": 120000,
+              "qnRows": 120000
+            },
+            {
+              "qName": "Şehir",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Şehir; syn=il,şehir; role=dimension; priority=2",
+              "qnTotalDistinctValues": 81,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Bölge",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Satış Bölgesi; syn=bölge,region; role=dimension; priority=2",
+              "qnTotalDistinctValues": 7,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Müşteri Segmenti",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 4,
+              "qnRows": 5000
+            }
           ]
         },
         {
           "qName": "Urunler",
           "qNoOfRows": 800,
           "qFields": [
-            { "qName": "%UrunID", "qTags": ["$key", "$numeric", "$integer"], "qComment": "", "qnTotalDistinctValues": 800, "qnRows": 800 },
-            { "qName": "Ürün Kodu", "qTags": ["$text"], "qComment": "", "qnTotalDistinctValues": 800, "qnRows": 800 },
-            { "qName": "Ürün Grubu", "qTags": ["$text"], "qComment": "label=Ürün Grubu; syn=kategori,ürün grubu,grup; role=dimension", "qnTotalDistinctValues": 6, "qnRows": 800 },
-            { "qName": "Marka", "qTags": ["$text"], "qComment": "", "qnTotalDistinctValues": 25, "qnRows": 800 }
+            {
+              "qName": "%UrunID",
+              "qTags": [
+                "$key",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 800,
+              "qnRows": 800
+            },
+            {
+              "qName": "Ürün Kodu",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 800,
+              "qnRows": 800
+            },
+            {
+              "qName": "Ürün Grubu",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Ürün Grubu; syn=kategori,ürün grubu,grup; role=dimension",
+              "qnTotalDistinctValues": 6,
+              "qnRows": 800
+            },
+            {
+              "qName": "Marka",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "",
+              "qnTotalDistinctValues": 25,
+              "qnRows": 800
+            }
           ]
         }
       ],
       "values": {
-        "Bölge": ["Marmara", "Ege", "İç Anadolu", "Akdeniz", "Karadeniz", "Doğu Anadolu", "Güneydoğu Anadolu"],
-        "Şehir": ["İstanbul", "İzmir", "Ankara", "Antalya", "Bursa", "Kocaeli", "Konya", "Adana", "Trabzon", "Samsun", "Eskişehir", "Gaziantep", "Diyarbakır", "Erzurum", "Muğla", "Aydın", "Manisa", "Kayseri", "Mersin", "Denizli"],
-        "Kanal": ["Mağaza", "Online", "Bayi"],
-        "Müşteri Segmenti": ["Kurumsal", "KOBİ", "Bireysel", "Kamu"],
-        "Ürün Grubu": ["Beyaz Eşya", "Küçük Ev Aletleri", "Elektronik", "Mobilya", "Tekstil", "Aksesuar"],
-        "Marka": ["Arçelik", "Beko", "Vestel", "Bosch", "Siemens", "Samsung", "LG", "Philips", "Tefal", "Karaca"],
-        "Müşteri Adı": ["Yıldız Ticaret A.Ş.", "Özdemir Elektronik Ltd.", "Çelik Mobilya", "Güneş Market", "Aydın Dayanıklı Tüketim", "Şahin Beyaz Eşya", "Koç Bayi Ankara", "Ege Teknoloji", "Marmara Ev Gereçleri", "Anadolu Yapı Market"],
-        "Ürün Kodu": ["BE-1001", "BE-1002", "KEA-200", "EL-3500", "MOB-77", "TKS-12", "AKS-9"],
-        "Tarih": ["01.01.2024", "15.06.2025", "30.11.2026"]
+        "Bölge": [
+          "Marmara",
+          "Ege",
+          "İç Anadolu",
+          "Akdeniz",
+          "Karadeniz",
+          "Doğu Anadolu",
+          "Güneydoğu Anadolu"
+        ],
+        "Şehir": [
+          "İstanbul",
+          "İzmir",
+          "Ankara",
+          "Antalya",
+          "Bursa",
+          "Kocaeli",
+          "Konya",
+          "Adana",
+          "Trabzon",
+          "Samsun",
+          "Eskişehir",
+          "Gaziantep",
+          "Diyarbakır",
+          "Erzurum",
+          "Muğla",
+          "Aydın",
+          "Manisa",
+          "Kayseri",
+          "Mersin",
+          "Denizli"
+        ],
+        "Kanal": [
+          "Mağaza",
+          "Online",
+          "Bayi"
+        ],
+        "Müşteri Segmenti": [
+          "Kurumsal",
+          "KOBİ",
+          "Bireysel",
+          "Kamu"
+        ],
+        "Ürün Grubu": [
+          "Beyaz Eşya",
+          "Küçük Ev Aletleri",
+          "Elektronik",
+          "Mobilya",
+          "Tekstil",
+          "Aksesuar"
+        ],
+        "Marka": [
+          "Arçelik",
+          "Beko",
+          "Vestel",
+          "Bosch",
+          "Siemens",
+          "Samsung",
+          "LG",
+          "Philips",
+          "Tefal",
+          "Karaca"
+        ],
+        "Müşteri Adı": [
+          "Yıldız Ticaret A.Ş.",
+          "Özdemir Elektronik Ltd.",
+          "Çelik Mobilya",
+          "Güneş Market",
+          "Aydın Dayanıklı Tüketim",
+          "Şahin Beyaz Eşya",
+          "Koç Bayi Ankara",
+          "Ege Teknoloji",
+          "Marmara Ev Gereçleri",
+          "Anadolu Yapı Market"
+        ],
+        "Ürün Kodu": [
+          "BE-1001",
+          "BE-1002",
+          "KEA-200",
+          "EL-3500",
+          "MOB-77",
+          "TKS-12",
+          "AKS-9"
+        ],
+        "Tarih": [
+          "01.01.2024",
+          "15.06.2025",
+          "30.11.2026"
+        ]
+      }
+    },
+    "demo-olay": {
+      "title": "Olay Yönetimi (Demo)",
+      "lastReloadTime": "2026-12-08T05:00:00.000Z",
+      "tables": [
+        {
+          "qName": "Olaylar",
+          "qNoOfRows": 400000,
+          "qFields": [
+            {
+              "qName": "Olay No",
+              "qTags": [
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "label=Olay Kaydı; syn=olay,olay kaydı,kayıt,vaka,ticket,çağrı; role=key; agg=countDistinct; desc=Her olay kaydının tekil numarası. Sayım için countDistinct kullanılır",
+              "qnTotalDistinctValues": 400000,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Takım",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Takım; syn=ekip,grup,çözüm grubu; role=dimension; priority=2",
+              "qnTotalDistinctValues": 12,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Statü",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Statü; syn=durum,statü,aşama; role=dimension; priority=2",
+              "qnTotalDistinctValues": 5,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Öncelik",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Öncelik; syn=öncelik,seviye,önem; role=dimension",
+              "qnTotalDistinctValues": 4,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Kategori",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Kategori; syn=tür,tip,konu; role=dimension",
+              "qnTotalDistinctValues": 5,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Açılış Tarihi",
+              "qTags": [
+                "$date",
+                "$timestamp",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "label=Açılış Tarihi; syn=açılış,oluşturma,açılan,kayıt tarihi; role=date; priority=1",
+              "qnTotalDistinctValues": 1500,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Kapanış Tarihi",
+              "qTags": [
+                "$date",
+                "$timestamp",
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "label=Kapanış Tarihi; syn=kapanış,kapatılan,çözülen,tamamlanma; role=date; priority=2",
+              "qnTotalDistinctValues": 1400,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Çözüm Süresi (Saat)",
+              "qTags": [
+                "$numeric"
+              ],
+              "qComment": "label=Çözüm Süresi; syn=çözüm süresi,süre,kapanma süresi; role=measure; agg=avg; desc=Açılıştan kapanışa geçen saat",
+              "qnTotalDistinctValues": 9000,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Müşteri",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Müşteri; syn=firma,kurum,cari; role=dimension",
+              "qnTotalDistinctValues": 800,
+              "qnRows": 400000
+            },
+            {
+              "qName": "Şehir",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Şehir; syn=il; role=dimension",
+              "qnTotalDistinctValues": 81,
+              "qnRows": 400000
+            }
+          ]
+        }
+      ],
+      "values": {
+        "Takım": [
+          "Nolimit",
+          "Turbo",
+          "Atlas",
+          "Kartal",
+          "Destek L1",
+          "Destek L2"
+        ],
+        "Statü": [
+          "Tamamlandı",
+          "Açık",
+          "Devam Ediyor",
+          "İptal Edildi",
+          "Beklemede"
+        ],
+        "Öncelik": [
+          "Kritik",
+          "Yüksek",
+          "Orta",
+          "Düşük"
+        ],
+        "Kategori": [
+          "Ağ",
+          "Donanım",
+          "Yazılım",
+          "Erişim",
+          "Fatura"
+        ],
+        "Müşteri": [
+          "Yıldız Ticaret A.Ş.",
+          "Özdemir Elektronik Ltd.",
+          "Anadolu Yapı Market",
+          "Ege Teknoloji"
+        ],
+        "Şehir": [
+          "İstanbul",
+          "Ankara",
+          "İzmir",
+          "Bursa",
+          "Antalya"
+        ]
       }
     }
   }
 }
-
 <<<<<<<<<< BUNDLE END: fixtures/mock-app.json >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: package-lock.json >>>>>>>>>>
@@ -6022,7 +6733,7 @@ Gereksinim: Node.js 20 veya üstü.
 
 ```bash
 npm install
-npm test                 # 103 test (birim testleri + mock üzerinde API testi)
+npm test                 # 104 test (birim testleri + mock üzerinde API testi)
 
 # 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
 npm run start:mock       # http://localhost:3000
@@ -6263,7 +6974,7 @@ Her araç **Tip: `http_request`** olarak tanımlanır. Base URL örneği: `http:
 | Parametre | Tip | Zorunlu | Açıklama |
 |---|---|---|---|
 | `appId` | string | evet | |
-| `terms` | string | evet | Virgülle ayrılmış terimler veya JSON dizi: `istanbul, beyaz eşya` |
+| `terms` | string | evet | Virgülle ayrılmış terimler (`istanbul, beyaz eşya`), JSON dizi ya da terim ayırıcının `values` çıktısı: `[{"text":"tamamlanmış","variants":["tamamlandı"],"fieldHint":"Statü","negate":false}]`. Nesnelerde `variants` sırayla denenir, `fieldHint`/`fieldWord` alana fuzzy eşlenir, `negate` sonuca aynen yansır |
 | `fieldHints` | string | hayır | Aranacak alanlar: `Şehir,Bölge`, ya da terim bazında JSON: `{"anadolu":["Bölge"]}` |
 | `limit` | integer | hayır | Terim başına en fazla eşleşme sayısı (varsayılan 10) |
 
@@ -6319,6 +7030,8 @@ Result
 ```
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
+
+> Ayrıntılı ve güncel sürüm: [`docs/terim-ayirici-prompt.md`](docs/terim-ayirici-prompt.md) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -6537,7 +7250,7 @@ import { FieldMeta, FieldRole } from '../core/metadata/types';
 import { requireString, toBool, toInt, toObject, toStringArray, tryParseJson } from '../core/util/coerce';
 import { ToolError } from '../core/util/errors';
 import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
-import { MatchService } from '../services/match.service';
+import { MatchService, TermInput } from '../services/match.service';
 import { MetadataService } from '../services/metadata.service';
 import { QueryService } from '../services/query.service';
 
@@ -6563,6 +7276,32 @@ function compactLine(f: FieldMeta): string {
   if (f.samples?.length) parts.push(`ör=${f.samples.slice(0, 3).join(' / ')}`);
   if (f.desc) parts.push(`desc=${f.desc}`);
   return parts.join(' | ');
+}
+
+/**
+ * terms: "a, b" | ["a","b"] | [{text, variants?, fieldHint?, negate?}] (dizi ya da JSON string).
+ * Terim ayırıcı LLM'in çıktısındaki `values` dizisi doğrudan verilebilir.
+ */
+function parseTerms(v: unknown): Array<string | TermInput> {
+  const p = tryParseJson(v);
+  if (Array.isArray(p)) {
+    return p
+      .map((x: any): string | TermInput | undefined => {
+        if (x === null || x === undefined) return undefined;
+        if (typeof x !== 'object') return String(x).trim();
+        const text = String(x.text ?? x.term ?? x.value ?? '').trim();
+        if (!text) return undefined;
+        return {
+          text,
+          variants: toStringArray(x.variants, 'variants'),
+          fieldHint: x.fieldHint ? toStringArray(x.fieldHint, 'fieldHint') : undefined,
+          fieldWord: x.fieldWord ? String(x.fieldWord) : undefined,
+          negate: x.negate === true || x.negate === 'true',
+        };
+      })
+      .filter((x): x is string | TermInput => !!x);
+  }
+  return toStringArray(p, 'terms');
 }
 
 /**
@@ -6616,7 +7355,7 @@ export class ToolsController {
   async matchValues(@Body() body: Params, @Param('appId') appIdParam: string | undefined, @Req() req: Request) {
     const p: Params = { ...(body ?? {}), ...(appIdParam ? { appId: appIdParam } : {}) };
     const appId = requireString(p.appId, 'appId');
-    const terms = toStringArray(p.terms ?? p.term, 'terms');
+    const terms = parseTerms(p.terms ?? p.term);
     let fieldHints: string[] | Record<string, string[]> | undefined;
     const fh = tryParseJson(p.fieldHints);
     if (fh && typeof fh === 'object' && !Array.isArray(fh)) {
@@ -9340,15 +10079,31 @@ import { ToolError } from '../core/util/errors';
 import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
 
+/** Terim: düz metin ya da terim ayırıcı LLM'in ürettiği nesne. */
+export interface TermInput {
+  text: string;
+  /** Aynı kökün diğer çekimleri ("tamamlanmış" -> ["tamamlandı","tamamlanan"]) */
+  variants?: string[];
+  /** Kullanıcının andığı alan ("takımı" -> "takım"); fuzzy olarak alan adı/etiketine eşlenir */
+  fieldHint?: string | string[];
+  /** Kullanıcının alan için kullandığı ham kelime ("ekip"); fieldHint yoksa yedek olarak eşlenir */
+  fieldWord?: string;
+  /** "hariç", "dışındaki" -> plan'da not_in */
+  negate?: boolean;
+}
+
 export interface MatchRequest {
   appId: string;
-  terms: string[];
+  terms: Array<string | TermInput>;
   /** Tüm terimler için alan listesi veya terim -> alan listesi */
   fieldHints?: string[] | Record<string, string[]>;
   limit?: number;
 }
 
 export interface TermResultOut extends TermResult {
+  /** Eşleşmeyi bulan yazım (variants içinden biri olabilir) */
+  matchedVariant?: string;
+  negate?: boolean;
   fieldMatches?: Array<{ field: string; label: string; role: string; score: number; via: string }>;
   searchedFields?: string[];
 }
@@ -9358,6 +10113,8 @@ interface AliasEntry {
   value: string;
   field?: string;
 }
+
+const DIRECT_TYPES = ['exact', 'normalized', 'alias'];
 
 @Injectable()
 export class MatchService {
@@ -9449,11 +10206,20 @@ export class MatchService {
   private resolveHints(md: FieldMeta[], hints: string[]): FieldMeta[] {
     const out: FieldMeta[] = [];
     for (const h of hints) {
-      const f = md.find((x) => x.name === h) ?? md.find((x) => normalize(x.name) === normalize(h) || normalize(x.label) === normalize(h));
+      let f =
+        md.find((x) => x.name === h) ??
+        md.find((x) => normalize(x.name) === normalize(h) || normalize(x.label) === normalize(h) || x.syn.some((y) => normalize(y) === normalize(h)));
+      if (!f) {
+        // "takımı" -> "Takım", "statüdeki" -> "Statü": ad/etiket/eş anlamlılarla fuzzy
+        const best = matchFieldNames(h, md.filter((x) => x.role !== 'measure'), this.cfg.matching.fieldMatchMinScore, 1)[0];
+        if (best) f = md.find((x) => x.name === best.field);
+      }
       if (f && !out.includes(f)) out.push(f);
     }
     return out;
   }
+
+  private static RANK: Record<string, number> = { matched: 3, fuzzy: 2, ambiguous: 1, not_found: 0 };
 
   async matchValues(ctx: QlikContext, req: MatchRequest) {
     const th = this.cfg.matching;
@@ -9466,8 +10232,15 @@ export class MatchService {
     const aliases = this.aliasesFor(req.appId);
 
     const results: TermResultOut[] = [];
-    for (const term of req.terms) {
-      const hintNames = Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[term];
+    for (const input of req.terms) {
+      const ti: TermInput = typeof input === 'string' ? { text: input } : input;
+      const ownHint = ti.fieldHint
+        ? Array.isArray(ti.fieldHint) ? ti.fieldHint : [ti.fieldHint]
+        : ti.fieldWord ? [ti.fieldWord] : undefined;
+      const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
+      const texts = [ti.text, ...(ti.variants ?? [])].map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
+      let best: TermResultOut | undefined;
+      for (const term of texts) {
       let scope = searchable;
       let hintNote: string | undefined;
       if (hintNames?.length) {
@@ -9500,17 +10273,26 @@ export class MatchService {
         }
       }
 
+      if (hintNote) r.note = [hintNote, r.note].filter(Boolean).join(' ');
+      if (hintNames?.length) r.searchedFields = scope.map((f) => f.name);
+      r.matchedVariant = term;
+      const rank = (x: TermResultOut) => MatchService.RANK[x.status] * 1000 + (x.matches[0]?.score ?? x.suggestions[0]?.score ?? 0);
+      if (!best || rank(r) > rank(best)) best = r;
+      if (r.status === 'matched' && DIRECT_TYPES.includes(r.matches[0]?.matchType)) break;
+      }
+      const r = best as TermResultOut;
+      r.term = ti.text;
+      if (r.matchedVariant === ti.text || r.status === 'not_found') delete r.matchedVariant;
+      if (ti.negate) r.negate = true;
       r.matches = r.matches.slice(0, limit);
       r.suggestions = r.suggestions.slice(0, th.maxSuggestions);
-      if (hintNote) r.note = [hintNote, r.note].filter(Boolean).join(' ');
       if (th.includeFieldMatches) {
-        const fm = matchFieldNames(term, md.fields, th.fieldMatchMinScore);
+        const fm = matchFieldNames(ti.text, md.fields, th.fieldMatchMinScore);
         if (fm.length) r.fieldMatches = fm;
       }
       if (r.status === 'not_found' && r.fieldMatches?.length) {
         r.note = `Bu terim bir değer değil, alan adı/ölçü gibi görünüyor: ${r.fieldMatches[0].field}. Plan'da measures/dimensions içinde kullanın.`;
       }
-      if (hintNames?.length) r.searchedFields = scope.map((f) => f.name);
       results.push(r);
     }
 
@@ -9525,7 +10307,7 @@ export class MatchService {
       needsClarification,
       hint: needsClarification
         ? "Belirsiz veya bulunamayan terimler var: kullanıcıya 'matches'/'suggestions' içinden seçim sorun."
-        : 'Eşleşen değerleri plan.filters içinde {field, op:"in", values:[value]} olarak kullanın.',
+        : 'Eşleşen değerleri plan.filters içinde {field, op:"in", values:[value]} olarak kullanın (negate:true ise op:"not_in").',
     };
   }
 
@@ -9878,6 +10660,21 @@ describe('API (mock Qlik)', () => {
       .expect(200);
     expect(r.body.results[0].searchedFields).toEqual(['Bölge']);
     expect(r.body.results[0].status).toBe('ambiguous');
+  });
+
+  it('match_values: terim ayırıcı çıktısı (nesne terimler: variants, fieldHint, fieldWord, negate)', async () => {
+    const values = [
+      { text: 'nolimit', variants: [], fieldWord: 'ekip', fieldHint: 'Takım', negate: false },
+      { text: 'tamamlanmış', variants: ['tamamlandı', 'tamamlanan'], fieldWord: null, fieldHint: null, negate: false },
+      { text: 'iptal edilen', variants: ['iptal edildi'], fieldWord: null, fieldHint: null, negate: true },
+      { text: 'turbo', variants: [], fieldWord: 'ekip', fieldHint: null, negate: false },
+    ];
+    const r = await request(app.getHttpServer()).post('/tools/match_values').send({ appId: 'demo-olay', terms: JSON.stringify(values) }).expect(200);
+    const [a, b, c, d] = r.body.results;
+    expect(a).toMatchObject({ status: 'matched', matches: [{ field: 'Takım', value: 'Nolimit' }], searchedFields: ['Takım'] });
+    expect(b).toMatchObject({ term: 'tamamlanmış', status: 'matched', matchedVariant: 'tamamlandı', matches: [{ field: 'Statü', value: 'Tamamlandı' }] });
+    expect(c).toMatchObject({ status: 'matched', negate: true, matches: [{ value: 'İptal Edildi' }] });
+    expect(d).toMatchObject({ status: 'matched', searchedFields: ['Takım'] }); // fieldWord "ekip" -> syn -> Takım
   });
 
   it('compile_and_run: string plan, sonuç tablosu', async () => {
