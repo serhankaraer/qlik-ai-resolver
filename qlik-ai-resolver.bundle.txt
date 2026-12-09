@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 58
+# Dosya sayısı: 59
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -150,6 +150,10 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "timeoutMs": 120000,
     "retries": 1,
     "extraBody": {},
+    "tls": {
+      "rejectUnauthorized": true,
+      "caFile": null
+    },
     "steps": {
       "splitter": {
         "temperature": 0,
@@ -7185,6 +7189,8 @@ POST /ask {appId, question, conversationId?}
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
 | `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+| `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
+| `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
 
 Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
 
@@ -7199,6 +7205,24 @@ Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"
   }
 }
 ```
+
+#### Self-signed sertifikalı HTTPS LLM servisi
+
+TLS ayarları **yalnızca LLM çağrılarına** uygulanır. Qlik bağlantısı ve süreç geneli etkilenmez (`NODE_TLS_REJECT_UNAUTHORIZED` kullanılmaz).
+
+**Önerilen: sunucu sertifikasını pinlemek.** Root CA olmasa da self-signed sertifikanın kendisi güvenilir sertifika olarak verilebilir. Servisin çalıştığı makinede:
+
+```bash
+openssl s_client -connect llm.sirket.local:443 -servername llm.sirket.local -showcerts </dev/null 2>/dev/null \
+  | openssl x509 -outform PEM > certs/llm-server.pem
+LLM_CA_FILE=./certs/llm-server.pem npm start
+```
+
+Zincirde birden fazla sertifika varsa `-showcerts` çıktısındaki tüm `BEGIN/END CERTIFICATE` bloklarını aynı dosyaya koyun. Sertifika yenilendiğinde dosyayı da yenileyin. Bağlanılan adres sertifikadaki ad (CN/SAN) ile aynı olmalı; IP ile bağlanıyorsanız sertifikada o IP bulunmalı, yoksa `ERR_TLS_CERT_ALTNAME_INVALID` alırsınız.
+
+**Hızlı çözüm (yalnızca güvenilir iç ağ / test):** `LLM_TLS_INSECURE=true` sertifika doğrulamasını LLM istemcisi için kapatır. Açılışta uyarı loglanır.
+
+TLS hatasında yanıt `LLM_UNAVAILABLE` döner ve `hint` bu iki seçeneği hatırlatır.
 
 Yanıttaki `<think>…</think>` blokları ve ```` ```json ```` çitleri temizlenir; JSON beklenen adımlarda metindeki ilk JSON nesnesi okunur.
 
@@ -8097,6 +8121,8 @@ export interface AppConfig {
     timeoutMs: number;
     retries: number;
     extraBody?: Record<string, unknown>;
+    /** Sadece LLM çağrıları için TLS: self-signed sertifikada caFile (sunucu sertifikası) veya rejectUnauthorized=false */
+    tls?: { rejectUnauthorized: boolean; caFile?: string | null };
     steps: Record<string, { temperature?: number; maxTokens?: number }>;
   };
   assistant: {
@@ -8165,6 +8191,9 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.LLM_RESPONSE_PATH !== undefined) cfg.llm.responsePath = env.LLM_RESPONSE_PATH;
   if (env.LLM_JSON_MODE) cfg.llm.jsonMode = env.LLM_JSON_MODE as AppConfig['llm']['jsonMode'];
   if (env.LLM_TIMEOUT_MS) cfg.llm.timeoutMs = Number(env.LLM_TIMEOUT_MS);
+  cfg.llm.tls = { rejectUnauthorized: true, ...(cfg.llm.tls ?? {}) };
+  if (env.LLM_TLS_INSECURE) cfg.llm.tls.rejectUnauthorized = !['1', 'true', 'yes'].includes(env.LLM_TLS_INSECURE.toLowerCase());
+  if (env.LLM_CA_FILE) cfg.llm.tls.caFile = env.LLM_CA_FILE;
 
   // Göreli yolları proje köküne göre çöz
   const abs = (p?: string | null) => (p ? path.resolve(root, p) : p);
@@ -8174,6 +8203,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
   for (const k of Object.keys(cfg.assistant.prompts) as Array<keyof AppConfig['assistant']['prompts']>) {
     cfg.assistant.prompts[k] = abs(cfg.assistant.prompts[k]) as string;
   }
+  cfg.llm.tls.caFile = abs(cfg.llm.tls.caFile);
   cfg.qlik.mockFixture = abs(cfg.qlik.mockFixture ?? 'fixtures/mock-app.json') as string;
   return cfg;
 }
@@ -10447,6 +10477,9 @@ export function stripThinking(text: string): string {
 
 <<<<<<<<<< BUNDLE FILE: src/llm/llm-client.ts >>>>>>>>>>
 import { Logger } from '@nestjs/common';
+import * as fs from 'fs';
+import * as http from 'http';
+import * as https from 'https';
 import type { AppConfig } from '../config/app-config';
 import { ToolError } from '../core/util/errors';
 import { extractJson, stripThinking } from './json-extract';
@@ -10516,7 +10549,44 @@ export function fillTemplate(tpl: unknown, vars: Record<string, unknown>): unkno
 export class HttpLlmClient implements LlmClient {
   private readonly log = new Logger('LLM');
 
-  constructor(private readonly cfg: LlmConfig) {}
+  private readonly agent?: https.Agent;
+
+  constructor(private readonly cfg: LlmConfig) {
+    // TLS ayarları SADECE LLM çağrılarına uygulanır (global NODE_TLS_REJECT_UNAUTHORIZED kullanılmaz)
+    const tls = cfg.tls ?? { rejectUnauthorized: true };
+    if (cfg.url?.startsWith('https:')) {
+      const ca = tls.caFile ? fs.readFileSync(tls.caFile) : undefined;
+      this.agent = new https.Agent({ keepAlive: true, rejectUnauthorized: tls.rejectUnauthorized !== false, ...(ca ? { ca } : {}) });
+      if (tls.rejectUnauthorized === false) {
+        this.log.warn('LLM için TLS sertifika doğrulaması KAPALI (llm.tls.rejectUnauthorized=false). Sadece güvenilir iç ağda kullanın.');
+      }
+    }
+  }
+
+  /** fetch yerine http/https: istek bazlı TLS ayarı (self-signed, CA dosyası) için */
+  private post(body: string, signal: AbortSignal): Promise<{ status: number; text: string }> {
+    const u = new URL(this.cfg.url);
+    const mod = u.protocol === 'https:' ? https : http;
+    return new Promise((resolve, reject) => {
+      const req = mod.request(
+        u,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...(this.cfg.headers ?? {}) },
+          agent: this.agent,
+          signal,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+          res.on('error', reject);
+        },
+      );
+      req.on('error', reject);
+      req.end(body);
+    });
+  }
 
   buildBody(messages: ChatMessage[], opts: ChatOptions): unknown {
     const step = this.cfg.steps?.[opts.step] ?? {};
@@ -10553,14 +10623,9 @@ export class HttpLlmClient implements LlmClient {
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), this.cfg.timeoutMs);
       try {
-        const res = await fetch(this.cfg.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', ...(this.cfg.headers ?? {}) },
-          body: JSON.stringify(body),
-          signal: ac.signal,
-        });
-        const raw = await res.text();
-        if (!res.ok) {
+        const res = await this.post(JSON.stringify(body), ac.signal);
+        const raw = res.text;
+        if (res.status < 200 || res.status >= 300) {
           throw new ToolError('LLM_HTTP_ERROR', `LLM servisi HTTP ${res.status} döndü (${opts.step}).`, { body: raw.slice(0, 500) });
         }
         let parsed: unknown;
@@ -10598,8 +10663,13 @@ export class HttpLlmClient implements LlmClient {
       }
     }
     if (lastErr instanceof ToolError) throw lastErr;
-    const msg = (lastErr as Error)?.name === 'AbortError' ? `zaman aşımı (${this.cfg.timeoutMs} ms)` : (lastErr as Error)?.message;
-    throw new ToolError('LLM_UNAVAILABLE', `LLM servisine ulaşılamadı (${opts.step}): ${msg}`);
+    const err = lastErr as NodeJS.ErrnoException;
+    const msg = err?.name === 'AbortError' ? `zaman aşımı (${this.cfg.timeoutMs} ms)` : err?.message;
+    const tlsCodes = ['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED'];
+    const hint = err?.code && tlsCodes.includes(err.code)
+      ? `TLS sertifikası doğrulanamadı (${err.code}). Sunucu sertifikasını LLM_CA_FILE ile verin veya iç ağda LLM_TLS_INSECURE=true kullanın (README: LLM servisi ayarları).`
+      : undefined;
+    throw new ToolError('LLM_UNAVAILABLE', `LLM servisine ulaşılamadı (${opts.step}): ${msg}`, err?.code ? { code: err.code } : undefined, hint);
   }
 }
 
@@ -12861,6 +12931,75 @@ describe('HttpLlmClient', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/llm-client.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/llm-tls.spec.ts >>>>>>>>>>
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as https from 'https';
+import { AddressInfo } from 'net';
+import * as os from 'os';
+import * as path from 'path';
+import { HttpLlmClient, LlmConfig } from '../src/llm/llm-client';
+
+// Self-signed sertifika test sırasında openssl ile üretilir (repoda anahtar tutulmaz)
+let hasOpenssl = true;
+try {
+  execFileSync('openssl', ['version'], { stdio: 'ignore' });
+} catch {
+  hasOpenssl = false;
+}
+const d = hasOpenssl ? describe : describe.skip;
+
+d('HttpLlmClient + self-signed HTTPS', () => {
+  let dir = '';
+  let server: https.Server;
+  let url = '';
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llm-tls-'));
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
+      '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', path.join(dir, 'key.pem'), '-out', path.join(dir, 'cert.pem')], { stdio: 'ignore' });
+    server = https.createServer({ key: fs.readFileSync(path.join(dir, 'key.pem')), cert: fs.readFileSync(path.join(dir, 'cert.pem')) }, (req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: 'merhaba' } }] }));
+      });
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    url = `https://127.0.0.1:${(server.address() as AddressInfo).port}/chat`;
+  });
+  afterAll(async () => {
+    await new Promise<void>((ok) => server.close(() => ok()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const cfg = (tls: LlmConfig['tls']): LlmConfig => ({
+    url, headers: {}, model: 'm', requestFormat: 'openai', responsePath: 'choices.0.message.content', jsonMode: 'none',
+    temperature: 0, maxTokens: 10, timeoutMs: 5000, retries: 0, steps: {}, tls,
+  });
+  const msg = [{ role: 'user' as const, content: 'x' }];
+
+  it('varsayılan: doğrulama açık → anlamlı TLS hatası ve ipucu', async () => {
+    await expect(new HttpLlmClient(cfg({ rejectUnauthorized: true })).chat(msg, { step: 's' })).rejects.toMatchObject({
+      code: 'LLM_UNAVAILABLE', hint: expect.stringContaining('LLM_CA_FILE'),
+    });
+  });
+
+  it('caFile ile sunucu sertifikası pinlenir', async () => {
+    const r = await new HttpLlmClient(cfg({ rejectUnauthorized: true, caFile: path.join(dir, 'cert.pem') })).chat(msg, { step: 's' });
+    expect(r.text).toBe('merhaba');
+  });
+
+  it('rejectUnauthorized=false (yalnızca LLM istemcisi için)', async () => {
+    const r = await new HttpLlmClient(cfg({ rejectUnauthorized: false })).chat(msg, { step: 's' });
+    expect(r.text).toBe('merhaba');
+    // global ayar değişmedi
+    expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/llm-tls.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/normalize.spec.ts >>>>>>>>>>
 import { foldTurkish, isShortCode, normalize, stem, stemToken, turkishLower, variants } from '../src/core/text/normalize';
