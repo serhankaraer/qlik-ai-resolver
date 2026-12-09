@@ -242,6 +242,8 @@ POST /ask {appId, question, conversationId?}
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
 | `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+| `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
+| `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
 
 Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
 
@@ -256,6 +258,24 @@ Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"
   }
 }
 ```
+
+#### Self-signed sertifikalı HTTPS LLM servisi
+
+TLS ayarları **yalnızca LLM çağrılarına** uygulanır. Qlik bağlantısı ve süreç geneli etkilenmez (`NODE_TLS_REJECT_UNAUTHORIZED` kullanılmaz).
+
+**Önerilen: sunucu sertifikasını pinlemek.** Root CA olmasa da self-signed sertifikanın kendisi güvenilir sertifika olarak verilebilir. Servisin çalıştığı makinede:
+
+```bash
+openssl s_client -connect llm.sirket.local:443 -servername llm.sirket.local -showcerts </dev/null 2>/dev/null \
+  | openssl x509 -outform PEM > certs/llm-server.pem
+LLM_CA_FILE=./certs/llm-server.pem npm start
+```
+
+Zincirde birden fazla sertifika varsa `-showcerts` çıktısındaki tüm `BEGIN/END CERTIFICATE` bloklarını aynı dosyaya koyun. Sertifika yenilendiğinde dosyayı da yenileyin. Bağlanılan adres sertifikadaki ad (CN/SAN) ile aynı olmalı; IP ile bağlanıyorsanız sertifikada o IP bulunmalı, yoksa `ERR_TLS_CERT_ALTNAME_INVALID` alırsınız.
+
+**Hızlı çözüm (yalnızca güvenilir iç ağ / test):** `LLM_TLS_INSECURE=true` sertifika doğrulamasını LLM istemcisi için kapatır. Açılışta uyarı loglanır.
+
+TLS hatasında yanıt `LLM_UNAVAILABLE` döner ve `hint` bu iki seçeneği hatırlatır.
 
 Yanıttaki `<think>…</think>` blokları ve ```` ```json ```` çitleri temizlenir; JSON beklenen adımlarda metindeki ilk JSON nesnesi okunur.
 
