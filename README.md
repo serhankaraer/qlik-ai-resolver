@@ -333,7 +333,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`docs/terim-ayirici-prompt.md`](docs/terim-ayirici-prompt.md) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
