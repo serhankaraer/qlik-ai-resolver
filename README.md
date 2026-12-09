@@ -21,6 +21,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
+- [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
@@ -35,7 +36,7 @@ Gereksinim: Node.js 20 veya üstü.
 
 ```bash
 npm install
-npm test                 # 104 test (birim testleri + mock üzerinde API testi)
+npm test                 # 127 test (birim testleri + mock üzerinde API testi)
 
 # 1) Qlik olmadan akışı denemek için mock mod (fixtures/mock-app.json, appId: demo-satis)
 npm run start:mock       # http://localhost:3000
@@ -211,8 +212,9 @@ Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`
 
 ```jsonc
 {
+  "queryType":  ["grouped", "topN"],                                            // kpi|grouped|topN|timeCompare|ratio|nested (bkz. Sorgu tipleri)
   "measures":   [{ "field": "Satış Tutarı", "agg": "sum", "label": "Ciro" }],   // agg yoksa alanın varsayılanı
-  "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur
+  "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur; trend: {"field":"Tarih","timeGrain":"month"}
   "filters": [
     { "field": "Şehir", "op": "in",      "values": ["İstanbul", "İzmir"] },
     { "field": "Kanal", "op": "not_in",  "values": ["Online"] },
@@ -221,11 +223,15 @@ Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`
     { "field": "Müşteri Adı", "op": "like", "values": ["Yıldız"] }               // *Yıldız*
   ],
   "time": { "type": "YTD", "field": "Tarih", "anchor": "max" },                  // field yoksa en öncelikli tarih alanı
-  "sort": { "by": "measure", "index": 0, "direction": "desc" },                  // varsayılan: ilk ölçü azalan
+  "sort": { "by": "measure", "index": 0, "direction": "desc", "on": "value" },   // on: value|previous|diff|pct|ratio
   "topN": 10,
   "ignoreSelections": true,                                                       // {1}: seçimleri yok say (varsayılan)
   "rawExpression": "Sum($(SET) [Satış Tutarı]) / Sum($(SET) [Adet])",             // deneysel
-  "rawLabel": "Ortalama birim fiyat"
+  "rawLabel": "Ortalama birim fiyat",
+  "compare": { "shift": { "unit": "year", "n": 1 } },                            // timeCompare
+  "ratio":   { "kind": "share", "of": 0, "excludeFilterFields": [] },            // ratio
+  "nested":  { "inner": { "field": "…", "agg": "sum", "by": ["…"] },            // nested
+               "outerAgg": "avg", "condition": { "op": ">", "value": 1 } }
 }
 ```
 
@@ -247,6 +253,135 @@ Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`
 **Op takma adları:** `=`, `eq` → `in`; `!=`, `<>`, `ne` → `not_in`; `contains` → `like`; `gt`, `gte`, `lt`, `lte` sırasıyla `>`, `>=`, `<`, `<=` olarak yorumlanır.
 
 **Güvenlik:** Değerler tek tırnak içinde literal olarak yazılır (`'` karakteri `''` olarak kaçışlanır). Arama ifadeleri çift tırnak içindedir (`"` karakteri `""` olarak kaçışlanır). Karşılaştırma değerlerinde `"` ve `$` karakterleri reddedilir. Alan adları `[...]` içine alınır ve `]` karakteri `]]` olarak kaçışlanır. Tüm alanlar metadata listesine karşı doğrulanır. `rawExpression` içindeki alanlar da beyaz listeye karşı kontrol edilir ve ifade `CheckExpression` ile doğrulanır.
+
+---
+
+## Sorgu tipleri (queryType)
+
+Planlayıcı LLM önce sorunun **şeklini** seçer: `queryType`. Değer filtreleri (`filters`, `time`) bütün tiplerde aynı şekilde derlenir ve her ölçünün set ifadesine eklenir. `topN`, `timeCompare` ve `ratio` tipleri `grouped` (veya `kpi`) üzerine eklenen değiştiricilerdir, bu yüzden birlikte kullanılabilirler: `"queryType": ["grouped","topN","timeCompare"]`. `queryType` verilmezse plan içeriğinden çıkarılır. Yanıttaki `queryTypes` alanı fiilen uygulanan tipleri gösterir.
+
+| Tip | Ne zaman | Plan'da gereken |
+|---|---|---|
+| `kpi` | Tek sayı: "Nolimit için 2026 talep sayısı" | `measures`, boyut yok |
+| `grouped` | Kırılım: "takım bazında izin ve çalışma süresi", trend: "aylık talep" | `dimensions` (+ trend için `timeGrain`) |
+| `topN` | "En çok izin alan 5 takım" | `topN` (+ isteğe bağlı `sort`) |
+| `timeCompare` | "Geçen yıla göre artış" | `time` + `compare` |
+| `ratio` | "Takımların toplam izindeki payı", "izin / çalışma oranı" | `ratio` |
+| `nested` | "Aylık ortalama izni 1 günden fazla olan çalışan sayısı" | `nested` |
+
+### 1) kpi
+
+```json
+{ "queryType": "kpi", "measures": [{ "field": "TalepNo", "agg": "countDistinct" }],
+  "filters": [{ "field": "Takim", "op": "in", "values": ["Nolimit"] }], "time": { "type": "year", "year": 2026 } }
+```
+```
+Count({1<[Takim]={'Nolimit'}, [Tarih]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}>} DISTINCT [TalepNo])
+```
+
+### 2) grouped (ve trend)
+
+```json
+{ "queryType": "grouped", "measures": ["IzinGun", "CalismaSaat"], "dimensions": ["Takim"] }
+```
+
+Trend için tarih alanı periyoda çevrilir. `timeGrain` değerleri `year`, `quarter`, `month`, `week` ve `day` olabilir. Örneğin `month` hesaplanmış boyut olarak `=MonthName([Tarih])` üretir. Trendde sıralama varsayılan olarak zamana göre artan yapılır.
+
+```json
+{ "queryType": "grouped", "measures": ["TalepNo"], "dimensions": [{ "field": "Tarih", "timeGrain": "month" }], "time": { "type": "R12" } }
+```
+
+### 3) topN
+
+```json
+{ "queryType": ["grouped", "topN"], "measures": ["IzinGun"], "dimensions": ["Takim"], "topN": 5 }
+```
+
+Sıralama ve limit ifadeye `Rank()` yazılmadan hiperküpün sıralama ayarıyla yapılır. Sıralama varsayılan olarak ilk ölçüye göre azalandır. `"sort": {"by":"measure","direction":"asc"}` ile "en az" sorulabilir. `topN` tipi seçilip sayı verilmezse 10 kullanılır.
+
+### 4) timeCompare
+
+```json
+{ "queryType": "timeCompare", "measures": ["TalepNo"], "time": { "type": "year", "year": 2026 },
+  "compare": { "shift": { "unit": "year", "n": 1 }, "outputs": ["current", "previous", "diff", "pct"] } }
+```
+
+Her ölçü için 4 kolon üretilir: değer, önceki dönem, fark ve % değişim. Önceki dönem `plan.time` sınırlarının kaydırılmasıyla bulunur:
+
+```
+güncel : [Tarih]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}
+önceki : [Tarih]={">=$(=Date(AddYears(MakeDate(2026), -1)))<=$(=Date(AddYears(YearEnd(MakeDate(2026)), -1)))"}
+fark   : (güncel) - (önceki)
+% değ. : ((güncel) - (önceki)) / (önceki)      ← yüzde formatlı
+```
+
+Karşılaştırma ayarları:
+- `compare.shift`: `{unit:"year"|"month", n}`. Varsayılan 1 yıl geri.
+- `compare.time`: Kaydırma yerine karşılaştırma dönemini açıkça vermek için (ör. Şubat'a karşı Mart).
+- `compare.outputs`: Hangi kolonların üretileceği.
+- `plan.time` yoksa yılbaşından bugüne (YTD) ile geçen yılın aynı dönemi karşılaştırılır.
+- "En çok artan 5 takım" için `"sort": {"by":"measure","on":"diff"}` (veya `"pct"`) ve `topN` kullanılır.
+
+### 5) ratio
+
+Payın hesaplanması (`share`):
+
+```json
+{ "queryType": "ratio", "measures": ["IzinGun"], "dimensions": ["Takim"] }
+```
+```
+(Sum({1} [IzinGun])) / (Sum({1} TOTAL [IzinGun]))
+```
+
+Tek bir değerin toplam içindeki payı için ("Nolimit'in toplam izindeki payı") paydada o filtre kaldırılır:
+
+```json
+{ "measures": ["IzinGun"], "filters": [{ "field": "Takim", "values": ["Nolimit"] }],
+  "ratio": { "kind": "share", "excludeFilterFields": ["Takim"] } }
+```
+
+İki ölçünün bölümü (`divide`):
+
+```json
+{ "measures": ["IzinGun", "CalismaSaat"], "dimensions": ["Takim"],
+  "ratio": { "kind": "divide", "numerator": 0, "denominator": 1, "label": "İzin / Çalışma", "keepParts": false } }
+```
+
+Ratio ayarları:
+- `of`, `numerator` ve `denominator`, `measures` dizisindeki indekslerdir.
+- `keepParts:false` verilirse bileşen ölçüler sonuçtan çıkarılır.
+- Pay kolonları yüzde formatlı döner.
+
+### 6) nested (ölçüye göre varlık filtreleme)
+
+"Aylık ortalama izni 1 günden fazla olan çalışan sayısı":
+
+```json
+{ "queryType": "nested",
+  "nested": { "inner": { "field": "IzinGun", "agg": "sum", "by": ["CalisanNo", "Ay"] },
+              "outerAgg": "avg", "condition": { "op": ">", "value": 1 },
+              "result": { "field": "CalisanNo", "agg": "countDistinct" } } }
+```
+```
+Count({1<[CalisanNo]={`=Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1`}>} DISTINCT [CalisanNo])
+```
+
+Alanların anlamı:
+- `inner.by[0]` sayılacak/filtrelenecek **varlıktır** (CalisanNo). Diğer `by` alanları ara kırılımdır (Ay).
+- `by` birden fazla alansa `outerAgg` ara sonucu varlık düzeyine indirir. Varsayılan `avg`'dir.
+- `result` verilmezse varlık sayısı (`countDistinct`) döner. Başka bir ölçü de verilebilir, ör. "bu çalışanların toplam izni" için `{"field":"IzinGun","agg":"sum"}`.
+- **Filtreler ve zaman hem iç hesaba hem dış sayıma uygulanır.** Gelişmiş arama koşulu varsayılan olarak mevcut seçimlerde değerlendirildiğinden, servis iç ifadelere de aynı set ifadesini ekler.
+
+İki derleme yöntemi var:
+
+| Yöntem | Ne üretir | Not |
+|---|---|---|
+| `"method": "set"` (varsayılan) | Varlık alanında gelişmiş arama: ``[CalisanNo]={`=koşul`}`` | Her sonuç ölçüsüyle çalışır. Koşul `` ` `` ile sınırlandığından içerideki `"` ve `'` içeren set ifadeleri sorun çıkarmaz ([Qlik: gelişmiş arama](https://help.qlik.com/en-US/cloud-services/Subsystems/Hub/Content/Sense_Hub/ChartFunctions/SetAnalysis/set-modifiers-advanced-searches.htm)) |
+| `"method": "aggr"` | `Sum(Aggr(If(koşul, 1, 0), [CalisanNo], <boyutlar>))` | Yalnızca varlık sayımı için. Periyot (`timeGrain`) boyutuyla kullanılamaz |
+
+Benzer sorular:
+- "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
+- "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
 
 ---
 
@@ -367,6 +502,9 @@ Kurallar:
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
   "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
 - "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
+- Önce queryType seç (birden fazla olabilir): tek sayı → kpi; "… bazında/göre", "aylık trend" → grouped (trendde tarih alanı + timeGrain);
+  "en çok/ilk N" → topN; "geçen yıla göre, artış, değişim" → timeCompare (compare); "payı, oranı, yüzdesi" → ratio;
+  "… olan X sayısı" gibi bir ölçü sonucuna göre varlık sayma → nested.
 Alanlar:
 {{metadata.fieldsText}}
 Eşleşen değerler:
@@ -389,7 +527,19 @@ Planlayıcı structured output şeması (kısaltılmış):
       "field": {"type":"string"}, "n": {"type":"integer"}, "unit": {"type":"string","enum":["day","week","month","year"]},
       "year": {"type":"integer"}, "month": {"type":"integer"}, "from": {"type":"string"}, "to": {"type":"string"} } },
   "sort": { "type": "object", "properties": { "by": {"type":"string","enum":["measure","dimension"]}, "index": {"type":"integer"}, "direction": {"type":"string","enum":["asc","desc"]} } },
-  "topN": { "type": "integer" } },
+  "topN": { "type": "integer" },
+  "queryType": { "type": "array", "items": { "type": "string", "enum": ["kpi","grouped","topN","timeCompare","ratio","nested"] } },
+  "compare": { "type": "object", "properties": {
+      "shift": { "type": "object", "properties": { "unit": {"type":"string","enum":["year","month"]}, "n": {"type":"integer"} } },
+      "outputs": { "type": "array", "items": { "type": "string", "enum": ["current","previous","diff","pct"] } } } },
+  "ratio": { "type": "object", "properties": {
+      "kind": {"type":"string","enum":["share","divide"]}, "of": {"type":"integer"}, "numerator": {"type":"integer"}, "denominator": {"type":"integer"},
+      "excludeFilterFields": {"type":"array","items":{"type":"string"}}, "keepParts": {"type":"boolean"} } },
+  "nested": { "type": "object", "properties": {
+      "inner": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"}, "by": {"type":"array","items":{"type":"string"}} } },
+      "outerAgg": {"type":"string","enum":["sum","avg","min","max","count"]},
+      "condition": { "type": "object", "properties": { "op": {"type":"string","enum":[">",">=","<","<=","=","!="]}, "value": {"type":"number"} } },
+      "result": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"} } } } } },
   "required": ["measures"] }
 ```
 
