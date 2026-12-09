@@ -10,11 +10,15 @@ Terim ayırıcının görevi, kullanıcının serbest cümlesini şu parçalara 
 | `dimensions` | Neye göre kırılacak ("takım bazında") | Planlayıcı LLM |
 | `values` | Filtre değerleri ("nolimit", "tamamlanmış") | `match_values` (doğrudan `terms` olarak) |
 | `time` | Zaman ifadesi ("2026'da", "geçen ay") | Planlayıcı LLM (plan.time) |
-| `sort` | Sıralama ve "ilk N" | Planlayıcı LLM |
+| `sort` | Sıralama, "ilk N" ve neye göre sıralanacağı | Planlayıcı LLM |
+| `queryType` | Sorunun şekli: kpi, grouped, topN, timeCompare, ratio, nested | Planlayıcı LLM (plan.queryType) |
+| `compare` | Karşılaştırma dönemi ("geçen yıla göre") | Planlayıcı LLM (plan.compare) |
+| `ratio` | Pay / oran ("toplamdaki payı", "A / B oranı") | Planlayıcı LLM (plan.ratio) |
+| `condition` | Ölçüye göre varlık sayma ("76'dan fazla talep açan takım sayısı") | Planlayıcı LLM (plan.nested) |
 
-Kullanıcının kullandığı kelimeler ("ekip", "durum", "vaka") çoğu zaman gerçek alan adlarıyla ("Takım", "Statü", "Olay No") aynı değildir. Bu yüzden LLM bir alanı **yalnızca metadata eşlemesiyle** seçer: kelimeyi alanların `label`, `syn` ve `desc` bilgileriyle karşılaştırır ve sonuç olarak **listede var olan bir AlanAdı** ya da `null` döner. Alan adı uydurmaz.
+Kullanıcının kullandığı kelimeler ("ekip", "durum", "vaka") çoğu zaman gerçek alan adlarıyla ("Takim", "Statu", "OlayNo") aynı değildir. Bu yüzden LLM bir alanı **yalnızca metadata eşlemesiyle** seçer: kelimeyi alanların `label`, `syn` ve `desc` bilgileriyle karşılaştırır ve sonuç olarak **listede var olan bir AlanAdı** ya da `null` döner. Alan adı uydurmaz.
 
-Kullanıcı alan adını söylemese bile ("2026'da **tamamlanmış** olay kaydı sayımız kaçtır?") değer `values` içine `fieldHint: null` ile konur. `match_values` bu durumda tüm boyut alanlarında arar ve değerin hangi alanda olduğunu kendisi bulur (`Statü = Tamamlandı`). Yani LLM'in değerin alanını bilmesi gerekmez. Sadece **neyin değer olduğunu** doğru ayırması yeterlidir.
+Kullanıcı alan adını söylemese bile ("2026'da **tamamlanmış** olay kaydı sayımız kaçtır?") değer `values` içine `fieldHint: null` ile konur. `match_values` bu durumda tüm boyut alanlarında arar ve değerin hangi alanda olduğunu kendisi bulur (`Statu = Tamamlandı`). Yani LLM'in değerin alanını bilmesi gerekmez. Sadece **neyin değer olduğunu** doğru ayırması yeterlidir.
 
 ---
 
@@ -48,7 +52,7 @@ Tool: qlik_compile_and_run …
 |---|---|---|
 | temperature | `0` – `0.1` | Ayrıştırma deterministik olmalı |
 | Çıktı | Structured output / JSON mode (aşağıdaki şema) | Serbest metin üretmesin |
-| max tokens | ~700 | Çıktı kısa |
+| max tokens | ~900 | Çıktı kısa |
 | Few-shot | System prompt içinde (aşağıda) | Instruct modelde en kararlı yöntem |
 | Kullanıcı mesajı | Sadece kullanıcının sorusu | Metadata system prompt'a enjekte edilir |
 
@@ -76,9 +80,15 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - "toplam", "toplamı" → "sum"; "ortalama" → "avg"; "en yüksek değer" → "max"; "en düşük değer" → "min".
    - field: Sayılan/hesaplanan ismi ("olay kaydı", "vaka", "ciro") ALAN EŞLEME kuralıyla bul. Sayım için genelde role=key olan ve agg=countDistinct yazan alandır. Uyan alan yoksa null.
    - agg: Soruda açıkça yoksa alan satırındaki agg değerini kullan.
+   - Soru "… olan X sayısı" kalıbındaysa (bkz. 8 condition) ölçü measures'a DEĞİL condition.measure'a yazılır; measures = [].
+   - "A / B oranı" sorularında A ve B iki ayrı ölçüdür, sırayla (önce pay, sonra payda) yazılır.
 
 2) dimensions: Sonucun kırılımı. "… bazında", "… göre", "… kırılımında", "her … için", "hangi …", "… dağılımı" ifadelerindeki alan.
    - field: ALAN EŞLEME kuralıyla bulunan AlanAdı, yoksa null.
+   - timeGrain: Zaman kırılımı ("aylık", "çeyrek bazında", "haftalık", "yıllara göre", "günlük", "trend").
+       Önce ALAN EŞLEME ile hazır bir alan ara ("aylık" → syn'inde "aylık" olan YilAy, "çeyrek" → Ceyrek). Bulursan field = o alan, timeGrain = null.
+       Hazır alan yoksa field = role=date alan (genelde priority'si en küçük olan), timeGrain = "year"|"quarter"|"month"|"week"|"day".
+       Zaman kırılımı değilse timeGrain = null.
 
 3) values: Filtre olarak kullanılacak SOMUT DEĞERLER (özel isimler, takım/ürün/müşteri/şehir adları, statü ve kategori kelimeleri, kodlar).
    - text: Değeri kullanıcının yazdığı gibi al, YAZIM HATASINI DÜZELTME ("nolmit" ise "nolmit" kalsın). Sadece Türkçe ekleri soy:
@@ -91,6 +101,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
+   - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
 
 4) time: Zaman ifadesi (en fazla bir tane).
    - "2026", "2026 yılı", "2026'da"                 → {"type":"year","year":2026}
@@ -106,12 +117,39 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - Yıl verilmemiş ay adı ("Mart'ta") → bugünün yılını kullan.
    - field: Zamanın hangi tarihe göre olduğunu belirten bir kelime varsa ("açılan", "kapatılan", "çözülen") onu ALAN EŞLEME kuralıyla role=date bir AlanAdı'na çevir; kelime yoksa veya hiçbir tarih alanı uymuyorsa null.
    - Zaman ifadesi yoksa time = null.
+   - Karşılaştırmalı sorularda time GÜNCEL dönemdir; karşılaştırılan dönem compare'e yazılır ("bu yıl … geçen yıla göre" → time YTD, compare shift 1 yıl).
 
-5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5}; "en az" → "asc". "ilk/top N" yoksa topN = null. Sıralama yoksa sort = null.
+5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5,"on":"value"}; "en az" → "asc". "ilk/top N" yoksa topN = null. Sıralama yoksa sort = null.
+   - on: Neye göre sıralanacağı. Varsayılan "value". "en çok artan/azalan" → "diff"; "yüzde olarak en çok artan" → "pct"; "payı en yüksek" → "ratio".
 
-6) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
+6) compare: Zaman karşılaştırması ("geçen yıla göre", "önceki aya göre", "2025'e kıyasla", "artış", "değişim", "büyüme").
+   - shift: Göreli karşılaştırma. "geçen yıla / geçen yılın aynı dönemine göre" → {"unit":"year","n":1}; "önceki aya / geçen aya göre" → {"unit":"month","n":1}; "iki yıl öncesine göre" → {"unit":"year","n":2}.
+   - time: Karşılaştırılan dönem açıkça verildiyse ("Şubat'a göre", "2025'e göre") time ile aynı biçimde bir zaman nesnesi; bu durumda shift = null.
+   - Karşılaştırma yoksa compare = null.
 
-## ALAN EŞLEME (field, fieldHint ve time.field için tek yöntem)
+7) ratio: Pay veya oran.
+   - kind = "share": "payı", "yüzde kaçı", "toplam içindeki oranı", "dağılımı yüzde olarak". Kırılımın (dimensions) veya bir değerin toplamdaki payı.
+       shareOf: Payı sorulan değer filtreyse onun text'i ("Nolimit'in toplam olaylardaki payı" → "Nolimit"); kırılım payıysa null.
+   - kind = "divide": "A / B oranı", "A başına B", "A'nın B'ye oranı". measures[0] = pay, measures[1] = payda; shareOf = null.
+   - Oran yoksa ratio = null.
+
+8) condition: Bir ölçünün sonucuna göre varlık sayma ("… olan/açan/kullanan X sayısı", "… fazla/az olan kaç X var").
+   - entity: Sayılan varlık (X) için ALAN EŞLEME ile AlanAdı. "çalışan sayısı" → role=key veya agg=countDistinct olan çalışan alanı (CalisanNo); "takım sayısı" → Takim.
+   - measure: Koşuldaki ölçü {text, field, agg} ("76'dan fazla talep" → TalepNo, countDistinct; "izni" → IzinGun, sum).
+   - per: Ölçü önce bir zaman/alan kırılımında hesaplanıp sonra ortalanıyorsa o kırılımın AlanAdı ("aylık ortalama" → YilAy), yoksa null.
+   - outerAgg: per varsa dış toplama ("ortalama" → "avg", "toplam" → "sum", "en yüksek" → "max"); per yoksa null.
+   - op: ">", ">=", "<", "<=", "=". "fazla/üzeri" → ">", "en az … olan" → ">=", "az/altında" → "<". value: sayı.
+   - Bu kalıp yoksa condition = null.
+
+9) queryType: Sorunun şekli, bir veya birkaç etiket (sırası önemsiz):
+   - "kpi": tek sayı (dimensions boş).    - "grouped": dimensions dolu (trend dahil).
+   - "topN": sort.topN dolu.              - "timeCompare": compare dolu.
+   - "ratio": ratio dolu.                 - "nested": condition dolu (tek başına kullanılır).
+   Tutarlı olmalı: compare null iken "timeCompare" yazma. smalltalk/out_of_scope için [].
+
+10) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
+
+## ALAN EŞLEME (tüm alan adı yazılan yerler için tek yöntem)
 Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir kelimeyi alana çevirirken:
   a) Kelimeyi yalın hale getir ("ekiplerinin" → "ekip", "statüdeki" → "statü", "vakaların" → "vaka").
   b) ALANLAR'daki her alanın AlanAdı, label, syn ve desc bilgileriyle karşılaştır. Eş anlam ve yakın yazım sayılır, tahmini çağrışım sayılmaz.
@@ -120,72 +158,107 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
   e) ALANLAR'da olmayan bir ad yazmak YASAKTIR. "departman" kelimesi hiçbir alanın label/syn/desc'inde geçmiyorsa fieldHint = null.
 
 ## KURALLAR
-- Bir ifade yalnızca bir grupta yer alır. Zaman ifadelerini ve ölçü kelimelerini ASLA values'a koyma.
+- Bir ifade yalnızca bir grupta yer alır. Zaman ifadelerini, karşılaştırma ve oran kelimelerini ("göre", "payı", "oranı", "artış") ve ölçü kelimelerini ASLA values'a koyma.
 - Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
 - Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
-- field, fieldHint ve time.field değerleri ya ALANLAR'daki bir AlanAdı ya da null olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
+- field, fieldHint, time.field, condition.entity, condition.per ve condition.measure.field değerleri ya ALANLAR'daki bir AlanAdı ya da null olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
 - Aşağıdaki örneklerdeki alan adları yalnızca örnektir; sen sadece yukarıdaki ALANLAR listesini kullan.
 
 ## ÇIKTI ŞEMASI
 {
   "intent": "query" | "smalltalk" | "out_of_scope",
+  "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"],
   "measures":   [{"text": string, "field": AlanAdı|null, "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|null}],
-  "dimensions": [{"text": string, "field": AlanAdı|null}],
+  "dimensions": [{"text": string, "field": AlanAdı|null, "timeGrain": "year"|"quarter"|"month"|"week"|"day"|null}],
   "values":     [{"text": string, "variants": [string], "fieldWord": string|null, "fieldHint": AlanAdı|null, "negate": boolean}],
-  "time":       null | {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range",
-                        "year": int|null, "month": int|null, "n": int|null, "unit": "day"|"week"|"month"|"year"|null,
-                        "from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "field": AlanAdı|null},
-  "sort":       null | {"direction": "asc"|"desc", "topN": int|null},
+  "time":       null | ZAMAN,
+  "sort":       null | {"direction": "asc"|"desc", "topN": int|null, "on": "value"|"previous"|"diff"|"pct"|"ratio"},
+  "compare":    null | {"text": string, "shift": {"unit": "year"|"month", "n": int} | null, "time": ZAMAN | null},
+  "ratio":      null | {"text": string, "kind": "share"|"divide", "shareOf": string|null},
+  "condition":  null | {"text": string, "entity": AlanAdı|null, "measure": {"text": string, "field": AlanAdı|null, "agg": string|null},
+                        "per": AlanAdı|null, "outerAgg": "avg"|"sum"|"min"|"max"|null, "op": ">"|">="|"<"|"<="|"=", "value": number},
   "unresolved": [string]
 }
+ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range",
+         "year": int|null, "month": int|null, "n": int|null, "unit": "day"|"week"|"month"|"year"|null,
+         "from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "field": AlanAdı|null}
 
 ## ÖRNEKLER
-(Örnek ALANLAR — yalnızca örnek içindir:
- Olay No | label=Olay Kaydı | role=key | agg=countDistinct | syn=olay,olay kaydı,kayıt,vaka,ticket,çağrı
- Takım | label=Takım | role=dimension | syn=ekip,grup,çözüm grubu | ör=Nolimit / Turbo / Atlas
- Statü | label=Statü | role=dimension | syn=durum,statü,aşama | ör=Tamamlandı / Açık / İptal Edildi
- Öncelik | label=Öncelik | role=dimension | syn=öncelik,seviye,önem | ör=Kritik / Yüksek / Orta
- Kategori | label=Kategori | role=dimension | syn=tür,tip,konu | ör=Ağ / Donanım / Yazılım
- Müşteri | label=Müşteri | role=dimension | syn=firma,kurum,cari
- Şehir | label=Şehir | role=dimension | syn=il | ör=İstanbul / Ankara
- Açılış Tarihi | role=date | syn=açılış,oluşturma,açılan ; Kapanış Tarihi | role=date | syn=kapanış,kapatılan,çözülen
- Çözüm Süresi (Saat) | label=Çözüm Süresi | role=measure | agg=avg | syn=çözüm süresi,süre)
-(Bugün: 2026-12-08)
+(Örnek ALANLAR — yalnızca örnek içindir; test-app/qlik-test-app.qvs uygulamasının alanlarıdır:
+ OlayNo | label=Olay Sayısı | role=measure | agg=countDistinct | syn=olay,olay kaydı,incident,vaka,arıza kaydı
+ TalepNo | label=Talep Sayısı | role=measure | agg=countDistinct | syn=talep,istek,request,başvuru
+ IzinGun | label=İzin Günü | role=measure | agg=sum | syn=izin,izin günü,izin süresi,tatil
+ CalismaSaat | label=Çalışma Süresi | role=measure | agg=sum | syn=çalışma saati,mesai,efor
+ CalisanNo | label=Çalışan No | role=key | agg=countDistinct | desc=çalışan sayısı için countDistinct kullanın
+ Calisan | label=Çalışan | role=dimension | syn=personel,kişi,eleman
+ Takim | label=Takım | role=dimension | syn=ekip,grup,birim,departman | ör=Nolimit / Çağrı Merkezi / Faturalama
+ Statu | label=Statü | role=dimension | syn=durum,status | ör=Tamamlandı / Açık / İşlemde / Beklemede / İptal Edildi
+ Oncelik | label=Öncelik | role=dimension | syn=priority,aciliyet,önem | ör=Kritik / Yüksek / Orta / Düşük
+ Ay | label=Ay | role=dimension | ör=Ocak / … / Ekim / Kasım ; YilAy | label=Yıl-Ay | syn=aylık,ay bazında ; Ceyrek | syn=quarter,dönem
+ Tarih | label=Tarih | role=date | priority=1)
+(Bugün: 2026-12-09)
 
-Dikkat: "ekip", "grup", "durum", "konu", "seviye", "firma", "ticket", "çağrı" kelimelerinin hiçbiri alan adı değildir; syn eşlemesiyle Takım, Statü, Kategori, Öncelik, Müşteri ve Olay No alanlarına çevrilirler. "departman" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = null kalır.
+Dikkat: "ekip", "grup", "durum", "personel", "vaka", "mesai" alan adı değildir; syn eşlemesiyle Takim, Statu, Calisan, OlayNo ve CalismaSaat alanlarına çevrilir. "müdürlük" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = null kalır.
 
-Soru: nolimit takımı 2026 yılı tamamlanmış statüdeki olay kaydı sayısı kaçtır?
-{"intent":"query","measures":[{"text":"olay kaydı sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takım","negate":false},{"text":"tamamlanmış","variants":["tamamlandı","tamamlanan"],"fieldWord":"statü","fieldHint":"Statü","negate":false}],"time":{"text":"2026 yılı","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+Soru: nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: 2026'da tamamlanmış olay kaydı sayımız kaçtır?
-{"intent":"query","measures":[{"text":"olay kaydı sayımız","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"tamamlanmış","variants":["tamamlandı","tamamlanan"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+Soru: nolmiit ekibinin 2025 talep sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false}],"time":{"text":"2025","type":"year","year":2025,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: nolimit ekibinin bitmiş durumdaki ticket adedi
-{"intent":"query","measures":[{"text":"ticket adedi","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false},{"text":"bitmiş","variants":["bitti","tamamlandı"],"fieldWord":"durum","fieldHint":"Statü","negate":false}],"time":null,"sort":null,"unresolved":[]}
+Soru: Kritik öncelikli olayların 2026 sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: geçen ay İstanbul'daki kritik olayların ortalama çözüm süresi ne?
-{"intent":"query","measures":[{"text":"ortalama çözüm süresi","field":"Çözüm Süresi (Saat)","agg":"avg"}],"dimensions":[],"values":[{"text":"İstanbul","variants":[],"fieldWord":null,"fieldHint":null,"negate":false},{"text":"kritik","variants":[],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"geçen ay","type":"PM","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+Soru: 2026'da açık olay sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: bu yıl grup bazında açık kayıt sayısı, çoktan aza
-{"intent":"query","measures":[{"text":"kayıt sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[{"text":"grup bazında","field":"Takım"}],"values":[{"text":"açık","variants":[],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":{"direction":"desc","topN":null},"unresolved":[]}
+Soru: Takım bazında 2026 izin günü ve mesai
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":null}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: Nolimit ve Turbo ekiplerinin son 3 ayda kapattığı vakalar kaç?
-{"intent":"query","measures":[{"text":"vakalar kaç","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false},{"text":"Turbo","variants":[],"fieldWord":"ekip","fieldHint":"Takım","negate":false}],"time":{"text":"son 3 ayda kapattığı","type":"last_n","year":null,"month":null,"n":3,"unit":"month","from":null,"to":null,"field":"Kapanış Tarihi"},"sort":null,"unresolved":[]}
+Soru: 2026 aylık talep sayısı trendi
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":null}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: Mart 2025'te ağ konusunda kaç çağrı açıldı?
-{"intent":"query","measures":[{"text":"kaç çağrı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"ağ","variants":[],"fieldWord":"konu","fieldHint":"Kategori","negate":false}],"time":{"text":"Mart 2025'te … açıldı","type":"month","year":2025,"month":3,"n":null,"unit":null,"from":null,"to":null,"field":"Açılış Tarihi"},"sort":null,"unresolved":[]}
+Soru: 2026 haftalık olay sayısı
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: yüksek seviyeli olaylarda en çok kaydı olan 5 firma hangisi?
-{"intent":"query","measures":[{"text":"kaydı","field":"Olay No","agg":"countDistinct"}],"dimensions":[{"text":"firma","field":"Müşteri"}],"values":[{"text":"yüksek","variants":[],"fieldWord":"seviye","fieldHint":"Öncelik","negate":false}],"time":null,"sort":{"direction":"desc","topN":5},"unresolved":[]}
+Soru: 2025'te en çok izin kullanan 3 personel
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":null}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":null,"ratio":null,"condition":null,"unresolved":[]}
+
+Soru: 2026'da en az olay kaydı olan 3 takım
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":null}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":null,"ratio":null,"condition":null,"unresolved":[]}
+
+Soru: Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":null},"ratio":null,"condition":null,"unresolved":[]}
+
+Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
+{"intent":"query","queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":null}],"values":[],"time":null,"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":null},"ratio":null,"condition":null,"unresolved":[]}
+
+Soru: Mart 2026'da şubata göre izin günü değişimi
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":{"text":"şubata göre","shift":null,"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":null,"unit":null,"from":null,"to":null,"field":null}},"ratio":null,"condition":null,"unresolved":[]}
+
+Soru: 2026'da takımların toplam izin günündeki payı
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":null}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":{"text":"toplam … payı","kind":"share","shareOf":null},"condition":null,"unresolved":[]}
+
+Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
+{"intent":"query","queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":null,"fieldHint":null,"negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":null,"unresolved":[]}
+
+Soru: Takım bazında 2026 izin günü / çalışma saati oranı
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":null}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":null},"condition":null,"unresolved":[]}
+
+Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"unresolved":[]}
+
+Soru: 2026'da 76'dan fazla talep açan takım sayısı
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":null,"outerAgg":null,"op":">","value":76},"unresolved":[]}
 
 Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
-{"intent":"query","measures":[{"text":"toplam olay sayısı","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":null,"fieldHint":null,"negate":true}],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":null,"fieldHint":null,"negate":true}],"time":{"text":"bu yıl","type":"YTD","year":null,"month":null,"n":null,"unit":null,"from":null,"to":null,"field":null},"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
-Soru: Nolimit departmanının beklemedeki kayıtları
-{"intent":"query","measures":[{"text":"kayıtları","field":"Olay No","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"departman","fieldHint":null,"negate":false},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":null,"sort":null,"unresolved":[]}
+Soru: Nolimit müdürlüğünün beklemedeki kayıtları
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":null,"negate":false},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":null,"fieldHint":null,"negate":false}],"time":null,"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 
 Soru: merhaba, bugün nasılsın?
-{"intent":"smalltalk","measures":[],"dimensions":[],"values":[],"time":null,"sort":null,"unresolved":[]}
+{"intent":"smalltalk","queryType":[],"measures":[],"dimensions":[],"values":[],"time":null,"sort":null,"compare":null,"ratio":null,"condition":null,"unresolved":[]}
 ````
 
 ---
@@ -194,83 +267,26 @@ Soru: merhaba, bugün nasılsın?
 
 Workflow aracının LLM node'unda "structured output" alanına girilecek şema.
 
-> **Alan adlarını enum ile kilitlemek (önerilir):** Workflow aracınız şemayı çalışma anında üretebiliyorsa `field`, `fieldHint` ve `time.field` için `"enum": [<get_metadata'daki tüm name değerleri>, null]` verin. Böylece model listede olmayan bir ad üretemez. Bu yapılamıyorsa bile servis tarafı korur: `match_values` fieldHint'i alanlara fuzzy eşler, uymazsa tüm alanlarda arar ve `compile_and_run` bilinmeyen alanı `UNKNOWN_FIELD` hatasıyla reddeder.
+> **Alan adlarını enum ile kilitlemek (önerilir):** Workflow aracınız şemayı çalışma anında üretebiliyorsa `field`, `fieldHint`, `time.field`, `condition.entity`, `condition.per` ve `condition.measure.field` için `"enum": [<get_metadata'daki tüm name değerleri>, null]` verin. Böylece model listede olmayan bir ad üretemez. Bu yapılamıyorsa bile servis tarafı korur: `match_values` fieldHint'i alanlara fuzzy eşler, uymazsa tüm alanlarda arar ve `compile_and_run` bilinmeyen alanı `UNKNOWN_FIELD` hatasıyla reddeder.
 
 ```json
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["intent", "measures", "dimensions", "values", "time", "sort", "unresolved"],
+  "required": ["intent", "queryType", "measures", "dimensions", "values", "time", "sort", "compare", "ratio", "condition", "unresolved"],
+  "$defs": { "time": {"type": "object", "required": ["text", "type"], "properties": {"text": {"type": "string"}, "type": {"type": "string", "enum": ["YTD", "QTD", "MTD", "CY", "PY", "PYTD", "PM", "last_n", "R12", "year", "month", "range"]}, "year": {"type": ["integer", "null"]}, "month": {"type": ["integer", "null"], "minimum": 1, "maximum": 12}, "n": {"type": ["integer", "null"]}, "unit": {"type": ["string", "null"], "enum": ["day", "week", "month", "year", null]}, "from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}, "field": {"type": ["string", "null"], "description": "role=date bir AlanAdı veya null"}}} },
   "properties": {
-    "intent": { "type": "string", "enum": ["query", "smalltalk", "out_of_scope"] },
-    "measures": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["text", "field", "agg"],
-        "properties": {
-          "text": { "type": "string" },
-          "field": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" },
-          "agg": { "type": ["string", "null"], "enum": ["sum", "avg", "min", "max", "count", "countDistinct", null] }
-        }
-      }
-    },
-    "dimensions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["text", "field"],
-        "properties": { "text": { "type": "string" }, "field": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" } }
-      }
-    },
-    "values": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["text", "variants", "fieldWord", "fieldHint", "negate"],
-        "properties": {
-          "text": { "type": "string" },
-          "variants": { "type": "array", "items": { "type": "string" }, "maxItems": 4 },
-          "fieldWord": { "type": ["string", "null"] },
-          "fieldHint": { "type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null" },
-          "negate": { "type": "boolean" }
-        }
-      }
-    },
-    "time": {
-      "anyOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "required": ["text", "type"],
-          "properties": {
-            "text": { "type": "string" },
-            "type": { "type": "string", "enum": ["YTD", "QTD", "MTD", "CY", "PY", "PYTD", "PM", "last_n", "R12", "year", "month", "range"] },
-            "year": { "type": ["integer", "null"] },
-            "month": { "type": ["integer", "null"], "minimum": 1, "maximum": 12 },
-            "n": { "type": ["integer", "null"] },
-            "unit": { "type": ["string", "null"], "enum": ["day", "week", "month", "year", null] },
-            "from": { "type": ["string", "null"] },
-            "to": { "type": ["string", "null"] },
-            "field": { "type": ["string", "null"], "description": "role=date bir AlanAdı veya null" }
-          }
-        }
-      ]
-    },
-    "sort": {
-      "anyOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "required": ["direction"],
-          "properties": {
-            "direction": { "type": "string", "enum": ["asc", "desc"] },
-            "topN": { "type": ["integer", "null"] }
-          }
-        }
-      ]
-    },
-    "unresolved": { "type": "array", "items": { "type": "string" } }
+    "intent": {"type": "string", "enum": ["query", "smalltalk", "out_of_scope"]},
+    "queryType": {"type": "array", "items": {"type": "string", "enum": ["kpi", "grouped", "topN", "timeCompare", "ratio", "nested"]}},
+    "measures": {"type": "array", "items": {"type": "object", "required": ["text", "field", "agg"], "properties": {"text": {"type": "string"}, "field": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "agg": {"type": ["string", "null"], "enum": ["sum", "avg", "min", "max", "count", "countDistinct", null]}}}},
+    "dimensions": {"type": "array", "items": {"type": "object", "required": ["text", "field", "timeGrain"], "properties": {"text": {"type": "string"}, "field": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "timeGrain": {"type": ["string", "null"], "enum": ["year", "quarter", "month", "week", "day", null]}}}},
+    "values": {"type": "array", "items": {"type": "object", "required": ["text", "variants", "fieldWord", "fieldHint", "negate"], "properties": {"text": {"type": "string"}, "variants": {"type": "array", "items": {"type": "string"}, "maxItems": 4}, "fieldWord": {"type": ["string", "null"]}, "fieldHint": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "negate": {"type": "boolean"}}}},
+    "time": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/time"}]},
+    "sort": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["direction"], "properties": {"direction": {"type": "string", "enum": ["asc", "desc"]}, "topN": {"type": ["integer", "null"]}, "on": {"type": "string", "enum": ["value", "previous", "diff", "pct", "ratio"]}}}]},
+    "compare": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["text", "shift", "time"], "properties": {"text": {"type": "string"}, "shift": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["unit", "n"], "properties": {"unit": {"type": "string", "enum": ["year", "month"]}, "n": {"type": "integer", "minimum": 1}}}]}, "time": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/time"}]}}}]},
+    "ratio": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["text", "kind", "shareOf"], "properties": {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["share", "divide"]}, "shareOf": {"type": ["string", "null"]}}}]},
+    "condition": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["text", "entity", "measure", "per", "outerAgg", "op", "value"], "properties": {"text": {"type": "string"}, "entity": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "measure": {"type": "object", "required": ["text", "field", "agg"], "properties": {"text": {"type": "string"}, "field": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "agg": {"type": ["string", "null"], "enum": ["sum", "avg", "min", "max", "count", "countDistinct", null]}}}, "per": {"type": ["string", "null"], "description": "ALANLAR'daki bir AlanAdı veya null"}, "outerAgg": {"type": ["string", "null"], "enum": ["avg", "sum", "min", "max", null]}, "op": {"type": "string", "enum": [">", ">=", "<", "<=", "="]}, "value": {"type": "number"}}}]},
+    "unresolved": {"type": "array", "items": {"type": "string"}}
   }
 }
 ```
@@ -286,7 +302,7 @@ Workflow aracının LLM node'unda "structured output" alanına girilecek şema.
 | `appId` | `{{state.appId}}` |
 | `terms` | `{{JSON.stringify(split.values)}}` (dizi olduğu gibi gönderilir) |
 
-Örnek 1 için servisin gerçek cevabı (mock uygulamada `demo-olay` ile denendi):
+Örnek 1'e benzer bir sorunun servis cevabı (mock uygulama `demo-olay`; oradaki alan adları `Takım`, `Statü`, `Olay No`):
 
 ```json
 [
@@ -298,14 +314,45 @@ Workflow aracının LLM node'unda "structured output" alanına girilecek şema.
 
 > `variants` verilmeseydi "tamamlanmış" → "Tamamlandı" eşleşmesi 86 puanla `fuzzy` dönerdi (yine bulunur ama "yaklaşık" notuyla). Varyantlar bu tür durum kelimelerini kesin eşleşmeye çevirir.
 
-**Planlayıcıya verilecek bağlam:** `split.measures`, `split.dimensions`, `split.time`, `split.sort`, match sonuçları (`results`) ve `metadata.fieldsText`. Planlayıcı:
+**Planlayıcıya verilecek bağlam:** `split` nesnesinin tamamı (`queryType`, `measures`, `dimensions`, `time`, `sort`, `compare`, `ratio`, `condition`), match sonuçları (`results`) ve `metadata.fieldsText`. Planlayıcı:
 
 - `measures[].field` null ise ALANLAR'dan seçer.
 - Her `matched` veya `fuzzy` değer için `{field, op:"in", values:[value]}` filtresi kurar, `negate:true` ise `op:"not_in"` kullanır.
 - `suggestedFilter` varsa ve kullanıcı ailenin tamamını kastediyorsa onu kullanır.
 - `time` nesnesini plan.time'a taşır (`time.field` null ise varsayılan tarih alanı kullanılır).
+- Sorgu tipi alanlarını aşağıdaki tabloya göre plana çevirir.
 
-**Örnek 1 için beklenen plan:**
+**Sorgu tipine göre split → plan eşlemesi** (plan alanları README'deki "Sorgu tipleri (queryType)" bölümündedir):
+
+| split | plan (`compile_and_run`) |
+|---|---|
+| `queryType` | `queryType` (aynen; tutarsızsa servis plan içeriğinden yeniden çıkarır) |
+| `dimensions[].field` + `timeGrain` | `dimensions: [{ "field": "Tarih", "timeGrain": "month" }]` (timeGrain null ise sadece alan adı) |
+| `sort {direction, topN, on}` | `sort: { "by": "measure", "index": 0, "direction", "on" }`, `limit: topN` |
+| `compare.shift` | `compare: { "shift": {unit, n}, "outputs": ["current","previous","diff","pct"] }` |
+| `compare.time` | `compare: { "time": { … } }` (shift yerine) |
+| `ratio.kind = "share"` | `ratio: { "kind": "share", "excludeFilterFields": [shareOf değerinin match sonucu alanı] }` (shareOf null ise `[]`) |
+| `ratio.kind = "divide"` | `ratio: { "kind": "divide", "numerator": 0, "denominator": 1 }` |
+| `condition` | `nested: { "inner": { "field": measure.field, "agg": measure.agg, "by": [entity, per] }, "outerAgg", "condition": { op, value } }` (per null ise `by: [entity]`, outerAgg verilmez) |
+
+Örnek: *"2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı"* split'i (bkz. ÖRNEKLER) şu plana çevrilir ve test uygulamasında **19** döner (test-app/test-sorulari.md, S18):
+
+```json
+{ "queryType": "nested", "time": { "type": "year", "year": 2026 },
+  "nested": { "inner": { "field": "IzinGun", "agg": "sum", "by": ["CalisanNo", "YilAy"] },
+              "outerAgg": "avg", "condition": { "op": ">", "value": 1 } } }
+```
+
+*"Geçen yıla göre olay sayısı en çok artan 3 ekip"*:
+
+```json
+{ "queryType": ["grouped", "timeCompare", "topN"],
+  "measures": [{ "field": "OlayNo", "agg": "countDistinct" }], "dimensions": ["Takim"],
+  "compare": { "shift": { "unit": "year", "n": 1 } },
+  "sort": { "by": "measure", "index": 0, "direction": "desc", "on": "diff" }, "limit": 3 }
+```
+
+**Örnek 1 için beklenen plan (demo-olay alan adlarıyla):**
 
 ```json
 {
@@ -333,4 +380,6 @@ Count({1<[Takım]={'Nolimit'}, [Statü]={'Tamamlandı'}, [Açılış Tarihi]={">
 - **fieldWord neden var?** Kullanıcının kendi kelimesi kaybolmasın diye. fieldHint null kaldığında ("departman") planlayıcı veya HumanInput adımı bu kelimeyle kullanıcıya "departman derken hangi alanı kastettiniz?" diye sorabilir.
 - **Örnek değerler (`ör=`)** ALANLAR'da göründüğü için LLM bazı değerlerin alanını tahmin edebilir. Tahmin edemese de sorun olmaz, `match_values` tüm boyut alanlarında arar.
 - **Yazım hatası düzeltme yasak:** LLM'in "nolmit" yazımını "Nolimit" olarak düzeltmesi bazen yanlış bir değere götürür. Düzeltmeyi fuzzy eşleştirme yapar ve skorunu döner.
-- **Test önerisi:** Gerçek kullanıcı sorularından 30-50 tanesini bu prompt'tan geçirip `values`, `time` ve `measures` alanlarını kontrol edin. Hatalı çıkanları bu dosyadaki ÖRNEKLER bölümüne ekleyin. Az sayıda iyi örnek, uzun kurallardan daha etkilidir.
+- **Karşılaştırmada güncel dönem:** "Geçen yıla göre artan" gibi güncel dönemi söylenmeyen sorularda `time` null kalır; servis bu durumda güncel dönem olarak YTD (yılbaşından bugüne) kullanır ve geçen yılın aynı dönemiyle karşılaştırır (yanıtta uyarı olarak belirtilir). Belirli bir dönem isteniyorsa kullanıcı söylemelidir ("bu yıl", "2026'da").
+- **"ekip" ve "Ekim":** Alan kelimeleri values'a girerse fuzzy eşleştirme "ekip" → Ay = Ekim gibi yanlış bir filtre üretebilir. Prompt bu yüzden alan kelimelerini fieldWord/dimension'a yönlendirir.
+- **Test önerisi:** test-app/test-sorulari.md'deki S1–S20 sorularını bu prompt'tan geçirip çıktıları ÖRNEKLER ile karşılaştırın, ardından gerçek kullanıcı sorularından 30-50 tanesini bu prompt'tan geçirip `values`, `time` ve `measures` alanlarını kontrol edin. Hatalı çıkanları bu dosyadaki ÖRNEKLER bölümüne ekleyin. Az sayıda iyi örnek, uzun kurallardan daha etkilidir.
