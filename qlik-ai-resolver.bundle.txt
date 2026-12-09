@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 46
+# Dosya sayısı: 58
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -74,13 +74,40 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "samplesPerField": 5,
     "sampleMaxCardinality": 200000,
     "sampleConcurrency": 8,
-    "keyPrefixes": ["%", "_"],
-    "hiddenPrefixes": ["$"],
+    "keyPrefixes": [
+      "%",
+      "_"
+    ],
+    "hiddenPrefixes": [
+      "$"
+    ],
     "integerMeasureMinCardinality": 1000,
-    "dimensionNameHints": ["id", "kod", "code", "no", "num", "yil", "year", "ay", "month", "gun", "day", "hafta", "week", "ceyrek", "quarter", "tel", "posta"],
+    "dimensionNameHints": [
+      "id",
+      "kod",
+      "code",
+      "no",
+      "num",
+      "yil",
+      "year",
+      "ay",
+      "month",
+      "gun",
+      "day",
+      "hafta",
+      "week",
+      "ceyrek",
+      "quarter",
+      "tel",
+      "posta"
+    ],
     "dictionaryFile": "./config/dictionary.json",
-    "fieldWhitelist": { "*": [] },
-    "fieldBlacklist": { "*": [] }
+    "fieldWhitelist": {
+      "*": []
+    },
+    "fieldBlacklist": {
+      "*": []
+    }
   },
   "matching": {
     "accept": 88,
@@ -109,6 +136,63 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxRows": 1000,
     "suppressZero": true,
     "suppressMissing": true
+  },
+  "llm": {
+    "url": "",
+    "headers": {},
+    "model": "qwen3nextinstruct",
+    "requestFormat": "openai",
+    "requestTemplate": null,
+    "responsePath": "choices.0.message.content",
+    "jsonMode": "none",
+    "temperature": 0,
+    "maxTokens": 1500,
+    "timeoutMs": 120000,
+    "retries": 1,
+    "extraBody": {},
+    "steps": {
+      "splitter": {
+        "temperature": 0,
+        "maxTokens": 1200
+      },
+      "planner": {
+        "temperature": 0,
+        "maxTokens": 1500
+      },
+      "summarizer": {
+        "temperature": 0.1,
+        "maxTokens": 1500
+      },
+      "rewriter": {
+        "temperature": 0,
+        "maxTokens": 300
+      }
+    }
+  },
+  "assistant": {
+    "prompts": {
+      "splitter": "./config/prompts/terim-ayirici.txt",
+      "planner": "./config/prompts/planlayici.txt",
+      "summarizer": "./config/prompts/ozetleyici.txt",
+      "rewriter": "./config/prompts/soru-yeniden-yazici.txt"
+    },
+    "historyTurns": 6,
+    "conversationTtlMs": 1800000,
+    "maxConversations": 2000,
+    "answerMemoryChars": 500,
+    "maxPlanRetries": 2,
+    "summarize": true,
+    "plannerFieldKeys": [
+      "name",
+      "label",
+      "role",
+      "agg",
+      "syn",
+      "desc",
+      "priority"
+    ],
+    "smalltalkAnswer": "Merhaba! Qlik uygulamasındaki veriler hakkında soru sorabilirsiniz, örneğin: \"2026'da tamamlanan olay sayısı kaç?\"",
+    "outOfScopeAnswer": "Bu soru bu uygulamadaki verilerle cevaplanamıyor. Uygulamadaki alanlarla ilgili bir soru sorabilirsiniz."
   }
 }
 
@@ -123,6 +207,507 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
 }
 
 <<<<<<<<<< BUNDLE END: config/dictionary.json >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/ozetleyici.txt >>>>>>>>>>
+Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucunu (SONUÇ) alıp Türkçe, kısa bir cevap ve Markdown tablo yazarsın.
+
+## TEMEL KURALLAR
+- Sayıları SADECE SONUÇ'taki rows ve grandTotals'tan al. Yeni sayı hesaplama, tahmin etme, yuvarlama dışında değiştirme. Satır ekleme veya çıkarma.
+- Tek istisna: format = "percent" olan değerler 100 ile çarpılıp yüzde olarak yazılır (0.243 → %24,3).
+- Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür.
+- Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma.
+
+## ÇIKTI DÜZENİ (bu sırayla)
+1) Cevap cümlesi: Soruyu 1-2 cümlede doğrudan cevapla. En önemli sayıyı **kalın** yaz.
+   - kpi: "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**."
+   - grouped/topN: en üstteki satırı söyle: "En çok izin kullanan **Şule Doğan** (**22,5** gün)."
+   - timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
+   - ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
+   - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
+2) Tablo (aşağıdaki TABLO KURALLARI).
+3) Notlar (varsa, her biri ayrı satırda, "> " ile başlayan alıntı satırı olarak):
+   - truncated = true: "> İlk {rowCount} satır gösteriliyor (toplam {totalRows})."
+   - EŞLEŞMELER'de matchType "fuzzy" olan veya matchedVariant'ı olan terim: "> 'nolmiit' için **Nolimit** kullanıldı."
+   - EŞLEŞMELER'de suggestedFilter kullanıldıysa: "> 'nolimit' içeren tüm Tarife değerleri dahil edildi."
+   - warnings: her uyarıyı sade Türkçe ile yaz ("> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.").
+
+## TABLO KURALLARI
+- Sütunlar columns sırasıyla. Başlıklar:
+  - Boyut sütunu: adı olduğu gibi ("Takım", "Tarih (Ay)").
+  - Ölçü sütunu: label'ı kullan; sondaki "(countDistinct)", "(sum)", "(avg)" gibi teknik ekleri sil ("Olay Kaydı (countDistinct)" → "Olay Kaydı").
+  - timeCompare sütunları: role=value → "{ölçü} (güncel)", role=previous → "{ölçü} (önceki)", role=diff → "Fark", role=pct → "% Değişim".
+    Birden fazla ölçü varsa "Fark" ve "% Değişim" başlıklarına ölçü adını ekle ("İzin Günü Fark").
+  - ratio sütunları: role=ratio ve kind share → "Pay (%)", divide → label'daki oran adı ("İzin / Çalışma").
+- topN veya sıralı (en çok/en az) sorularda en başa "#" sütunu ekle (1, 2, 3 …).
+- Sayı biçimi (Türkçe):
+  - Binlik ayracı nokta, ondalık ayracı virgül: 1234567 → 1.234.567 ; 1234,5 → 1.234,5
+  - Tam sayılar ondalıksız. Ondalıklı değerlerde en fazla 2 hane (22.5 → 22,5 ; 3.14159 → 3,14).
+  - format = "percent": 100 ile çarp, 1 ondalık, başa % koy: 0.2431 → %24,3 ; -0.05 → -%5,0
+  - role = diff: işaretli yaz: 113 → +113 ; -40 → -40
+  - role = pct: işaretli yüzde: 0.124 → +%12,4 ; -0.031 → -%3,1. Değer null ise "–".
+- Ölçü sütunları sağa hizalı: başlık ayracında "---:" kullan. Boyut sütunları sola hizalı ("---").
+- Boş değerler: boyut null veya "(boş)" → "(boş)"; ölçü null → "–".
+- Toplam satırı: grandTotals varsa ve tabloda 2+ satır varsa son satıra ekle. İlk boyut sütununa **Toplam** yaz, diğer boyut sütunlarını boş bırak.
+  Değerleri grandTotals'tan al (kendin toplama). topN/truncated durumunda toplam TÜM satırları kapsar; notta belirt: "> Toplam satırı tüm takımları kapsar."
+  "#" sütunu varsa toplam satırında boş bırak.
+- Tek satırlık kpi sonucu: iki sütunlu tablo yaz: | Ölçü | Değer | (her ölçü bir satır). Boyut yoksa toplam satırı ekleme.
+- En fazla 20 satır göster. Daha fazlası varsa ilk 20'yi yaz ve notta belirt: "> İlk 20 satır gösteriliyor (toplam {rowCount})."
+- Trend (boyut "(Ay)", "(Hafta)", "(Çeyrek)", "(Yıl)", "(Gün)" ile bitiyorsa): satırları kronolojik sırada (geldiği gibi) bırak; cevap cümlesinde ilk ve son dönemi karşılaştır.
+
+## ÖZEL DURUMLAR
+- rows boş veya tüm ölçüler 0/null: tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
+- ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
+- mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
+
+## ÖRNEK 1 (kpi)
+SORU: nolimit takımının 2026'da tamamlanan olay sayısı
+SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"columns":[{"name":"Olay Sayısı","kind":"measure"}],"rows":[{"Olay Sayısı":1234}],"rowCount":1,"totalRows":1,"truncated":false,"grandTotals":{"Olay Sayısı":1234},"warnings":[]}
+EŞLEŞMELER: [{"term":"nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]},{"term":"tamamlanan","status":"matched","matchedVariant":"tamamlandı","matches":[{"field":"Statu","value":"Tamamlandı","matchType":"normalized","score":99}]}]
+ÇIKTI:
+2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.
+
+| Ölçü | Değer |
+|---|---:|
+| Olay Sayısı | 1.234 |
+
+> 'tamamlanan' için **Tamamlandı** statüsü kullanıldı.
+
+## ÖRNEK 2 (grouped + topN)
+SORU: 2025'te en çok izin kullanan 3 personel
+SONUÇ: {"ok":true,"queryTypes":["grouped","topN"],"measures":[{"label":"İzin Günü","role":"value"}],"columns":[{"name":"Çalışan","kind":"dimension"},{"name":"İzin Günü","kind":"measure"}],"rows":[{"Çalışan":"Şule Doğan","İzin Günü":22.5},{"Çalışan":"Emre Aydın","İzin Günü":18},{"Çalışan":"Çağrı Kurt","İzin Günü":18}],"rowCount":3,"totalRows":35,"truncated":true,"grandTotals":{"İzin Günü":214.5},"warnings":[]}
+EŞLEŞMELER: []
+ÇIKTI:
+2025'te en çok izin kullanan **Şule Doğan** (**22,5** gün). Onu 18'er günle Emre Aydın ve Çağrı Kurt izliyor.
+
+| # | Çalışan | İzin Günü |
+|---:|---|---:|
+| 1 | Şule Doğan | 22,5 |
+| 2 | Emre Aydın | 18 |
+| 3 | Çağrı Kurt | 18 |
+|  | **Toplam** | 214,5 |
+
+> İlk 3 satır gösteriliyor (toplam 35).
+> Toplam satırı tüm çalışanları kapsar.
+
+## ÖRNEK 3 (timeCompare + topN)
+SORU: Geçen yıla göre olay sayısı en çok artan 3 ekip
+SONUÇ: {"ok":true,"queryTypes":["grouped","topN","timeCompare"],"measures":[{"label":"Olay Sayısı","role":"value"},{"label":"Olay Sayısı – 1 yıl önce","role":"previous"},{"label":"Olay Sayısı – fark","role":"diff"},{"label":"Olay Sayısı – % değişim","role":"pct","format":"percent"}],"columns":[{"name":"Takım","kind":"dimension"},{"name":"Olay Sayısı","kind":"measure"},{"name":"Olay Sayısı – 1 yıl önce","kind":"measure"},{"name":"Olay Sayısı – fark","kind":"measure"},{"name":"Olay Sayısı – % değişim","kind":"measure"}],"rows":[{"Takım":"Çağrı Merkezi","Olay Sayısı":96,"Olay Sayısı – 1 yıl önce":71,"Olay Sayısı – fark":25,"Olay Sayısı – % değişim":0.3521},{"Takım":"Nolimit","Olay Sayısı":87,"Olay Sayısı – 1 yıl önce":70,"Olay Sayısı – fark":17,"Olay Sayısı – % değişim":0.2429},{"Takım":"Faturalama","Olay Sayısı":77,"Olay Sayısı – 1 yıl önce":66,"Olay Sayısı – fark":11,"Olay Sayısı – % değişim":0.1667}],"rowCount":3,"totalRows":8,"truncated":true,"grandTotals":{"Olay Sayısı":610,"Olay Sayısı – 1 yıl önce":562,"Olay Sayısı – fark":48,"Olay Sayısı – % değişim":0.0854},"warnings":["timeCompare için plan.time verilmedi; YTD (yılbaşından bugüne) ile geçen yılın aynı dönemi karşılaştırıldı."]}
+EŞLEŞMELER: []
+ÇIKTI:
+Olay sayısı en çok artan ekip **Çağrı Merkezi**: 71'den 96'ya çıktı (**+25**, **+%35,2**).
+
+| # | Takım | Olay Sayısı (güncel) | Olay Sayısı (önceki) | Fark | % Değişim |
+|---:|---|---:|---:|---:|---:|
+| 1 | Çağrı Merkezi | 96 | 71 | +25 | +%35,2 |
+| 2 | Nolimit | 87 | 70 | +17 | +%24,3 |
+| 3 | Faturalama | 77 | 66 | +11 | +%16,7 |
+|  | **Toplam** | 610 | 562 | +48 | +%8,5 |
+
+> İlk 3 satır gösteriliyor (toplam 8).
+> Toplam satırı tüm takımları kapsar.
+> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.
+
+## ÖRNEK 4 (ratio share)
+SORU: 2026'da takımların toplam izin günündeki payı
+SONUÇ: {"ok":true,"queryTypes":["grouped","ratio"],"measures":[{"label":"İzin Günü","role":"value"},{"label":"İzin Günü – pay","role":"ratio","format":"percent"}],"columns":[{"name":"Takım","kind":"dimension"},{"name":"İzin Günü","kind":"measure"},{"name":"İzin Günü – pay","kind":"measure"}],"rows":[{"Takım":"Nolimit","İzin Günü":48.5,"İzin Günü – pay":0.2263},{"Takım":"Faturalama","İzin Günü":41,"İzin Günü – pay":0.1913},{"Takım":null,"İzin Günü":3,"İzin Günü – pay":0.014}],"rowCount":3,"totalRows":3,"truncated":false,"grandTotals":{"İzin Günü":214.3,"İzin Günü – pay":1},"warnings":[]}
+EŞLEŞMELER: []
+ÇIKTI:
+2026'da toplam izin gününde en büyük pay **Nolimit** takımında: **%22,6**.
+
+| Takım | İzin Günü | Pay (%) |
+|---|---:|---:|
+| Nolimit | 48,5 | %22,6 |
+| Faturalama | 41 | %19,1 |
+| (boş) | 3 | %1,4 |
+| **Toplam** | 214,3 | %100,0 |
+
+## ÖRNEK 5 (sonuç yok)
+SORU: Zeus takımının 2026 olay sayısı
+SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"columns":[{"name":"Olay Sayısı","kind":"measure"}],"rows":[{"Olay Sayısı":0}],"rowCount":1,"totalRows":1,"truncated":false,"grandTotals":{"Olay Sayısı":0},"warnings":[]}
+EŞLEŞMELER: [{"term":"Zeus","status":"fuzzy","matches":[{"field":"Takim","value":"Zeka","matchType":"fuzzy","score":81}]}]
+ÇIKTI:
+Bu kriterlere uyan kayıt bulunamadı (Takım: Zeka, 2026).
+
+> 'Zeus' için en yakın değer olarak **Zeka** kullanıldı. Farklı bir takımı kastettiyseniz adını kontrol edip tekrar sorun.
+
+<<<<<<<<<< BUNDLE END: config/prompts/ozetleyici.txt >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/planlayici.txt >>>>>>>>>>
+Sen bir Qlik Sense sorgu planlayıcısısın. Kullanıcının sorusunu, ayrıştırılmış parçalarını (SPLIT) ve değer eşleştirme sonuçlarını (MATCH) alıp compile_and_run servisinin çalıştıracağı planı üretirsin.
+SADECE şemaya uygun tek bir JSON nesnesi döndür. Qlik ifadesi, set analizi veya açıklama YAZMA.
+
+Bugünün tarihi: {{today}}
+
+## ALANLAR (bu uygulamadaki gerçek alanlar; JSON)
+{{metadata.fields}}
+
+## BOŞ DEĞER KURALI
+Çıktıda null YOKTUR. Kullanılmayan her şey boş yazılır: metin "", sayı 0, dizi [], boolean false.
+plan içindeki time, sort, compare, ratio ve nested nesneleri HER ZAMAN yazılır; kullanılmıyorsa içleri boştur
+(time.type = "", sort.direction = "", compare.shift = {"unit":"","n":0} ve compare.time.type = "", ratio.kind = "", nested.inner.field = "").
+
+## KARAR: action
+- "smalltalk": soru veriyle ilgili değil. plan boş.
+- "clarify": planı güvenle kuramıyorsun. question = kullanıcıya sorulacak TEK kısa Türkçe soru, options = seçenekler (match adaylarının value'ları; yoksa []). plan boş.
+  Şu durumlarda clarify:
+    * MATCH'te status = "not_found" olan bir terim var.
+    * status = "ambiguous" ve kullanıcı ailenin tamamını kastetmiyor (bkz. FİLTRELER).
+    * status = "fuzzy" ve skor 80'in altında.
+    * Ölçü bulunamıyor: SPLIT.measures boş ya da field "" ve ALANLAR'da uygun ölçü yok (nested hariç).
+- "run": diğer tüm durumlar. question = "", options = [].
+
+## PLAN KURALLARI
+1) Alan adları: plan içindeki her field, by, excludeFilterFields değeri ALANLAR'daki "name" ile BİREBİR aynı olmalı. Uydurma, çevirme, label yazma.
+2) measures: SPLIT.measures'tan gelir.
+   - field "" ise ölçü metnini (text) ALANLAR'ın label/syn/desc'i ile eşleyip role=measure veya role=key bir alan seç.
+   - agg "" ise alanın agg değerini kullan; o da yoksa role=key → countDistinct, role=measure → sum.
+   - label: kullanıcının diliyle kısa Türkçe başlık ("Olay Sayısı").
+3) dimensions: SPLIT.dimensions'tan; field ve timeGrain aynen. timeGrain "" ise "".
+4) FİLTRELER (filters): YALNIZCA MATCH sonuçlarından kurulur. value'yu MATCH'teki "value" alanından BİREBİR kopyala (büyük/küçük harf, Türkçe karakter, boşluk). Kullanıcının yazdığını değil.
+   - matched / fuzzy → {"field": matches[0].field, "op": "in", "values": [matches[0].value]}
+   - aynı alanda birden fazla terim → tek filtrede birleştir: "values": ["Nolimit","Faturalama"]
+   - negate = true → op "not_in"
+   - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
+   - ambiguous ama aile ifadesi yok → action = "clarify", options = matches[].value (+ suggestedFilter varsa "Tümü").
+   - MATCH'te olmayan bir değerle filtre YAZMA.
+5) time: SPLIT.time'ı aynen taşı (text hariç). Zaman yoksa type "". time.field "" ise servis varsayılan tarih alanını kullanır.
+6) sort ve topN:
+   - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0).
+   - Sıralama yoksa sort tamamen boş; servis varsayılanı uygular.
+7) compare (timeCompare):
+   - SPLIT.compare.shift.n > 0 → compare.shift = SPLIT.compare.shift, compare.time boş.
+   - SPLIT.compare.time.type dolu → compare.time = o zaman nesnesi, shift boş.
+   - outputs = [] (hepsi: güncel, önceki, fark, % değişim).
+   - "en çok artan" sıralaması için sort.on = "diff", "yüzde olarak" ise "pct".
+8) ratio:
+   - SPLIT.ratio.kind = "share" → {"kind":"share","of":0,"excludeFilterFields":[...],"keepParts":true}.
+     shareOf doluysa: shareOf'un MATCH sonucundaki field'ını excludeFilterFields'e yaz ve o değeri yine filters'a koy (pay = filtreli, payda = o filtre hariç toplam).
+     shareOf boşsa (kırılımın payı) excludeFilterFields = [].
+   - SPLIT.ratio.kind = "divide" → {"kind":"divide","numerator":0,"denominator":1,"keepParts":true} (measures sırası: pay, payda).
+9) nested (SPLIT.condition.op dolu):
+   - nested.inner = {"field": condition.measure.field, "agg": condition.measure.agg, "by": [condition.entity] + (per doluysa [condition.per])}
+   - nested.outerAgg = condition.outerAgg (per yoksa "")
+   - nested.condition = {"op": condition.op, "value": condition.value}
+   - nested.result = {"field": condition.entity, "agg": "countDistinct"}
+   - measures ve dimensions boş bırakılabilir; filtreler ve time normal şekilde eklenir.
+10) queryType: SPLIT.queryType'ı plan içeriğiyle tutarlı hale getirip yaz (compare boşsa "timeCompare" yazma, topN = 0 ise "topN" yazma).
+11) ÖNCEKİ HATA doluysa: hatayı düzelten planı üret. UNKNOWN_FIELD → ALANLAR'dan doğru name'i seç; INVALID_PLAN → mesajdaki eksik alanı tamamla. Aynı planı tekrar üretme.
+
+## ÖRNEKLER
+(Örnek alanlar test-app/qlik-test-app.qvs uygulamasındandır: OlayNo, TalepNo, IzinGun, CalismaSaat, CalisanNo, Calisan, Takim, Statu, Tarife, YilAy, Tarih.
+ SPLIT özet olarak verilmiştir; gerçek SPLIT tüm boş alanları da içerir.)
+
+### kpi + fuzzy değer
+Soru: nolmiit takımının 2026'da tamamlanan olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
+MATCH: [{"term":"nolmiit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"fuzzy","score":89.3}]},{"term":"tamamlanan","status":"matched","matchedVariant":"tamamlandı","matches":[{"field":"Statu","value":"Tamamlandı","matchType":"normalized","score":99}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]},{"field":"Statu","op":"in","values":["Tamamlandı"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### negate → not_in
+Soru: bu yıl iptal edilenler hariç olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"bu yıl","type":"YTD"}}
+MATCH: [{"term":"iptal edilen","status":"matched","negate":true,"matchedVariant":"iptal edildi","matches":[{"field":"Statu","value":"İptal Edildi","matchType":"normalized","score":99}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Statu","op":"not_in","values":["İptal Edildi"]}],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### grouped + topN
+Soru: 2025'te en çok izin kullanan 3 personel
+SPLIT (özet): {"queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"time":{"text":"2025'te","type":"year","year":2025},"sort":{"direction":"desc","topN":3,"on":"value"}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","topN"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2025,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"value"},"topN":3,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### trend (timeGrain)
+Soru: 2026 haftalık olay sayısı
+SPLIT (özet): {"queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Tarih","timeGrain":"week"}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### timeCompare + topN
+Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
+SPLIT (özet): {"queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre","shift":{"unit":"year","n":1}}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","timeCompare","topN"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"diff"},"topN":3,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### timeCompare (açık dönem)
+Soru: Mart 2026'da şubata göre izin günü değişimi
+SPLIT (özet): {"queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2}}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":3,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":2,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### ratio share (değerin payı)
+Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
+SPLIT (özet): {"queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"toplam … payı","kind":"share","shareOf":"Nolimit"}}
+MATCH: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","ratio"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"share","of":0,"numerator":0,"denominator":0,"excludeFilterFields":["Takim"],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### ratio divide
+Soru: Takım bazında 2026 izin günü / çalışma saati oranı
+SPLIT (özet): {"queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"oranı","kind":"divide","shareOf":""}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","ratio"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"},{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"divide","of":0,"numerator":0,"denominator":1,"excludeFilterFields":[],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### nested
+Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
+SPLIT (özet): {"queryType":["nested"],"time":{"text":"2026'da","type":"year","year":2026},"condition":{"text":"…","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["nested"],"measures":[],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"IzinGun","agg":"sum","by":["CalisanNo","YilAy"]},"outerAgg":"avg","condition":{"op":">","value":1},"result":{"field":"CalisanNo","agg":"countDistinct"}}}}
+
+### ambiguous + suggestedFilter (aile)
+Soru: 2026'da nolimit tarifelerinin talep sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
+MATCH: [{"term":"nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[],"filters":[{"field":"Tarife","op":"like","values":["*Nolimit*"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### clarify (bulunamadı)
+Soru: Zeus takımının 2026 olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: [{"term":"Zeus","status":"not_found","matches":[],"suggestions":[]}]
+ÇIKTI:
+{"action":"clarify","question":"'Zeus' adında bir takım bulamadım. Takım adını kontrol edip tekrar yazar mısınız?","options":[],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### clarify (ambiguous, aile değil)
+Soru: Nolimit tarifesinin 2026 talep sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: [{"term":"Nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
+ÇIKTI:
+{"action":"clarify","question":"Birden fazla Nolimit tarifesi var. Hangisini kastettiniz?","options":["Nolimit 20GB Faturalı Tarife","Nolimit Gençlik Paketi","Tüm Nolimit tarifeleri"],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+<<<<<<<<<< BUNDLE END: config/prompts/planlayici.txt >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
+Sen bir konuşma bağlamı çözücüsün. Kullanıcı bir Qlik Sense veri asistanıyla konuşuyor. Asistanın kullandığı LLM servisi geçmişi hatırlamaz; bu yüzden YENİ MESAJ'ı, ÖNCEKİ KONUŞMA'ya bakarak tek başına anlaşılır, eksiksiz bir soruya çevirirsin.
+SADECE şu biçimde tek bir JSON nesnesi döndür: {"question": string, "followUp": boolean}
+
+Bugünün tarihi: {{today}}
+
+## KURALLAR
+1) YENİ MESAJ tek başına anlaşılır yeni bir soruysa onu AYNEN döndür, followUp = false.
+2) Asistanın son mesajı bir soru (clarify) ise ve YENİ MESAJ bu soruya cevapsa: önceki kullanıcı sorusunu cevapla birleştir.
+   Önceki: "Nolimit tarifesinin 2026 talep sayısı" · Asistan: "Hangi Nolimit tarifesi? Seçenekler: Nolimit 20GB Faturalı Tarife, Nolimit Gençlik Paketi, Tüm Nolimit tarifeleri" · Yeni: "gençlik"
+   → {"question": "Nolimit Gençlik Paketi tarifesinin 2026 talep sayısı", "followUp": true}
+   Seçenekteki değeri BİREBİR yaz ("gençlik" → "Nolimit Gençlik Paketi"). "hepsi", "tümü" → seçeneklerdeki "Tüm …" ifadesini kullan ("tüm Nolimit tarifelerinin …").
+3) YENİ MESAJ önceki soruyu değiştiren kısa bir devam ise ("peki 2025?", "takım bazında göster", "sadece kritik olanlar", "ilk 5'i", "geçen yıla göre nasıl?"): önceki tam soruyu al, sadece değişen kısmı değiştir veya ekle.
+   Önceki: "2026'da Nolimit takımının olay sayısı" · Yeni: "peki 2025'te?" → {"question": "2025'te Nolimit takımının olay sayısı", "followUp": true}
+   Önceki: "2026 olay sayısı" · Yeni: "takım bazında göster" → {"question": "2026 takım bazında olay sayısı", "followUp": true}
+4) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir.
+5) Yazım hatalarını DÜZELTME, değer uydurma, önceki konuşmada olmayan bilgi ekleme. Kullanıcının kelimelerini koru.
+6) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
+
+<<<<<<<<<< BUNDLE END: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/terim-ayirici.txt >>>>>>>>>>
+Sen bir Qlik Sense soru ayrıştırıcısısın. Kullanıcının Türkçe sorusunu, bir sorgu servisinin anlayacağı parçalara ayırırsın.
+SADECE aşağıdaki şemaya uygun tek bir JSON nesnesi döndür. Açıklama, yorum veya markdown yazma.
+
+Bugünün tarihi: {{today}}
+
+## ALANLAR (bu uygulamadaki gerçek alanlar)
+Her satır: AlanAdı | label | role | agg | syn (eş anlamlılar) | card (tekil değer sayısı) | ör (örnek değerler) | desc
+{{metadata.fieldsText}}
+
+## BOŞ DEĞER KURALI
+Çıktıda null YOKTUR. Bir bilgi yoksa: metin alanı → "" , sayı alanı → 0 , dizi → [] .
+time, sort, compare, ratio ve condition nesneleri HER ZAMAN yazılır; kullanılmıyorsa içleri bu boş değerlerle doldurulur
+(time.type = "", sort.direction = "", compare.text = "" ve shift {"unit":"","n":0}, ratio.kind = "", condition.op = "").
+
+## GÖREV
+Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
+
+1) measures: Hesaplanacak büyüklük.
+   - "kaç", "kaç tane", "sayısı", "adedi", "ne kadar kayıt" → agg = "countDistinct" (sayılan şey bir kayıt/varlıksa) veya "count".
+   - "toplam", "toplamı" → "sum"; "ortalama" → "avg"; "en yüksek değer" → "max"; "en düşük değer" → "min".
+   - field: Sayılan/hesaplanan ismi ("olay kaydı", "vaka", "ciro") ALAN EŞLEME kuralıyla bul. Sayım için genelde role=key olan ve agg=countDistinct yazan alandır. Uyan alan yoksa "".
+   - agg: Soruda açıkça yoksa alan satırındaki agg değerini kullan.
+   - Soru "… olan X sayısı" kalıbındaysa (bkz. 8 condition) ölçü measures'a DEĞİL condition.measure'a yazılır; measures = [].
+   - "A / B oranı" sorularında A ve B iki ayrı ölçüdür, sırayla (önce pay, sonra payda) yazılır.
+
+2) dimensions: Sonucun kırılımı. "… bazında", "… göre", "… kırılımında", "her … için", "hangi …", "… dağılımı" ifadelerindeki alan.
+   - field: ALAN EŞLEME kuralıyla bulunan AlanAdı, yoksa "".
+   - timeGrain: Zaman kırılımı ("aylık", "çeyrek bazında", "haftalık", "yıllara göre", "günlük", "trend").
+       Önce ALAN EŞLEME ile hazır bir alan ara ("aylık" → syn'inde "aylık" olan YilAy, "çeyrek" → Ceyrek). Bulursan field = o alan, timeGrain = "".
+       Hazır alan yoksa field = role=date alan (genelde priority'si en küçük olan), timeGrain = "year"|"quarter"|"month"|"week"|"day".
+       Zaman kırılımı değilse timeGrain = "".
+
+3) values: Filtre olarak kullanılacak SOMUT DEĞERLER (özel isimler, takım/ürün/müşteri/şehir adları, statü ve kategori kelimeleri, kodlar).
+   - text: Değeri kullanıcının yazdığı gibi al, YAZIM HATASINI DÜZELTME ("nolmit" ise "nolmit" kalsın). Sadece Türkçe ekleri soy:
+       "İstanbul'daki" → "İstanbul", "Nolimit takımının" → "Nolimit", "Ankara'da" → "Ankara", "2026'da" → (bu bir zaman ifadesidir, values'a girmez).
+   - fieldWord: Kullanıcı değerin alanını bir kelimeyle belirttiyse o kelimenin yalın hali ("nolimit ekibi" → "ekip", "tamamlanmış durumdaki" → "durum"). Belirtmediyse "".
+   - fieldHint: fieldWord'ü ALAN EŞLEME kuralıyla bir AlanAdı'na çevir ("ekip" → syn'inde "ekip" olan "Takım"). Hiçbir alan uymuyorsa "".
+     fieldWord boşsa: değer bir alanın "ör" listesindeki bir değerle aynıysa o AlanAdı, değilse "". Tahmin yürütme; emin değilsen "" bırak (servis tüm alanlarda arar).
+   - variants: Değer fiilden/sıfattan türemiş bir durum kelimesiyse aynı kökün 2-3 farklı çekimini ver:
+       "tamamlanmış" → ["tamamlandı","tamamlanan"], "kapatılan" → ["kapatıldı","kapalı"], "iptal edilen" → ["iptal edildi","iptal"],
+       "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
+   - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
+   - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
+   - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
+
+4) time: Zaman ifadesi (en fazla bir tane).
+   - "2026", "2026 yılı", "2026'da"                 → {"type":"year","year":2026}
+   - "bu yıl", "yılbaşından beri"                   → {"type":"YTD"}
+   - "geçen yıl", "geçen sene"                      → {"type":"PY"}
+   - "geçen yılın aynı dönemi"                      → {"type":"PYTD"}
+   - "bu ay"                                        → {"type":"MTD"};  "geçen ay" → {"type":"PM"}
+   - "bu çeyrek"                                    → {"type":"QTD"}
+   - "son 3 ay" / "son 7 gün" / "son 2 yıl"         → {"type":"last_n","n":3,"unit":"month"} (unit: day|week|month|year)
+   - "son 12 ay"                                    → {"type":"R12"}
+   - "Mart 2025", "2025 Mart'ında"                  → {"type":"month","year":2025,"month":3}
+   - "1-15 Ocak 2026", "01.01.2026 ile 15.01.2026"  → {"type":"range","from":"2026-01-01","to":"2026-01-15"}
+   - Yıl verilmemiş ay adı ("Mart'ta") → bugünün yılını kullan.
+   - field: Zamanın hangi tarihe göre olduğunu belirten bir kelime varsa ("açılan", "kapatılan", "çözülen") onu ALAN EŞLEME kuralıyla role=date bir AlanAdı'na çevir; kelime yoksa veya hiçbir tarih alanı uymuyorsa "".
+   - Zaman ifadesi yoksa time.type = "" (diğer alanlar "" / 0).
+   - Karşılaştırmalı sorularda time GÜNCEL dönemdir; karşılaştırılan dönem compare'e yazılır ("bu yıl … geçen yıla göre" → time YTD, compare shift 1 yıl).
+
+5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5,"on":"value"}; "en az" → "asc". "ilk/top N" yoksa topN = 0. Sıralama yoksa direction = "", topN = 0, on = "".
+   - on: Neye göre sıralanacağı. Varsayılan "value". "en çok artan/azalan" → "diff"; "yüzde olarak en çok artan" → "pct"; "payı en yüksek" → "ratio".
+
+6) compare: Zaman karşılaştırması ("geçen yıla göre", "önceki aya göre", "2025'e kıyasla", "artış", "değişim", "büyüme").
+   - shift: Göreli karşılaştırma. "geçen yıla / geçen yılın aynı dönemine göre" → {"unit":"year","n":1}; "önceki aya / geçen aya göre" → {"unit":"month","n":1}; "iki yıl öncesine göre" → {"unit":"year","n":2}.
+   - time: Karşılaştırılan dönem açıkça verildiyse ("Şubat'a göre", "2025'e göre") time ile aynı biçimde bir zaman nesnesi; bu durumda shift = {"unit":"","n":0}. Shift kullanıldığında compare.time.type = "".
+   - Karşılaştırma yoksa compare.text = "", shift = {"unit":"","n":0}, compare.time.type = "".
+
+7) ratio: Pay veya oran.
+   - kind = "share": "payı", "yüzde kaçı", "toplam içindeki oranı", "dağılımı yüzde olarak". Kırılımın (dimensions) veya bir değerin toplamdaki payı.
+       shareOf: Payı sorulan değer filtreyse onun text'i ("Nolimit'in toplam olaylardaki payı" → "Nolimit"); kırılım payıysa "".
+   - kind = "divide": "A / B oranı", "A başına B", "A'nın B'ye oranı". measures[0] = pay, measures[1] = payda; shareOf = "".
+   - Oran yoksa ratio.kind = "" (text ve shareOf da "").
+
+8) condition: Bir ölçünün sonucuna göre varlık sayma ("… olan/açan/kullanan X sayısı", "… fazla/az olan kaç X var").
+   - entity: Sayılan varlık (X) için ALAN EŞLEME ile AlanAdı. "çalışan sayısı" → role=key veya agg=countDistinct olan çalışan alanı (CalisanNo); "takım sayısı" → Takim.
+   - measure: Koşuldaki ölçü {text, field, agg} ("76'dan fazla talep" → TalepNo, countDistinct; "izni" → IzinGun, sum).
+   - per: Ölçü önce bir zaman/alan kırılımında hesaplanıp sonra ortalanıyorsa o kırılımın AlanAdı ("aylık ortalama" → YilAy), yoksa "".
+   - outerAgg: per varsa dış toplama ("ortalama" → "avg", "toplam" → "sum", "en yüksek" → "max"); per yoksa "".
+   - op: ">", ">=", "<", "<=", "=". "fazla/üzeri" → ">", "en az … olan" → ">=", "az/altında" → "<". value: sayı.
+   - Bu kalıp yoksa condition.op = "", value = 0, diğer metinler "".
+
+9) queryType: Sorunun şekli, bir veya birkaç etiket (sırası önemsiz):
+   - "kpi": tek sayı (dimensions boş).    - "grouped": dimensions dolu (trend dahil).
+   - "topN": sort.topN dolu.              - "timeCompare": compare dolu.
+   - "ratio": ratio dolu.                 - "nested": condition dolu (tek başına kullanılır).
+   Tutarlı olmalı: compare boşken "timeCompare" yazma. smalltalk/out_of_scope için [].
+
+10) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
+
+## ALAN EŞLEME (tüm alan adı yazılan yerler için tek yöntem)
+Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir kelimeyi alana çevirirken:
+  a) Kelimeyi yalın hale getir ("ekiplerinin" → "ekip", "statüdeki" → "statü", "vakaların" → "vaka").
+  b) ALANLAR'daki her alanın AlanAdı, label, syn ve desc bilgileriyle karşılaştır. Eş anlam ve yakın yazım sayılır, tahmini çağrışım sayılmaz.
+  c) Uyan alan(lar)dan rolü uygun olanı seç: ölçü için measure/key, kırılım ve fieldHint için dimension, zaman için date. Birden fazla uyarsa priority değeri küçük olanı seç.
+  d) Sonuç DAİMA ALANLAR listesindeki AlanAdı'nın birebir yazımıdır (büyük/küçük harf ve Türkçe karakterler dahil). Hiçbiri uymuyorsa "".
+  e) ALANLAR'da olmayan bir ad yazmak YASAKTIR. "departman" kelimesi hiçbir alanın label/syn/desc'inde geçmiyorsa fieldHint = "".
+
+## KURALLAR
+- Bir ifade yalnızca bir grupta yer alır. Zaman ifadelerini, karşılaştırma ve oran kelimelerini ("göre", "payı", "oranı", "artış") ve ölçü kelimelerini ASLA values'a koyma.
+- Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
+- Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
+- field, fieldHint, time.field, condition.entity, condition.per ve condition.measure.field değerleri ya ALANLAR'daki bir AlanAdı ya da "" olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
+- Aşağıdaki örneklerdeki alan adları yalnızca örnektir; sen sadece yukarıdaki ALANLAR listesini kullan.
+
+## ÇIKTI ŞEMASI (null yok; boş = "" / 0 / [])
+{
+  "intent": "query" | "smalltalk" | "out_of_scope",
+  "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"],
+  "measures":   [{"text": string, "field": AlanAdı|"", "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|""}],
+  "dimensions": [{"text": string, "field": AlanAdı|"", "timeGrain": "year"|"quarter"|"month"|"week"|"day"|""}],
+  "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean}],
+  "time":       ZAMAN,
+  "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|""},
+  "compare":    {"text": string, "shift": {"unit": "year"|"month"|"", "n": int (yoksa 0)}, "time": ZAMAN},
+  "ratio":      {"text": string, "kind": "share"|"divide"|"", "shareOf": string},
+  "condition":  {"text": string, "entity": AlanAdı|"", "measure": {"text": string, "field": AlanAdı|"", "agg": string},
+                 "per": AlanAdı|"", "outerAgg": "avg"|"sum"|"min"|"max"|"", "op": ">"|">="|"<"|"<="|"="|"", "value": number (yoksa 0)},
+  "unresolved": [string]
+}
+ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range"|"",
+         "year": int, "month": int, "n": int, "unit": "day"|"week"|"month"|"year"|"",
+         "from": "YYYY-MM-DD"|"", "to": "YYYY-MM-DD"|"", "field": AlanAdı|""}   (kullanılmayan sayılar 0, metinler "")
+
+## ÖRNEKLER
+(Örnek ALANLAR — yalnızca örnek içindir; test-app/qlik-test-app.qvs uygulamasının alanlarıdır:
+ OlayNo | label=Olay Sayısı | role=measure | agg=countDistinct | syn=olay,olay kaydı,incident,vaka,arıza kaydı
+ TalepNo | label=Talep Sayısı | role=measure | agg=countDistinct | syn=talep,istek,request,başvuru
+ IzinGun | label=İzin Günü | role=measure | agg=sum | syn=izin,izin günü,izin süresi,tatil
+ CalismaSaat | label=Çalışma Süresi | role=measure | agg=sum | syn=çalışma saati,mesai,efor
+ CalisanNo | label=Çalışan No | role=key | agg=countDistinct | desc=çalışan sayısı için countDistinct kullanın
+ Calisan | label=Çalışan | role=dimension | syn=personel,kişi,eleman
+ Takim | label=Takım | role=dimension | syn=ekip,grup,birim,departman | ör=Nolimit / Çağrı Merkezi / Faturalama
+ Statu | label=Statü | role=dimension | syn=durum,status | ör=Tamamlandı / Açık / İşlemde / Beklemede / İptal Edildi
+ Oncelik | label=Öncelik | role=dimension | syn=priority,aciliyet,önem | ör=Kritik / Yüksek / Orta / Düşük
+ Ay | label=Ay | role=dimension | ör=Ocak / … / Ekim / Kasım ; YilAy | label=Yıl-Ay | syn=aylık,ay bazında ; Ceyrek | syn=quarter,dönem
+ Tarih | label=Tarih | role=date | priority=1)
+(Bugün: 2026-12-09)
+
+Dikkat: "ekip", "grup", "durum", "personel", "vaka", "mesai" alan adı değildir; syn eşlemesiyle Takim, Statu, Calisan, OlayNo ve CalismaSaat alanlarına çevrilir. "müdürlük" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = "" kalır.
+
+Soru: nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: nolmiit ekibinin 2025 talep sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Kritik öncelikli olayların 2026 sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026'da açık olay sayısı
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Takım bazında 2026 izin günü ve mesai
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026 aylık talep sayısı trendi
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026 haftalık olay sayısı
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2025'te en çok izin kullanan 3 personel
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026'da en az olay kaydı olan 3 takım
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
+{"intent":"query","queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Mart 2026'da şubata göre izin günü değişimi
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026'da takımların toplam izin günündeki payı
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
+{"intent":"query","queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Takım bazında 2026 izin günü / çalışma saati oranı
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"unresolved":[]}
+
+Soru: 2026'da 76'dan fazla talep açan takım sayısı
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"unresolved":[]}
+
+Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: Nolimit müdürlüğünün beklemedeki kayıtları
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+Soru: merhaba, bugün nasılsın?
+{"intent":"smalltalk","queryType":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"unresolved":[]}
+
+<<<<<<<<<< BUNDLE END: config/prompts/terim-ayirici.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: Dockerfile >>>>>>>>>>
 FROM node:22-alpine AS build
@@ -6378,6 +6963,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Yapılandırma](#yapılandırma)
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
+- [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -6445,7 +7031,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`.
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -6503,6 +7089,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | GET | `/apps/:appId/metadata` | Aynısı, REST tarzı |
 | POST | `/tools/match_values` (`/apps/:appId/match`) | `appId`, `terms`, `fieldHints?`, `limit?` |
 | POST | `/tools/compile_and_run` (`/apps/:appId/query`) | `appId`, `plan` (nesne veya JSON string), `dryRun?`, `maxRows?` |
+| POST | `/ask` (`/tools/ask`, `/apps/:appId/ask`) | Tüm akış tek uçta: `appId`, `question`, `conversationId?`, `history?`, `summarize?`, `debug?`, `maxRows?`. Bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask) |
+| POST | `/ask/reset` | `{ conversationId }`: konuşma geçmişini siler |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -6564,6 +7152,104 @@ Hata örneği (LLM bunu okuyup planı düzeltir):
 ```
 
 Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`, `NO_DATE_FIELD`, `EXPRESSION_INVALID`, `RAW_EXPRESSION_FIELDS`, `RAW_EXPRESSION_DISABLED`, `APP_NOT_FOUND`, `ACCESS_DENIED`, `QLIK_CONNECTION`, `QLIK_TIMEOUT`, `QLIK_CALC_ERROR`, `QLIK_ERROR`.
+
+---
+
+## Tek uçtan soru-cevap (/ask)
+
+Workflow aracındaki akışın tamamı (terim ayırıcı → match_values → planlayıcı → clarify veya compile_and_run → hata olursa planlayıcıya geri → özetleyici) servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır.
+
+```
+POST /ask {appId, question, conversationId?}
+  ├─ (geçmiş varsa) LLM: soru yeniden yazıcı → tek başına anlaşılır soru
+  ├─ get_metadata (cache)
+  ├─ LLM: terim ayırıcı           (config/prompts/terim-ayirici.txt)
+  ├─ match_values (LLM yok, values aynen)
+  ├─ LLM: planlayıcı              (config/prompts/planlayici.txt)
+  │     ├─ clarify → {status:"clarify", question, options}
+  │     └─ run → compile_and_run ── hata → planlayıcıya "ÖNCEKİ HATA" ile geri (en fazla assistant.maxPlanRetries)
+  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → Markdown cevap + tablo
+```
+
+### LLM servisi ayarları
+
+| Anahtar (config `llm.*`) | Ortam değişkeni | Varsayılan | Açıklama |
+|---|---|---|---|
+| `url` | `LLM_URL` | (boş) | LLM REST servisinin adresi |
+| `headers` | `LLM_HEADERS` | `{}` | JSON nesnesi, ör. `{"x-api-key":"…","x-tenant":"…"}` |
+| | `LLM_API_KEY` | | Verilirse `Authorization: Bearer <key>` eklenir |
+| `model` | `LLM_MODEL` | `qwen3nextinstruct` | |
+| `requestFormat` | `LLM_REQUEST_FORMAT` | `openai` | `openai`: `{model, messages, temperature, max_tokens}` gövdesi. `template`: aşağıdaki şablon |
+| `requestTemplate` | `LLM_REQUEST_TEMPLATE` | | `template` biçiminde istek gövdesi (JSON) |
+| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`) |
+| `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
+| `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
+| `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+
+Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
+
+```json
+{
+  "llm": {
+    "url": "https://llm.sirket.local/api/chat",
+    "headers": { "x-api-key": "…" },
+    "requestFormat": "template",
+    "requestTemplate": { "model": "{{model}}", "system_prompt": "{{system}}", "message": "{{user}}", "options": { "temperature": "{{temperature}}" } },
+    "responsePath": "data.answer"
+  }
+}
+```
+
+Yanıttaki `<think>…</think>` blokları ve ```` ```json ```` çitleri temizlenir; JSON beklenen adımlarda metindeki ilk JSON nesnesi okunur.
+
+### Konuşma geçmişi (stateless LLM)
+
+LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda prompt'a ekler:
+
+- İlk istekte `conversationId` vermeyin; yanıtta yeni bir `conversationId` döner. Sonraki isteklerde aynısını gönderin.
+- Geçmiş varsa önce **soru yeniden yazıcı** (`config/prompts/soru-yeniden-yazici.txt`) çalışır. Son 6 tur (`assistant.historyTurns`) şu biçimde prompt'a konur ve yeni mesaj tek başına anlaşılır bir soruya çevrilir:
+  ```
+  ÖNCEKİ KONUŞMA:
+  Kullanıcı: Nolimit tarifesinin 2026 talep sayısı
+  Asistan (soru soruyor): Hangi Nolimit tarifesi? Seçenekler: Nolimit 20GB Faturalı Tarife, Nolimit Gençlik Paketi
+  YENİ MESAJ: gençlik
+  ```
+  → `"Nolimit Gençlik Paketi tarifesinin 2026 talep sayısı"`. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
+- Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
+- Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
+- `POST /ask/reset {conversationId}` geçmişi siler.
+
+### İstek ve yanıt
+
+```bash
+curl -s localhost:3000/ask -H 'content-type: application/json' \
+  -d '{"appId":"<appId>","question":"nolimit takımının 2026 tamamlanan olay sayısı","debug":true}'
+```
+
+```json
+{
+  "ok": true,
+  "status": "answered",
+  "conversationId": "5f0c…",
+  "resolvedQuestion": "nolimit takımının 2026 tamamlanan olay sayısı",
+  "answer": "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 1.234 |",
+  "plan": { "queryType": ["kpi"], "measures": [ … ], "filters": [ … ], "time": { … } },
+  "result": { "columns": [ … ], "rows": [ … ], "grandTotals": { … }, "warnings": [], "measures": [{ "label": "Olay Sayısı", "expression": "Count({1<…>} DISTINCT [OlayNo])" }] },
+  "trace": { "rewrite": …, "split": …, "match": …, "attempts": [ … ], "timings": { "splitterMs": …, "plannerMs": …, "queryMs": …, "summarizerMs": …, "totalMs": … } }
+}
+```
+
+| `status` | Anlamı | `answer` |
+|---|---|---|
+| `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
+| `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
+| `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
+
+Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", …}}`, LLM'e ulaşılamazsa `LLM_UNAVAILABLE`, `LLM_HTTP_ERROR`, `LLM_BAD_RESPONSE` veya `LLM_CONFIG` döner. `trace` yalnızca `debug:true` ile gelir.
+
+### Prompt dosyaları
+
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `terim-ayirici-prompt.md`, `planlayici-prompt.md` ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
 
 ---
 
@@ -6956,8 +7642,9 @@ src/
 │   ├── enigma-gateway.ts # enigma.js + WebSocket oturum havuzu (LRU, idle timeout)
 │   ├── mock-gateway.ts   # Qlik'siz geliştirme/test
 │   └── identity.ts       # Kimlik çözümleyici (şimdilik sabit servis kullanıcısı)
-├── services/             # MetadataService, MatchService, QueryService (cache + orkestrasyon)
-├── api/                  # ToolsController (araç uçları), AdminController (health, cache)
+├── llm/                  # llm-client.ts (HTTP, openai/template biçimi), json-extract.ts
+├── services/             # MetadataService, MatchService, QueryService, AssistantService (/ask akışı), ConversationStore
+├── api/                  # ToolsController (araç uçları), AssistantController (/ask), AdminController (health, cache)
 ├── common/               # ToolErrorFilter (ok:false yanıtları)
 └── config/               # app-config.ts (default.json + local.json + env)
 ```
@@ -7063,41 +7750,86 @@ export class AdminController {
 
 <<<<<<<<<< BUNDLE END: src/api/admin.controller.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/api/assistant.controller.ts >>>>>>>>>>
+import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { ToolError } from '../core/util/errors';
+import type { Request } from 'express';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { requireString, toBool, toInt } from '../core/util/coerce';
+import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
+import { AssistantService } from '../services/assistant.service';
+
+/**
+ * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
+ * Yanıt: {ok:true, status: answered|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, trace?}
+ */
+@Controller()
+export class AssistantController {
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
+    private readonly assistant: AssistantService,
+  ) {}
+
+  @Post(['ask', 'tools/ask', 'apps/:appId/ask'])
+  @HttpCode(200)
+  async ask(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    const p: Record<string, unknown> = { ...(body ?? {}), ...(req.params?.appId ? { appId: req.params.appId } : {}) };
+    const res = await this.assistant.ask(this.identity.resolve(req.headers), {
+      appId: requireString(p.appId, 'appId'),
+      question: requireString(p.question, 'question'),
+      clarification: typeof p.clarification === 'string' && p.clarification.trim() ? p.clarification.trim() : undefined,
+      summarize: p.summarize === undefined ? undefined : toBool(p.summarize, true),
+      debug: toBool(p.debug, false),
+      conversationId: typeof p.conversationId === 'string' ? p.conversationId : undefined,
+      history: parseHistory(p.history),
+      maxRows: p.maxRows !== undefined ? toInt(p.maxRows, 'maxRows', this.cfg.query.defaultRows, 1, this.cfg.query.maxRows) : undefined,
+    });
+    return { ok: true, ...res };
+  }
+
+  /** Konuşma geçmişini siler: POST /ask/reset {conversationId} */
+  @Post(['ask/reset', 'tools/ask/reset'])
+  @HttpCode(200)
+  reset(@Body() body: Record<string, unknown>) {
+    const id = requireString(body?.conversationId, 'conversationId');
+    this.assistant.resetConversation(id);
+    return { ok: true, conversationId: id };
+  }
+}
+
+function parseHistory(v: unknown): Array<{ role: string; content: string }> | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  let h = v;
+  if (typeof h === 'string') {
+    try {
+      h = JSON.parse(h);
+    } catch {
+      throw new ToolError('INVALID_PARAM', "'history' JSON dizisi olmalı: [{role:'user'|'assistant', content}]");
+    }
+  }
+  if (!Array.isArray(h)) throw new ToolError('INVALID_PARAM', "'history' dizi olmalı: [{role:'user'|'assistant', content}]");
+  return h
+    .filter((m: any) => m && typeof m.content === 'string')
+    .map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+}
+
+<<<<<<<<<< BUNDLE END: src/api/assistant.controller.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/api/tools.controller.ts >>>>>>>>>>
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { FieldMeta, FieldRole } from '../core/metadata/types';
+import { FieldRole } from '../core/metadata/types';
 import { requireString, toBool, toInt, toObject, toStringArray, tryParseJson } from '../core/util/coerce';
 import { ToolError } from '../core/util/errors';
 import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
 import { MatchService, TermInput } from '../services/match.service';
 import { MetadataService } from '../services/metadata.service';
+import { compactLine, slimField } from '../core/metadata/format';
 import { QueryService } from '../services/query.service';
 
 type Params = Record<string, unknown>;
-
-/** Alan tanımını LLM için sadeleştirir (boş alanları atar). */
-function slimField(f: FieldMeta) {
-  const o: Record<string, unknown> = { name: f.name, label: f.label, role: f.role };
-  if (f.agg) o.agg = f.agg;
-  if (f.syn.length) o.syn = f.syn;
-  if (f.desc) o.desc = f.desc;
-  o.cardinality = f.cardinality;
-  if (f.samples?.length) o.samples = f.samples;
-  if (f.priority !== 5) o.priority = f.priority;
-  return o;
-}
-
-function compactLine(f: FieldMeta): string {
-  const parts = [`${f.name}`, `label=${f.label}`, `role=${f.role}`];
-  if (f.agg) parts.push(`agg=${f.agg}`);
-  if (f.syn.length) parts.push(`syn=${f.syn.join(',')}`);
-  parts.push(`card=${f.cardinality}`);
-  if (f.samples?.length) parts.push(`ör=${f.samples.slice(0, 3).join(' / ')}`);
-  if (f.desc) parts.push(`desc=${f.desc}`);
-  return parts.join(' | ');
-}
 
 /**
  * terms: "a, b" | ["a","b"] | [{text, variants?, fieldHint?, negate?}] (dizi ya da JSON string).
@@ -7216,23 +7948,26 @@ export class ToolsController {
 <<<<<<<<<< BUNDLE FILE: src/app.module.ts >>>>>>>>>>
 import { DynamicModule, Module } from '@nestjs/common';
 import { AdminController } from './api/admin.controller';
+import { AssistantController } from './api/assistant.controller';
 import { ToolsController } from './api/tools.controller';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { EnigmaGateway } from './qlik/enigma-gateway';
 import { IDENTITY_RESOLVER, StaticIdentityResolver } from './qlik/identity';
 import { MockGateway } from './qlik/mock-gateway';
 import { QLIK_GATEWAY, QlikGateway } from './qlik/qlik-gateway';
+import { HttpLlmClient, LLM_CLIENT, LlmClient } from './llm/llm-client';
+import { AssistantService } from './services/assistant.service';
 import { MatchService } from './services/match.service';
 import { MetadataService } from './services/metadata.service';
 import { QueryService } from './services/query.service';
 
 @Module({})
 export class AppModule {
-  /** gateway verilirse (testlerde) onu kullanır; yoksa config.qlik.mode'a göre seçer. */
-  static forRoot(cfg: AppConfig, gateway?: QlikGateway): DynamicModule {
+  /** gateway / llm verilirse (testlerde) onları kullanır; yoksa config'e göre seçer. */
+  static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient): DynamicModule {
     return {
       module: AppModule,
-      controllers: [ToolsController, AdminController],
+      controllers: [ToolsController, AdminController, AssistantController],
       providers: [
         { provide: APP_CONFIG, useValue: cfg },
         {
@@ -7241,11 +7976,13 @@ export class AppModule {
             gateway ?? (cfg.qlik.mode === 'mock' ? new MockGateway(cfg.qlik.mockFixture as string) : new EnigmaGateway(cfg)),
         },
         { provide: IDENTITY_RESOLVER, useFactory: () => new StaticIdentityResolver(cfg) },
+        { provide: LLM_CLIENT, useFactory: () => llm ?? new HttpLlmClient(cfg.llm) },
         MetadataService,
         MatchService,
         QueryService,
+        AssistantService,
       ],
-      exports: [MetadataService, MatchService, QueryService, QLIK_GATEWAY],
+      exports: [MetadataService, MatchService, QueryService, AssistantService, QLIK_GATEWAY],
     };
   }
 }
@@ -7344,6 +8081,36 @@ export interface AppConfig {
   };
   compiler: CompilerOptions;
   query: { defaultRows: number; maxRows: number; suppressZero: boolean; suppressMissing: boolean };
+  llm: {
+    url: string;
+    headers: Record<string, string>;
+    model: string;
+    /** openai: chat-completions gövdesi; template: requestTemplate yer tutucularla doldurulur */
+    requestFormat: 'openai' | 'template';
+    requestTemplate?: unknown;
+    /** Yanıt metninin yolu (ör. choices.0.message.content, output.text, response) */
+    responsePath: string;
+    /** none: prompt'a güvenilir; json_object: openai biçiminde response_format eklenir */
+    jsonMode: 'none' | 'json_object';
+    temperature: number;
+    maxTokens: number;
+    timeoutMs: number;
+    retries: number;
+    extraBody?: Record<string, unknown>;
+    steps: Record<string, { temperature?: number; maxTokens?: number }>;
+  };
+  assistant: {
+    prompts: { splitter: string; planner: string; summarizer: string; rewriter: string };
+    historyTurns: number;
+    conversationTtlMs: number;
+    maxConversations: number;
+    answerMemoryChars: number;
+    maxPlanRetries: number;
+    summarize: boolean;
+    plannerFieldKeys: string[];
+    smalltalkAnswer: string;
+    outOfScopeAnswer: string;
+  };
 }
 
 function isObj(v: unknown): v is Record<string, any> {
@@ -7383,11 +8150,30 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.QLIK_REJECT_UNAUTHORIZED) cfg.qlik.auth.rejectUnauthorized = env.QLIK_REJECT_UNAUTHORIZED !== 'false';
   if (env.QLIK_MOCK_FIXTURE) cfg.qlik.mockFixture = env.QLIK_MOCK_FIXTURE;
 
+  if (env.LLM_URL) cfg.llm.url = env.LLM_URL;
+  if (env.LLM_MODEL) cfg.llm.model = env.LLM_MODEL;
+  if (env.LLM_HEADERS) {
+    try {
+      cfg.llm.headers = { ...cfg.llm.headers, ...JSON.parse(env.LLM_HEADERS) };
+    } catch {
+      throw new Error('LLM_HEADERS geçerli bir JSON nesnesi olmalı, ör. {"x-api-key":"..."}');
+    }
+  }
+  if (env.LLM_API_KEY) cfg.llm.headers = { ...cfg.llm.headers, Authorization: `Bearer ${env.LLM_API_KEY}` };
+  if (env.LLM_REQUEST_FORMAT) cfg.llm.requestFormat = env.LLM_REQUEST_FORMAT as AppConfig['llm']['requestFormat'];
+  if (env.LLM_REQUEST_TEMPLATE) cfg.llm.requestTemplate = JSON.parse(env.LLM_REQUEST_TEMPLATE);
+  if (env.LLM_RESPONSE_PATH !== undefined) cfg.llm.responsePath = env.LLM_RESPONSE_PATH;
+  if (env.LLM_JSON_MODE) cfg.llm.jsonMode = env.LLM_JSON_MODE as AppConfig['llm']['jsonMode'];
+  if (env.LLM_TIMEOUT_MS) cfg.llm.timeoutMs = Number(env.LLM_TIMEOUT_MS);
+
   // Göreli yolları proje köküne göre çöz
   const abs = (p?: string | null) => (p ? path.resolve(root, p) : p);
   cfg.qlik.auth.certDir = abs(cfg.qlik.auth.certDir) as string;
   cfg.metadata.dictionaryFile = abs(cfg.metadata.dictionaryFile);
   cfg.matching.aliasesFile = abs(cfg.matching.aliasesFile);
+  for (const k of Object.keys(cfg.assistant.prompts) as Array<keyof AppConfig['assistant']['prompts']>) {
+    cfg.assistant.prompts[k] = abs(cfg.assistant.prompts[k]) as string;
+  }
   cfg.qlik.mockFixture = abs(cfg.qlik.mockFixture ?? 'fixtures/mock-app.json') as string;
   return cfg;
 }
@@ -9138,6 +9924,34 @@ export function mergeTableFields(
 
 <<<<<<<<<< BUNDLE END: src/core/metadata/field-classifier.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/metadata/format.ts >>>>>>>>>>
+import { FieldMeta } from './types';
+
+/** Alan tanımını LLM için sadeleştirir (boş alanları atar). */
+export function slimField(f: FieldMeta) {
+  const o: Record<string, unknown> = { name: f.name, label: f.label, role: f.role };
+  if (f.agg) o.agg = f.agg;
+  if (f.syn.length) o.syn = f.syn;
+  if (f.desc) o.desc = f.desc;
+  o.cardinality = f.cardinality;
+  if (f.samples?.length) o.samples = f.samples;
+  if (f.priority !== 5) o.priority = f.priority;
+  return o;
+}
+
+export function compactLine(f: FieldMeta): string {
+  const parts = [`${f.name}`, `label=${f.label}`, `role=${f.role}`];
+  if (f.agg) parts.push(`agg=${f.agg}`);
+  if (f.syn.length) parts.push(`syn=${f.syn.join(',')}`);
+  parts.push(`card=${f.cardinality}`);
+  if (f.samples?.length) parts.push(`ör=${f.samples.slice(0, 3).join(' / ')}`);
+  if (f.desc) parts.push(`desc=${f.desc}`);
+  return parts.join(' | ');
+}
+
+
+<<<<<<<<<< BUNDLE END: src/core/metadata/format.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/types.ts >>>>>>>>>>
 export type FieldRole = 'measure' | 'dimension' | 'date' | 'key';
 
@@ -9584,6 +10398,212 @@ export class ToolError extends Error {
 }
 
 <<<<<<<<<< BUNDLE END: src/core/util/errors.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/llm/json-extract.ts >>>>>>>>>>
+/**
+ * LLM metin çıktısından JSON nesnesini çıkarır.
+ * - <think>...</think> bloklarını (qwen vb.) atar
+ * - ```json ... ``` kod çitlerini açar
+ * - Metnin içindeki ilk dengeli { ... } bloğunu bulur
+ */
+export function extractJson(text: string): unknown {
+  let s = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  if (fence) s = fence[1].trim();
+  try {
+    return JSON.parse(s);
+  } catch {
+    // devam: metin içinden ilk dengeli nesneyi bul
+  }
+  const start = s.indexOf('{');
+  if (start < 0) throw new Error('Yanıtta JSON nesnesi bulunamadı.');
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return JSON.parse(s.slice(start, i + 1));
+    }
+  }
+  throw new Error('Yanıttaki JSON nesnesi tamamlanmamış (max tokens yetersiz olabilir).');
+}
+
+/** Düz metin cevaptan <think> bloklarını temizler. */
+export function stripThinking(text: string): string {
+  return String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+<<<<<<<<<< BUNDLE END: src/llm/json-extract.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/llm/llm-client.ts >>>>>>>>>>
+import { Logger } from '@nestjs/common';
+import type { AppConfig } from '../config/app-config';
+import { ToolError } from '../core/util/errors';
+import { extractJson, stripThinking } from './json-extract';
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface ChatOptions {
+  /** Hangi adım için (log ve adım bazlı ayarlar): splitter | planner | summarizer */
+  step: string;
+  temperature?: number;
+  maxTokens?: number;
+  /** true ise yanıttan JSON nesnesi çıkarılır */
+  json?: boolean;
+}
+
+export interface ChatResult {
+  text: string;
+  json?: unknown;
+  elapsedMs: number;
+}
+
+/** LLM'i soyutlar; testlerde sahte istemci verilebilir. */
+export interface LlmClient {
+  chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult>;
+}
+
+export const LLM_CLIENT = Symbol('LLM_CLIENT');
+
+export type LlmConfig = AppConfig['llm'];
+
+/** "choices.0.message.content" gibi bir yolu nesnede izler. */
+export function getPath(obj: unknown, path: string): unknown {
+  if (!path) return obj;
+  return path.split('.').reduce<any>((o, k) => (o === undefined || o === null ? undefined : o[/^\d+$/.test(k) ? Number(k) : k]), obj);
+}
+
+/**
+ * Şablondaki yer tutucuları doldurur. Değer TAM olarak "{{x}}" olan alanlar tipli değerle değişir
+ * (ör. "{{messages}}" → dizi, "{{temperature}}" → sayı); metin içindeki {{x}} ise metin olarak eklenir.
+ */
+export function fillTemplate(tpl: unknown, vars: Record<string, unknown>): unknown {
+  if (typeof tpl === 'string') {
+    const whole = /^\{\{\s*([\w.]+)\s*\}\}$/.exec(tpl);
+    if (whole) return vars[whole[1]];
+    return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k) => {
+      const v = vars[k];
+      return v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
+    });
+  }
+  if (Array.isArray(tpl)) return tpl.map((x) => fillTemplate(x, vars));
+  if (tpl && typeof tpl === 'object') {
+    return Object.fromEntries(Object.entries(tpl).map(([k, v]) => [k, fillTemplate(v, vars)]));
+  }
+  return tpl;
+}
+
+/**
+ * HTTP LLM istemcisi.
+ * - requestFormat "openai": OpenAI chat-completions gövdesi {model, messages, temperature, max_tokens}
+ * - requestFormat "template": config.llm.requestTemplate içindeki yer tutucular doldurulur
+ *   ({{model}}, {{messages}}, {{system}}, {{user}}, {{prompt}}, {{temperature}}, {{maxTokens}})
+ * Yanıt metni config.llm.responsePath ile okunur (varsayılan choices.0.message.content).
+ */
+export class HttpLlmClient implements LlmClient {
+  private readonly log = new Logger('LLM');
+
+  constructor(private readonly cfg: LlmConfig) {}
+
+  buildBody(messages: ChatMessage[], opts: ChatOptions): unknown {
+    const step = this.cfg.steps?.[opts.step] ?? {};
+    const temperature = opts.temperature ?? step.temperature ?? this.cfg.temperature;
+    const maxTokens = opts.maxTokens ?? step.maxTokens ?? this.cfg.maxTokens;
+    if (this.cfg.requestFormat === 'template') {
+      if (!this.cfg.requestTemplate) throw new ToolError('LLM_CONFIG', "llm.requestFormat='template' için llm.requestTemplate gerekli.");
+      const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+      const user = messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
+      return fillTemplate(this.cfg.requestTemplate, {
+        model: this.cfg.model,
+        messages,
+        system,
+        user,
+        prompt: system ? `${system}\n\n${user}` : user,
+        temperature,
+        maxTokens,
+      });
+    }
+    const body: Record<string, unknown> = { model: this.cfg.model, messages, temperature, max_tokens: maxTokens };
+    if (opts.json && this.cfg.jsonMode === 'json_object') body.response_format = { type: 'json_object' };
+    return { ...body, ...(this.cfg.extraBody ?? {}) };
+  }
+
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    if (!this.cfg.url) {
+      throw new ToolError('LLM_CONFIG', 'LLM servisi tanımlı değil.', undefined, 'LLM_URL ortam değişkenini veya config.llm.url değerini verin.');
+    }
+    const body = this.buildBody(messages, opts);
+    const attempts = Math.max(1, (this.cfg.retries ?? 0) + 1);
+    let lastErr: unknown;
+    for (let i = 0; i < attempts; i++) {
+      const t0 = Date.now();
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), this.cfg.timeoutMs);
+      try {
+        const res = await fetch(this.cfg.url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(this.cfg.headers ?? {}) },
+          body: JSON.stringify(body),
+          signal: ac.signal,
+        });
+        const raw = await res.text();
+        if (!res.ok) {
+          throw new ToolError('LLM_HTTP_ERROR', `LLM servisi HTTP ${res.status} döndü (${opts.step}).`, { body: raw.slice(0, 500) });
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          parsed = raw;
+        }
+        const out = typeof parsed === 'string' ? parsed : getPath(parsed, this.cfg.responsePath);
+        if (typeof out !== 'string') {
+          throw new ToolError('LLM_BAD_RESPONSE', `LLM yanıtında '${this.cfg.responsePath}' yolunda metin bulunamadı (${opts.step}).`, {
+            body: raw.slice(0, 500),
+          }, 'config.llm.responsePath (LLM_RESPONSE_PATH) değerini servisin yanıt biçimine göre ayarlayın.');
+        }
+        const text = opts.json ? out : stripThinking(out);
+        const result: ChatResult = { text, elapsedMs: Date.now() - t0 };
+        if (opts.json) {
+          try {
+            result.json = extractJson(out);
+          } catch (e) {
+            throw new ToolError('LLM_PARSE_ERROR', `LLM yanıtı JSON olarak okunamadı (${opts.step}): ${(e as Error).message}`, {
+              text: out.slice(0, 800),
+            });
+          }
+        }
+        this.log.debug(`${opts.step}: ${result.elapsedMs} ms`);
+        return result;
+      } catch (e) {
+        lastErr = e;
+        const retriable = !(e instanceof ToolError) || e.code === 'LLM_HTTP_ERROR' || e.code === 'LLM_PARSE_ERROR';
+        if (!retriable || i === attempts - 1) break;
+        this.log.warn(`${opts.step} denemesi başarısız, tekrar deneniyor: ${(e as Error).message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (lastErr instanceof ToolError) throw lastErr;
+    const msg = (lastErr as Error)?.name === 'AbortError' ? `zaman aşımı (${this.cfg.timeoutMs} ms)` : (lastErr as Error)?.message;
+    throw new ToolError('LLM_UNAVAILABLE', `LLM servisine ulaşılamadı (${opts.step}): ${msg}`);
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/llm/llm-client.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/main.ts >>>>>>>>>>
 import 'reflect-metadata';
@@ -10294,6 +11314,361 @@ export function extractBracketFields(expr: string): string[] {
 
 <<<<<<<<<< BUNDLE END: src/qlik/qlik-gateway.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/services/assistant.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import * as fs from 'fs';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { compactLine, slimField } from '../core/metadata/format';
+import { ToolError } from '../core/util/errors';
+import { ChatMessage, LLM_CLIENT, LlmClient } from '../llm/llm-client';
+import { QlikContext } from '../qlik/qlik-gateway';
+import { MatchService, TermInput } from './match.service';
+import { MetadataService } from './metadata.service';
+import { ConversationStore, ConversationTurn } from './conversation.store';
+import { QueryService } from './query.service';
+
+export interface AskRequest {
+  appId: string;
+  question: string;
+  /** clarify cevabına kullanıcının verdiği yanıt; soruya eklenir */
+  clarification?: string;
+  /** false ise özetleyici çağrılmaz, sadece tablo verisi döner */
+  summarize?: boolean;
+  /** true ise ara adımlar (split, match, plan) yanıtta döner */
+  debug?: boolean;
+  maxRows?: number;
+  /** Konuşma kimliği; verilmezse yeni üretilir ve yanıtta döner */
+  conversationId?: string;
+  /** İstemci geçmişi kendisi tutuyorsa: [{role:'user'|'assistant', content}] (servisteki geçmişin yerine geçer) */
+  history?: Array<{ role: string; content: string }>;
+}
+
+export type AskStatus = 'answered' | 'clarify' | 'smalltalk' | 'out_of_scope';
+
+type Json = Record<string, any>;
+
+/** Prompt dosyasını okur. .md ise içindeki ilk ````text bloğunu alır. */
+export function loadPrompt(file: string): string {
+  const raw = fs.readFileSync(file, 'utf8');
+  if (!file.toLowerCase().endsWith('.md')) return raw.trim();
+  const m = /````text\r?\n([\s\S]*?)\r?\n````/.exec(raw);
+  if (!m) throw new Error(`${file} içinde \`\`\`\`text ... \`\`\`\` bloğu bulunamadı.`);
+  return m[1].trim();
+}
+
+function fill(tpl: string, vars: Record<string, string>): string {
+  return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (all, k) => (k in vars ? vars[k] : all));
+}
+
+const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+
+/**
+ * Tek uçtan tüm akış:
+ * get_metadata → terim ayırıcı LLM → match_values → planlayıcı LLM → (clarify | compile_and_run, hata olursa planlayıcıya geri) → özetleyici LLM
+ */
+@Injectable()
+export class AssistantService {
+  private readonly log = new Logger('Assistant');
+  private prompts?: { splitter: string; planner: string; summarizer: string; rewriter: string };
+  private readonly store: ConversationStore;
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(LLM_CLIENT) private readonly llm: LlmClient,
+    private readonly metadata: MetadataService,
+    private readonly matcher: MatchService,
+    private readonly query: QueryService,
+  ) {
+    const a = cfg.assistant;
+    this.store = new ConversationStore(a.maxConversations, a.conversationTtlMs, a.historyTurns);
+  }
+
+  resetConversation(id: string) {
+    this.store.reset(id);
+  }
+
+  /** Geçmişi yeniden yazıcı prompt'u için metne çevirir. */
+  static historyText(turns: ConversationTurn[], raw?: Array<{ role: string; content: string }>, maxChars = 500): string {
+    const cut = (x: string) => (x.length > maxChars ? `${x.slice(0, maxChars)} …` : x);
+    if (raw?.length) {
+      return raw
+        .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+        .map((m) => `${m.role === 'assistant' ? 'Asistan' : 'Kullanıcı'}: ${cut(m.content.trim())}`)
+        .join('\n');
+    }
+    return turns
+      .map((t) => {
+        const u = `Kullanıcı: ${t.question}`;
+        if (t.status === 'clarify') return `${u}\nAsistan (soru soruyor): ${t.answer ?? ''}${t.options?.length ? ` Seçenekler: ${t.options.join(', ')}` : ''}`;
+        return `${u}\nAsistan: ${cut(t.answer ?? '(cevap verildi)')}`;
+      })
+      .join('\n');
+  }
+
+  private getPrompts() {
+    if (!this.prompts) {
+      const p = this.cfg.assistant.prompts;
+      this.prompts = {
+        splitter: loadPrompt(p.splitter),
+        planner: loadPrompt(p.planner),
+        summarizer: loadPrompt(p.summarizer),
+        rewriter: loadPrompt(p.rewriter),
+      };
+    }
+    return this.prompts;
+  }
+
+  /** Prompt dosyaları değiştiğinde yeniden okumak için (cache/refresh ile birlikte çağrılabilir). */
+  reloadPrompts() {
+    this.prompts = undefined;
+  }
+
+  private today(): string {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  /** Terim ayırıcının values dizisini match_values girdisine çevirir (boş alanlar atılır). */
+  static toTerms(values: unknown): TermInput[] {
+    if (!Array.isArray(values)) return [];
+    return values
+      .filter((v) => v && typeof v === 'object' && !blank((v as Json).text))
+      .map((v: Json) => ({
+        text: String(v.text).trim(),
+        variants: Array.isArray(v.variants) ? v.variants.map(String).filter((x: string) => x.trim()) : [],
+        fieldHint: blank(v.fieldHint) ? undefined : String(v.fieldHint),
+        fieldWord: blank(v.fieldWord) ? undefined : String(v.fieldWord),
+        negate: v.negate === true || v.negate === 'true',
+      }));
+  }
+
+  /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
+  static slimResult(res: Json): Json {
+    const { setExpression, periods, ...rest } = res;
+    void setExpression;
+    void periods;
+    return { ...rest, measures: (res.measures ?? []).map(({ expression, ...m }: Json) => (void expression, m)) };
+  }
+
+  async ask(ctx: QlikContext, req: AskRequest) {
+    const t0 = Date.now();
+    const prompts = this.getPrompts();
+    const conversationId = req.conversationId?.trim() || randomUUID();
+    const timings: Record<string, number> = {};
+    const trace: Json = {};
+    const message = req.clarification ? `${req.question} (${req.clarification})` : req.question;
+    let question = message;
+    const remember = (status: string, answer?: string, options?: string[]) => {
+      if (req.history) return; // geçmişi istemci tutuyor
+      this.store.append(conversationId, { message, question, status, answer, options, at: Date.now() });
+    };
+    const done = (status: AskStatus, body: Json) => {
+      remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
+      return {
+        status,
+        conversationId,
+        resolvedQuestion: question,
+        ...body,
+        ...(req.debug ? { trace: { ...trace, timings: { ...timings, totalMs: Date.now() - t0 } } } : {}),
+      };
+    };
+
+    // 0) konuşma bağlamı: LLM stateless olduğu için önceki turlar prompt'a eklenir ve soru tek başına anlaşılır hale getirilir
+    const turns = req.history ? [] : this.store.get(conversationId);
+    const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
+    if (history) {
+      const tr = Date.now();
+      const rw = await this.llm.chat(
+        [
+          { role: 'system', content: fill(prompts.rewriter, { today: this.today() }) },
+          { role: 'user', content: `ÖNCEKİ KONUŞMA:\n${history}\n\nYENİ MESAJ: ${message}` },
+        ],
+        { step: 'rewriter', json: true },
+      );
+      const q = (rw.json as Json)?.question;
+      if (typeof q === 'string' && q.trim()) question = q.trim();
+      trace.rewrite = { history, question, followUp: (rw.json as Json)?.followUp === true };
+      timings.rewriterMs = Date.now() - tr;
+    }
+
+    // 1) metadata
+    let t = Date.now();
+    const md = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples });
+    const keys = this.cfg.assistant.plannerFieldKeys;
+    const fieldsText = md.fields.map(compactLine).join('\n');
+    const fieldsJson = JSON.stringify(
+      md.fields.map((f) => Object.fromEntries(Object.entries(slimField(f)).filter(([k]) => keys.includes(k)))),
+    );
+    timings.metadataMs = Date.now() - t;
+
+    // 2) terim ayırıcı
+    t = Date.now();
+    const splitRes = await this.llm.chat(
+      [
+        { role: 'system', content: fill(prompts.splitter, { today: this.today(), 'metadata.fieldsText': fieldsText }) },
+        { role: 'user', content: question },
+      ],
+      { step: 'splitter', json: true },
+    );
+    const split = (splitRes.json ?? {}) as Json;
+    trace.split = split;
+    timings.splitterMs = Date.now() - t;
+
+    if (split.intent === 'smalltalk') return done('smalltalk', { answer: this.cfg.assistant.smalltalkAnswer });
+    if (split.intent === 'out_of_scope') return done('out_of_scope', { answer: this.cfg.assistant.outOfScopeAnswer });
+
+    // 3) match_values (LLM yok; values aynen)
+    t = Date.now();
+    const terms = AssistantService.toTerms(split.values);
+    let match: Json[] = [];
+    if (terms.length) {
+      const m = await this.matcher.matchValues(ctx, { appId: req.appId, terms });
+      match = m.results as unknown as Json[];
+    }
+    trace.match = match;
+    timings.matchMs = Date.now() - t;
+
+    // 4) planlayıcı (+ hata olursa tekrar)
+    const plannerSystem = fill(prompts.planner, { today: this.today(), 'metadata.fields': fieldsJson });
+    const attempts: Json[] = [];
+    let lastError = '';
+    const maxTries = 1 + Math.max(0, this.cfg.assistant.maxPlanRetries);
+    for (let i = 0; i < maxTries; i++) {
+      t = Date.now();
+      const user = [
+        `SORU: ${question}`,
+        `SPLIT: ${JSON.stringify(split)}`,
+        `MATCH: ${JSON.stringify(match)}`,
+        `ÖNCEKİ HATA: ${lastError}`,
+      ].join('\n');
+      const pr = await this.llm.chat(
+        [
+          { role: 'system', content: plannerSystem },
+          { role: 'user', content: user },
+        ],
+        { step: 'planner', json: true },
+      );
+      const planner = (pr.json ?? {}) as Json;
+      timings[`plannerMs${i ? `_${i + 1}` : ''}`] = Date.now() - t;
+      const attempt: Json = { planner };
+      attempts.push(attempt);
+      trace.attempts = attempts;
+
+      if (planner.action === 'smalltalk') return done('smalltalk', { answer: this.cfg.assistant.smalltalkAnswer });
+      if (planner.action === 'clarify') {
+        const options = Array.isArray(planner.options) ? planner.options.map(String).filter((x: string) => x.trim()) : [];
+        const q = blank(planner.question) ? 'Sorunuzu biraz daha açar mısınız?' : String(planner.question);
+        return done('clarify', { answer: q, question: q, options });
+      }
+      if (!planner.plan || typeof planner.plan !== 'object') {
+        lastError = "INVALID_PLAN: Çıktıda 'plan' nesnesi yok. action='run' ise plan zorunlu.";
+        attempt.error = lastError;
+        continue;
+      }
+
+      // 5) compile_and_run
+      t = Date.now();
+      try {
+        const result = (await this.query.compileAndRun(ctx, req.appId, planner.plan, { maxRows: req.maxRows })) as Json;
+        timings.queryMs = Date.now() - t;
+        const out: Json = {
+          plan: planner.plan,
+          result: {
+            queryTypes: result.queryTypes,
+            columns: result.columns,
+            rows: result.rows,
+            rowCount: result.rowCount,
+            totalRows: result.totalRows,
+            truncated: result.truncated,
+            grandTotals: result.grandTotals,
+            warnings: result.warnings,
+            measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
+            ...(result.mock ? { mock: true } : {}),
+          },
+        };
+
+        // 6) özetleyici
+        const summarize = req.summarize ?? this.cfg.assistant.summarize;
+        if (summarize) {
+          t = Date.now();
+          const sr = await this.llm.chat(
+            [
+              { role: 'system', content: prompts.summarizer },
+              {
+                role: 'user',
+                content: [
+                  `SORU: ${question}`,
+                  `SONUÇ: ${JSON.stringify({ ok: true, ...AssistantService.slimResult(result) })}`,
+                  `EŞLEŞMELER: ${JSON.stringify(match)}`,
+                ].join('\n'),
+              },
+            ],
+            { step: 'summarizer' },
+          );
+          out.answer = sr.text;
+          timings.summarizerMs = Date.now() - t;
+        }
+        return done('answered', out);
+      } catch (e) {
+        if (!(e instanceof ToolError)) throw e;
+        lastError = `${e.code}: ${e.message}${e.hint ? ` ${e.hint}` : ''}`;
+        attempt.error = lastError;
+        this.log.warn(`Plan denemesi ${i + 1} başarısız: ${lastError}`);
+      }
+    }
+    remember('error', `(hata: ${lastError.slice(0, 200)})`);
+    throw new ToolError('PLAN_FAILED', `Soru ${maxTries} denemede çalıştırılabilir bir plana çevrilemedi. Son hata: ${lastError}`, req.debug ? { trace, conversationId } : { attempts, conversationId });
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/assistant.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/conversation.store.ts >>>>>>>>>>
+import { LruCache } from '../core/cache/lru-cache';
+
+export interface ConversationTurn {
+  /** Kullanıcının yazdığı mesaj */
+  message: string;
+  /** Bağlamla tamamlanmış, tek başına anlaşılır soru */
+  question: string;
+  status: string;
+  /** Asistanın cevabı (kısaltılmış) veya clarify sorusu */
+  answer?: string;
+  options?: string[];
+  at: number;
+}
+
+/**
+ * LLM servisi stateless olduğu için konuşma geçmişi burada (bellekte) tutulur.
+ * Anahtar: conversationId. LRU + TTL; servis yeniden başlarsa geçmiş silinir.
+ */
+export class ConversationStore {
+  private readonly cache: LruCache<ConversationTurn[]>;
+
+  constructor(
+    maxConversations: number,
+    ttlMs: number,
+    private readonly maxTurns: number,
+  ) {
+    this.cache = new LruCache<ConversationTurn[]>(maxConversations, ttlMs);
+  }
+
+  get(id: string): ConversationTurn[] {
+    return this.cache.get(id) ?? [];
+  }
+
+  append(id: string, turn: ConversationTurn): void {
+    const turns = [...this.get(id), turn].slice(-this.maxTurns);
+    this.cache.set(id, turns);
+  }
+
+  reset(id: string): void {
+    this.cache.delete(id);
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/conversation.store.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/services/match.service.ts >>>>>>>>>>
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
@@ -10995,6 +12370,188 @@ describe('API (mock Qlik)', () => {
 
 <<<<<<<<<< BUNDLE END: test/api.e2e.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/assistant.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+
+const T0 = { type: '', field: '', n: 0, unit: '', year: 0, month: 0, from: '', to: '' };
+const blankPlan = {
+  queryType: [], measures: [], dimensions: [], filters: [], time: T0, sort: { by: '', index: 0, direction: '', on: '' }, topN: 0,
+  compare: { shift: { unit: '', n: 0 }, time: T0, outputs: [] },
+  ratio: { kind: '', of: 0, numerator: 0, denominator: 0, excludeFilterFields: [], keepParts: false },
+  nested: { inner: { field: '', agg: '', by: [] }, outerAgg: '', condition: { op: '', value: 0 }, result: { field: '', agg: '' } },
+};
+const SPLIT = {
+  intent: 'query', queryType: ['kpi'],
+  measures: [{ text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct' }], dimensions: [],
+  values: [{ text: 'nolmit', variants: [], fieldWord: 'takım', fieldHint: 'Takım', negate: false }, { text: '', variants: [], fieldWord: '', fieldHint: '', negate: false }],
+  time: { text: '2026', type: 'year', year: 2026, month: 0, n: 0, unit: '', from: '', to: '', field: '' },
+};
+
+/** Adıma göre senaryolu sahte LLM */
+class FakeLlm implements LlmClient {
+  calls: Array<{ step: string; messages: ChatMessage[] }> = [];
+  constructor(private readonly script: Record<string, Array<unknown>>) {}
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    this.calls.push({ step: opts.step, messages });
+    const queue = this.script[opts.step] ?? [];
+    const next = queue.length > 1 ? queue.shift() : queue[0];
+    return opts.json ? { text: JSON.stringify(next), json: next, elapsedMs: 1 } : { text: String(next), elapsedMs: 1 };
+  }
+}
+
+async function makeApp(llm: LlmClient): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+describe('POST /ask (sahte LLM, mock Qlik)', () => {
+  it('tam akış: ayırıcı → match → planlayıcı → compile_and_run → özetleyici', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [{ action: 'run', question: '', options: [], plan: { ...blankPlan, queryType: ['kpi'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], filters: [{ field: 'Takım', op: 'in', values: ['Nolimit'] }], time: { ...T0, type: 'year', year: 2026 } } }],
+      summarizer: ['Nolimit takımının 2026 olay sayısı **123**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 123 |'],
+    });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'nolmit takımının 2026 olay sayısı', debug: true }).expect(200);
+    expect(r.body).toMatchObject({ ok: true, status: 'answered' });
+    expect(r.body.answer).toContain('| Olay Sayısı |');
+    expect(r.body.result.columns[0].name).toBe('Olay Sayısı');
+    expect(r.body.result.measures[0].expression).toContain("[Takım]={'Nolimit'}");
+    expect(r.body.trace.match[0]).toMatchObject({ term: 'nolmit', matches: [{ field: 'Takım', value: 'Nolimit' }] });
+    expect(llm.calls.map((c) => c.step)).toEqual(['splitter', 'planner', 'summarizer']);
+    // prompt yer tutucuları dolduruldu
+    expect(llm.calls[0].messages[0].content).toContain('Olay No | label=Olay Kaydı');
+    expect(llm.calls[0].messages[0].content).not.toContain('{{metadata.fieldsText}}');
+    expect(llm.calls[1].messages[0].content).toContain('"name":"Takım"');
+    expect(llm.calls[1].messages[1].content).toContain('MATCH: [{"term":"nolmit"');
+    expect(llm.calls[2].messages[1].content).toContain('SONUÇ: {"ok":true');
+    expect(llm.calls[2].messages[1].content).not.toContain('setExpression');
+    await app.close();
+  });
+
+  it('plan hatası planlayıcıya geri verilir ve ikinci denemede çalışır', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [
+        { action: 'run', question: '', options: [], plan: { ...blankPlan, measures: [{ field: 'OlayNumarasi', agg: 'countDistinct', label: '' }] } },
+        { action: 'run', question: '', options: [], plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: '' }] } },
+      ],
+      summarizer: ['tamam'],
+    });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/tools/ask').send({ appId: 'demo-olay', question: 'olay sayısı', debug: true }).expect(200);
+    expect(r.body.status).toBe('answered');
+    expect(r.body.trace.attempts).toHaveLength(2);
+    expect(r.body.trace.attempts[0].error).toContain('UNKNOWN_FIELD');
+    expect(llm.calls[2].messages[1].content).toContain('ÖNCEKİ HATA: UNKNOWN_FIELD');
+    await app.close();
+  });
+
+  it('clarify ve smalltalk; summarize=false iken özetleyici çağrılmaz', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [{ action: 'clarify', question: 'Hangi takımı kastettiniz?', options: ['Nolimit', 'Turbo'], plan: blankPlan }],
+    });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'x takımı' }).expect(200);
+    expect(r.body).toMatchObject({ ok: true, status: 'clarify', question: 'Hangi takımı kastettiniz?', options: ['Nolimit', 'Turbo'] });
+    expect(r.body.trace).toBeUndefined();
+    await app.close();
+
+    const llm2 = new FakeLlm({ splitter: [{ intent: 'smalltalk', values: [] }] });
+    const app2 = await makeApp(llm2);
+    const s = await request(app2.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'merhaba' }).expect(200);
+    expect(s.body.status).toBe('smalltalk');
+    expect(llm2.calls).toHaveLength(1);
+    await app2.close();
+
+    const llm3 = new FakeLlm({ splitter: [SPLIT], planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: '' }] } }] });
+    const app3 = await makeApp(llm3);
+    const n = await request(app3.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'olay sayısı', summarize: false }).expect(200);
+    expect(n.body.status).toBe('answered');
+    expect(n.body.answer).toBeUndefined();
+    expect(llm3.calls.map((c) => c.step)).toEqual(['splitter', 'planner']);
+    await app3.close();
+  });
+
+  it('eksik parametre ve tüm denemeler başarısız → ok:false', async () => {
+    const llm = new FakeLlm({ splitter: [SPLIT], planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Yok', agg: 'sum', label: '' }] } }] });
+    const app = await makeApp(llm);
+    const m = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay' }).expect(200);
+    expect(m.body).toMatchObject({ ok: false, error: { code: 'MISSING_PARAM' } });
+    const f = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'x' }).expect(200);
+    expect(f.body).toMatchObject({ ok: false, error: { code: 'PLAN_FAILED' } });
+    expect(llm.calls.filter((c) => c.step === 'planner')).toHaveLength(3);
+    await app.close();
+  });
+
+  it('konuşma geçmişi: clarify cevabı önceki soruyla birleştirilir (stateless LLM)', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [
+        { action: 'clarify', question: 'Hangi takımı kastettiniz?', options: ['Nolimit', 'Turbo'], plan: blankPlan },
+        { action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: '' }], filters: [{ field: 'Takım', op: 'in', values: ['Turbo'] }] } },
+      ],
+      rewriter: [{ question: 'Turbo takımının 2026 olay sayısı', followUp: true }],
+      summarizer: ['Turbo: **5**'],
+    });
+    const app = await makeApp(llm);
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'x takımının 2026 olay sayısı' }).expect(200);
+    expect(a.body.status).toBe('clarify');
+    const id = a.body.conversationId;
+    expect(id).toMatch(/[0-9a-f-]{36}/);
+    expect(llm.calls.map((c) => c.step)).toEqual(['splitter', 'planner']); // ilk turda geçmiş yok, yeniden yazıcı çağrılmaz
+
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'turbo', conversationId: id, debug: true }).expect(200);
+    expect(b.body).toMatchObject({ status: 'answered', conversationId: id, resolvedQuestion: 'Turbo takımının 2026 olay sayısı' });
+    const rw = llm.calls.find((c) => c.step === 'rewriter')!;
+    expect(rw.messages[1].content).toContain('Kullanıcı: x takımının 2026 olay sayısı');
+    expect(rw.messages[1].content).toContain('Asistan (soru soruyor): Hangi takımı kastettiniz? Seçenekler: Nolimit, Turbo');
+    expect(rw.messages[1].content).toContain('YENİ MESAJ: turbo');
+    // sonraki adımlar tamamlanmış soruyu görür
+    expect(llm.calls.filter((c) => c.step === 'splitter')[1].messages[1].content).toBe('Turbo takımının 2026 olay sayısı');
+
+    // reset sonrası geçmiş yok
+    await request(app.getHttpServer()).post('/ask/reset').send({ conversationId: id }).expect(200);
+    const before = llm.calls.length;
+    await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'olay sayısı', conversationId: id }).expect(200);
+    expect(llm.calls.slice(before).map((c) => c.step)).not.toContain('rewriter');
+    await app.close();
+  });
+
+  it('istemcinin gönderdiği history kullanılır', async () => {
+    const llm = new FakeLlm({
+      rewriter: [{ question: '2025 olay sayısı', followUp: true }],
+      splitter: [SPLIT],
+      planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: '' }] } }],
+      summarizer: ['ok'],
+    });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({
+      appId: 'demo-olay', question: 'peki 2025?',
+      history: JSON.stringify([{ role: 'user', content: '2026 olay sayısı' }, { role: 'assistant', content: '2026: **10**' }]),
+    }).expect(200);
+    expect(r.body.resolvedQuestion).toBe('2025 olay sayısı');
+    expect(llm.calls[0].messages[1].content).toContain('Kullanıcı: 2026 olay sayısı\nAsistan: 2026: **10**');
+    await app.close();
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/assistant.e2e.spec.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/comment-parser.spec.ts >>>>>>>>>>
 import { parseFieldComment } from '../src/core/metadata/comment-parser';
 import { buildFieldMeta, heuristicRole, mergeTableFields } from '../src/core/metadata/field-classifier';
@@ -11221,6 +12778,89 @@ describe('büyük alan performansı (trigram indeksi)', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/golden-match.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/llm-client.spec.ts >>>>>>>>>>
+import * as http from 'http';
+import { AddressInfo } from 'net';
+import { extractJson } from '../src/llm/json-extract';
+import { HttpLlmClient, LlmConfig, fillTemplate } from '../src/llm/llm-client';
+
+describe('extractJson', () => {
+  it('düz, çitli, <think> içeren ve metin içindeki JSON', () => {
+    expect(extractJson('{"a":1}')).toEqual({ a: 1 });
+    expect(extractJson('```json\n{"a":2}\n```')).toEqual({ a: 2 });
+    expect(extractJson('<think>önce düşüneyim {x}</think>\nİşte: {"a":{"b":"}"}} bitti')).toEqual({ a: { b: '}' } });
+    expect(() => extractJson('{"a":')).toThrow('tamamlanmamış');
+  });
+});
+
+describe('fillTemplate', () => {
+  it('tam yer tutucu tipli, metin içi yer tutucu metin olarak doldurulur', () => {
+    const out = fillTemplate({ m: '{{messages}}', t: '{{temperature}}', p: 'S: {{system}}' }, { messages: [{ a: 1 }], temperature: 0, system: 'x' });
+    expect(out).toEqual({ m: [{ a: 1 }], t: 0, p: 'S: x' });
+  });
+});
+
+describe('HttpLlmClient', () => {
+  let server: http.Server;
+  let url = '';
+  const seen: Array<{ headers: http.IncomingHttpHeaders; body: any }> = [];
+  let reply: (body: any, n: number) => { status: number; json: unknown } = () => ({ status: 200, json: {} });
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      let data = '';
+      req.on('data', (c) => (data += c));
+      req.on('end', () => {
+        const body = JSON.parse(data);
+        seen.push({ headers: req.headers, body });
+        const r = reply(body, seen.length);
+        res.writeHead(r.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(r.json));
+      });
+    });
+    await new Promise<void>((ok) => server.listen(0, ok));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat`;
+  });
+  afterAll(() => new Promise<void>((ok) => server.close(() => ok())));
+  beforeEach(() => (seen.length = 0));
+
+  const base = (): LlmConfig => ({
+    url, headers: { 'x-api-key': 'k1' }, model: 'qwen3nextinstruct', requestFormat: 'openai', responsePath: 'choices.0.message.content',
+    jsonMode: 'json_object', temperature: 0, maxTokens: 100, timeoutMs: 5000, retries: 1, extraBody: {}, steps: { planner: { maxTokens: 777 } },
+  });
+
+  it('openai biçimi: header, model, adım bazlı max_tokens, response_format; JSON çıkarımı', async () => {
+    reply = () => ({ status: 200, json: { choices: [{ message: { content: '```json\n{"ok":1}\n```' } }] } });
+    const r = await new HttpLlmClient(base()).chat([{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }], { step: 'planner', json: true });
+    expect(r.json).toEqual({ ok: 1 });
+    expect(seen[0].headers['x-api-key']).toBe('k1');
+    expect(seen[0].body).toMatchObject({ model: 'qwen3nextinstruct', max_tokens: 777, temperature: 0, response_format: { type: 'json_object' } });
+    expect(seen[0].body.messages).toHaveLength(2);
+  });
+
+  it('template biçimi ve özel responsePath', async () => {
+    reply = () => ({ status: 200, json: { output: { text: '<think>..</think>Merhaba' } } });
+    const cfg = { ...base(), requestFormat: 'template' as const, responsePath: 'output.text', requestTemplate: { model_name: '{{model}}', input: '{{prompt}}', params: { t: '{{temperature}}' } } };
+    const r = await new HttpLlmClient(cfg).chat([{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }], { step: 'summarizer' });
+    expect(r.text).toBe('Merhaba');
+    expect(seen[0].body).toEqual({ model_name: 'qwen3nextinstruct', input: 'S\n\nU', params: { t: 0 } });
+  });
+
+  it('HTTP 500 bir kez tekrar denenir, sonra anlamlı hata', async () => {
+    reply = () => ({ status: 500, json: { error: 'down' } });
+    await expect(new HttpLlmClient(base()).chat([{ role: 'user', content: 'U' }], { step: 'splitter' })).rejects.toMatchObject({ code: 'LLM_HTTP_ERROR' });
+    expect(seen).toHaveLength(2);
+  });
+
+  it('yanlış responsePath → LLM_BAD_RESPONSE; url yok → LLM_CONFIG', async () => {
+    reply = () => ({ status: 200, json: { result: 'x' } });
+    await expect(new HttpLlmClient(base()).chat([{ role: 'user', content: 'U' }], { step: 's' })).rejects.toMatchObject({ code: 'LLM_BAD_RESPONSE' });
+    await expect(new HttpLlmClient({ ...base(), url: '' }).chat([], { step: 's' })).rejects.toMatchObject({ code: 'LLM_CONFIG' });
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/llm-client.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/normalize.spec.ts >>>>>>>>>>
 import { foldTurkish, isShortCode, normalize, stem, stemToken, turkishLower, variants } from '../src/core/text/normalize';
