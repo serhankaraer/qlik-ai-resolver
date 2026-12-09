@@ -20,6 +20,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Yapılandırma](#yapılandırma)
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
+- [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -87,7 +88,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`.
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -145,6 +146,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | GET | `/apps/:appId/metadata` | Aynısı, REST tarzı |
 | POST | `/tools/match_values` (`/apps/:appId/match`) | `appId`, `terms`, `fieldHints?`, `limit?` |
 | POST | `/tools/compile_and_run` (`/apps/:appId/query`) | `appId`, `plan` (nesne veya JSON string), `dryRun?`, `maxRows?` |
+| POST | `/ask` (`/tools/ask`, `/apps/:appId/ask`) | Tüm akış tek uçta: `appId`, `question`, `conversationId?`, `history?`, `summarize?`, `debug?`, `maxRows?`. Bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask) |
+| POST | `/ask/reset` | `{ conversationId }`: konuşma geçmişini siler |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -206,6 +209,104 @@ Hata örneği (LLM bunu okuyup planı düzeltir):
 ```
 
 Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`, `NO_DATE_FIELD`, `EXPRESSION_INVALID`, `RAW_EXPRESSION_FIELDS`, `RAW_EXPRESSION_DISABLED`, `APP_NOT_FOUND`, `ACCESS_DENIED`, `QLIK_CONNECTION`, `QLIK_TIMEOUT`, `QLIK_CALC_ERROR`, `QLIK_ERROR`.
+
+---
+
+## Tek uçtan soru-cevap (/ask)
+
+Workflow aracındaki akışın tamamı (terim ayırıcı → match_values → planlayıcı → clarify veya compile_and_run → hata olursa planlayıcıya geri → özetleyici) servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır.
+
+```
+POST /ask {appId, question, conversationId?}
+  ├─ (geçmiş varsa) LLM: soru yeniden yazıcı → tek başına anlaşılır soru
+  ├─ get_metadata (cache)
+  ├─ LLM: terim ayırıcı           (config/prompts/terim-ayirici.txt)
+  ├─ match_values (LLM yok, values aynen)
+  ├─ LLM: planlayıcı              (config/prompts/planlayici.txt)
+  │     ├─ clarify → {status:"clarify", question, options}
+  │     └─ run → compile_and_run ── hata → planlayıcıya "ÖNCEKİ HATA" ile geri (en fazla assistant.maxPlanRetries)
+  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → Markdown cevap + tablo
+```
+
+### LLM servisi ayarları
+
+| Anahtar (config `llm.*`) | Ortam değişkeni | Varsayılan | Açıklama |
+|---|---|---|---|
+| `url` | `LLM_URL` | (boş) | LLM REST servisinin adresi |
+| `headers` | `LLM_HEADERS` | `{}` | JSON nesnesi, ör. `{"x-api-key":"…","x-tenant":"…"}` |
+| | `LLM_API_KEY` | | Verilirse `Authorization: Bearer <key>` eklenir |
+| `model` | `LLM_MODEL` | `qwen3nextinstruct` | |
+| `requestFormat` | `LLM_REQUEST_FORMAT` | `openai` | `openai`: `{model, messages, temperature, max_tokens}` gövdesi. `template`: aşağıdaki şablon |
+| `requestTemplate` | `LLM_REQUEST_TEMPLATE` | | `template` biçiminde istek gövdesi (JSON) |
+| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`) |
+| `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
+| `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
+| `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+
+Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
+
+```json
+{
+  "llm": {
+    "url": "https://llm.sirket.local/api/chat",
+    "headers": { "x-api-key": "…" },
+    "requestFormat": "template",
+    "requestTemplate": { "model": "{{model}}", "system_prompt": "{{system}}", "message": "{{user}}", "options": { "temperature": "{{temperature}}" } },
+    "responsePath": "data.answer"
+  }
+}
+```
+
+Yanıttaki `<think>…</think>` blokları ve ```` ```json ```` çitleri temizlenir; JSON beklenen adımlarda metindeki ilk JSON nesnesi okunur.
+
+### Konuşma geçmişi (stateless LLM)
+
+LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda prompt'a ekler:
+
+- İlk istekte `conversationId` vermeyin; yanıtta yeni bir `conversationId` döner. Sonraki isteklerde aynısını gönderin.
+- Geçmiş varsa önce **soru yeniden yazıcı** (`config/prompts/soru-yeniden-yazici.txt`) çalışır. Son 6 tur (`assistant.historyTurns`) şu biçimde prompt'a konur ve yeni mesaj tek başına anlaşılır bir soruya çevrilir:
+  ```
+  ÖNCEKİ KONUŞMA:
+  Kullanıcı: Nolimit tarifesinin 2026 talep sayısı
+  Asistan (soru soruyor): Hangi Nolimit tarifesi? Seçenekler: Nolimit 20GB Faturalı Tarife, Nolimit Gençlik Paketi
+  YENİ MESAJ: gençlik
+  ```
+  → `"Nolimit Gençlik Paketi tarifesinin 2026 talep sayısı"`. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
+- Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
+- Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
+- `POST /ask/reset {conversationId}` geçmişi siler.
+
+### İstek ve yanıt
+
+```bash
+curl -s localhost:3000/ask -H 'content-type: application/json' \
+  -d '{"appId":"<appId>","question":"nolimit takımının 2026 tamamlanan olay sayısı","debug":true}'
+```
+
+```json
+{
+  "ok": true,
+  "status": "answered",
+  "conversationId": "5f0c…",
+  "resolvedQuestion": "nolimit takımının 2026 tamamlanan olay sayısı",
+  "answer": "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 1.234 |",
+  "plan": { "queryType": ["kpi"], "measures": [ … ], "filters": [ … ], "time": { … } },
+  "result": { "columns": [ … ], "rows": [ … ], "grandTotals": { … }, "warnings": [], "measures": [{ "label": "Olay Sayısı", "expression": "Count({1<…>} DISTINCT [OlayNo])" }] },
+  "trace": { "rewrite": …, "split": …, "match": …, "attempts": [ … ], "timings": { "splitterMs": …, "plannerMs": …, "queryMs": …, "summarizerMs": …, "totalMs": … } }
+}
+```
+
+| `status` | Anlamı | `answer` |
+|---|---|---|
+| `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
+| `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
+| `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
+
+Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", …}}`, LLM'e ulaşılamazsa `LLM_UNAVAILABLE`, `LLM_HTTP_ERROR`, `LLM_BAD_RESPONSE` veya `LLM_CONFIG` döner. `trace` yalnızca `debug:true` ile gelir.
+
+### Prompt dosyaları
+
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `terim-ayirici-prompt.md`, `planlayici-prompt.md` ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
 
 ---
 
@@ -598,8 +699,9 @@ src/
 │   ├── enigma-gateway.ts # enigma.js + WebSocket oturum havuzu (LRU, idle timeout)
 │   ├── mock-gateway.ts   # Qlik'siz geliştirme/test
 │   └── identity.ts       # Kimlik çözümleyici (şimdilik sabit servis kullanıcısı)
-├── services/             # MetadataService, MatchService, QueryService (cache + orkestrasyon)
-├── api/                  # ToolsController (araç uçları), AdminController (health, cache)
+├── llm/                  # llm-client.ts (HTTP, openai/template biçimi), json-extract.ts
+├── services/             # MetadataService, MatchService, QueryService, AssistantService (/ask akışı), ConversationStore
+├── api/                  # ToolsController (araç uçları), AssistantController (/ask), AdminController (health, cache)
 ├── common/               # ToolErrorFilter (ok:false yanıtları)
 └── config/               # app-config.ts (default.json + local.json + env)
 ```
