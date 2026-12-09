@@ -469,7 +469,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, null içermeyen JSON şeması ve 20 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -503,6 +503,7 @@ Kurallar:
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
   "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
 - "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
+- null yazma: kullanılmayan blokları boş bırak (metin "", sayı 0, dizi []). Örn. zaman yoksa time.type = "", sıralama yoksa topN = 0.
 - Önce queryType seç (birden fazla olabilir): tek sayı → kpi; "… bazında/göre", "aylık trend" → grouped (trendde tarih alanı + timeGrain);
   "en çok/ilk N" → topN; "geçen yıla göre, artış, değişim" → timeCompare (compare); "payı, oranı, yüzdesi" → ratio;
   "… olan X sayısı" gibi bir ölçü sonucuna göre varlık sayma → nested.
@@ -513,35 +514,27 @@ Eşleşen değerler:
 Önceki hata (varsa): {{result.error}}
 ```
 
-Planlayıcı structured output şeması (kısaltılmış):
+Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`, `boolean`, `object`, `array[string]`, `array[number]`, `array[object]` kullanır; `null`, birleşik tip, `anyOf` ve `$ref` yoktur. İzin verilen değerler `description` içinde yazılıdır (aracınız `enum` destekliyorsa ekleyebilirsiniz).
+
+**Boş değer kuralı:** Kullanılmayan bir blok "boş" haliyle gönderilir: metin `""`, sayı `0`, dizi `[]`. Servis bunları "verilmedi" sayar: `time.type: ""` → zaman yok, `topN: 0` → sınır yok, `sort.direction: ""` → varsayılan sıralama, `compare` içindeki tüm alanlar boşsa → karşılaştırma yok, `ratio.kind: ""` → oran yok, `nested.inner.field: ""` → nested yok, `field: ""` olan measure/dimension/filter satırları atlanır. Sayısal alanlara metin olarak gelen filtre değerleri (`"2026"`) sayı olarak derlenir.
 
 ```json
-{ "type": "object", "properties": {
-  "measures":   { "type": "array", "items": { "type": "object", "properties": {
-      "field": {"type":"string"}, "agg": {"type":"string","enum":["sum","avg","min","max","count","countDistinct"]}, "label": {"type":"string"} }, "required": ["field"] } },
-  "dimensions": { "type": "array", "items": { "type": "object", "properties": { "field": {"type":"string"} }, "required": ["field"] } },
-  "filters":    { "type": "array", "items": { "type": "object", "properties": {
-      "field": {"type":"string"}, "op": {"type":"string","enum":["in","not_in",">",">=","<","<=","between","like"]},
-      "values": {"type":"array","items":{"type":["string","number"]}} }, "required": ["field","op","values"] } },
-  "time": { "type": "object", "properties": {
-      "type": {"type":"string","enum":["YTD","QTD","MTD","CY","PY","PYTD","PM","last_n","R12","year","month","range"]},
-      "field": {"type":"string"}, "n": {"type":"integer"}, "unit": {"type":"string","enum":["day","week","month","year"]},
-      "year": {"type":"integer"}, "month": {"type":"integer"}, "from": {"type":"string"}, "to": {"type":"string"} } },
-  "sort": { "type": "object", "properties": { "by": {"type":"string","enum":["measure","dimension"]}, "index": {"type":"integer"}, "direction": {"type":"string","enum":["asc","desc"]} } },
-  "topN": { "type": "integer" },
-  "queryType": { "type": "array", "items": { "type": "string", "enum": ["kpi","grouped","topN","timeCompare","ratio","nested"] } },
-  "compare": { "type": "object", "properties": {
-      "shift": { "type": "object", "properties": { "unit": {"type":"string","enum":["year","month"]}, "n": {"type":"integer"} } },
-      "outputs": { "type": "array", "items": { "type": "string", "enum": ["current","previous","diff","pct"] } } } },
-  "ratio": { "type": "object", "properties": {
-      "kind": {"type":"string","enum":["share","divide"]}, "of": {"type":"integer"}, "numerator": {"type":"integer"}, "denominator": {"type":"integer"},
-      "excludeFilterFields": {"type":"array","items":{"type":"string"}}, "keepParts": {"type":"boolean"} } },
-  "nested": { "type": "object", "properties": {
-      "inner": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"}, "by": {"type":"array","items":{"type":"string"}} } },
-      "outerAgg": {"type":"string","enum":["sum","avg","min","max","count"]},
-      "condition": { "type": "object", "properties": { "op": {"type":"string","enum":[">",">=","<","<=","=","!="]}, "value": {"type":"number"} } },
-      "result": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"} } } } } },
-  "required": ["measures"] }
+{
+  "type": "object",
+  "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested"],
+  "properties": {
+    "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
+    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
+    "dimensions": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}, "required": ["field", "timeGrain"]}},
+    "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "sayılar da metin olarak yazılır: [\"100\"]"}}, "required": ["field", "op", "values"]}},
+    "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]},
+    "sort": {"type": "object", "properties": {"by": {"type": "string", "description": "measure|dimension; yoksa \"\""}, "index": {"type": "integer"}, "direction": {"type": "string", "description": "asc|desc; yoksa \"\""}, "on": {"type": "string", "description": "value|previous|diff|pct|ratio; yoksa \"\""}}, "required": ["by", "index", "direction", "on"]},
+    "topN": {"type": "integer", "description": "yoksa 0"},
+    "compare": {"type": "object", "properties": {"shift": {"type": "object", "properties": {"unit": {"type": "string", "description": "year|month; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}}, "required": ["unit", "n"]}, "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]}, "outputs": {"type": "array", "items": {"type": "string"}, "description": "current|previous|diff|pct; boşsa hepsi"}}, "required": ["shift", "time", "outputs"]},
+    "ratio": {"type": "object", "properties": {"kind": {"type": "string", "description": "share|divide; oran yoksa \"\""}, "of": {"type": "integer"}, "numerator": {"type": "integer"}, "denominator": {"type": "integer"}, "excludeFilterFields": {"type": "array", "items": {"type": "string"}}, "keepParts": {"type": "boolean"}}, "required": ["kind", "of", "numerator", "denominator", "excludeFilterFields", "keepParts"]},
+    "nested": {"type": "object", "properties": {"inner": {"type": "object", "properties": {"field": {"type": "string", "description": "nested yoksa \"\""}, "agg": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}}}, "required": ["field", "agg", "by"]}, "outerAgg": {"type": "string", "description": "sum|avg|min|max|count; yoksa \"\""}, "condition": {"type": "object", "properties": {"op": {"type": "string", "description": "> | >= | < | <= | = | !="}, "value": {"type": "number"}}, "required": ["op", "value"]}, "result": {"type": "object", "properties": {"field": {"type": "string", "description": "yoksa \"\""}, "agg": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg"]}}, "required": ["inner", "outerAgg", "condition", "result"]}
+  }
+}
 ```
 
 Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` parametresi string tipindedir). Servis nesne olarak gelen planı da kabul eder.
