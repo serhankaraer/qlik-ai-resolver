@@ -543,6 +543,8 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 
 ### Özetleyici LLM, ipuçları
 
+> Ayrıntılı ve güncel sürüm: [`ozetleyici-prompt.md`](ozetleyici-prompt.md) (repo kökünde, bundle dışında): sonucu kısa bir cevap ve Türkçe biçimli Markdown tablo olarak gösteren prompt ve 5 örnek.
+
 - `rows`, `grandTotals` ve `truncated` değerlerini kullanarak cevap ver. Sayıları yuvarla ve binlik ayraç kullan.
 - `fuzzy` eşleşme olduysa belirt: *"'arcelk' için Arçelik kullanıldı."*
 - `warnings` doluysa kısaca değin.
