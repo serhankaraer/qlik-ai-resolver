@@ -6827,7 +6827,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, JSON şeması ve 11 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, null içermeyen JSON şeması ve 20 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -6861,6 +6861,7 @@ Kurallar:
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
   "son 3 ay" → last_n (n=3, unit=month), "son 12 ay" → R12, "2024" → year, "Mart 2024" → month.
 - "en çok / ilk 10" → sort desc + topN. "en az" → sort asc.
+- null yazma: kullanılmayan blokları boş bırak (metin "", sayı 0, dizi []). Örn. zaman yoksa time.type = "", sıralama yoksa topN = 0.
 - Önce queryType seç (birden fazla olabilir): tek sayı → kpi; "… bazında/göre", "aylık trend" → grouped (trendde tarih alanı + timeGrain);
   "en çok/ilk N" → topN; "geçen yıla göre, artış, değişim" → timeCompare (compare); "payı, oranı, yüzdesi" → ratio;
   "… olan X sayısı" gibi bir ölçü sonucuna göre varlık sayma → nested.
@@ -6871,35 +6872,27 @@ Eşleşen değerler:
 Önceki hata (varsa): {{result.error}}
 ```
 
-Planlayıcı structured output şeması (kısaltılmış):
+Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`, `boolean`, `object`, `array[string]`, `array[number]`, `array[object]` kullanır; `null`, birleşik tip, `anyOf` ve `$ref` yoktur. İzin verilen değerler `description` içinde yazılıdır (aracınız `enum` destekliyorsa ekleyebilirsiniz).
+
+**Boş değer kuralı:** Kullanılmayan bir blok "boş" haliyle gönderilir: metin `""`, sayı `0`, dizi `[]`. Servis bunları "verilmedi" sayar: `time.type: ""` → zaman yok, `topN: 0` → sınır yok, `sort.direction: ""` → varsayılan sıralama, `compare` içindeki tüm alanlar boşsa → karşılaştırma yok, `ratio.kind: ""` → oran yok, `nested.inner.field: ""` → nested yok, `field: ""` olan measure/dimension/filter satırları atlanır. Sayısal alanlara metin olarak gelen filtre değerleri (`"2026"`) sayı olarak derlenir.
 
 ```json
-{ "type": "object", "properties": {
-  "measures":   { "type": "array", "items": { "type": "object", "properties": {
-      "field": {"type":"string"}, "agg": {"type":"string","enum":["sum","avg","min","max","count","countDistinct"]}, "label": {"type":"string"} }, "required": ["field"] } },
-  "dimensions": { "type": "array", "items": { "type": "object", "properties": { "field": {"type":"string"} }, "required": ["field"] } },
-  "filters":    { "type": "array", "items": { "type": "object", "properties": {
-      "field": {"type":"string"}, "op": {"type":"string","enum":["in","not_in",">",">=","<","<=","between","like"]},
-      "values": {"type":"array","items":{"type":["string","number"]}} }, "required": ["field","op","values"] } },
-  "time": { "type": "object", "properties": {
-      "type": {"type":"string","enum":["YTD","QTD","MTD","CY","PY","PYTD","PM","last_n","R12","year","month","range"]},
-      "field": {"type":"string"}, "n": {"type":"integer"}, "unit": {"type":"string","enum":["day","week","month","year"]},
-      "year": {"type":"integer"}, "month": {"type":"integer"}, "from": {"type":"string"}, "to": {"type":"string"} } },
-  "sort": { "type": "object", "properties": { "by": {"type":"string","enum":["measure","dimension"]}, "index": {"type":"integer"}, "direction": {"type":"string","enum":["asc","desc"]} } },
-  "topN": { "type": "integer" },
-  "queryType": { "type": "array", "items": { "type": "string", "enum": ["kpi","grouped","topN","timeCompare","ratio","nested"] } },
-  "compare": { "type": "object", "properties": {
-      "shift": { "type": "object", "properties": { "unit": {"type":"string","enum":["year","month"]}, "n": {"type":"integer"} } },
-      "outputs": { "type": "array", "items": { "type": "string", "enum": ["current","previous","diff","pct"] } } } },
-  "ratio": { "type": "object", "properties": {
-      "kind": {"type":"string","enum":["share","divide"]}, "of": {"type":"integer"}, "numerator": {"type":"integer"}, "denominator": {"type":"integer"},
-      "excludeFilterFields": {"type":"array","items":{"type":"string"}}, "keepParts": {"type":"boolean"} } },
-  "nested": { "type": "object", "properties": {
-      "inner": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"}, "by": {"type":"array","items":{"type":"string"}} } },
-      "outerAgg": {"type":"string","enum":["sum","avg","min","max","count"]},
-      "condition": { "type": "object", "properties": { "op": {"type":"string","enum":[">",">=","<","<=","=","!="]}, "value": {"type":"number"} } },
-      "result": { "type": "object", "properties": { "field": {"type":"string"}, "agg": {"type":"string"} } } } } },
-  "required": ["measures"] }
+{
+  "type": "object",
+  "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested"],
+  "properties": {
+    "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
+    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
+    "dimensions": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}, "required": ["field", "timeGrain"]}},
+    "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "sayılar da metin olarak yazılır: [\"100\"]"}}, "required": ["field", "op", "values"]}},
+    "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]},
+    "sort": {"type": "object", "properties": {"by": {"type": "string", "description": "measure|dimension; yoksa \"\""}, "index": {"type": "integer"}, "direction": {"type": "string", "description": "asc|desc; yoksa \"\""}, "on": {"type": "string", "description": "value|previous|diff|pct|ratio; yoksa \"\""}}, "required": ["by", "index", "direction", "on"]},
+    "topN": {"type": "integer", "description": "yoksa 0"},
+    "compare": {"type": "object", "properties": {"shift": {"type": "object", "properties": {"unit": {"type": "string", "description": "year|month; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}}, "required": ["unit", "n"]}, "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]}, "outputs": {"type": "array", "items": {"type": "string"}, "description": "current|previous|diff|pct; boşsa hepsi"}}, "required": ["shift", "time", "outputs"]},
+    "ratio": {"type": "object", "properties": {"kind": {"type": "string", "description": "share|divide; oran yoksa \"\""}, "of": {"type": "integer"}, "numerator": {"type": "integer"}, "denominator": {"type": "integer"}, "excludeFilterFields": {"type": "array", "items": {"type": "string"}}, "keepParts": {"type": "boolean"}}, "required": ["kind", "of", "numerator", "denominator", "excludeFilterFields", "keepParts"]},
+    "nested": {"type": "object", "properties": {"inner": {"type": "object", "properties": {"field": {"type": "string", "description": "nested yoksa \"\""}, "agg": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}}}, "required": ["field", "agg", "by"]}, "outerAgg": {"type": "string", "description": "sum|avg|min|max|count; yoksa \"\""}, "condition": {"type": "object", "properties": {"op": {"type": "string", "description": "> | >= | < | <= | = | !="}, "value": {"type": "number"}}, "required": ["op", "value"]}, "result": {"type": "object", "properties": {"field": {"type": "string", "description": "yoksa \"\""}, "agg": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg"]}}, "required": ["inner", "outerAgg", "condition", "result"]}
+  }
+}
 ```
 
 Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` parametresi string tipindedir). Servis nesne olarak gelen planı da kabul eder.
@@ -7589,6 +7582,8 @@ export class PlanCompiler {
 
   private valueLiteral(f: FieldMeta, v: string | number): string {
     if (typeof v === 'number' && this.isNumericField(f)) return String(v);
+    // Structured output yalnızca array[string] destekleyebilir: sayısal alanda "2026" → 2026
+    if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) && this.isNumericField(f)) return v.trim();
     return quoteLiteral(v);
   }
 
@@ -8047,6 +8042,38 @@ const COND_OPS = ['>', '>=', '<', '<=', '=', '!='] as const;
 
 const TIME_TYPES: TimeType[] = ['YTD', 'QTD', 'MTD', 'CY', 'PY', 'PYTD', 'PM', 'last_n', 'R12', 'year', 'month', 'range'];
 
+/**
+ * Bazı workflow araçlarının structured output'u null, union tip, anyOf desteklemez.
+ * Bu yüzden LLM "yok" anlamında boş değer üretir: "" (metin), 0 (sayı), boş dizi
+ * veya tüm alanları boş nesne. Bu değerler "verilmedi" olarak okunur.
+ */
+export function isBlank(v: unknown): boolean {
+  if (v === undefined || v === null) return true;
+  if (typeof v === 'string') return v.trim() === '';
+  if (Array.isArray(v)) return v.every(isBlank);
+  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).every((x) => isBlank(x) || x === 0 || x === false);
+  return false;
+}
+
+/** 0 / "" / null → undefined, diğerleri sayı */
+function posNum(x: unknown): number | undefined {
+  if (x === undefined || x === null || x === '') return undefined;
+  const n = Number(x);
+  return Number.isFinite(n) && n !== 0 ? n : undefined;
+}
+
+function str(x: unknown): string | undefined {
+  if (x === undefined || x === null) return undefined;
+  const s = String(x).trim();
+  return s ? s : undefined;
+}
+
+/** Boş nesneyi (tüm alanları "", 0, [], false) undefined sayar */
+function objOrUndef<T = any>(v: unknown, name: string): T | undefined {
+  const o = toObject<any>(v, name);
+  return o && !isBlank(o) ? (o as T) : undefined;
+}
+
 function asArray(v: unknown): unknown[] {
   const p = tryParseJson(v);
   if (p === undefined || p === null || p === '') return [];
@@ -8071,7 +8098,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
   const raw = toObject<Record<string, any>>(input, 'plan');
   if (!raw) throw new ToolError('MISSING_PARAM', "'plan' parametresi zorunlu.");
 
-  const measures = asArray(raw.measures).map((m: any, i) => {
+  const measures = asArray(raw.measures).filter((m: any) => !(typeof m === 'object' ? isBlank(m?.field) : isBlank(m))).map((m: any, i) => {
     if (typeof m === 'string') return { field: m };
     if (!m || typeof m !== 'object' || !m.field) {
       throw new ToolError('INVALID_PLAN', `measures[${i}] için 'field' zorunlu.`);
@@ -8079,19 +8106,19 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     return { field: String(m.field), agg: parseAgg(m.agg ?? m.aggregation), label: m.label ? String(m.label) : undefined };
   });
 
-  const dimensions = asArray(raw.dimensions).map((d: any, i) => {
+  const dimensions = asArray(raw.dimensions).filter((d: any) => !(typeof d === 'object' ? isBlank(d?.field) : isBlank(d))).map((d: any, i) => {
     if (typeof d === 'string') return { field: d };
     if (!d || typeof d !== 'object' || !d.field) {
       throw new ToolError('INVALID_PLAN', `dimensions[${i}] için 'field' zorunlu.`);
     }
-    const grain = d.timeGrain ?? d.grain;
-    if (grain !== undefined && !GRAINS.includes(grain)) {
+    const grain = str(d.timeGrain ?? d.grain);
+    if (grain !== undefined && !GRAINS.includes(grain as TimeGrain)) {
       throw new ToolError('INVALID_PLAN', `dimensions[${i}].timeGrain geçersiz: '${grain}'. İzin verilenler: ${GRAINS.join(', ')}`);
     }
     return { field: String(d.field), label: d.label ? String(d.label) : undefined, timeGrain: grain as TimeGrain | undefined };
   });
 
-  const filters: PlanFilter[] = asArray(raw.filters).map((f: any, i) => {
+  const filters: PlanFilter[] = asArray(raw.filters).filter((f: any) => !isBlank(f?.field)).map((f: any, i) => {
     if (!f || typeof f !== 'object' || !f.field) {
       throw new ToolError('INVALID_PLAN', `filters[${i}] için 'field' zorunlu.`);
     }
@@ -8101,6 +8128,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     let values = f.values ?? f.value;
     values = tryParseJson(values);
     if (!Array.isArray(values)) values = values === undefined || values === null ? [] : [values];
+    values = (values as unknown[]).filter((x) => !isBlank(x));
     if (!values.length) throw new ToolError('INVALID_PLAN', `filters[${i}] (${f.field}) için en az bir değer gerekli.`);
     if (op === 'between' && values.length !== 2) {
       throw new ToolError('INVALID_PLAN', `filters[${i}] between için tam 2 değer gerekli: [alt, üst].`);
@@ -8111,30 +8139,30 @@ export function parsePlan(input: unknown): ParsedPlanInput {
   const time = parseTime(raw.time, 'plan.time');
 
   let sort: PlanSort | undefined;
-  const s = toObject<any>(raw.sort, 'plan.sort');
+  const s = objOrUndef<any>(raw.sort, 'plan.sort');
   if (s) {
     sort = {
       by: s.by === 'dimension' ? 'dimension' : 'measure',
-      index: s.index !== undefined ? Number(s.index) : undefined,
-      field: s.field ? String(s.field) : undefined,
+      index: s.index !== undefined && s.index !== null && s.index !== '' ? Number(s.index) : undefined,
+      field: str(s.field),
       direction: String(s.direction ?? s.dir ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc',
       on: SORT_ON.includes(s.on) ? s.on : undefined,
     };
   }
 
-  const topN = raw.topN !== undefined && raw.topN !== null && raw.topN !== '' ? Number(raw.topN) : undefined;
+  const topN = posNum(raw.topN ?? raw.limit);
   if (topN !== undefined && (!Number.isFinite(topN) || topN < 1)) {
     throw new ToolError('INVALID_PLAN', 'topN pozitif bir tam sayı olmalı.');
   }
 
-  const rawExpression = raw.rawExpression ? String(raw.rawExpression) : undefined;
+  const rawExpression = str(raw.rawExpression);
 
   // queryType: tek değer, dizi veya virgüllü metin
   let queryType: QueryType[] | undefined;
   const qtRaw = tryParseJson(raw.queryType ?? raw.queryTypes);
   if (qtRaw !== undefined && qtRaw !== null && qtRaw !== '') {
     const list = (Array.isArray(qtRaw) ? qtRaw : String(qtRaw).split(/[,|+\s]+/)).map((x) => String(x).trim()).filter(Boolean);
-    queryType = list.map((q) => {
+    if (list.length) queryType = list.map((q) => {
       const hit = QUERY_TYPES.find((t) => t.toLowerCase() === q.toLowerCase());
       if (!hit) throw new ToolError('INVALID_PLAN', `queryType geçersiz: '${q}'. İzin verilenler: ${QUERY_TYPES.join(', ')}`);
       return hit;
@@ -8158,7 +8186,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     topN: topN !== undefined ? Math.floor(topN) : undefined,
     ignoreSelections: raw.ignoreSelections === undefined ? true : !(raw.ignoreSelections === false || raw.ignoreSelections === 'false'),
     rawExpression,
-    rawLabel: raw.rawLabel ? String(raw.rawLabel) : undefined,
+    rawLabel: str(raw.rawLabel),
     queryType,
     compare,
     ratio,
@@ -8168,33 +8196,37 @@ export function parsePlan(input: unknown): ParsedPlanInput {
 
 function parseTime(v: unknown, ctx: string): PlanTime | undefined {
   const t = toObject<any>(v, ctx);
-  if (!t || !t.type) return undefined;
+  if (!t || isBlank(t.type)) return undefined;
   const type = TIME_TYPES.find((x) => x.toLowerCase() === String(t.type).toLowerCase());
   if (!type) throw new ToolError('INVALID_PLAN', `${ctx}.type geçersiz: '${t.type}'. İzin verilenler: ${TIME_TYPES.join(', ')}`);
-  const num = (x: unknown) => (x !== undefined && x !== null && x !== '' ? Number(x) : undefined);
   return {
     type,
-    field: t.field ? String(t.field) : undefined,
-    n: num(t.n),
-    unit: t.unit ?? undefined,
-    from: t.from ?? undefined,
-    to: t.to ?? undefined,
-    year: num(t.year),
-    month: num(t.month),
+    field: str(t.field),
+    n: posNum(t.n),
+    unit: (str(t.unit) as PlanTime['unit']) ?? undefined,
+    from: str(t.from),
+    to: str(t.to),
+    year: posNum(t.year),
+    month: posNum(t.month),
     anchor: t.anchor === 'today' ? 'today' : t.anchor === 'max' ? 'max' : undefined,
   };
 }
 
 function parseCompare(v: unknown): PlanCompare | undefined {
-  const c = toObject<any>(v, 'plan.compare');
-  if (!c) return undefined;
+  const c0 = toObject<any>(v, 'plan.compare');
+  if (!c0) return undefined;
+  // {} → varsayılan karşılaştırma (1 yıl önce); anahtarları olup hepsi boş olan nesne → karşılaştırma yok
+  if (Object.keys(c0).length && isBlank(c0)) return undefined;
+  const c = c0;
   const out: PlanCompare = {};
-  if (c.shift) {
-    const sh = toObject<any>(c.shift, 'plan.compare.shift') ?? {};
+  const sh0 = objOrUndef<any>(c.shift, 'plan.compare.shift');
+  if (sh0) {
+    const sh = sh0;
     const unit = sh.unit === 'month' ? 'month' : 'year';
     out.shift = { unit, n: Math.max(1, Math.floor(Number(sh.n ?? 1))) };
   }
   if (c.time) out.time = parseTime(c.time, 'plan.compare.time');
+  if (!out.time) delete out.time;
   if (c.outputs) {
     const o = asArray(c.outputs).map(String).filter((x) => ['current', 'previous', 'diff', 'pct'].includes(x));
     if (o.length) out.outputs = o as PlanCompare['outputs'];
@@ -8203,8 +8235,8 @@ function parseCompare(v: unknown): PlanCompare | undefined {
 }
 
 function parseRatio(v: unknown): PlanRatio | undefined {
-  const r = toObject<any>(v, 'plan.ratio');
-  if (!r) return undefined;
+  const r = objOrUndef<any>(v, 'plan.ratio');
+  if (!r || isBlank(r.kind)) return undefined;
   const kind = r.kind === 'divide' ? 'divide' : 'share';
   const int = (x: unknown) => (x !== undefined && x !== null && x !== '' ? Math.floor(Number(x)) : undefined);
   const out: PlanRatio = {
@@ -8212,8 +8244,8 @@ function parseRatio(v: unknown): PlanRatio | undefined {
     of: int(r.of),
     numerator: int(r.numerator),
     denominator: int(r.denominator),
-    excludeFilterFields: r.excludeFilterFields ? asArray(r.excludeFilterFields).map(String) : undefined,
-    label: r.label ? String(r.label) : undefined,
+    excludeFilterFields: r.excludeFilterFields ? asArray(r.excludeFilterFields).map(String).filter((x) => x.trim()) : undefined,
+    label: str(r.label),
     keepParts: r.keepParts === undefined ? true : !(r.keepParts === false || r.keepParts === 'false'),
   };
   if (kind === 'divide' && (out.numerator === undefined || out.denominator === undefined)) {
@@ -8223,9 +8255,10 @@ function parseRatio(v: unknown): PlanRatio | undefined {
 }
 
 function parseNested(v: unknown): PlanNested | undefined {
-  const n = toObject<any>(v, 'plan.nested');
+  const n = objOrUndef<any>(v, 'plan.nested');
   if (!n) return undefined;
   const inner = toObject<any>(n.inner, 'plan.nested.inner');
+  if (!inner || isBlank(inner.field)) return undefined;
   if (!inner?.field) throw new ToolError('INVALID_PLAN', "nested.inner.field gerekli (ör. {field:'IzinGun', agg:'sum', by:['CalisanNo','Ay']}).");
   const by = asArray(inner.by).map(String).filter(Boolean);
   if (!by.length) throw new ToolError('INVALID_PLAN', 'nested.inner.by en az bir alan içermeli; ilk alan sayılacak varlıktır (ör. CalisanNo).');
@@ -8240,7 +8273,7 @@ function parseNested(v: unknown): PlanNested | undefined {
     inner: { field: String(inner.field), agg: parseAgg(inner.agg) ?? 'sum', by },
     outerAgg: parseAgg(n.outerAgg),
     condition: { op: cond.op, value },
-    result: res?.field ? { field: String(res.field), agg: parseAgg(res.agg) ?? 'countDistinct', label: res.label ? String(res.label) : undefined } : undefined,
+    result: str(res?.field) ? { field: String(res.field), agg: parseAgg(res.agg) ?? 'countDistinct', label: str(res.label) } : undefined,
     method: n.method === 'aggr' ? 'aggr' : n.method === 'set' ? 'set' : undefined,
   };
 }
@@ -11432,7 +11465,8 @@ describe('plan ayrıştırıcı', () => {
     expect(() => parsePlan({ measures: ['A'], filters: [{ field: 'B', op: 'between', values: [1] }] })).toThrow('tam 2');
     expect(() => parsePlan({ measures: ['A'], filters: [{ field: 'B', op: 'regex', values: [1] }] })).toThrow('op geçersiz');
     expect(() => parsePlan({ measures: ['A'], time: { type: 'decade' } })).toThrow('time.type');
-    expect(() => parsePlan({ measures: ['A'], topN: 0 })).toThrow('topN');
+    expect(() => parsePlan({ measures: ['A'], topN: -1 })).toThrow('topN');
+    expect(parsePlan({ measures: ['A'], topN: 0 }).topN).toBeUndefined();
   });
 });
 
@@ -11613,6 +11647,53 @@ describe('tip çıkarımı', () => {
     expect(compile({ measures: ['IzinGun'] }).queryTypes).toEqual(['kpi']);
     expect(compile({ measures: ['IzinGun'], dimensions: ['Takim'], topN: 3, compare: {} }).queryTypes).toEqual(['grouped', 'topN', 'timeCompare']);
     expect(compile({ queryType: 'grouped, topN', measures: ['IzinGun'], dimensions: ['Takim'], topN: 3 }).queryTypes).toEqual(['grouped', 'topN']);
+  });
+});
+
+describe('8) null desteklemeyen structured output: boş değerler "verilmedi" sayılır', () => {
+  const EMPTY_TIME = { type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+  const blankRest = {
+    rawExpression: '',
+    topN: 0,
+    time: EMPTY_TIME,
+    sort: { by: '', index: 0, direction: '', on: '' },
+    compare: { shift: { unit: '', n: 0 }, time: EMPTY_TIME, outputs: [] },
+    ratio: { kind: '', of: 0, numerator: 0, denominator: 0, excludeFilterFields: [], keepParts: false },
+    nested: { inner: { field: '', agg: '', by: [] }, outerAgg: '', condition: { op: '', value: 0 }, result: { field: '', agg: '' } },
+  };
+
+  it('tüm opsiyonel bloklar boşken düz kpi derlenir', () => {
+    const c = compile({
+      queryType: [], measures: [{ field: 'TalepNo', agg: 'countDistinct', label: '' }], dimensions: [{ field: '', timeGrain: '' }],
+      filters: [NOLIMIT, { field: '', op: '', values: [] }], ...blankRest,
+    });
+    expect(c.queryTypes).toEqual(['kpi']);
+    expect(c.measures).toHaveLength(1);
+    expect(c.measures[0].expression).toBe(`Count({1<[Takim]={'Nolimit'}>} DISTINCT [TalepNo])`);
+    expect(c.dimensions).toHaveLength(0);
+  });
+
+  it('boş shift + dolu compare.time; year=2026 ve month=0', () => {
+    const c = compile({
+      ...blankRest, measures: [{ field: 'TalepNo', agg: 'countDistinct', label: '' }],
+      time: { ...EMPTY_TIME, type: 'year', year: 2026 },
+      compare: { shift: { unit: '', n: 0 }, time: { ...EMPTY_TIME, type: 'year', year: 2025 }, outputs: [] },
+    });
+    expect(c.queryTypes).toContain('timeCompare');
+    expect(c.measures.map((m) => m.role)).toEqual(['value', 'previous', 'diff', 'pct']);
+  });
+
+  it('nested: by boş olmayan, result boş', () => {
+    const c = compile({
+      ...blankRest, measures: [],
+      nested: { inner: { field: 'TalepNo', agg: 'countDistinct', by: ['Takim'] }, outerAgg: '', condition: { op: '>', value: 76 }, result: { field: '', agg: '' } },
+    });
+    expect(c.queryTypes).toEqual(['nested', 'kpi']);
+  });
+
+  it('sayısal alanda metin sayı tırnaksız yazılır', () => {
+    const c = compile({ measures: ['TalepNo'], filters: [{ field: 'IzinGun', op: 'in', values: ['2'] }] });
+    expect(c.measures[0].expression).toContain('[IzinGun]={2}');
   });
 });
 
