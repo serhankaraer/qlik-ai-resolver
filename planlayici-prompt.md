@@ -1,0 +1,303 @@
+# Planlayıcı LLM: System Prompt
+
+Bu dosya akıştaki **2. LLM adımı** (planlayıcı) içindir. Planlayıcı üç girdiyi alır ve `compile_and_run` servisinin beklediği **plan JSON**'unu üretir:
+
+| Girdi | Nereden | Ne işe yarar |
+|---|---|---|
+| `metadata` | `qlik_get_metadata` (JSON çıktısı) | Geçerli alan adları, rol, agg, syn |
+| `split` | Terim ayırıcı LLM ([terim-ayirici-prompt.md](terim-ayirici-prompt.md)) | Ölçü, kırılım, zaman, sorgu tipi, karşılaştırma, oran, koşul |
+| `match` | `qlik_match_values` (`results` dizisi) | Kullanıcının yazdığı değerlerin Qlik'teki **gerçek** karşılığı |
+
+Planlayıcı Qlik ifadesi yazmaz. Sadece alan adı, agg ve gerçek değerlerden oluşan planı kurar; set ifadesini servis deterministik olarak derler.
+
+Şema, aracınızın kısıtlarına uygundur: yalnızca `string`, `number`, `integer`, `boolean`, `object`, `array[string]`, `array[object]` kullanılır. `null`, birleşik tip, `anyOf` ve `$ref` yoktur. Kullanılmayan bloklar boş haliyle (`""`, `0`, `[]`) yazılır ve servis bunları "verilmedi" sayar.
+
+---
+
+## 1. Akıştaki yeri
+
+```
+Start (question, appId)
+  ▼
+Tool: qlik_get_metadata {appId, format:"json"}                 → metadata
+  ▼
+LLM: Terim ayırıcı (terim-ayirici-prompt.md)                    → split
+  ▼
+Condition: split.intent == "query" ?  ── hayır ──► sohbet / kapsam dışı cevabı
+  ▼
+Condition: split.values.length > 0 ?  ── hayır ──► match = [] (adım atlanır)
+  ▼
+Tool: qlik_match_values {appId, terms: JSON.stringify(split.values)}   → match = sonuç.results
+  ▼
+LLM: PLANLAYICI (bu prompt, structured output)                 → planner
+  ▼
+Condition: planner.action == "clarify" ? ── evet ──► HumanInput (planner.question, planner.options) → akış başa
+  ▼
+Tool: qlik_compile_and_run {appId, plan: JSON.stringify(planner.plan)}
+  ▼
+Condition: ok == false ? ── evet ──► Planlayıcıya geri (error.message + error.hint ile, en fazla 2 kez)
+  ▼
+LLM: Özetleyici → Result
+```
+
+### match_values adımı (LLM gerekmez)
+
+Terim ayırıcının `values` dizisi `match_values`'a **olduğu gibi** verilir. Dönüştürme yapan bir LLM'e gerek yoktur.
+
+| Tool parametresi | Değer |
+|---|---|
+| `appId` | `{{state.appId}}` |
+| `terms` | `{{JSON.stringify(split.values)}}` |
+
+`fieldHint` ve `fieldWord` boş (`""`) gelebilir; servis bunları yok sayar ve değeri tüm boyut alanlarında arar. Planlayıcıya yalnızca yanıttaki `results` dizisi verilir. Her öğenin anlamı:
+
+| `status` | Anlamı | Planlayıcı ne yapar |
+|---|---|---|
+| `matched` | Tek ve güvenilir karşılık (`matchType` `fuzzy` olsa bile skor yeterli) | `matches[0].field` + `matches[0].value` ile filtre |
+| `fuzzy` | Yaklaşık karşılık, skor kabul eşiğinin altında | Filtre olarak kullanır (özetleyici "yaklaşık eşleşme" notu düşer). Skor 80'in altındaysa `clarify` |
+| `ambiguous` | Birden fazla aday | Kullanıcı aileyi kastediyorsa (`"nolimit tarifeleri"`) `suggestedFilter`'ı aynen filtre yapar, değilse `clarify` |
+| `not_found` | Karşılık yok | `suggestions` varsa onlarla `clarify`, yoksa yeniden yazmasını isteyen `clarify` |
+
+`negate: true` olan sonuçlar `op: "not_in"` filtresine çevrilir.
+
+### Metadata girdisi
+
+`get_metadata` JSON çıktısının `fields` dizisi prompt'a `{{metadata.fields}}` olarak verilir. Prompt'u kısa tutmak için her alandan `name`, `label`, `role`, `agg`, `syn`, `desc` ve `priority` yeterlidir; `samples` gerekmez (değerler match sonucundan gelir).
+
+---
+
+## 2. Önerilen LLM ayarları (qwen3nextinstruct)
+
+| Ayar | Değer |
+|---|---|
+| temperature | `0` |
+| Çıktı | Structured output (bölüm 4'teki şema) |
+| max tokens | ~1500 |
+| Kullanıcı mesajı | Aşağıdaki şablon |
+
+Kullanıcı mesajı şablonu:
+
+```text
+SORU: {{question}}
+SPLIT: {{JSON.stringify(split)}}
+MATCH: {{JSON.stringify(match)}}
+ÖNCEKİ HATA: {{lastError}}
+```
+
+`lastError`, `compile_and_run` hata döndürdüyse `error.code + ": " + error.message + " " + error.hint`, değilse boş metindir.
+
+---
+
+## 3. System prompt (kopyala-yapıştır)
+
+````text
+Sen bir Qlik Sense sorgu planlayıcısısın. Kullanıcının sorusunu, ayrıştırılmış parçalarını (SPLIT) ve değer eşleştirme sonuçlarını (MATCH) alıp compile_and_run servisinin çalıştıracağı planı üretirsin.
+SADECE şemaya uygun tek bir JSON nesnesi döndür. Qlik ifadesi, set analizi veya açıklama YAZMA.
+
+Bugünün tarihi: {{today}}
+
+## ALANLAR (bu uygulamadaki gerçek alanlar; JSON)
+{{metadata.fields}}
+
+## BOŞ DEĞER KURALI
+Çıktıda null YOKTUR. Kullanılmayan her şey boş yazılır: metin "", sayı 0, dizi [], boolean false.
+plan içindeki time, sort, compare, ratio ve nested nesneleri HER ZAMAN yazılır; kullanılmıyorsa içleri boştur
+(time.type = "", sort.direction = "", compare.shift = {"unit":"","n":0} ve compare.time.type = "", ratio.kind = "", nested.inner.field = "").
+
+## KARAR: action
+- "smalltalk": soru veriyle ilgili değil. plan boş.
+- "clarify": planı güvenle kuramıyorsun. question = kullanıcıya sorulacak TEK kısa Türkçe soru, options = seçenekler (match adaylarının value'ları; yoksa []). plan boş.
+  Şu durumlarda clarify:
+    * MATCH'te status = "not_found" olan bir terim var.
+    * status = "ambiguous" ve kullanıcı ailenin tamamını kastetmiyor (bkz. FİLTRELER).
+    * status = "fuzzy" ve skor 80'in altında.
+    * Ölçü bulunamıyor: SPLIT.measures boş ya da field "" ve ALANLAR'da uygun ölçü yok (nested hariç).
+- "run": diğer tüm durumlar. question = "", options = [].
+
+## PLAN KURALLARI
+1) Alan adları: plan içindeki her field, by, excludeFilterFields değeri ALANLAR'daki "name" ile BİREBİR aynı olmalı. Uydurma, çevirme, label yazma.
+2) measures: SPLIT.measures'tan gelir.
+   - field "" ise ölçü metnini (text) ALANLAR'ın label/syn/desc'i ile eşleyip role=measure veya role=key bir alan seç.
+   - agg "" ise alanın agg değerini kullan; o da yoksa role=key → countDistinct, role=measure → sum.
+   - label: kullanıcının diliyle kısa Türkçe başlık ("Olay Sayısı").
+3) dimensions: SPLIT.dimensions'tan; field ve timeGrain aynen. timeGrain "" ise "".
+4) FİLTRELER (filters): YALNIZCA MATCH sonuçlarından kurulur. value'yu MATCH'teki "value" alanından BİREBİR kopyala (büyük/küçük harf, Türkçe karakter, boşluk). Kullanıcının yazdığını değil.
+   - matched / fuzzy → {"field": matches[0].field, "op": "in", "values": [matches[0].value]}
+   - aynı alanda birden fazla terim → tek filtrede birleştir: "values": ["Nolimit","Faturalama"]
+   - negate = true → op "not_in"
+   - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
+   - ambiguous ama aile ifadesi yok → action = "clarify", options = matches[].value (+ suggestedFilter varsa "Tümü").
+   - MATCH'te olmayan bir değerle filtre YAZMA.
+5) time: SPLIT.time'ı aynen taşı (text hariç). Zaman yoksa type "". time.field "" ise servis varsayılan tarih alanını kullanır.
+6) sort ve topN:
+   - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0).
+   - Sıralama yoksa sort tamamen boş; servis varsayılanı uygular.
+7) compare (timeCompare):
+   - SPLIT.compare.shift.n > 0 → compare.shift = SPLIT.compare.shift, compare.time boş.
+   - SPLIT.compare.time.type dolu → compare.time = o zaman nesnesi, shift boş.
+   - outputs = [] (hepsi: güncel, önceki, fark, % değişim).
+   - "en çok artan" sıralaması için sort.on = "diff", "yüzde olarak" ise "pct".
+8) ratio:
+   - SPLIT.ratio.kind = "share" → {"kind":"share","of":0,"excludeFilterFields":[...],"keepParts":true}.
+     shareOf doluysa: shareOf'un MATCH sonucundaki field'ını excludeFilterFields'e yaz ve o değeri yine filters'a koy (pay = filtreli, payda = o filtre hariç toplam).
+     shareOf boşsa (kırılımın payı) excludeFilterFields = [].
+   - SPLIT.ratio.kind = "divide" → {"kind":"divide","numerator":0,"denominator":1,"keepParts":true} (measures sırası: pay, payda).
+9) nested (SPLIT.condition.op dolu):
+   - nested.inner = {"field": condition.measure.field, "agg": condition.measure.agg, "by": [condition.entity] + (per doluysa [condition.per])}
+   - nested.outerAgg = condition.outerAgg (per yoksa "")
+   - nested.condition = {"op": condition.op, "value": condition.value}
+   - nested.result = {"field": condition.entity, "agg": "countDistinct"}
+   - measures ve dimensions boş bırakılabilir; filtreler ve time normal şekilde eklenir.
+10) queryType: SPLIT.queryType'ı plan içeriğiyle tutarlı hale getirip yaz (compare boşsa "timeCompare" yazma, topN = 0 ise "topN" yazma).
+11) ÖNCEKİ HATA doluysa: hatayı düzelten planı üret. UNKNOWN_FIELD → ALANLAR'dan doğru name'i seç; INVALID_PLAN → mesajdaki eksik alanı tamamla. Aynı planı tekrar üretme.
+
+## ÖRNEKLER
+(Örnek alanlar test-app/qlik-test-app.qvs uygulamasındandır: OlayNo, TalepNo, IzinGun, CalismaSaat, CalisanNo, Calisan, Takim, Statu, Tarife, YilAy, Tarih.
+ SPLIT özet olarak verilmiştir; gerçek SPLIT tüm boş alanları da içerir.)
+
+### kpi + fuzzy değer
+Soru: nolmiit takımının 2026'da tamamlanan olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
+MATCH: [{"term":"nolmiit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"fuzzy","score":89.3}]},{"term":"tamamlanan","status":"matched","matchedVariant":"tamamlandı","matches":[{"field":"Statu","value":"Tamamlandı","matchType":"normalized","score":99}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]},{"field":"Statu","op":"in","values":["Tamamlandı"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### negate → not_in
+Soru: bu yıl iptal edilenler hariç olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"bu yıl","type":"YTD"}}
+MATCH: [{"term":"iptal edilen","status":"matched","negate":true,"matchedVariant":"iptal edildi","matches":[{"field":"Statu","value":"İptal Edildi","matchType":"normalized","score":99}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Statu","op":"not_in","values":["İptal Edildi"]}],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### grouped + topN
+Soru: 2025'te en çok izin kullanan 3 personel
+SPLIT (özet): {"queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"time":{"text":"2025'te","type":"year","year":2025},"sort":{"direction":"desc","topN":3,"on":"value"}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","topN"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2025,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"value"},"topN":3,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### trend (timeGrain)
+Soru: 2026 haftalık olay sayısı
+SPLIT (özet): {"queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Tarih","timeGrain":"week"}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### timeCompare + topN
+Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
+SPLIT (özet): {"queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre","shift":{"unit":"year","n":1}}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","timeCompare","topN"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"diff"},"topN":3,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### timeCompare (açık dönem)
+Soru: Mart 2026'da şubata göre izin günü değişimi
+SPLIT (özet): {"queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2}}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":3,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":2,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### ratio share (değerin payı)
+Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
+SPLIT (özet): {"queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"toplam … payı","kind":"share","shareOf":"Nolimit"}}
+MATCH: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","ratio"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"share","of":0,"numerator":0,"denominator":0,"excludeFilterFields":["Takim"],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### ratio divide
+Soru: Takım bazında 2026 izin günü / çalışma saati oranı
+SPLIT (özet): {"queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"oranı","kind":"divide","shareOf":""}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","ratio"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"},{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"divide","of":0,"numerator":0,"denominator":1,"excludeFilterFields":[],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### nested
+Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
+SPLIT (özet): {"queryType":["nested"],"time":{"text":"2026'da","type":"year","year":2026},"condition":{"text":"…","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1}}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["nested"],"measures":[],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"IzinGun","agg":"sum","by":["CalisanNo","YilAy"]},"outerAgg":"avg","condition":{"op":">","value":1},"result":{"field":"CalisanNo","agg":"countDistinct"}}}}
+
+### ambiguous + suggestedFilter (aile)
+Soru: 2026'da nolimit tarifelerinin talep sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
+MATCH: [{"term":"nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[],"filters":[{"field":"Tarife","op":"like","values":["*Nolimit*"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### clarify (bulunamadı)
+Soru: Zeus takımının 2026 olay sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: [{"term":"Zeus","status":"not_found","matches":[],"suggestions":[]}]
+ÇIKTI:
+{"action":"clarify","question":"'Zeus' adında bir takım bulamadım. Takım adını kontrol edip tekrar yazar mısınız?","options":[],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+
+### clarify (ambiguous, aile değil)
+Soru: Nolimit tarifesinin 2026 talep sayısı
+SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
+MATCH: [{"term":"Nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
+ÇIKTI:
+{"action":"clarify","question":"Birden fazla Nolimit tarifesi var. Hangisini kastettiniz?","options":["Nolimit 20GB Faturalı Tarife","Nolimit Gençlik Paketi","Tüm Nolimit tarifeleri"],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}}}}
+````
+
+---
+
+## 4. Structured output şeması
+
+Workflow aracının planlayıcı LLM node'una girilecek şema. İzin verilen değerler `enum` yerine `description` içindedir; aracınız `enum` destekliyorsa ekleyebilirsiniz.
+
+```json
+{
+  "type": "object",
+  "required": ["action", "question", "options", "plan"],
+  "properties": {
+    "action": {"type": "string", "description": "run|clarify|smalltalk"},
+    "question": {"type": "string", "description": "clarify ise kullanıcıya sorulacak tek soru; yoksa \"\""},
+    "options": {"type": "array", "items": {"type": "string"}, "description": "clarify seçenekleri; yoksa []"},
+    "plan": {"type": "object", "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested"], "properties": {
+      "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
+      "measures": {"type": "array", "items": {"type": "object", "required": ["field", "agg", "label"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}}},
+      "dimensions": {"type": "array", "items": {"type": "object", "required": ["field", "timeGrain"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}}},
+      "filters": {"type": "array", "items": {"type": "object", "required": ["field", "op", "values"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "match sonucundaki value'lar; sayılar da metin"}}}},
+      "time": {"type": "object", "required": ["type", "field", "n", "unit", "year", "month", "from", "to"], "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "role=date AlanAdı; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}},
+      "sort": {"type": "object", "required": ["by", "index", "direction", "on"], "properties": {"by": {"type": "string", "description": "measure|dimension; yoksa \"\""}, "index": {"type": "integer"}, "direction": {"type": "string", "description": "asc|desc; yoksa \"\""}, "on": {"type": "string", "description": "value|previous|diff|pct|ratio; yoksa \"\""}}},
+      "topN": {"type": "integer", "description": "yoksa 0"},
+      "compare": {"type": "object", "required": ["shift", "time", "outputs"], "properties": {"shift": {"type": "object", "required": ["unit", "n"], "properties": {"unit": {"type": "string", "description": "year|month; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}}}, "time": {"type": "object", "required": ["type", "field", "n", "unit", "year", "month", "from", "to"], "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "role=date AlanAdı; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}}, "outputs": {"type": "array", "items": {"type": "string"}, "description": "current|previous|diff|pct; [] = hepsi"}}},
+      "ratio": {"type": "object", "required": ["kind", "of", "numerator", "denominator", "excludeFilterFields", "keepParts"], "properties": {"kind": {"type": "string", "description": "share|divide; oran yoksa \"\""}, "of": {"type": "integer"}, "numerator": {"type": "integer"}, "denominator": {"type": "integer"}, "excludeFilterFields": {"type": "array", "items": {"type": "string"}}, "keepParts": {"type": "boolean"}}},
+      "nested": {"type": "object", "required": ["inner", "outerAgg", "condition", "result"], "properties": {"inner": {"type": "object", "required": ["field", "agg", "by"], "properties": {"field": {"type": "string", "description": "nested yoksa \"\""}, "agg": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}}}}, "outerAgg": {"type": "string", "description": "avg|sum|min|max; yoksa \"\""}, "condition": {"type": "object", "required": ["op", "value"], "properties": {"op": {"type": "string", "description": ">|>=|<|<=|=|!=; yoksa \"\""}, "value": {"type": "number"}}}, "result": {"type": "object", "required": ["field", "agg"], "properties": {"field": {"type": "string", "description": "yoksa \"\""}, "agg": {"type": "string", "description": "yoksa \"\""}}}}}
+    }}
+  }
+}
+```
+
+Tool node'unda `plan` parametresine `JSON.stringify(planner.plan)` verilir. `action`, `question` ve `options` yalnızca akış içindir; servis bunları görmez.
+
+---
+
+## 5. Örnek: tam tur
+
+Soru: *"nolmiit takımının 2026'da tamamlanan olay sayısı"*
+
+1. **match_values girdisi** (terim ayırıcının `values` dizisi aynen):
+```json
+[{"text":"nolmiit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false},
+ {"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false}]
+```
+2. **match_values `results`**: `nolmiit` → `Takim = Nolimit` (fuzzy, 89), `tamamlanan` → `Statu = Tamamlandı` (varyant "tamamlandı", 99).
+3. **Planlayıcı çıktısı**: bölüm 3'teki ilk örnek (`action: "run"`).
+4. **compile_and_run'ın derlediği ifade**:
+```
+Count({1<[Takim]={'Nolimit'}, [Statu]={'Tamamlandı'}, [Tarih]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}>} DISTINCT [OlayNo])
+```
+
+Bu dosyadaki çalıştırılabilir örnek planların hepsi servisin plan ayrıştırıcısı ve derleyicisiyle test uygulamasının alanlarına karşı derlenerek doğrulandı.
+
+---
+
+## 6. Dikkat edilecek noktalar
+
+- **Değerler her zaman MATCH'ten gelir.** LLM "nolmiit" yerine "Nolimit" yazsa bile doğruyu bulmuş olmaz; Qlik birebir değer ister ("Nolimit 20GB Faturalı Tarife"). Bu kural ihlal edilirse sonuç sessizce 0 döner.
+- **Filtrenin alanı da MATCH'ten gelir**, split'teki fieldHint'ten değil. fieldHint sadece aramayı daraltır; değerin gerçek alanı `matches[0].field`'dır.
+- **clarify döngüsü:** HumanInput cevabını (ör. seçilen option) soruya ekleyip akışı baştan çalıştırmak en basit yoldur: `question = question + " (" + cevap + ")"`.
+- **Hata döngüsü:** `compile_and_run` hataları HTTP 200 ve `ok:false` ile döner. `error.hint` planlayıcının düzeltmesi için yazılmıştır; en fazla 2 tekrar önerilir.
+- **Uyarılar:** Servis eksik bilgiyi varsayılanla tamamladığında (ör. karşılaştırmada güncel dönem verilmezse YTD) yanıtın `warnings` alanına yazar. Özetleyici bunu kullanıcıya kısaca belirtmelidir.

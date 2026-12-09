@@ -493,6 +493,8 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 12 örnek. Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
 Kurallar:
