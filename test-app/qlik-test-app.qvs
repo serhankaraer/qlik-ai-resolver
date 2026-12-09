@@ -1,0 +1,471 @@
+///$tab Main
+// =====================================================================
+//  qlik-ai-resolver – TEST UYGULAMASI LOAD SCRIPT'İ
+// ---------------------------------------------------------------------
+//  Amaç  : Servisin tüm özelliklerini tek uygulamada denemek
+//          (get_metadata, alan COMMENT'leri, sezgisel rol tahmini,
+//           gizli alanlar, Türkçe/fuzzy değer eşleştirme, 6 sorgu tipi).
+//  Veri  : Dış kaynak YOK. Boyutlar INLINE, fact'ler AUTOGENERATE.
+//          Üretim tamamen deterministiktir (Rand() kullanılmaz), yani her
+//          reload aynı veriyi üretir ve test-sorulari.md'deki beklenen
+//          cevaplar birebir tutar.
+//  Model : 4 fact (Olaylar, Talepler, Izinler, Calisma) ortak boyutlara
+//          tek bir LINK tablosu üzerinden bağlanır.
+//          -> sentetik anahtar yok, döngü (circular reference) yok.
+//
+//            Takim ── Calisan ──┐
+//                               │ CalisanNo
+//  Oncelik ─┐                   │
+//  Tarife ──┼─ Olaylar ─┐       │
+//           Talepler ───┼─ %LinkKey ─ Link ── Tarih ── Takvim
+//           Izinler ────┤                 └── %StatuKod ── Statu
+//           Calisma ────┘
+//
+//  Kullanım: Yeni bir Qlik Sense uygulaması açın, Data load editor'a bu
+//  script'in tamamını yapıştırıp reload edin. Reload sonunda TRACE
+//  satırlarında kontrol değerleri yazar (bkz. en alttaki "Kontrol" sekmesi).
+// =====================================================================
+
+SET ThousandSep='.';
+SET DecimalSep=',';
+SET MoneyThousandSep='.';
+SET MoneyDecimalSep=',';
+SET MoneyFormat='#.##0,00 ₺;-#.##0,00 ₺';
+SET TimeFormat='hh:mm:ss';
+SET DateFormat='DD.MM.YYYY';
+SET TimestampFormat='DD.MM.YYYY hh:mm:ss[.fff]';
+SET FirstWeekDay=0;
+SET BrokenWeeks=0;
+SET ReferenceDay=4;
+SET FirstMonthOfYear=1;
+SET CollationLocale='tr-TR';
+SET MonthNames='Oca;Şub;Mar;Nis;May;Haz;Tem;Ağu;Eyl;Eki;Kas;Ara';
+SET LongMonthNames='Ocak;Şubat;Mart;Nisan;Mayıs;Haziran;Temmuz;Ağustos;Eylül;Ekim;Kasım;Aralık';
+SET DayNames='Pzt;Sal;Çar;Per;Cum;Cmt;Paz';
+SET LongDayNames='Pazartesi;Salı;Çarşamba;Perşembe;Cuma;Cumartesi;Pazar';
+
+// '%' ile başlayan alanlar gizlenir ($hidden etiketi alır).
+// Servis bunları get_metadata çıktısına koymaz (test: gizli alanlar listede olmamalı).
+SET HidePrefix='%';
+
+// Deterministik sözde rastgele üretim sabitleri (Park-Miller benzeri):
+//   H = Mod( Mod(R * M + seed, 65521) * 48271, 65521 )
+// Tüm ara değerler 2^53'ün çok altında kaldığı için sonuçlar her platformda aynıdır.
+SET vP = 65521;
+SET vA = 48271;
+// Veri aralığı: 01.01.2024 - 30.11.2026 (1065 gün)
+LET vBaslangic = Num(MakeDate(2024,1,1));
+SET vGunSayisi = 1065;
+
+
+///$tab Boyutlar
+// =====================================================================
+//  BOYUT TABLOLARI (INLINE)
+// =====================================================================
+
+// Bölge değerlerinde "Anadolu" iki kez geçer -> "anadolu" terimi ambiguous olmalı.
+// "Çağrı Merkezi" hem Takim hem [Talep Kanalı] alanında birebir var -> alanlar arası ambiguous.
+Takim:
+LOAD * INLINE [
+%TakimNo, Takim, Bolge
+1, Nolimit, Marmara
+2, Kurumsal Satış, Marmara
+3, Bireysel Destek, İç Anadolu
+4, Ağ Operasyon, Doğu Anadolu
+5, Faturalama, Ege
+6, Çağrı Merkezi, Akdeniz
+7, İş Zekâsı, Ege
+];
+
+// Türkçe karakterli isimler (İ, ı, ş, ğ, ç, ö, ü) -> normalizasyon testi.
+// Sicil 'BE-1001' biçiminde -> 'be1001' / 'BE 1001' boşluksuz eşleşme testi.
+// Unvan alanına bilerek COMMENT verilmez -> sezgisel rol (dimension) testi.
+Calisan:
+LOAD
+    CalisanNo,
+    Calisan,
+    'BE-' & CalisanNo                                   as Sicil,
+    Unvan,
+    %TakimNo,
+    Date(Date#(IseGiris, 'DD.MM.YYYY'))                 as [İşe Giriş Tarihi]
+INLINE [
+CalisanNo, Calisan, Unvan, %TakimNo, IseGiris
+1001, Ayşe Yılmaz, Takım Lideri, 1, 15.03.2018
+1002, Mehmet Kaya, Kıdemli Uzman, 1, 01.06.2019
+1003, Zeynep Demir, Uzman, 1, 10.09.2020
+1004, Ömer Çelik, Uzman, 1, 03.02.2021
+1005, Elif Şahin, Analist, 1, 20.11.2022
+1006, Mustafa Yıldız, Takım Lideri, 2, 05.01.2017
+1007, Şule Doğan, Kıdemli Uzman, 2, 14.04.2019
+1008, Emre Aydın, Uzman, 2, 22.08.2021
+1009, Gülşen Öztürk, Analist, 2, 09.10.2023
+1010, Burak Arslan, Takım Lideri, 3, 12.12.2016
+1011, İsmail Güneş, Kıdemli Uzman, 3, 18.05.2018
+1012, Fatma Koç, Uzman, 3, 27.07.2020
+1013, Çağrı Kurt, Uzman, 3, 01.03.2022
+1014, Selin Özdemir, Takım Lideri, 4, 11.11.2015
+1015, Hakan Aslan, Mühendis, 4, 06.06.2018
+1016, Merve Çetin, Mühendis, 4, 15.01.2020
+1017, Oğuz Kılıç, Mühendis, 4, 30.09.2022
+1018, Derya Yıldırım, Takım Lideri, 5, 08.02.2017
+1019, Serkan Polat, Kıdemli Uzman, 5, 19.04.2019
+1020, Ebru Erdoğan, Uzman, 5, 23.10.2020
+1021, Tolga Aksoy, Analist, 5, 02.05.2023
+1022, Büşra Korkmaz, Takım Lideri, 6, 17.07.2016
+1023, Uğur Şimşek, Uzman, 6, 25.03.2019
+1024, Esra Tekin, Uzman, 6, 12.08.2020
+1025, Cem Bulut, Uzman, 6, 04.04.2021
+1026, Nur Acar, Analist, 6, 29.11.2022
+1027, İlker Uçar, Takım Lideri, 7, 13.09.2017
+1028, Gökçe Ateş, Kıdemli Uzman, 7, 07.02.2020
+1029, Barış Kara, Mühendis, 7, 21.06.2021
+1030, Özge Tunç, Analist, 7, 16.01.2023
+];
+
+// "Açık" hem Statu hem StatuGrubu alanında birebir var -> alanlar arası ambiguous testi.
+// "tamamlandi" / "tamamlanmış" -> 'Tamamlandı' (ı→i katlama + kök/fuzzy) testi.
+Statu:
+LOAD * INLINE [
+%StatuKod, Statu, StatuGrubu
+1, Açık, Açık
+2, İşlemde, Açık
+3, Beklemede, Açık
+4, Tamamlandı, Kapalı
+5, İptal Edildi, Kapalı
+];
+
+Oncelik:
+LOAD * INLINE [
+%OncelikKod, Oncelik
+1, Kritik
+2, Yüksek
+3, Orta
+4, Düşük
+];
+
+// "Nolimit" kelimesi hem Takim (birebir) hem Tarife (kelime olarak) içinde geçer.
+// 'nolimit gençlik', 'nolmiit 20gb' gibi terimler -> uzun değer içinde kelime bazlı fuzzy.
+// İki Nolimit tarifesi ortak kelime paylaşır -> suggestedFilter (*Nolimit*) testi.
+// TarifeTipi'nin yorumu bilerek yapısal DEĞİL (serbest metin) -> desc olarak alınmalı.
+Tarife:
+LOAD * INLINE [
+%TarifeKod, Tarife, TarifeTipi
+1, Nolimit 20GB Faturalı Tarife, Faturalı
+2, Nolimit Gençlik Paketi, Faturasız
+3, Süper Avantaj 10GB, Faturalı
+4, Kurumsal Fiber 100 Mbps, Kurumsal
+5, Ev İnterneti Fiber 50, Faturalı
+6, Ekonomik Paket 5GB, Faturasız
+7, Kurumsal Mobil Plus, Kurumsal
+8, Öğrenci İnternet Paketi, Faturasız
+];
+
+// Fact içine doğrudan yazılacak küçük kod listeleri
+Map_Kanal:
+MAPPING LOAD * INLINE [
+Kod, Ad
+1, Web
+2, Çağrı Merkezi
+3, Mobil Uygulama
+4, Bayi
+];
+
+Map_TalepTipi:
+MAPPING LOAD * INLINE [
+Kod, Ad
+1, Yeni Hat
+2, Tarife Değişikliği
+3, Fatura İtirazı
+4, Teknik Destek
+];
+
+Map_IzinTuru:
+MAPPING LOAD * INLINE [
+Kod, Ad
+1, Yıllık İzin
+2, Mazeret İzni
+3, Hastalık İzni
+4, Ücretsiz İzin
+];
+
+
+///$tab Factler
+// =====================================================================
+//  FACT TABLOLARI (AUTOGENERATE, deterministik)
+//  Her fact önce _Tmp tablosuna üretilir (CalisanNo, Tarih, %StatuKod ile),
+//  sonra fact'e yalnızca %LinkKey + kendi alanları alınır, ortak alanlar
+//  Link_Tmp'ye eklenir.
+//  Büyüme: 2024 kayıtlarının ~%60'ı, 2025'in ~%80'i, 2026'nın tamamı tutulur
+//  -> timeCompare sorularında anlamlı artış görülür.
+// =====================================================================
+
+// ---------- 1) Olay kayıtları ----------------------------------------
+Olay_Tmp:
+LOAD
+    'INC' & Num(100000 + R, '000000')                                         as OlayNo,
+    Tarih,
+    1001 + Mod(H2, 30)                                           as CalisanNo,
+    Pick(Mod(H3, 10) + 1, 4,4,4,4,4,4,1,2,3,5)                   as %StatuKod,
+    Mod(Floor(H3 / 10), 4) + 1                                   as %OncelikKod,
+    Mod(Floor(H2 / 30), 8) + 1                                   as %TarifeKod,
+    (Mod(Floor(H4 / 10), 96) + 1) / 2                            as [Çözüm Süresi (saat)]
+WHERE Year(Tarih) = 2026
+   OR (Year(Tarih) = 2025 AND Mod(H4, 10) < 8)
+   OR (Year(Tarih) = 2024 AND Mod(H4, 10) < 6);
+LOAD
+    R, H2, H3, H4,
+    Date($(vBaslangic) + Mod(H1, $(vGunSayisi)))                 as Tarih;
+LOAD
+    RecNo()                                                      as R,
+    Mod(Mod(RecNo() * 7919  + 11, $(vP)) * $(vA), $(vP))         as H1,
+    Mod(Mod(RecNo() * 15485 + 11, $(vP)) * $(vA), $(vP))         as H2,
+    Mod(Mod(RecNo() * 30011 + 11, $(vP)) * $(vA), $(vP))         as H3,
+    Mod(Mod(RecNo() * 44497 + 11, $(vP)) * $(vA), $(vP))         as H4
+AUTOGENERATE 2400;
+
+Olaylar:
+NoConcatenate
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|' & %StatuKod               as %LinkKey,
+    OlayNo,
+    %OncelikKod,
+    %TarifeKod,
+    [Çözüm Süresi (saat)]
+RESIDENT Olay_Tmp;
+
+Link_Tmp:
+NoConcatenate
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|' & %StatuKod               as %LinkKey,
+    CalisanNo,
+    Tarih,
+    %StatuKod
+RESIDENT Olay_Tmp;
+
+DROP TABLE Olay_Tmp;
+
+// ---------- 2) Talepler ----------------------------------------------
+Talep_Tmp:
+LOAD
+    'TLP' & Num(200000 + R, '000000')                                         as TalepNo,
+    Tarih,
+    1001 + Mod(H2, 30)                                           as CalisanNo,
+    Pick(Mod(H3, 10) + 1, 4,4,4,4,4,4,1,2,3,5)                   as %StatuKod,
+    ApplyMap('Map_Kanal',     Mod(Floor(H3 / 10), 4) + 1)        as [Talep Kanalı],
+    ApplyMap('Map_TalepTipi', Mod(Floor(H2 / 30), 4) + 1)        as TalepTipi
+WHERE Year(Tarih) = 2026
+   OR (Year(Tarih) = 2025 AND Mod(H4, 10) < 8)
+   OR (Year(Tarih) = 2024 AND Mod(H4, 10) < 6);
+LOAD
+    R, H2, H3, H4,
+    Date($(vBaslangic) + Mod(H1, $(vGunSayisi)))                 as Tarih;
+LOAD
+    RecNo()                                                      as R,
+    Mod(Mod(RecNo() * 7919  + 23, $(vP)) * $(vA), $(vP))         as H1,
+    Mod(Mod(RecNo() * 15485 + 23, $(vP)) * $(vA), $(vP))         as H2,
+    Mod(Mod(RecNo() * 30011 + 23, $(vP)) * $(vA), $(vP))         as H3,
+    Mod(Mod(RecNo() * 44497 + 23, $(vP)) * $(vA), $(vP))         as H4
+AUTOGENERATE 1800;
+
+Talepler:
+NoConcatenate
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|' & %StatuKod               as %LinkKey,
+    TalepNo,
+    [Talep Kanalı],
+    TalepTipi
+RESIDENT Talep_Tmp;
+
+Concatenate (Link_Tmp)
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|' & %StatuKod               as %LinkKey,
+    CalisanNo,
+    Tarih,
+    %StatuKod
+RESIDENT Talep_Tmp;
+
+DROP TABLE Talep_Tmp;
+
+// ---------- 3) İzinler (statü yok -> %StatuKod boş) ------------------
+// IzinGun 0,5 gün (yarım gün) içerir -> tamsayı olmayan ölçü.
+Izin_Tmp:
+LOAD
+    'IZN' & Num(300000 + R, '000000')                                         as IzinNo,
+    Date($(vBaslangic) + Mod(H1, $(vGunSayisi)))                 as Tarih,
+    1001 + Mod(H2, 30)                                           as CalisanNo,
+    ApplyMap('Map_IzinTuru', Mod(H3, 4) + 1)                     as IzinTuru,
+    Pick(Mod(Floor(H3 / 4), 6) + 1, 0.5, 1, 1, 2, 3, 5)          as IzinGun;
+LOAD
+    RecNo()                                                      as R,
+    Mod(Mod(RecNo() * 7919  + 37, $(vP)) * $(vA), $(vP))         as H1,
+    Mod(Mod(RecNo() * 15485 + 37, $(vP)) * $(vA), $(vP))         as H2,
+    Mod(Mod(RecNo() * 30011 + 37, $(vP)) * $(vA), $(vP))         as H3
+AUTOGENERATE 600;
+
+Izinler:
+NoConcatenate
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|'                           as %LinkKey,
+    IzinNo,
+    IzinTuru,
+    IzinGun
+RESIDENT Izin_Tmp;
+
+Concatenate (Link_Tmp)
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|'                           as %LinkKey,
+    CalisanNo,
+    Tarih
+RESIDENT Izin_Tmp;
+
+DROP TABLE Izin_Tmp;
+
+// ---------- 4) Çalışma süresi (çalışan x ay, ay başı tarihli) --------
+// 30 çalışan x 35 ay (Oca 2024 - Kas 2026) = 1050 satır.
+// Her çalışanın her ay kaydı olduğu için nested (CalisanNo x YilAy) sorularında
+// her çalışan için tüm aylar Aggr kombinasyonuna girer.
+Calisma_Tmp:
+LOAD
+    1001 + Mod(R - 1, 30)                                        as CalisanNo,
+    Date(AddMonths(MakeDate(2024,1,1), Floor((R - 1) / 30)))     as Tarih,
+    140 + Mod(H1, 41)                                            as CalismaSaat;
+LOAD
+    RecNo()                                                      as R,
+    Mod(Mod(RecNo() * 7919 + 51, $(vP)) * $(vA), $(vP))          as H1
+AUTOGENERATE 1050;
+
+Calisma:
+NoConcatenate
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|'                           as %LinkKey,
+    CalismaSaat
+RESIDENT Calisma_Tmp;
+
+Concatenate (Link_Tmp)
+LOAD
+    Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|'                           as %LinkKey,
+    CalisanNo,
+    Tarih
+RESIDENT Calisma_Tmp;
+
+DROP TABLE Calisma_Tmp;
+
+// ---------- Link tablosu ---------------------------------------------
+Link:
+NoConcatenate
+LOAD DISTINCT
+    %LinkKey,
+    CalisanNo,
+    Tarih,
+    %StatuKod
+RESIDENT Link_Tmp;
+
+DROP TABLE Link_Tmp;
+
+
+///$tab Takvim
+// =====================================================================
+//  TAKVİM: 01.01.2024 - 30.11.2026 kesintisiz.
+//  Max(Tarih) = 30.11.2026 -> anchor=max olan YTD/PYTD hesapları buna göre.
+// =====================================================================
+Takvim:
+LOAD
+    Tarih,
+    Year(Tarih)                                                  as Yil,
+    Dual('Ç' & Ceil(Month(Tarih) / 3), Ceil(Month(Tarih) / 3))   as Ceyrek,
+    Dual(Date(Tarih, 'MMMM'), Month(Tarih))                      as Ay,
+    Date(MonthStart(Tarih), 'MMM YYYY')                          as YilAy,
+    WeekDay(Tarih)                                               as Gun;
+LOAD
+    Date($(vBaslangic) + RecNo() - 1)                            as Tarih
+AUTOGENERATE $(vGunSayisi);
+
+
+///$tab Yorumlar
+// =====================================================================
+//  ALAN YORUMLARI (COMMENT)
+//  Gerçek ortamda bu tablo merkezi sözlük QVD'sinden gelir:
+//     AlanSozlugu: MAPPING LOAD FieldName, Comment FROM [lib://Sozluk/alan_sozlugu.qvd] (qvd);
+//  Burada aynı yapı INLINE olarak verilmiştir. Ayraç '|' (yorumlarda ',' ve ';' var).
+//
+//  Bilerek yorumsuz bırakılanlar (sezgisel rol testi):
+//    Unvan                 -> dimension (metin)
+//    [Çözüm Süresi (saat)] -> measure  (tamsayı olmayan sayısal), agg=sum
+//  Yapısal olmayan (serbest metin) yorum:
+//    TarifeTipi            -> yorumun tamamı desc olur, rol sezgisel
+//  Tek tek COMMENT FIELD ile verilen: Tarih (en altta)
+// =====================================================================
+AlanSozlugu:
+MAPPING LOAD * INLINE [
+FieldName|Comment
+OlayNo|label=Olay Sayısı; syn=olay,olay kaydı,olay kayıtları,incident,vaka,arıza kaydı; role=measure; agg=countDistinct; desc=Açılan olay (incident) kayıtlarının tekil sayısı
+TalepNo|label=Talep Sayısı; syn=talep,talepler,istek,request,başvuru; role=measure; agg=countDistinct; desc=Müşteri taleplerinin tekil sayısı
+IzinNo|label=İzin Kaydı Sayısı; syn=izin kaydı,izin talebi,izin adedi; role=measure; agg=countDistinct; desc=Kaç ayrı izin kaydı girildiği
+IzinGun|label=İzin Günü; syn=izin,izin günü,izin süresi,tatil,izinli gün; role=measure; agg=sum; desc=Kullanılan izin gün sayısı (yarım gün 0,5)
+CalismaSaat|label=Çalışma Süresi; syn=çalışma saati,mesai,efor,çalışılan saat,çalışma; role=measure; agg=sum; desc=Aylık toplam çalışma saati
+CalisanNo|label=Çalışan No; syn=çalışan numarası,personel no; role=key; agg=countDistinct; desc=Çalışan anahtarı; çalışan sayısı için countDistinct kullanın
+Calisan|label=Çalışan; syn=personel,kişi,eleman,çalışan adı; role=dimension
+Sicil|label=Sicil No; syn=sicil,sicil numarası; role=dimension; desc=BE-XXXX biçiminde personel sicili
+İşe Giriş Tarihi|label=İşe Giriş Tarihi; syn=işe başlama,giriş tarihi; role=date; priority=2
+Takim|label=Takım; syn=ekip,grup,birim,departman; role=dimension
+Bolge|label=Bölge; syn=region,lokasyon; role=dimension
+Statu|label=Statü; syn=durum,status,kayıt durumu; role=dimension
+StatuGrubu|label=Statü Grubu; syn=açık/kapalı,durum grubu; role=dimension; desc=Açık (Açık+İşlemde+Beklemede) / Kapalı (Tamamlandı+İptal Edildi)
+Oncelik|label=Öncelik; syn=priority,aciliyet,önem; role=dimension
+Tarife|label=Tarife; syn=paket,ürün,tarife adı; role=dimension
+Talep Kanalı|label=Talep Kanalı; syn=kanal,channel,başvuru kanalı; role=dimension
+TalepTipi|label=Talep Tipi; syn=talep türü,talep çeşidi; role=dimension
+IzinTuru|label=İzin Türü; syn=izin tipi,izin çeşidi; role=dimension
+Yil|label=Yıl; syn=sene; role=dimension
+Ceyrek|label=Çeyrek; syn=quarter,dönem; role=dimension
+Ay|label=Ay; syn=ay adı; role=dimension; desc=Yıldan bağımsız ay (Ocak..Aralık)
+YilAy|label=Yıl-Ay; syn=aylık,ay bazında,dönem; role=dimension; desc=Yıl ile birlikte ay (Oca 2026)
+Gun|label=Haftanın Günü; syn=gün adı,hafta günü; role=dimension
+] (delimiter is '|');
+
+COMMENT FIELDS USING AlanSozlugu;
+
+// Tek alan için doğrudan yorum (COMMENT FIELD ... WITH)
+COMMENT FIELD Tarih WITH 'label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role=date; priority=1; desc=Olay/talep/izin tarihi; çalışma süresinde ayın ilk günü';
+
+// Serbest metin yorum (yapısal değil -> tamamı desc)
+COMMENT FIELD TarifeTipi WITH 'Tarifenin ödeme modeli: faturalı, faturasız ya da kurumsal';
+
+// Tablo yorumları (servis kullanmaz, model okunurluğu için)
+COMMENT TABLE Olaylar   WITH 'Olay (incident) kayıtları - fact';
+COMMENT TABLE Talepler  WITH 'Müşteri talepleri - fact';
+COMMENT TABLE Izinler   WITH 'Çalışan izinleri - fact';
+COMMENT TABLE Calisma   WITH 'Çalışan x ay çalışma saatleri - fact';
+COMMENT TABLE Link      WITH 'Fact tablolarını ortak boyutlara bağlayan link tablosu';
+COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
+
+
+///$tab Kontrol
+// =====================================================================
+//  KONTROL: reload penceresinde beklenen değerlerle karşılaştırın.
+//    Olaylar=1899  Talepler=1420  Izinler=600  Calisma=1050
+//    Link=4743  Toplam IzinGun=1231  Toplam CalismaSaat=168005
+// =====================================================================
+Kontrol_Tmp:
+LOAD Sum(IzinGun) as K_IzinGun RESIDENT Izinler;
+LET vK_IzinGun = Peek('K_IzinGun', 0, 'Kontrol_Tmp');
+DROP TABLE Kontrol_Tmp;
+
+Kontrol_Tmp:
+LOAD Sum(CalismaSaat) as K_Saat RESIDENT Calisma;
+LET vK_Saat = Peek('K_Saat', 0, 'Kontrol_Tmp');
+DROP TABLE Kontrol_Tmp;
+
+LET vK_Olay   = NoOfRows('Olaylar');
+LET vK_Talep  = NoOfRows('Talepler');
+LET vK_Izin   = NoOfRows('Izinler');
+LET vK_Calism = NoOfRows('Calisma');
+LET vK_Link   = NoOfRows('Link');
+
+TRACE ==== KONTROL (beklenen: Olaylar=1899, Talepler=1420, Izinler=600, Calisma=1050, Link=4743, IzinGun=1231, CalismaSaat=168005) ====;
+TRACE Olaylar=$(vK_Olay)  Talepler=$(vK_Talep)  Izinler=$(vK_Izin)  Calisma=$(vK_Calism)  Link=$(vK_Link);
+TRACE IzinGun toplam=$(vK_IzinGun)  CalismaSaat toplam=$(vK_Saat);
+
+// Script değişkenlerini uygulamada bırakmamak için temizle
+LET vK_IzinGun=; LET vK_Saat=; LET vK_Olay=; LET vK_Talep=; LET vK_Izin=; LET vK_Calism=; LET vK_Link=;
+LET vP=; LET vA=; LET vBaslangic=; LET vGunSayisi=;

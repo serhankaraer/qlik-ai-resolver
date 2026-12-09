@@ -26,6 +26,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
 - [Mimari](#mimari)
+- [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
 
 ---
@@ -620,6 +621,19 @@ src/
 **Section access için hazırlık:** `IdentityResolver` arayüzü gelen isteğin header'larından bir `QlikContext` üretir. Şimdilik tüm istekler sabit servis kullanıcısıyla çalışır. İleride kullanıcının JWT'sini veya ticket'ını çözen bir resolver yazıldığında `identityKey` kullanıcıya özel olur. Böylece oturum havuzu da cache anahtarları da kullanıcı bazında ayrışır ve geri kalan kod değişmez.
 
 **MCP sarmalayıcı (sonraki adım):** `core/` ve `services/` katmanları controller'dan bağımsızdır. MCP sunucusu aynı `MetadataService`, `MatchService` ve `QueryService` sınıflarını `get_metadata`, `match_values` ve `compile_and_run` araçları olarak açan ince bir katman olacak.
+
+---
+
+## Test uygulaması (Qlik script)
+
+`test-app/qlik-test-app.qvs`, servisin bütün özelliklerini tek bir Qlik Sense uygulamasında denemek için hazırlanmış bir load script'idir. Dış veri kaynağı gerektirmez: boyutlar INLINE, fact'ler AUTOGENERATE ile ve deterministik olarak üretilir, yani her reload aynı veriyi verir.
+
+- **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik, Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
+- **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur.
+- **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar.
+- **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
+
+`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini ve 6 sorgu tipinin her biri için soru, plan ve **beklenen sayısal cevabı** içerir.
 
 ---
 
