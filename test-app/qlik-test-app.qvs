@@ -451,7 +451,7 @@ CalismaSaat|label=Çalışma Süresi; syn=çalışma saati,mesai,efor,çalışı
 CalisanNo|label=Çalışan No; syn=çalışan numarası,personel no; role=key; agg=countDistinct; desc=Çalışan anahtarı; çalışan sayısı için countDistinct kullanın
 Calisan|label=Çalışan; syn=personel,kişi,eleman,çalışan adı; role=dimension
 Sicil|label=Sicil No; syn=sicil,sicil numarası; role=dimension; desc=BE-XXXX biçiminde personel sicili
-İşe Giriş Tarihi|label=İşe Giriş Tarihi; syn=işe başlama,giriş tarihi; role=date; priority=2
+İşe Giriş Tarihi|label=İşe Giriş Tarihi; syn=işe başlama,giriş tarihi; role=date; priority=2; fmt=DD MMMM YYYY
 Takim|label=Takım; syn=ekip,grup,birim,departman; role=dimension
 Bolge|label=Bölge; syn=region,lokasyon; role=dimension
 Statu|label=Statü; syn=durum,status,kayıt durumu; role=dimension
@@ -475,7 +475,7 @@ Gun|label=Haftanın Günü; syn=gün adı,hafta günü; role=dimension
 COMMENT FIELDS USING AlanSozlugu;
 
 // Tek alan için doğrudan yorum (COMMENT FIELD ... WITH)
-COMMENT FIELD Tarih WITH 'label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role=date; priority=1; desc=Olay/talep/izin tarihi; çalışma süresinde ayın ilk günü';
+COMMENT FIELD Tarih WITH 'label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role=date; priority=1; fmt=DD.MM.YYYY; desc=Olay/talep/izin tarihi; çalışma süresinde ayın ilk günü';
 
 // Serbest metin yorum (yapısal değil -> tamamı desc)
 COMMENT FIELD TarifeTipi WITH 'Tarifenin ödeme modeli: faturalı, faturasız ya da kurumsal';
