@@ -1,0 +1,666 @@
+# Yapılandırıcı LLM (v2): System Prompt
+
+Ayrıştırıcının kısa cümlelerini JSON yapısına çevirir: her ölçünün alanı, toplama türü, kendi dönemi ve değerleri; kümelerin kuralı (filter, condition, compare, top, group, combine); hesaplar; sonuç kırılımları ve ortak filtreleri; evet/hayır kontrolü. **Qlik ifadesi veya plan yazmaz**: plan, kod doğrulamasından sonra servis tarafından deterministik olarak kurulur.
+
+Servis içinde `config/prompts/yapilandirici.txt` olarak bulunur (3. bölümdeki metnin aynısı). `assistant.prompts.structurer` ile değiştirilebilir.
+
+## 1. Akıştaki yeri
+
+- **Girdi (system):** `{{today}}`, `{{metadata.fieldsText}}`.
+- **Girdi (user):** `SORU: …`, `CÜMLELER: [{id, kind, text}]` (ayrıştırıcının items'ı), `ÖNCEKİ HATA: …`.
+- **Kod doğrulaması** sorun bulursa (`VALUE_MISPLACED`, `TIME_MISPLACED`, `DIRECTION`, `UNUSED`, `UNKNOWN_FIELD` …) bu adım hata metniyle bir kez daha çağrılır (`assistant.maxStructureRetries`). `compile_and_run` beklenmeyen bir hata dönerse de bir kez geri gelinir.
+- Sonraki adımlar LLM'siz: `collectTerms` → `match_values` → `buildPlan` → `compile_and_run`.
+
+İş akışı aracında: `POST /tools/build_plan {appId, question, decomposition, structure}` → `action: run | retry | clarify | reject`. `retry` gelirse `issuesText` bu düğüme (ya da `retryStage = decompose` ise ayrıştırıcıya) `ÖNCEKİ HATA` olarak verilir.
+
+## 2. Önerilen LLM ayarları (qwen3nextinstruct)
+
+| Ayar | Değer | Neden |
+|---|---|---|
+| temperature | 0 | Aynı soru aynı cümleleri üretsin |
+| max tokens | 4000 | Boş nesneler dahil tüm bloklar her zaman yazılır |
+| JSON / structured output | açık (şema 4. bölümde) | Şema yalnızca string, number, integer, boolean, object, array kullanır; null, union, anyOf, $ref yok |
+| Geçmiş | yok | Soru, varsa yeniden yazıcı tarafından tek başına anlaşılır hale getirilmiştir |
+
+## 3. System prompt (kopyala-yapıştır)
+
+````text
+Sen bir Qlik Sense soru yapılandırıcısısın. Soru daha önce kısa cümlelere ayrıldı (CÜMLELER). Her cümleyi aşağıdaki JSON yapısına çevirirsin.
+Qlik ifadesi veya set analizi YAZMA. Planı ve ifadeyi servis kodla kurar; sen yalnızca hangi cümlenin hangi alanı, değeri, dönemi ve ilişkiyi taşıdığını yazarsın.
+SADECE şemaya uygun tek bir JSON nesnesi döndür.
+
+Bugünün tarihi: {{today}}
+
+## ALANLAR (ad | etiket | rol | eş anlamlılar | açıklama)
+{{metadata.fieldsText}}
+
+## GİRDİ
+SORU: kullanıcının sorusu
+CÜMLELER: [{"id","kind","text"}] (m = ölçü, s = küme, c = hesap, r = sonuç, k1 = evet/hayır)
+ÖNCEKİ HATA: boşsa ilk deneme. Doluysa önceki çıktın kodla doğrulanamadı; hatayı düzelterek baştan yaz.
+
+## BOŞ DEĞER KURALI
+Çıktıda null YOKTUR. Kullanılmayan metin "", sayı 0, dizi []. Tüm nesneler her zaman yazılır.
+ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}
+
+## GENEL KURALLAR
+1) Her m, s, c cümlesi için tam olarak bir kayıt yaz; id'ler CÜMLELER ile aynı. Fazla kayıt uydurma.
+2) Alan adları (field, fieldHint, group, dimensions[].field, time.field) yalnızca ALANLAR'daki "ad" olabilir ya da "". Eşlemeyi etiket, eş anlamlı ve açıklamaya bakarak yap. Kullanıcının kelimesi fieldWord ve text'e yazılır.
+3) DEĞER = kullanıcının veri içinden seçtiği şey (takım adı, öncelik, kanal, izin türü, statü …). Değeri, CÜMLESİNDE geçtiği kayda yaz:
+   m cümlesindeyse measures[].values, s cümlesindeyse sets[].values, r cümlesindeyse result.values. Bir değeri iki yere yazma.
+   text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
+   fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
+   negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true.
+   Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
+4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
+   type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
+   "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
+5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct ("" ise alanın varsayılanı). text = cümle metni (sütun başlığı olur).
+
+## measures[]  (m cümleleri)
+{"id","text","field","agg","time":ZAMAN,"values":[DEĞER]}
+
+## sets[]  (s cümleleri)
+{"id","text","field","fieldWord","rule","measure","op","value","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
+- field = kümenin varlık alanı ("çalışanlar" → CalisanNo, "takımlar" → Takim, "bölgeler" → Bolge). fieldWord = kullanıcının kelimesi.
+- rule:
+  * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
+  * "condition": "m1 > 10" → measure "m1", op ">", value 10.
+  * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
+  * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
+  * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
+      "tüm şirket ortalaması" → group "Tüm şirket". Seviye YAZILMAMIŞSA ("m1 > ortalama") group = "" bırak (sistem kullanıcıya soracak). Uydurma.
+  * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in".
+- Diğer kurallarda da önceki bir kümeye bağlıysa ("s1'deki çalışanlar arasında …") from'a yaz. from yalnızca ÖNCEKİ kümeleri gösterebilir.
+- Kullanılmayan: measure "", op "", value 0, right "", topN 0, direction "", group "", groupAgg "", from [].
+
+## calcs[]  (c cümleleri)
+{"id","kind","left","right","label"}
+kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim yüzdesi), "share" (m1'in toplam içindeki payı; right "" ya da payda ölçüsü), "sum" (m1 + m2). label = kısa Türkçe başlık.
+
+## result  (r cümlesi)
+{"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
+- show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
+- dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
+- from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]).
+- values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
+
+## check  (k1 cümlesi; yoksa kind "")
+{"kind","left","op","right","value","subject"}
+"m1 > m2 mi?" → kind "compare", left "m1", op ">", right "m2". "m1 > 100 mü?" → kind "threshold", left "m1", op ">", value 100. subject = sorulan varlık (yoksa "").
+
+## unresolved
+Cümlede olup hiçbir alana bağlayamadığın kelimeler (yoksa []).
+
+## ÖRNEKLER
+
+CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "2025 yılında yüksek öncelikli talep sayısı", s1 "m1 > m2 olan çalışanlar", r "s1'deki çalışanların bölgeleri"
+{"measures":[{"id":"m1","text":"2026 yılında düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"2025 yılında yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[{"id":"s1","text":"m1 > m2 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeleri","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > kendi takımının ortalaması olan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > kendi takımının ortalaması olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"Takim","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "yüksek öncelikli talep sayısı", m2 "toplam talep sayısı", c1 "m1 / m2", r "2026 yılında takımlara göre c1"
+{"measures":[{"id":"m1","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"toplam talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"ratio","left":"m1","right":"m2","label":"Yüksek Öncelik Oranı"}],"result":{"show":["c1"],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "düşük öncelikli talep sayısı", m2 "yüksek öncelikli talep sayısı", k1 "m1 > m2 mi?", r "2026 yılında Nolimit takımı için k1"
+{"measures":[{"id":"m1","text":"düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"compare","left":"m1","op":">","right":"m2","value":0,"subject":"Nolimit"},"unresolved":[]}
+
+CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar", s3 "s1'de olup s2'de olmayan çalışanlar", r "s3'teki çalışanlar"
+{"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
+{"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+````
+
+## 4. Structured output şeması
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "measures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "agg": {
+            "type": "string",
+            "description": "sum | avg | min | max | count | countDistinct | \"\""
+          },
+          "time": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "description": "year | month | range | last_n | YTD | CY | PY | PM | R12 | \"\" "
+              },
+              "year": {
+                "type": "integer"
+              },
+              "month": {
+                "type": "integer"
+              },
+              "n": {
+                "type": "integer"
+              },
+              "unit": {
+                "type": "string",
+                "description": "day | week | month | year | \"\""
+              },
+              "from": {
+                "type": "string",
+                "description": "YYYY-MM-DD veya \"\""
+              },
+              "to": {
+                "type": "string",
+                "description": "YYYY-MM-DD veya \"\""
+              },
+              "field": {
+                "type": "string",
+                "description": "Tarih alanı veya \"\""
+              }
+            },
+            "required": [
+              "text",
+              "type",
+              "year",
+              "month",
+              "n",
+              "unit",
+              "from",
+              "to",
+              "field"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fieldWord": {
+                  "type": "string"
+                },
+                "fieldHint": {
+                  "type": "string",
+                  "description": "ALANLAR adı veya \"\""
+                },
+                "negate": {
+                  "type": "boolean"
+                },
+                "family": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "variants",
+                "fieldWord",
+                "fieldHint",
+                "negate",
+                "family"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "field",
+          "agg",
+          "time",
+          "values"
+        ]
+      }
+    },
+    "sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "fieldWord": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "description": "filter | condition | compare | top | group | combine"
+          },
+          "measure": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string",
+            "description": "> | >= | < | <= | = | != | \"\""
+          },
+          "value": {
+            "type": "number"
+          },
+          "right": {
+            "type": "string"
+          },
+          "topN": {
+            "type": "integer"
+          },
+          "direction": {
+            "type": "string",
+            "description": "asc | desc | \"\""
+          },
+          "group": {
+            "type": "string",
+            "description": "Grup alanı, \"Tüm şirket\" veya \"\""
+          },
+          "groupAgg": {
+            "type": "string",
+            "description": "avg | sum | min | max | \"\""
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fieldWord": {
+                  "type": "string"
+                },
+                "fieldHint": {
+                  "type": "string",
+                  "description": "ALANLAR adı veya \"\""
+                },
+                "negate": {
+                  "type": "boolean"
+                },
+                "family": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "variants",
+                "fieldWord",
+                "fieldHint",
+                "negate",
+                "family"
+              ]
+            }
+          },
+          "time": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "description": "year | month | range | last_n | YTD | CY | PY | PM | R12 | \"\" "
+              },
+              "year": {
+                "type": "integer"
+              },
+              "month": {
+                "type": "integer"
+              },
+              "n": {
+                "type": "integer"
+              },
+              "unit": {
+                "type": "string",
+                "description": "day | week | month | year | \"\""
+              },
+              "from": {
+                "type": "string",
+                "description": "YYYY-MM-DD veya \"\""
+              },
+              "to": {
+                "type": "string",
+                "description": "YYYY-MM-DD veya \"\""
+              },
+              "field": {
+                "type": "string",
+                "description": "Tarih alanı veya \"\""
+              }
+            },
+            "required": [
+              "text",
+              "type",
+              "year",
+              "month",
+              "n",
+              "unit",
+              "from",
+              "to",
+              "field"
+            ]
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "set": {
+                  "type": "string"
+                },
+                "op": {
+                  "type": "string",
+                  "description": "in | not_in"
+                }
+              },
+              "required": [
+                "set",
+                "op"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "field",
+          "fieldWord",
+          "rule",
+          "measure",
+          "op",
+          "value",
+          "right",
+          "topN",
+          "direction",
+          "group",
+          "groupAgg",
+          "values",
+          "time",
+          "from"
+        ]
+      }
+    },
+    "calcs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "ratio | diff | pct | share | sum"
+          },
+          "left": {
+            "type": "string"
+          },
+          "right": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "left",
+          "right",
+          "label"
+        ]
+      }
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "show": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "timeGrain": {
+                "type": "string",
+                "description": "year | quarter | month | week | day | \"\""
+              }
+            },
+            "required": [
+              "text",
+              "field",
+              "timeGrain"
+            ]
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "variants": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fieldWord": {
+                "type": "string"
+              },
+              "fieldHint": {
+                "type": "string",
+                "description": "ALANLAR adı veya \"\""
+              },
+              "negate": {
+                "type": "boolean"
+              },
+              "family": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text",
+              "variants",
+              "fieldWord",
+              "fieldHint",
+              "negate",
+              "family"
+            ]
+          }
+        },
+        "time": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "description": "year | month | range | last_n | YTD | CY | PY | PM | R12 | \"\" "
+            },
+            "year": {
+              "type": "integer"
+            },
+            "month": {
+              "type": "integer"
+            },
+            "n": {
+              "type": "integer"
+            },
+            "unit": {
+              "type": "string",
+              "description": "day | week | month | year | \"\""
+            },
+            "from": {
+              "type": "string",
+              "description": "YYYY-MM-DD veya \"\""
+            },
+            "to": {
+              "type": "string",
+              "description": "YYYY-MM-DD veya \"\""
+            },
+            "field": {
+              "type": "string",
+              "description": "Tarih alanı veya \"\""
+            }
+          },
+          "required": [
+            "text",
+            "type",
+            "year",
+            "month",
+            "n",
+            "unit",
+            "from",
+            "to",
+            "field"
+          ]
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "set": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "description": "in | not_in"
+              }
+            },
+            "required": [
+              "set",
+              "op"
+            ]
+          }
+        },
+        "sort": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "direction": {
+              "type": "string",
+              "description": "asc | desc | \"\""
+            },
+            "topN": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "by",
+            "direction",
+            "topN"
+          ]
+        }
+      },
+      "required": [
+        "show",
+        "dimensions",
+        "values",
+        "time",
+        "from",
+        "sort"
+      ]
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "compare | threshold | \"\""
+        },
+        "left": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string"
+        },
+        "right": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "left",
+        "op",
+        "right",
+        "value",
+        "subject"
+      ]
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "measures",
+    "sets",
+    "calcs",
+    "result",
+    "check",
+    "unresolved"
+  ]
+}
+```
+
+## 5. Dikkat edilecek noktalar
+
+- **Aynı değer birden fazla alanda:** Öncelik değerleri hem olay hem talep önceliğinde bulunabilir. `fieldHint`, cümlenin ölçüsüne göre seçilir; match_values bu ipucuyla doğru alanı bulur.
+- **Grup içi kıyas:** `group` = grup alanı ("kendi takımının" → Takim), "Tüm şirket" veya seviye yoksa `""`. Boş bırakılırsa kullanıcıya seviye sorulur.
+- **Crosstable ölçüleri** (`pivot=` COMMENT'i olan alanlar): pivot alanları değer ya da kırılım olarak verilmezse servis kullanıcıya sorar; yapılandırıcının tahmin etmesi gerekmez.
+- **Gösterim:** Yalnızca kümede veya hesapta kullanılan ölçüler `show`'a yazılmaz; servis onları gizli tutar.

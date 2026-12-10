@@ -23,7 +23,7 @@
 Veri modeli:
 
 ```
-Takim ── Calisan ──┐ CalisanNo
+Hedefler ─ Takim ── Calisan ──┐ CalisanNo
 Oncelik ─┐         │
 Tarife ──┼─ Olaylar ─┐
            Talepler ─┼─ %LinkKey ─ Link ── Tarih ── Takvim
@@ -70,7 +70,7 @@ Aşağıdaki sonuçlar servisin kendi eşleştiricisi (`value-matcher`) bu uygul
 | `çağrı merkezi` | **ambiguous** → Takim ve Talep Kanalı (ikisi de 99) | aynı değer iki alanda |
 | `açık` | **ambiguous** → Statu ve StatuGrubu (99) | aynı değer iki alanda |
 | `cagri` | **ambiguous** → Calisan = Çağrı Kurt, Takim = Çağrı Merkezi, Talep Kanalı = Çağrı Merkezi (94) | üç alanda aday |
-| `kritk` | **fuzzy** → Oncelik = Kritik (88) | sınırda skor |
+| `kritk` | **ambiguous** → Oncelik ve TalepOnceligi = Kritik (88) | aynı değer iki alanda; `fieldHints: {"kritk": "Oncelik"}` ile **fuzzy** → Oncelik = Kritik (88) |
 | `antakya` | not_found | yanlış pozitif olmamalı |
 | `olay kaydı`, `mesai` | not_found (değer değil); servis `fieldMatches` ile OlayNo / CalismaSaat göstermeli | alan adı eş anlamlısı |
 | `ekip` | ⚠️ **fuzzy → Ay = Ekim (80)** | Bilinen zayıflık: alan eş anlamlısı (Takim'in `syn=ekip`) değer olarak gönderilirse "Ekim" ile karışır. Terim ayırıcı "ekip"i değer olarak göndermemeli; gönderirse `fieldMatches` öncelikli olmalı |
@@ -236,7 +236,7 @@ Beklenen ayrım: ara küme s1 = 2025'te `IzinTuru = Hastalık İzni` izin günü
 ```
 - s1 → yalnızca **Barış Kara (1029)**, 10,5 gün. Sınır testi: Emre Aydın (1008) tam **10** gün, `>` olduğu için dışarıda kalır (`>=` ile 2 çalışan).
 - Ana filtre (`Oncelik = Yüksek`) s1 adımına **aktarılmamalı** (servis varsayılanı `steps.inheritFilters: false`). Aktarılırsa izin adımı boş küme döner.
-- **Veri modeli notu:** Bu test uygulamasında `Oncelik` yalnızca **olaylarda** var; taleplerin önceliği yok. Bu yüzden soru bu uygulamada **boş** sonuç döner (Qlik önceliği talebe Link tablosu üzerinden bağlamaya çalışır ve eşleşen talep yoktur). Ayrım ve plan doğrudur; sayı kontrolü için S22'yi kullanın.
+- **Veri modeli notu:** `Oncelik` olayların önceliğidir (etiketi "Olay Önceliği"). Talepler için ayrı alan `TalepOnceligi` ("Talep Önceliği") vardır ve aynı değerleri taşır. Doğru filtre `TalepOnceligi = Yüksek` → toplam **2**: Mar 2026 1, Nis 2026 1. `Oncelik = Yüksek` yazılırsa sonuç **boş** döner (Qlik olay önceliğini talebe Link üzerinden bağlamaya çalışır ve eşleşen talep yoktur).
 - Öncelik filtresi olmadan ("… 2026 talepleri aylara göre") → toplam **17**: Oca 1, Şub 1, Mar 3, Nis 2, Haz 3, Tem 1, Ağu 1, Eyl 2, Eki 2, Kas 1.
 
 **S22. "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı"** (S21'in veri modeline uyan hâli: ölçü `OlayNo`)
@@ -246,3 +246,87 @@ Koşul "5 günden fazla" ile → 8 çalışan (1001, 1003, 1004, 1005, 1008, 102
 ### Karışık / uçtan uca
 
 **S20. "Çağrı merkezi kanalından gelen 2026 talepleri kaç?"** → önce `ambiguous` (Takim mı, Talep Kanalı mı). Kullanıcı "kanal" derse `Talep Kanalı = Çağrı Merkezi` → **137** (statüye göre: Tamamlandı 81, Açık 12, İşlemde 16, Beklemede 15, İptal Edildi 13).
+
+## 4) v2: ayrıştırma (kısa cümleler), isimli ölçüler ve ret sınıfları
+
+Bu bölüm `assistant.pipeline = "v2"` içindir. Her soru için beklenen **"Şöyle anladım"** cümleleri, kodun kurduğu plan özeti ve beklenen cevap verilmiştir. Cümle metinleri birebir olmak zorunda değildir; önemli olan her ölçünün kendi dönemi ve filtresiyle ayrılması ve ilişkinin kimlikle (m1 > m2) yazılmasıdır.
+
+Talep önceliği dağılımı: 2026 → Düşük 142, Orta 142, Yüksek 140, Kritik 135 (toplam 559). 2025 → Yüksek 125, Orta 124, Kritik 122, Düşük 118.
+
+### Aynı boyutta iki ölçü kıyası
+
+**S23. "2026 yılında düşük öncelikli taleplerinin sayısı 2025 yılındaki yüksek öncelikli taleplerinin sayısından fazla olan çalışanların bölgeleri"**
+
+Şöyle anladım:
+- m1 (ölçü): 2026 yılında düşük öncelikli talep sayısı
+- m2 (ölçü): 2025 yılında yüksek öncelikli talep sayısı
+- s1 (küme): m1 > m2 olan çalışanlar
+- Sonuç: s1'deki çalışanların bölgeleri
+
+Plan özeti: `measures` m1 (TalepNo, `TalepOnceligi = Düşük`, 2026) ve m2 (TalepNo, `TalepOnceligi = Yüksek`, 2025), ikisi de gizli (`show: []`). `steps` s1: `field CalisanNo`, `measureRef m1`, `condition {op ">", right "m2"}`. Ana sorgu: `dimensions [Bolge]`, `filterFrom [s1]`, ölçü yok (gizli yardımcı ölçü).
+
+→ s1 = **11 çalışan**: Ayşe Yılmaz 5>4, Elif Şahin 7>3, Şule Doğan 5>4, Emre Aydın 6>2, Çağrı Kurt 5>3, Selin Özdemir 7>1, Serkan Polat 6>2, Ebru Erdoğan 5>3, Uğur Şimşek 4>1, Cem Bulut 6>2, Barış Kara 6>1.
+→ Bölgeler (**5**): Akdeniz, Doğu Anadolu, Ege, Marmara, İç Anadolu (çalışan sayısı: Marmara 4, Ege 3, Akdeniz 2, İç Anadolu 1, Doğu Anadolu 1).
+
+Kontrol: Öncelik filtresi `Oncelik` (olay önceliği) alanına bağlanırsa her iki ölçü 0 olur ve sonuç **boş** döner. "düşük" değeri m1'e, "yüksek" değeri m2'ye, 2026 m1'e, 2025 m2'ye bağlanmalıdır; ters bağlanırsa kod doğrulaması `VALUE_MISPLACED` / `TIME_MISPLACED` verir ve yapılandırıcı bir kez yeniden çağrılır.
+
+**S24. "2026'daki düşük öncelikli talep sayısı 2025'teki yüksek öncelikli talep sayısını geçen çalışanları iki sayıyla birlikte listele"**
+→ Aynı s1 (11 çalışan), `dimensions [Calisan]`, `show [m1, m2]`. Toplamlar: m1 **62**, m2 **26**.
+
+### Grup içi kıyas (TOTAL / Aggr)
+
+**S25. "2026'da talep sayısı kendi takımının ortalamasının üzerinde olan çalışanlar"**
+
+Şöyle anladım:
+- m1 (ölçü): 2026 yılında talep sayısı
+- s1 (küme): m1, kendi takımının ortalamasından büyük olan çalışanlar
+- Sonuç: s1'deki çalışanlar
+
+Plan özeti: s1 `condition {op ">", group {field Takim, agg avg}}` → `m1 > Avg(TOTAL <Takim> Aggr(m1, CalisanNo, Takim))`.
+→ **14 çalışan**: Nolimit (ort. 17,4): Ayşe Yılmaz 19, Mehmet Kaya 18, Elif Şahin 20 · Kurumsal Satış (18,75): Mustafa Yıldız 20, Şule Doğan 20 · Bireysel Destek (19): Fatma Koç 21, Çağrı Kurt 22 · Ağ Operasyon (18,25): Selin Özdemir 21, Oğuz Kılıç 20 · Faturalama (19,25): Serkan Polat 23 · Çağrı Merkezi (19,2): Esra Tekin 22, Cem Bulut 20 · İş Zekâsı (18,75): İlker Uçar 19, Özge Tunç 23.
+
+**S26. "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"** → ortalamanın seviyesi belirsiz → **clarify**: "… için karşılaştırma hangi seviyede yapılsın?" seçenekler: boyutlar (Takım, Bölge …) + **Tüm şirket**. "Takım" seçilirse S25'in cevabı.
+
+### Oran ve değişim
+
+**S27. "Takımlara göre 2026 yüksek öncelikli talep sayısının toplam talep sayısına oranı"**
+m1 = 2026 yüksek öncelikli talep sayısı, m2 = 2026 talep sayısı, c1 = m1 / m2 (`calcs kind ratio`), sonuç takımlara göre c1 (m1 ve m2 de gösterilebilir).
+→ Nolimit 21/87 = **%24,1**, Kurumsal Satış 23/75 = **%30,7**, Bireysel Destek 21/76 = **%27,6**, Ağ Operasyon 14/73 = **%19,2**, Faturalama 19/77 = **%24,7**, Çağrı Merkezi 22/96 = **%22,9**, İş Zekâsı 20/75 = **%26,7**. Toplam 140/559 = %25,0.
+
+**S28. "Bölgelere göre 2026 talep sayısının 2025'e göre değişim yüzdesi"**
+m1 = 2026 talep sayısı, m2 = 2025 talep sayısı, c1 = (m1 − m2) / m2 (`pct`).
+→ Akdeniz 96 / 86 = **%11,6**, Doğu Anadolu 73 / 65 = **%12,3**, Ege 152 / 128 = **%18,8**, Marmara 162 / 143 = **%13,3**, İç Anadolu 76 / 67 = **%13,4**.
+
+### Evet/hayır (iki ölçü)
+
+**S29. "2026'da Nolimit takımının düşük öncelikli talepleri yüksek öncelikli taleplerinden fazla mı?"**
+m1 = Nolimit 2026 düşük öncelikli talep sayısı, m2 = Nolimit 2026 yüksek öncelikli talep sayısı, `check {kind compare, left m1, op ">", right m2}`. "Nolimit" ve 2026 her iki ölçüye ortaktır (sonuç cümlesine bağlanır).
+→ **Evet**: 22 > 21.
+
+### Hariç tutma (iki küme)
+
+**S30. "2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar"**
+s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–Mart yüksek öncelikli talebi olan çalışanlar; sonuç: s1'de olup s2'de olmayan çalışanlar (`from [{s1,in},{s2,not_in}]`). Dönem `range 2026-01-01 – 2026-03-31`.
+→ **3 çalışan**: Burak Arslan, Hakan Aslan, Ebru Erdoğan.
+
+### Crosstable (sabit kolon / pivot)
+
+**S31. "Nolimit takımının olay kapatma hedefi ne?"** → `HedefDeger` alanında `pivot=HedefTipi,Senaryo`. HedefTipi seçildi, **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250**, "Revize" → **270**.
+
+**S32. "Takımlara göre bütçe senaryosundaki talep karşılama hedefleri"** → iki pivot alanı da tek değer → çalışır: Nolimit 90, Kurumsal Satış 80, Bireysel Destek 85, Ağ Operasyon 70, Faturalama 88, Çağrı Merkezi 110, İş Zekâsı 75 (toplam 598).
+
+**S33. "Takımların hedefleri"** → HedefTipi ve Senaryo seçilmedi → clarify (önce Hedef Tipi). Hedef Tipi ve Senaryo kırılım (boyut) olarak istenirse ("takım, hedef tipi ve senaryoya göre hedefler") soru sorulmaz.
+
+### Ret sınıfları (status `rejected`, `logs/rejections.jsonl`'e yazılır)
+
+| # | Soru | Kod | Neden |
+|---|---|---|---|
+| S34 | "2026'da talepler neden arttı?" | OUT_OF_SCOPE | why |
+| S35 | "2027'de kaç talep gelir?" | OUT_OF_SCOPE | forecast |
+| S36 | "Çağrı Merkezi'ne 5 kişi daha eklesek olay sayısı ne olurdu?" | OUT_OF_SCOPE | scenario |
+| S37 | "Art arda 3 ay talep sayısı artan çalışanlar" | NOT_SUPPORTED_YET | ROW_SEQUENCE |
+| S38 | "Müşteri memnuniyeti puanı en düşük takım hangisi?" | NEEDS_MODEL_CHANGE | MISSING_FIELD (alan yok) |
+| S39 | 5'ten fazla ara adım gerektiren soru | NOT_SUPPORTED_YET | TOO_MANY_STEPS (sınır) |
+
+Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
+

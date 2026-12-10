@@ -21,6 +21,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
+- [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
@@ -113,6 +114,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
+| `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Dikey (crosstable) fact ölçüsü: değerin anlamı bu sabit kolonlara bağlıdır (ör. `pivot=HedefTipi,Senaryo`). Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
 
@@ -220,7 +222,12 @@ Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`
 
 ## Tek uçtan soru-cevap (/ask)
 
-Workflow aracındaki akışın tamamı (terim ayırıcı → match_values → planlayıcı → clarify veya compile_and_run → hata olursa planlayıcıya geri → özetleyici) servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır.
+Workflow aracındaki akışın tamamı servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır. İki akış vardır, `assistant.pipeline` ile seçilir:
+
+- **`v2` (varsayılan):** ayrıştırıcı LLM soruyu kısa cümlelere böler, yapılandırıcı LLM cümleleri JSON'a çevirir, **plan kodla kurulur**. Ayrıntı: [v2](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama).
+- **`v1`:** terim ayırıcı + planlayıcı LLM (aşağıdaki şema).
+
+v1 akışı:
 
 ```
 POST /ask {appId, question, conversationId?}
@@ -339,13 +346,84 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 | `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
-| `too_complex` | Çok adımlı plan sınırları aştı (`error.reason`, `error.details`) | `assistant.tooComplex` mesajı; teknik ayrıntı kullanıcıya gösterilmez |
+| `rejected` | Soru reddedildi. `rejection.code` / `error.code`: `NEEDS_MODEL_CHANGE`, `NOT_SUPPORTED_YET` (sözlük dışı ilişki veya sınır aşımı, `error.reason`) ya da `OUT_OF_SCOPE` (neden/tahmin/senaryo). Kayıt `rejections.path` JSONL dosyasına yazılır | `assistant.rejectAnswers` / `assistant.tooComplex` sade mesajı; kod ve teknik ayrıntı kullanıcıya gösterilmez |
 
 Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", …}}`, LLM'e ulaşılamazsa `LLM_UNAVAILABLE`, `LLM_HTTP_ERROR`, `LLM_BAD_RESPONSE` veya `LLM_CONFIG` döner. `trace` yalnızca `debug:true` ile gelir.
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `terim-ayirici-prompt.md`, `planlayici-prompt.md` ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1) ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+
+---
+
+## v2: kısa cümlelere ayırma ve kodla doğrulama
+
+Karmaşık sorularda ("2026'da düşük öncelikli talep sayısı 2025'teki yüksek öncelikli talep sayısından fazla olan çalışanların bölgeleri") tek bir LLM çağrısı hangi dönemin ve filtrenin hangi ölçüye ait olduğunu karıştırabiliyordu. v2 işi küçük ve denetlenebilir adımlara böler:
+
+```
+POST /ask
+  ├─ get_metadata
+  ├─ LLM 1: ayrıştırıcı      (config/prompts/ayristirici.txt)  → kısa düz cümleler (m1, m2, s1, c1, r, k1)
+  │     ├─ smalltalk / out_of_scope
+  │     └─ reject (why | forecast | scenario | sequence | unsupported | no_data) → status "rejected"
+  ├─ olay: understood ("Şöyle anladım" satırları; chat'te ve debug'da görünür)
+  ├─ LLM 2: yapılandırıcı    (config/prompts/yapilandirici.txt) → her cümlenin alanı, değerleri, dönemi, ilişkisi
+  ├─ KOD: doğrulama  ── sorun varsa ilgili LLM'e "ÖNCEKİ HATA" ile bir kez geri (assistant.maxStructureRetries)
+  │                  └─ yine sorun varsa: "Sorunuzu şöyle anladım: … yeniden yazar mısınız?" (clarify)
+  ├─ match_values (değerler cümle sahibiyle birlikte)
+  ├─ KOD: plan kurucu  ── belirsiz değer / ortalama seviyesi / boş alan → clarify
+  ├─ compile_and_run   ── PIVOT_SELECTION_REQUIRED → clarify · sınır aşımı → rejected · diğer hata → yapılandırıcıya bir kez geri
+  └─ LLM 3: özetleyici
+```
+
+**Cümle türleri** (ayrıştırıcının çıktısı):
+
+| id | Tür | Örnek |
+|---|---|---|
+| `m1`, `m2` … | Ölçü: kendi dönemi ve kendi filtreleriyle | "2026 yılında düşük öncelikli talep sayısı" |
+| `s1` … | Küme (varlık listesi), kural ölçü kimlikleriyle | "m1 > m2 olan çalışanlar" |
+| `c1` … | Hesap | "m1 / m2", "m1'in m2'ye göre değişim yüzdesi" |
+| `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
+| `k1` | Evet/hayır | "m1 > m2 mi?" |
+
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. Ortalamanın seviyesi yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") kullanıcıya hangi seviyede (takım, bölge, tüm şirket) olduğu sorulur.
+
+**Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
+
+| Kod | Kontrol |
+|---|---|
+| `NO_RESULT`, `YEAR_LOST`, `NUMBER_LOST`, `UNKNOWN_REF` | Ayrıştırıcı: sonuç cümlesi var mı, sorudaki her yıl ve sayı bir cümlede mi, kimlikler tanımlı mı |
+| `ITEM_MISSING`, `ITEM_EXTRA` | Her m/s/c cümlesi tam bir kez yapılandırıldı mı |
+| `UNUSED`, `BAD_REF`, `EMPTY_RESULT` | Her ölçü/küme/hesap bir yere bağlı mı, başvurular geçerli mi |
+| `VALUE_MISPLACED`, `VALUE_TWICE` | Her değer kendi cümlesinde geçiyor mu, iki yere bağlanmış mı |
+| `TIME_MISPLACED`, `TIME_MISSING` | Her dönem kendi cümlesinde mi, cümledeki yıl o kaydın dönemine yazılmış mı |
+| `DIRECTION`, `NUMBER_MISMATCH` | "m1 > m2" cümlesi ile yapı aynı yönde mi, eşik sayısı aynı mı |
+| `UNKNOWN_FIELD`, `BAD_OP`, `TOP_N`, `BAD_CALC` | Alan adları uygulamada var mı, operatör ve hesap türleri geçerli mi |
+
+**Yanıtta:** `understood` (cümleler), debug ile `trace.decomposition`, `trace.structure`, `trace.validation` (her denemenin sorunları), `trace.build`.
+
+**İş akışı aracı için:** `POST /tools/build_plan {appId, question, decomposition, structure}` → `action`:
+- `run` → `plan` doğrudan `compile_and_run`'a verilir.
+- `retry` → `issuesText` ilgili LLM'e (`retryStage`: `decompose` veya `structure`) "ÖNCEKİ HATA" olarak verilir.
+- `clarify` → `question`, `options`.
+- `reject` → `code`, `reason`, `answer` (kayıt da yazılır).
+- `smalltalk`, `out_of_scope`.
+
+`POST /tools/log_rejection {appId, question, code, reason, detail, understood?, plan?}` iş akışında `compile_and_run` sınır hatası döndüğünde kayıt için kullanılır.
+
+**Reddedilen sorular** (`rejections.enabled`, `rejections.path` = `./logs/rejections.jsonl`, ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı): her ret bir satırdır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar). Kodlar:
+
+| Kod | Ne zaman | Kim çözer |
+|---|---|---|
+| `OUT_OF_SCOPE` | Neden / tahmin / senaryo: model ne olursa olsun sayıyla cevaplanamaz | Kalıcı ret |
+| `NEEDS_MODEL_CHANGE` | Gereken alan, ilişki veya tanecik modelde yok | Qlik modeli |
+| `NOT_SUPPORTED_YET` | Qlik ifadesiyle yazılabilir ama derleyicide kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) ya da sınır aşıldı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED` …) | Servis |
+
+> Sınıfların sınırları ürün sahibiyle netleştiriliyor; ayrıntılar değişebilir.
+
+**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları).
+
+> v2 sahte LLM ve mock Qlik ile test edildi; gerçek qwen3nextinstruct ve gerçek Engine ile henüz denenmedi.
 
 ---
 
@@ -388,6 +466,10 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
 {
   "queryType":  ["grouped", "topN"],                                            // kpi|grouped|topN|timeCompare|ratio|nested (bkz. Sorgu tipleri)
   "measures":   [{ "field": "Satış Tutarı", "agg": "sum", "label": "Ciro" }],   // agg yoksa alanın varsayılanı
+  // isimli ölçü: kendi filtresi ve dönemi ana filtre/döneme eklenir (ölçünün time'ı ana time'ın yerine geçer)
+  //   { "id": "m1", "field": "TalepNo", "agg": "countDistinct", "filters": [{ "field": "TalepOnceligi", "op": "in", "values": ["Düşük"] }], "time": { "type": "year", "year": 2026 } }
+  "calcs": [{ "id": "c1", "kind": "pct", "left": "m1", "right": "m2", "label": "Değişim %" }],  // ratio|diff|pct|share|sum
+  "show":  ["c1"],                                                                // gösterilecek ölçü/hesap id'leri (adımda/hesapta kullanılan ölçüler varsayılan gizli)
   "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur; trend: {"field":"Tarih","timeGrain":"month"}
   "filters": [
     { "field": "Şehir", "op": "in",      "values": ["İstanbul", "İzmir"] },
@@ -407,8 +489,12 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "nested":  { "inner": { "field": "…", "agg": "sum", "by": ["…"] },            // nested
                "outerAgg": "avg", "condition": { "op": ">", "value": 1 } },
   "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 }, // evet/hayır, kıyaslama
+                                                                                  // iki ölçü: { "kind": "compare", "op": ">", "left": "m1", "right": "m2" }
   "steps":   [{ "id": "s1", "field": "Takım", "measure": { "field": "Olay No", "agg": "countDistinct" },
                 "condition": { "op": ">", "value": 30 }, "filterFrom": [] }],          // çok adımlı (bkz. Sorgu tipleri 7)
+  // adımda isimli ölçü: { "id": "s1", "field": "CalisanNo", "measureRef": "m1", "condition": { "op": ">", "right": "m2" } }   (m1 > m2)
+  //                     { …, "measureRef": "m1", "condition": { "op": ">", "group": { "field": "Takim", "agg": "avg" } } } (takım ortalamasından büyük; field "*" = tüm şirket)
+  // sıralama isimli ölçüye göre: "sort": { "by": "measure", "ref": "m1", "direction": "desc" }
   "filterFrom": [{ "step": "s1", "op": "in" }]
 }
 ```
@@ -626,7 +712,7 @@ Benzer sorular:
 
 Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1**, ölçü koşulu **+2**, topN **+3**, her bağımlılık (`filterFrom`) **+1**, her boyut **+1** (adımın çıktı alanı da bir boyut sayılır). Örnekler: "30'dan fazla olayı olan takımların talep sayısı" = 6 (tek ifade); "en çok olay açan 3 takımın … 5 günden fazla izin kullanan çalışan sayısı" = 12 (değer listesi); 4 koşullu adım + gruplu ana sorgu ≈ 22 (yanıtlanmaz).
 
-**Hata biçimi:** `compile_and_run` → `{ok:false, error:{code:"TOO_COMPLEX", reason:"INNER_VALUES_EXCEEDED", message, hint, details:{step:"s2", values:3812, limit:500}}}`. `/ask` bu durumda planlayıcıya geri dönmez; `status:"too_complex"` ile yalnızca sade bir Türkçe mesaj (`assistant.tooComplex.answer` + nedene göre öneri) döner, teknik ayrıntı yanıtın `error` alanında ve debug ekranında görünür.
+**Hata biçimi:** `compile_and_run` → `{ok:false, error:{code:"NOT_SUPPORTED_YET", reason:"INNER_VALUES_EXCEEDED", message, hint, details:{step:"s2", values:3812, limit:500}}}`. `/ask` bu durumda planlayıcıya geri dönmez; `status:"rejected"` ile yalnızca sade bir Türkçe mesaj (`assistant.tooComplex.answer` + nedene göre öneri) döner, teknik ayrıntı yanıtın `error` alanında ve debug ekranında görünür.
 
 > Gerçek Engine'de doğrulanmadı: `P()` ve gelişmiş aramanın parantezli öğe kümesi içinde (``({`=…`}*P(…))``) birlikte kullanımı Qlik belgelerindeki sözdizimine göre yazıldı. İlk gerçek testte `EXPRESSION_INVALID` alırsanız `steps.mode: "values"` ile değer listesi moduna geçebilirsiniz.
 
@@ -873,12 +959,13 @@ src/
 
 `test-app/qlik-test-app.qvs`, servisin bütün özelliklerini tek bir Qlik Sense uygulamasında denemek için hazırlanmış bir load script'idir. Dış veri kaynağı gerektirmez: boyutlar INLINE, fact'ler AUTOGENERATE ile ve deterministik olarak üretilir, yani her reload aynı veriyi verir.
 
-- **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik, Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
-- **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur.
+- **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
+- **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
+- **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri, `pivot=HedefTipi,Senaryo` COMMENT'i ile.
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar.
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
 
-`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini ve 6 sorgu tipinin her biri için soru, plan ve **beklenen sayısal cevabı** içerir.
+`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini, sorgu tiplerinin her biri için soru, plan ve **beklenen sayısal cevabı**, v2 bölümünde (S23–S39) "Şöyle anladım" cümlelerini, crosstable ve ret örneklerini içerir.
 
 ---
 
@@ -888,5 +975,6 @@ src/
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
-- **Dönem karşılaştırması** (ör. bu yıl ve geçen yıl yan yana) için iki ayrı ölçü gerekir. Şimdilik planlayıcı bunu iki çağrıyla ya da `rawExpression` ile çözebilir. İleride ölçü başına `time` desteği eklenebilir.
-- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, ölçü bazında zaman karşılaştırması.
+- **Satır sırası soruları** (ardışık aylar, bir önceki kayda göre, kümülatif) henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`).
+- **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
+- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
