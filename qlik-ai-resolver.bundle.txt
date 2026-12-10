@@ -132,7 +132,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxDimensions": 5
   },
   "steps": {
-    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values",
+    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir)",
     "maxSteps": 4,
     "maxDepth": 4,
     "maxInnerValues": 500,
@@ -141,6 +141,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxScore": 20,
     "inlineMaxScore": 10,
     "mode": "auto",
+    "inheritTime": true,
+    "inheritFilters": false,
     "score": {
       "base": 1,
       "condition": 2,
@@ -475,7 +477,9 @@ steps ve filterFrom çok adımlı değilse [].
 13) ÖNCEKİ HATA doluysa: hatayı düzelten planı üret. UNKNOWN_FIELD → ALANLAR'dan doğru name'i seç; INVALID_PLAN → mesajdaki eksik alanı tamamla. Aynı planı tekrar üretme.
 14) steps (çok adımlı; SPLIT.steps dolu): her SPLIT adımını plan.steps'e aynı id ve sırayla taşı.
    - field, measure {field, agg}, topN, direction, filterFrom aynen. condition = {"op": adım.op, "value": adım.value} (op boşsa {"op":"","value":0}).
-   - time: adımın kendi zamanı (type doluysa); boşsa type "" bırak. Ana planın filtreleri ve zamanı adımlara SERVİS tarafından aktarılır; adımlara tekrar YAZMA.
+   - time: adımın kendi zamanı (type doluysa; "2025'te … kullanan" → year 2025); boşsa type "" bırak, ana zaman servis tarafından adıma aktarılır.
+     Ana planın filtreleri adıma AKTARILMAZ: adıma ait değerler yalnızca step = adım id'si olan SPLIT.values'tan gelir.
+     Ana zamanı veya ana filtreyi adıma kopyalama ("yüksek öncelikli talepler" ana filtredir, izin adımına yazılmaz).
    - filters: SPLIT.values içinde step = adım id'si olan değerlerin MATCH sonuçları (4. kuraldaki gibi). step = "" olan değerler ana planın filters'ına girer.
    - independent = false (yalnızca kullanıcı adımın ana filtrelerden bağımsız olduğunu açıkça söylerse true).
    - plan.filterFrom = SPLIT.filterFrom. queryType'a "steps" ekle.
@@ -625,6 +629,13 @@ MATCH: [{"term":"kritik","status":"matched","matches":[{"field":"Oncelik","value
 ÇIKTI:
 {"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[{"field":"Oncelik","op":"in","values":["Kritik"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"","agg":""},"condition":{"op":"","value":0},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"not_in"}]}}
 
+### çok adımlı (iki dönem, adım değeri + ana değer, kırılım)
+Soru: 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
+SPLIT (özet): {"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"2025'te 10 günden fazla hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izni kullanan","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talepleri karşılamaları","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[{"text":"hastalık izni","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":"s1"},{"text":"yüksek","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026 yılındaki","type":"year","year":2026}}
+MATCH: [{"term":"hastalık izni","status":"matched","matches":[{"field":"IzinTuru","value":"Hastalık İzni","matchType":"normalized","score":100}]},{"term":"yüksek","status":"matched","matches":[{"field":"Oncelik","value":"Yüksek","matchType":"normalized","score":100}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[{"field":"YilAy","timeGrain":""}],"filters":[{"field":"Oncelik","op":"in","values":["Yüksek"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"CalisanNo","filters":[{"field":"IzinTuru","op":"in","values":["Hastalık İzni"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2025,"month":0,"from":"","to":""},"measure":{"field":"IzinGun","agg":"sum"},"condition":{"op":">","value":10},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"in"}]}}
+
 <<<<<<<<<< BUNDLE END: config/prompts/planlayici.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
@@ -709,6 +720,8 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
    - step: Değer bir ara adımın (13) içindeki filtreyse o adımın id'si ("s1"); ana soruya aitse "".
+   - Tür adı + ölçü birlikte geçerse ("hastalık izni kullanan", "yıllık izin günü", "kritik olay sayısı") tür adı değerdir, ölçü ayrıca yazılır:
+       "hastalık izni" → values {"text":"hastalık izni", fieldWord "", fieldHint İzin Türü alanı}, ölçü "izin" → IzinGun.
 
 4) time: Zaman ifadesi (en fazla bir tane).
    - "2026", "2026 yılı", "2026'da"                 → {"type":"year","year":2026}
@@ -741,6 +754,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - Oran yoksa ratio.kind = "" (text ve shareOf da "").
 
 8) condition: Bir ölçünün sonucuna göre varlık sayma ("… olan/açan/kullanan X sayısı", "… fazla/az olan kaç X var").
+   Yalnızca cümle X'in sayısıyla bitiyorsa. "… kullanan X'lerin <başka ölçü/kırılım>" kalıbı condition DEĞİL, steps'tir (13).
    - entity: Sayılan varlık (X) için ALAN EŞLEME ile AlanAdı. "çalışan sayısı" → role=key veya agg=countDistinct olan çalışan alanı (CalisanNo); "takım sayısı" → Takim.
    - measure: Koşuldaki ölçü {text, field, agg} ("76'dan fazla talep" → TalepNo, countDistinct; "izni" → IzinGun, sum).
    - per: Ölçü önce bir zaman/alan kırılımında hesaplanıp sonra ortalanıyorsa o kırılımın AlanAdı ("aylık ortalama" → YilAy), yoksa "".
@@ -775,17 +789,30 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
 12) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
 
 13) steps ve filterFrom: Çok adımlı sorular. Bir ara sonuç (bir alanın değer kümesi) başka bir sorguda filtre olarak kullanılıyorsa:
-   "30'dan fazla olayı olan takımların talep sayısı", "en çok olay açan 3 takımın çalışanlarından 5 günden fazla izin kullananlar",
-   "geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki mesaisi", "hiç kritik olayı olmayan takımlar".
-   - Her ara sonuç bir adımdır: {"id":"s1","text":…,"field":AlanAdı,"fieldWord":…,"measure":{text,field,agg},"op":…,"value":…,"topN":…,"direction":…,"time":ZAMAN,"filterFrom":[…]}
-     field = değerleri toplanan alan ("takımlar" → Takim, "çalışanlar" → CalisanNo).
-     Koşul varsa measure + op + value ("30'dan fazla olayı olan" → OlayNo countDistinct, ">", 30). "en çok N" ise measure + topN + direction ("desc"/"asc"), op "".
-     Sadece filtreyle tanımlanan kümede ("kritik olayı olan takımlar") measure boş, op "", topN 0; filtre değeri values'a step = "s1" ile yazılır.
-     time: adımın KENDİ dönemi ana sorudan farklıysa ("geçen yıl … kullananların bu yılki …"); aynıysa type "" (ana zaman servis tarafından adıma aktarılır).
-   - Adımlar sırayla yazılır (s1, s2, …). Bir adım önceki bir adımın sonucunu kullanıyorsa filterFrom = [{"step":"s1","op":"in"}].
-   - Ana soru (son sorgu) hangi adımı kullanıyorsa kök seviyedeki filterFrom'a yazılır. "… olmayan / dışındaki" ise op = "not_in".
-   - Ana sorunun ölçüsü, kırılımı ve zamanı normal alanlara (measures, dimensions, time) yazılır.
-   - Tek bir koşulla varlık SAYMA ("76'dan fazla talep açan takım sayısı") steps değil condition'dır (8). Sonuç başka bir ölçüye/alana filtre oluyorsa steps kullan.
+   "30'dan fazla olayı olan takımların talep sayısı", "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026 talepleri",
+   "en çok olay açan 3 takımın çalışanlarından 5 günden fazla izin kullananlar", "hiç kritik olayı olmayan takımlar".
+   ÖNCE ADIMLARI ÇÖZ (steps alanı çıktıda measures'tan önce gelir), sonra kalan kısmı ana soru olarak yaz:
+   a) ARA KÜMEYİ BUL: Bir isme bağlanan sıfat-fiil öbeği ("… kullanan çalışanlar", "… olan takımlar", "… açan müşteriler",
+      "en çok … yapan 5 kişi", "… olmayan takımlar") bir ara kümedir. Öbeğin bağlandığı isim adımın field'ıdır
+      ("çalışanlar/çalışanlarım" → CalisanNo, "takımlar" → Takim).
+   b) ÖBEĞİN İÇİNDEKİ HER ŞEY O ADIMA AİTTİR:
+      - ölçü + koşul → step.measure + op + value ("10 günden fazla … izni kullanan" → IzinGun sum, ">", 10)
+      - "en çok/en az N" → step.measure + topN + direction, op ""
+      - değerler → values'a step = "s1" ile ("hastalık izni" → step "s1")
+      - dönem → step.time ("2025'te … kullanan" → step.time = 2025)
+   c) ÖBEKTEN SONRAKİ KISIM ANA SORUDUR: kümenin isminden sonra gelen iyelik ("çalışanların/çalışanlarımın …", "bu takımların …",
+      "… karşılamalarının") ana ölçüyü, ana değerleri (step = ""), ana dönemi ve kırılımı ("aylara göre", "takım bazında") verir.
+      Bunlar measures, dimensions, values (step ""), time alanlarına yazılır.
+   d) İç içe öbek: "en çok olay açan 3 takımın çalışanlarından 5 günden fazla izin kullananlar" → içteki öbek s1 (takımlar),
+      dıştaki s2 (çalışanlar) ve s2.filterFrom = [{"step":"s1","op":"in"}].
+   e) İKİ DÖNEM: "2025'te … kullanan çalışanların 2026 yılındaki …" → s1.time = 2025, ana time = 2026. Hiçbirini atlama, yerlerini karıştırma.
+      Adımın kendi dönemi yoksa step.time.type = "" (ana dönem servis tarafından adıma aktarılır). Ana values adıma AKTARILMAZ;
+      adıma ait değeri mutlaka step id'siyle yaz.
+   f) Ana soru hangi adımı kullanıyorsa kök filterFrom'a yazılır: [{"step":"s1","op":"in"}]; "… olmayan / dışındaki" ise op = "not_in".
+   - Her adım: {"id":"s1","text":…,"field":AlanAdı,"fieldWord":…,"measure":{text,field,agg},"op":…,"value":…,"topN":…,"direction":…,"time":ZAMAN,"filterFrom":[…]}
+     Sadece filtreyle tanımlanan kümede ("kritik olayı olan takımlar") measure boş, op "", topN 0.
+   - condition (8) ile farkı: soru kümenin SAYISINI soruyor ve cümle orada bitiyorsa condition ("76'dan fazla talep açan takım sayısı").
+     Küme başka bir ölçüye, kırılıma veya değere bağlanıyorsa ("… takımların talep sayısı", "… çalışanların aylara göre talepleri") steps.
    - En fazla 4 adım yaz. Çok adımlı değilse steps = [], filterFrom = [].
 
 ## ALAN EŞLEME (tüm alan adı yazılan yerler için tek yöntem)
@@ -797,7 +824,7 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
   e) ALANLAR'da olmayan bir ad yazmak YASAKTIR. "departman" kelimesi hiçbir alanın label/syn/desc'inde geçmiyorsa fieldHint = "".
 
 ## KURALLAR
-- Bir ifade yalnızca bir grupta yer alır. Zaman ifadelerini, karşılaştırma ve oran kelimelerini ("göre", "payı", "oranı", "artış") ve ölçü kelimelerini ASLA values'a koyma.
+- Bir ifade yalnızca bir grupta yer alır (istisna: "hastalık izni" gibi tür adı + ölçü, bkz. 3). Zaman ifadelerini, karşılaştırma ve oran kelimelerini ("göre", "payı", "oranı", "artış") ve ölçü kelimelerini ASLA values'a koyma.
 - Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
 - Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
 - "mı/mi/mu/mü" ile biten sorularda check'i doldurmayı unutma; ama "kaç", "ne kadar" soruları evet/hayır değildir.
@@ -808,6 +835,10 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
 {
   "intent": "query" | "smalltalk" | "out_of_scope",
   "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"|"steps"],
+  "steps":      [{"id": string, "text": string, "field": AlanAdı|"", "fieldWord": string, "measure": {"text": string, "field": AlanAdı|"", "agg": string},
+                  "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number, "topN": int, "direction": "asc"|"desc"|"", "time": ZAMAN,
+                  "filterFrom": [{"step": string, "op": "in"|"not_in"}]}],
+  "filterFrom": [{"step": string, "op": "in"|"not_in"}],
   "measures":   [{"text": string, "field": AlanAdı|"", "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|""}],
   "dimensions": [{"text": string, "field": AlanAdı|"", "timeGrain": "year"|"quarter"|"month"|"week"|"day"|""}],
   "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean, "step": string}],
@@ -818,10 +849,6 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
   "condition":  {"text": string, "entity": AlanAdı|"", "measure": {"text": string, "field": AlanAdı|"", "agg": string},
                  "per": AlanAdı|"", "outerAgg": "avg"|"sum"|"min"|"max"|"", "op": ">"|">="|"<"|"<="|"="|"", "value": number (yoksa 0)},
   "check":      {"text": string, "kind": "threshold"|"compare"|"", "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number (yoksa 0), "subject": string},
-  "steps":      [{"id": string, "text": string, "field": AlanAdı|"", "fieldWord": string, "measure": {"text": string, "field": AlanAdı|"", "agg": string},
-                  "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number, "topN": int, "direction": "asc"|"desc"|"", "time": ZAMAN,
-                  "filterFrom": [{"step": string, "op": "in"|"not_in"}]}],
-  "filterFrom": [{"step": string, "op": "in"|"not_in"}],
   "unresolved": [string]
 }
 ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range"|"",
@@ -833,6 +860,7 @@ ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n
  OlayNo | label=Olay Sayısı | role=measure | agg=countDistinct | syn=olay,olay kaydı,incident,vaka,arıza kaydı
  TalepNo | label=Talep Sayısı | role=measure | agg=countDistinct | syn=talep,istek,request,başvuru
  IzinGun | label=İzin Günü | role=measure | agg=sum | syn=izin,izin günü,izin süresi,tatil
+ IzinTuru | label=İzin Türü | role=dimension | syn=izin tipi,izin çeşidi | ör=Yıllık İzin / Mazeret İzni / Hastalık İzni / Ücretsiz İzin
  CalismaSaat | label=Çalışma Süresi | role=measure | agg=sum | syn=çalışma saati,mesai,efor
  CalisanNo | label=Çalışan No | role=key | agg=countDistinct | desc=çalışan sayısı için countDistinct kullanın
  Calisan | label=Çalışan | role=dimension | syn=personel,kişi,eleman
@@ -846,91 +874,103 @@ ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n
 Dikkat: "ekip", "grup", "durum", "personel", "vaka", "mesai" alan adı değildir; syn eşlemesiyle Takim, Statu, Calisan, OlayNo ve CalismaSaat alanlarına çevrilir. "müdürlük" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = "" kalır.
 
 Soru: nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: nolmiit ekibinin 2025 talep sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Kritik öncelikli olayların 2026 sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da açık olay sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü ve mesai
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026 aylık talep sayısı trendi
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026 haftalık olay sayısı
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2025'te en çok izin kullanan 3 personel
-{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da en az olay kaydı olan 3 takım
-{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
-{"intent":"query","queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped","timeCompare","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Mart 2026'da şubata göre izin günü değişimi
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da takımların toplam izin günündeki payı
-{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
-{"intent":"query","queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü / çalışma saati oranı
-{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
-{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 76'dan fazla talep açan takım sayısı
-{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit müdürlüğünün beklemedeki kayıtları
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false,"step":""},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false,"step":""},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 1000'den fazla olay kaydı var mı?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"unresolved":[]}
 
 Soru: Nolimit'te bu yıl kritik olay var mı?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da Nolimit ekibinin talep sayısı Faturalama'dan fazla mı?
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"unresolved":[]}
 
 Soru: Bu yıl izin günü geçen yıldan az mı?
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit takımındaki çalışanlar kimler?
-{"intent":"query","queryType":["grouped"],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 30'dan fazla olay kaydı olan takımların talep sayısı
-{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"unresolved":[]}
+{"intent":"query","queryType":["kpi","steps"],"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: En çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı
-{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}],"unresolved":[]}
+{"intent":"query","queryType":["kpi","steps"],"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki çalışma saati
-{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"unresolved":[]}
+{"intent":"query","queryType":["kpi","steps"],"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
-{"intent":"query","queryType":["grouped","steps"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"unresolved":[]}
+{"intent":"query","queryType":["grouped","steps"],"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
+Soru: 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
+(Ayrım: Ara küme: "2025'te 10 günden fazla hastalık izni kullanan çalışanlar" (s1: dönem 2025, değer hastalık izni, koşul IzinGun > 10). Ana soru: bu çalışanların 2026 yüksek öncelikli talepleri, aylara göre.)
+{"intent":"query","queryType":["grouped","steps"],"steps":[{"id":"s1","text":"2025'te 10 günden fazla hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izni kullanan","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talepleri karşılamaları","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[{"text":"hastalık izni","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":"s1"},{"text":"yüksek","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026 yılındaki","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
+Soru: Geçen yıl en çok talep açan 5 çalışanın bu yılki kritik olaylarının takımlara göre dağılımı
+(Ayrım: Ara küme: "geçen yıl en çok talep açan 5 çalışan" (s1: dönem PY, topN 5). Ana soru: bu yılki kritik olaylar, takımlara göre.)
+{"intent":"query","queryType":["grouped","steps"],"steps":[{"id":"s1","text":"geçen yıl en çok talep açan 5 çalışan","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"op":"","value":0,"topN":5,"direction":"desc","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"olaylarının","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
+Soru: Nolimit takımında 2026'da 20'den fazla olay açan çalışanların yıllık izin günü toplamı
+(Ayrım: Ara küme: "Nolimit takımında 2026'da 20'den fazla olay açan çalışanlar" (s1: değer Nolimit, koşul OlayNo > 20). Ana soru: yıllık izin günü. 2026 ana soruya da uyar; adımın dönemi ana dönemle aynı olduğu için step.time boş.)
+{"intent":"query","queryType":["kpi","steps"],"steps":[{"id":"s1","text":"Nolimit takımında 20'den fazla olay açan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":">","value":20,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"izin günü toplamı","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":"s1"},{"text":"yıllık izin","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: merhaba, bugün nasılsın?
-{"intent":"smalltalk","queryType":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+{"intent":"smalltalk","queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/terim-ayirici.txt >>>>>>>>>>
 
@@ -7702,7 +7742,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
-| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
@@ -8213,7 +8253,7 @@ Benzer sorular:
 | Adım alanı | Anlamı |
 |---|---|
 | `field` | Değerleri toplanan alan (adımın çıktısı) |
-| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın filtreleri ve zamanı adıma otomatik aktarılır**; adımın aynı alandaki kendi filtresi ve kendi `time`'ı önceliklidir. `independent: true` aktarımı kapatır |
+| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın zamanı**, kendi `time`'ı olmayan adıma otomatik aktarılır (`steps.inheritTime`). **Ana filtreler aktarılmaz** (`steps.inheritFilters: false`): "yüksek öncelikli talepler" gibi ana filtreler son sorgunun nesnesini niteler, izin adımına aktarılırsa kümeyi boşaltır. Adıma ait değerleri terim ayırıcı `values[].step` ile adıma yazar. `independent: true` zaman aktarımını da kapatır |
 | `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
 | `measure` + `topN` + `direction` | "En çok olay açan 3" |
 | (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
@@ -8237,6 +8277,7 @@ Benzer sorular:
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
 | `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
 | `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
+| `inheritTime` / `inheritFilters` | `true` / `false` (ana zaman / ana filtreler adımlara aktarılsın mı) | – |
 
 Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1**, ölçü koşulu **+2**, topN **+3**, her bağımlılık (`filterFrom`) **+1**, her boyut **+1** (adımın çıktı alanı da bir boyut sayılır). Örnekler: "30'dan fazla olayı olan takımların talep sayısı" = 6 (tek ifade); "en çok olay açan 3 takımın … 5 günden fazla izin kullanan çalışan sayısı" = 12 (değer listesi); 4 koşullu adım + gruplu ana sorgu ≈ 22 (yanıtlanmaz).
 
@@ -8329,7 +8370,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular, null içermeyen JSON şeması ve 29 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular (ara küme ayırma yöntemi), null içermeyen JSON şeması ve 32 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -8353,7 +8394,7 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 20 örnek (4'ü çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 21 örnek (5'i çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
@@ -10375,6 +10416,14 @@ export interface StepLimits {
   /** auto modunda bu puana kadar uygun adımlar tek ifadede (inline) birleştirilir; üstünde değerler yazılır */
   inlineMaxScore: number;
   mode: 'auto' | 'inline' | 'values';
+  /** Ana planın zamanı, kendi zamanı olmayan adımlara aktarılsın mı (varsayılan true) */
+  inheritTime: boolean;
+  /**
+   * Ana planın filtreleri adımlara aktarılsın mı (varsayılan false). Ana filtreler çoğu zaman son sorgunun
+   * nesnesini niteler ("yüksek öncelikli talepler"); izin adımına aktarılırsa kümeyi yanlışlıkla boşaltır.
+   * Adıma ait filtreleri terim ayırıcı values[].step ile adıma yazar.
+   */
+  inheritFilters: boolean;
   score: StepScoreWeights;
 }
 
@@ -10387,6 +10436,8 @@ export const DEFAULT_STEP_LIMITS: StepLimits = {
   maxScore: 20,
   inlineMaxScore: 10,
   mode: 'auto',
+  inheritTime: true,
+  inheritFilters: false,
   score: { base: 1, condition: 2, topN: 3, dependency: 1, dimension: 1 },
 };
 
@@ -10505,14 +10556,17 @@ export class StepBuilder {
     private readonly plan: ParsedPlanInput,
     readonly warnings: string[],
     readonly used: Set<string>,
+    private readonly inherit: { time: boolean; filters: boolean } = { time: true, filters: false },
   ) {}
 
-  /** Ana planın filtre/zamanı + adımın kendi filtreleri (aynı alanda adımınki geçerli) */
+  /** Adımın kendi filtre/zamanı + (ayara göre) ana planın zamanı ve filtreleri (aynı alanda adımınki geçerli) */
   effective(st: PlanStep): { filters: PlanFilter[]; time?: PlanTime } {
     if (st.independent) return { filters: st.filters, time: st.time };
+    const time = st.time ?? (this.inherit.time ? this.plan.time : undefined);
+    if (!this.inherit.filters) return { filters: st.filters, time };
     const own = new Set(st.filters.map((f) => this.compiler.resolveField(f.field, `steps(${st.id}).filters`, this.warnings).name));
     const inherited = this.plan.filters.filter((f) => !own.has(this.compiler.resolveField(f.field, 'filters', this.warnings).name));
-    return { filters: [...inherited, ...st.filters], time: st.time ?? this.plan.time };
+    return { filters: [...inherited, ...st.filters], time };
   }
 
   field(st: PlanStep): FieldMeta {
@@ -13913,7 +13967,7 @@ export class QueryService {
     const lim = this.cfg.steps;
     const an = analyzeSteps(plan, lim);
     const warnings: string[] = [];
-    const b = new StepBuilder(compiler, plan, warnings, new Set());
+    const b = new StepBuilder(compiler, plan, warnings, new Set(), { time: lim.inheritTime !== false, filters: lim.inheritFilters === true });
     const resolved = new Map<string, { field: string; set: string }>();
     const items: StepsReport['items'] = [];
     for (const st of an.steps) {
@@ -15347,6 +15401,12 @@ const FIELDS: FieldMeta[] = [
   f('Musteri', 'dimension', ['$text'], { label: 'Müşteri' }),
   f('Durum', 'dimension', ['$text']),
   f('Ciro', 'measure', ['$numeric'], { agg: 'sum' }),
+  f('IzinGun', 'measure', ['$numeric'], { agg: 'sum' }),
+  f('IzinTuru', 'dimension', ['$text']),
+  f('Oncelik', 'dimension', ['$text']),
+  f('TalepNo', 'key', ['$key'], { agg: 'countDistinct' }),
+  f('CalisanNo', 'key', ['$key'], { agg: 'countDistinct' }),
+  f('YilAy', 'dimension', ['$numeric', '$date']),
   f('Tarih', 'date', ['$date', '$timestamp', '$numeric', '$integer'], { priority: 1 }),
 ];
 const Y2026 = `[Tarih]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}`;
@@ -15529,6 +15589,29 @@ describe('steps: yürütme', () => {
     const r: any = await svc.compileAndRun(ctx, 'app', plan);
     expect(r.steps.items[0].expression).toBe(`P({1<[Takim]={'Nolimit'}, ${Y2026}>} [Musteri])`);
     expect(r.steps.items[1].expression).toBe('P({1} [Durum])');
+  });
+
+  it("Serhan örneği: 2025'te 10 günden fazla hastalık izni → 2026 yüksek öncelikli talepler aylara göre; ana filtre adıma aktarılmaz", async () => {
+    const plan = {
+      queryType: ['grouped', 'steps'],
+      measures: [{ field: 'TalepNo', agg: 'countDistinct' }],
+      dimensions: [{ field: 'YilAy' }],
+      filters: [{ field: 'Oncelik', op: 'in', values: ['Yüksek'] }],
+      time: { type: 'year', year: 2026 },
+      steps: [{ id: 's1', field: 'CalisanNo', filters: [{ field: 'IzinTuru', op: 'in', values: ['Hastalık İzni'] }], time: { type: 'year', year: 2025 },
+        measure: { field: 'IzinGun', agg: 'sum' }, condition: { op: '>', value: 10 }, filterFrom: [] }],
+      filterFrom: [{ step: 's1', op: 'in' }],
+    };
+    const Y2025 = Y2026.replace(/2026/g, '2025');
+    const { svc } = service();
+    const r: any = await svc.compileAndRun(ctx, 'app', plan);
+    const s1set = `{1<[IzinTuru]={'Hastalık İzni'}, ${Y2025}>}`;
+    expect(r.steps.items[0].expression).toBe(`({\`=Sum(${s1set} [IzinGun]) > 10\`}*P(${s1set} [CalisanNo]))`);
+    expect(r.measures[0].expression).toBe(`Count({1<[Oncelik]={'Yüksek'}, ${Y2026}, [CalisanNo]=${r.steps.items[0].expression}>} DISTINCT [TalepNo])`);
+    // eski davranış (inheritFilters: true) izin adımına talep önceliğini de ekler
+    const old = service({ limits: { inheritFilters: true } });
+    const r2: any = await old.svc.compileAndRun(ctx, 'app', plan);
+    expect(r2.steps.items[0].expression).toContain("[Oncelik]={'Yüksek'}");
   });
 });
 
