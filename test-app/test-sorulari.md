@@ -343,3 +343,18 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 
 Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
 
+## 5) Yönlendirme (pipeline auto) ve tarih biçimi
+
+**Yönlendirme.** `assistant.pipeline: "auto"` (varsayılan) ile önce terim ayırıcı çalışır. Debug'da `trace.route` ve "Tek parçacıklı soru / Çok parçacıklı soru" aşaması görünür.
+
+| Soru | Beklenen yol | Neden |
+|---|---|---|
+| S1–S20 (tek ölçü, kırılım, dönem karşılaştırması, oran, evet/hayır) | v1: terim ayırıcı → planlayıcı | tek parçacık |
+| S18, S19 (nested, tek koşullu sayım) | v1 | `condition` ile tek parçacık (v1 nested kalıbı) |
+| S21, S22 (adımlı) | v2 | ara küme (`steps`) |
+| S23–S30, S43 | v2 | terim ayırıcı `multiPart: true` |
+
+**Tarih biçimi (`fmt=`).** Test uygulamasında `Tarih` için `fmt=DD.MM.YYYY`, `İşe Giriş Tarihi` için `fmt=DD MMMM YYYY` vardır.
+- **S44. "Ayşe Yılmaz'ın işe giriş tarihi"** → boyut `=Date([İşe Giriş Tarihi], 'DD MMMM YYYY')` → **15 Mart 2018**.
+- **S45. "2026 Ocak'ta günlük Nolimit olay sayısı"** (timeGrain day) → gün değerleri `01.01.2026` biçiminde.
+

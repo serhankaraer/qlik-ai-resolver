@@ -114,6 +114,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
+| `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
 | `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
@@ -230,10 +231,11 @@ Hata kodları: `MISSING_PARAM`, `INVALID_PARAM`, `INVALID_PLAN`, `UNKNOWN_FIELD`
 
 ## Tek uçtan soru-cevap (/ask)
 
-Workflow aracındaki akışın tamamı servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır. İki akış vardır, `assistant.pipeline` ile seçilir:
+Workflow aracındaki akışın tamamı servis içinde tek uçta çalışır. Mevcut uçlar aynen durur; `/ask` onları aynı servis sınıflarıyla içeriden çağırır. Akış `assistant.pipeline` ile seçilir:
 
-- **`v2` (varsayılan):** ayrıştırıcı LLM soruyu kısa cümlelere böler, yapılandırıcı LLM cümleleri JSON'a çevirir, **plan kodla kurulur**. Ayrıntı: [v2](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama).
-- **`v1`:** terim ayırıcı + planlayıcı LLM (aşağıdaki şema).
+- **`auto` (varsayılan):** önce terim ayırıcı çalışır. Soru **tek parçacıklıysa** (tek ya da aynı dönem/filtreli birden çok ölçü, kırılım, sıralama, dönem karşılaştırması, oran, evet/hayır, tek koşullu sayım) v1 ile planlayıcıya gider. **Çok parçacıklıysa** v2'ye geçer. Karar kodla verilir (`AssistantService.multiPartReason`): terim ayırıcı `multiPart: true` dediyse ya da ara adım (`steps`) yazdıysa çok parçacıktır. Tek koşullu sayım (`condition`, ör. "76'dan fazla talep açan takım sayısı") v1'de kalır, çünkü v1'in `nested` kalıbı (aylık ortalama gibi `per`/`outerAgg`) v2'de yok. Karar `trace.route` ve debug'daki "Tek/Çok parçacıklı soru" aşamasında görünür.
+- **`v2`:** her soru ayrıştırıcı + yapılandırıcı LLM ile işlenir, **plan kodla kurulur**. Ayrıntı: [v2](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama).
+- **`v1`:** her soru terim ayırıcı + planlayıcı LLM ile işlenir (aşağıdaki şema).
 
 v1 akışı:
 
@@ -440,7 +442,7 @@ POST /ask
 
 **Kayıt:** `rejections.enabled`, `rejections.path` (`./logs/rejections.jsonl`; ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı). Her ret bir satır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, partial, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar).
 
-**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları), `partialNote`, `nearFieldQuestion`; `steps.maxAggrRows`.
+**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`auto`|`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları), `partialNote`, `nearFieldQuestion`; `steps.maxAggrRows`.
 
 > v2 sahte LLM ve mock Qlik ile test edildi; gerçek qwen3nextinstruct ve gerçek Engine ile henüz denenmedi.
 
@@ -982,10 +984,10 @@ src/
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
 - **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
-- **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar.
+- **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar. Tarih gösterim biçimi `fmt=` ile: `İşe Giriş Tarihi` (`DD MMMM YYYY`) ve `Tarih` (`DD.MM.YYYY`).
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
 
-`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini, sorgu tiplerinin her biri için soru, plan ve **beklenen sayısal cevabı**, v2 bölümünde (S23–S39) "Şöyle anladım" cümlelerini, crosstable ve ret örneklerini içerir.
+`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini, sorgu tiplerinin her biri için soru, plan ve **beklenen sayısal cevabı**, v2 bölümünde (S23–S39) "Şöyle anladım" cümlelerini, crosstable ve ret örneklerini, son bölümde `pipeline: auto` yönlendirme tablosunu ve `fmt` örneklerini (S44–S45) içerir.
 
 ---
 
