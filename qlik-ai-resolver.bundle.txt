@@ -133,11 +133,12 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxDimensions": 5
   },
   "steps": {
-    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir)",
+    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir). maxAggrRows: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini ara tablo satırı) bu sınırı aşarsa soru NOT_SUPPORTED_YET/AGGR_TOO_LARGE ile reddedilir (0 = kontrol yok)",
     "maxSteps": 4,
     "maxDepth": 4,
     "maxInnerValues": 500,
     "maxExpressionLength": 4196,
+    "maxAggrRows": 1000000,
     "engineTimeoutMs": 10000,
     "maxScore": 20,
     "inlineMaxScore": 10,
@@ -237,17 +238,20 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
         "ENGINE_TIMEOUT": "Sorgu çok uzun sürdü. Daha kısa bir dönem seçerek tekrar dener misiniz?",
         "SCORE_EXCEEDED": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
         "TOO_MANY_STEPS": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
-        "TOO_DEEP": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?"
+        "TOO_DEEP": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
+        "AGGR_TOO_LARGE": "Soru çok büyük bir ara tablo gerektiriyor. Bir dönem, takım veya başka bir filtre ekleyerek daraltabilir misiniz?"
       }
     },
     "rejectAnswers": {
-      "why": "Neden sorularını yanıtlayamıyorum; yalnızca verideki sayıları ve dağılımları gösterebilirim. Örneğin ilgili değerlerin aylara veya takımlara göre dağılımını sorabilirsiniz.",
+      "why": "Bunun nedenini veriden gösteremiyorum: uygulamadaki veriler neyin ne kadar olduğunu gösterir, neden olduğunu göstermez. İsterseniz ilgili sayıların aylara, takımlara veya kategorilere göre dağılımını gösterebilirim; değişimin nerede yoğunlaştığını görmenize yardımcı olur.",
       "forecast": "Tahmin yapamıyorum; yalnızca gerçekleşmiş verileri gösterebilirim. Örneğin geçmiş dönemlerin değerlerini sorabilirsiniz.",
       "scenario": "\"Olsaydı ne olurdu\" türü senaryo sorularını yanıtlayamıyorum; yalnızca verideki gerçek değerleri gösterebilirim.",
       "sequence": "Satır sırasına dayalı (art arda, bir önceki kayda göre gibi) soruları şu an yanıtlayamıyorum.",
       "unsupported": "Bu soru şu an yanıtlanamayacak kadar karmaşık. Soruyu daha basit parçalara bölerek sorabilir misiniz?",
       "no_data": "Bu soru için gereken bilgi bu uygulamanın verisinde yok."
-    }
+    },
+    "partialNote": "Not: Sorunuzun bir kısmını yanıtlayamadım. {answer}",
+    "nearFieldQuestion": "Uygulamada \"{concept}\" diye bir alan bulamadım. Şunlardan birini mi kastettiniz?"
   }
 }
 
@@ -285,9 +289,10 @@ Bugünün tarihi: {{today}}
     * "forecast": gelecek tahmini ("2027'de kaç talep gelir", "gelecek ay ne olur").
     * "scenario": varsayım ("5 kişi eklesek ne olurdu", "fiyat %10 artsaydı").
     * "sequence": satır sırasına dayalı ilişki ("art arda 3 ay artan", "bir önceki kayda göre", "ilk talebinden sonraki", "kümülatif sıra").
-    * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a eksik kavramı yaz.
+    * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a YALNIZCA eksik kavramı kullanıcının kelimeleriyle yaz ("müşteri memnuniyeti puanı"); sistem bu kavramı alan adlarında bir kez daha arar, yakın bir alan bulursa kullanıcıya sorar.
     * "unsupported": aşağıdaki İLİŞKİ SÖZLÜĞÜ ile kurulamayan başka her ilişki.
 - "query": diğer her durum.
+- KISMİ: Sorunun bir kısmı cevaplanabiliyor, bir kısmı yukarıdaki türlerden biriyse ("2026'da kaç talep geldi ve neden arttı?") intent = "query" yaz, cevaplanabilen kısmı items'a yaz, reddedilen kısmın türünü reject'e, ne olduğunu rejectWhy'a yaz. Cevaplanabilen kısım cevaplanır, reddedilen kısım kullanıcıya ayrıca belirtilir.
 
 ## 2) Cümle türleri ve kimlikler
 - measure (m1, m2, …): Bir ölçü. Cümle o ölçünün KENDİ dönemini ve KENDİ filtrelerini içerir.
@@ -361,6 +366,9 @@ S: "Nolimit takımının 2026 olay sayısı"
 S: "2026'da talepler neden arttı?"
 {"intent":"reject","reject":"why","rejectWhy":"artışın nedeni soruluyor","items":[{"id":"m1","kind":"measure","text":"2026 yılında talep sayısı"},{"id":"r","kind":"result","text":"artışın nedeni"}]}
 
+S: "2026'da kaç talep geldi ve neden arttı?"
+{"intent":"query","reject":"why","rejectWhy":"talep artışının nedeni","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"r","kind":"result","text":"2026 yılında m1"}]}
+
 S: "2027'de kaç talep gelir?"
 {"intent":"reject","reject":"forecast","rejectWhy":"gelecek dönem tahmini","items":[]}
 
@@ -368,7 +376,7 @@ S: "Art arda 3 ay talep sayısı artan çalışanlar"
 {"intent":"reject","reject":"sequence","rejectWhy":"ardışık aylar arası artış (satır sırası)","items":[]}
 
 S: "Müşteri memnuniyeti puanı en düşük takım hangisi?"
-{"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı alanı yok","items":[]}
+{"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı","items":[]}
 
 S: "Merhaba"
 {"intent":"smalltalk","reject":"","rejectWhy":"","items":[]}
@@ -8305,22 +8313,28 @@ POST /ask
 - `run` → `plan` doğrudan `compile_and_run`'a verilir.
 - `retry` → `issuesText` ilgili LLM'e (`retryStage`: `decompose` veya `structure`) "ÖNCEKİ HATA" olarak verilir.
 - `clarify` → `question`, `options`.
-- `reject` → `code`, `reason`, `answer` (kayıt da yazılır).
+- `reject` → `code`, `reason`, `answer` (kayıt da yazılır). `run` yanıtında `partial` varsa sorunun bir kısmı reddedilmiştir; `partial.note` cevabın sonuna eklenir.
 - `smalltalk`, `out_of_scope`.
 
 `POST /tools/log_rejection {appId, question, code, reason, detail, understood?, plan?}` iş akışında `compile_and_run` sınır hatası döndüğünde kayıt için kullanılır.
 
-**Reddedilen sorular** (`rejections.enabled`, `rejections.path` = `./logs/rejections.jsonl`, ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı): her ret bir satırdır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar). Kodlar:
+**Reddedilen sorular.** Her soruya sırayla üç test uygulanır; ilk "hayır" sınıfı belirler:
 
-| Kod | Ne zaman | Kim çözer |
-|---|---|---|
-| `OUT_OF_SCOPE` | Neden / tahmin / senaryo: model ne olursa olsun sayıyla cevaplanamaz | Kalıcı ret |
-| `NEEDS_MODEL_CHANGE` | Gereken alan, ilişki veya tanecik modelde yok | Qlik modeli |
-| `NOT_SUPPORTED_YET` | Qlik ifadesiyle yazılabilir ama derleyicide kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) ya da sınır aşıldı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED` …) | Servis |
+| Sıra | Test | "Hayır" ise | Örnek | Kim çözer |
+|---|---|---|---|---|
+| 1 | Model ne olursa olsun soru bir sayıyla cevaplanabilir mi? | `OUT_OF_SCOPE` (`why`, `forecast`, `scenario`) | neden arttı, 2027'de kaç olur, 5 kişi eklesek | Kalıcı ret |
+| 2 | Gereken alan, değer, tablolar arası ilişki ve tanecik modelde var mı? | `NEEDS_MODEL_CHANGE` (`MISSING_FIELD`) | memnuniyet puanı yok, saatlik veri yok, geçmiş takım bilgisi tutulmuyor | Qlik modeli |
+| 3 | Bir Qlik geliştiricisi bunu bu modelde tek ifadeyle yazabilir mi? Evet ama biz yazamıyorsak | `NOT_SUPPORTED_YET`: kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) veya sınır aşımı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED`, `INNER_VALUES_EXCEEDED`, `EXPRESSION_TOO_LONG`, `ENGINE_TIMEOUT`, `AGGR_TOO_LARGE`) | art arda 3 ay artan, çok büyük Aggr | Servis |
 
-> Sınıfların sınırları ürün sahibiyle netleştiriliyor; ayrıntılar değişebilir.
+- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, ortalama seviyesinin belirsizliği, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
+- **Yakın alan kontrolü:** Ayrıştırıcı "alan yok" (`no_data`) derse eksik kavram (`rejectWhy`) kodla alan adı, etiket ve eş anlamlılarda aranır; yakın alan varsa ret yerine "Şunlardan birini mi kastettiniz?" diye sorulur (`assistant.nearFieldQuestion`).
+- **Kısmi sorular:** "2026'da kaç talep geldi ve neden arttı?" → cevaplanabilen kısım cevaplanır, cevabın sonuna `assistant.partialNote` notu eklenir, kayıt `partial: true` ile yazılır, yanıtta `rejection.partial: true` olur.
+- **Konu dışı** (`out_of_scope`, ör. hava durumu) ve sohbet kaydedilmez.
+- Kullanıcı yalnızca sade mesajı görür (`assistant.rejectAnswers`, sınır aşımında `assistant.tooComplex`); kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve kayıttadır.
 
-**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları).
+**Kayıt:** `rejections.enabled`, `rejections.path` (`./logs/rejections.jsonl`; ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı). Her ret bir satır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, partial, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar).
+
+**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları), `partialNote`, `nearFieldQuestion`; `steps.maxAggrRows`.
 
 > v2 sahte LLM ve mock Qlik ile test edildi; gerçek qwen3nextinstruct ve gerçek Engine ile henüz denenmedi.
 
@@ -8605,6 +8619,7 @@ Benzer sorular:
 | `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
 | `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
+| `maxAggrRows` | 1.000.000: her `Aggr(…)` için boyutların tekil değer sayıları (`qnTotalDistinctValues`) çarpımı, yani Engine'in çalışma anında kuracağı ara tablonun en kötü durumdaki satır sayısı (0 = kontrol yok) | `AGGR_TOO_LARGE` |
 | `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
 | `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
 | `inheritTime` / `inheritFilters` | `true` / `false` (ana zaman / ana filtreler adımlara aktarılsın mı) | – |
@@ -9071,9 +9086,9 @@ import { MatchService, TermInput } from '../services/match.service';
 import { MetadataService } from '../services/metadata.service';
 import { compactLine, slimField } from '../core/metadata/format';
 import { QueryService } from '../services/query.service';
-import { REJECTION_CODES, RejectionCode, RejectionLogService } from '../services/rejection-log.service';
+import { classifyReject, REJECTION_CODES, RejectionCode, RejectionLogService } from '../services/rejection-log.service';
 import { issuesText, parseDecomposition, parseStructure, understoodLines, validate } from '../core/structure/structure';
-import { buildPlan, collectTerms } from '../core/structure/plan-builder';
+import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
 type Params = Record<string, unknown>;
 
@@ -9208,18 +9223,34 @@ export class ToolsController {
     const dec = parseDecomposition(tryParseJson(p.decomposition));
     const understood = understoodLines(dec);
     if (dec.intent === 'smalltalk' || dec.intent === 'out_of_scope') return { ok: true, action: dec.intent, understood };
+    const md = await this.metadata.getMetadata(this.ctx(req), appId, {});
+    const a = this.cfg.assistant;
     if (dec.intent === 'reject') {
       const kind = dec.reject ?? 'unsupported';
-      const code: RejectionCode =
-        kind === 'why' || kind === 'forecast' || kind === 'scenario' ? 'OUT_OF_SCOPE' : kind === 'no_data' ? 'NEEDS_MODEL_CHANGE' : 'NOT_SUPPORTED_YET';
-      const reason = kind === 'no_data' ? 'MISSING_FIELD' : kind === 'sequence' ? 'ROW_SEQUENCE' : kind === 'unsupported' ? 'UNSUPPORTED_RELATION' : kind;
+      if (kind === 'no_data') {
+        const near = nearFields(dec.rejectWhy ?? '', md.fields);
+        if (near.length) {
+          const q = (a.nearFieldQuestion ?? 'Uygulamada "{concept}" diye bir alan bulamadım. Şunlardan birini mi kastettiniz?').replace('{concept}', dec.rejectWhy ?? '');
+          return { ok: true, action: 'clarify', question: q, options: near.map((x) => x.label), understood };
+        }
+      }
+      const { code, reason } = classifyReject(kind);
       const logged = await this.rejections.write({
         at: new Date().toISOString(), appId, conversationId: String(p.conversationId ?? ''), message: question, question, code, reason,
         detail: dec.rejectWhy ?? '', pipeline: 'workflow', understood, decomposition: dec,
       });
       return { ok: true, action: 'reject', code, reason, answer: this.cfg.assistant.rejectAnswers?.[kind] ?? this.cfg.assistant.outOfScopeAnswer, understood, logged };
     }
-    const md = await this.metadata.getMetadata(this.ctx(req), appId, {});
+    let partial: Record<string, unknown> | undefined;
+    if (dec.reject && dec.items.length) {
+      const { code, reason } = classifyReject(dec.reject);
+      const msg = a.rejectAnswers?.[dec.reject] ?? '';
+      const logged = await this.rejections.write({
+        at: new Date().toISOString(), appId, conversationId: String(p.conversationId ?? ''), message: question, question, code, reason,
+        detail: dec.rejectWhy ?? '', pipeline: 'workflow', understood, decomposition: dec, partial: true,
+      });
+      partial = { code, reason, logged, note: msg ? (a.partialNote ?? 'Not: Sorunuzun bir kısmını yanıtlayamadım. {answer}').replace('{answer}', msg) : '' };
+    }
     const st = parseStructure(tryParseJson(p.structure));
     const issues = validate(question, dec, st, md.fields);
     if (issues.length) {
@@ -9229,7 +9260,7 @@ export class ToolsController {
     const match = terms.length ? (await this.matcher.matchValues(this.ctx(req), { appId, terms })).results : [];
     const built = buildPlan(st, match as never, refs, md.fields);
     if (built.action === 'clarify') return { ok: true, action: 'clarify', question: built.question, options: built.options, understood, match };
-    return { ok: true, action: 'run', plan: built.plan, notes: built.notes, understood, match };
+    return { ok: true, action: 'run', plan: built.plan, notes: built.notes, understood, match, ...(partial ? { partial } : {}) };
   }
 
   // ---------- log_rejection (iş akışı: compile_and_run NOT_SUPPORTED_YET döndüğünde) ----------
@@ -9465,6 +9496,10 @@ export interface AppConfig {
     maxStructureRetries?: number;
     /** v2: reddedilen soru türleri için kullanıcı mesajları (why, forecast, scenario, sequence, unsupported, no_data) */
     rejectAnswers?: Record<string, string>;
+    /** v2: sorunun bir kısmı reddedildiğinde cevabın sonuna eklenen not ({answer} = rejectAnswers[tür]) */
+    partialNote?: string;
+    /** v2: "alan yok" (no_data) denilen kavrama yakın alan bulunduğunda sorulan soru ({concept}) */
+    nearFieldQuestion?: string;
     historyTurns: number;
     /** Geçmişte her tur için saklanan ve prompt'a eklenen en fazla satır */
     historyRows: number;
@@ -11021,6 +11056,8 @@ export interface StepLimits {
   maxInnerValues: number;
   /** Üretilen herhangi bir ifadenin en fazla karakter sayısı */
   maxExpressionLength: number;
+  /** Aggr maliyet sınırı: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini satır) bunu aşarsa AGGR_TOO_LARGE */
+  maxAggrRows: number;
   /** Ara sorgu ve adımlı ana sorgu için Engine süre sınırı */
   engineTimeoutMs: number;
   /** Bu puanın üstü yanıtlanmaz */
@@ -11044,6 +11081,7 @@ export const DEFAULT_STEP_LIMITS: StepLimits = {
   maxDepth: 4,
   maxInnerValues: 500,
   maxExpressionLength: 4196,
+  maxAggrRows: 1000000,
   engineTimeoutMs: 10000,
   maxScore: 20,
   inlineMaxScore: 10,
@@ -11059,7 +11097,8 @@ export type TooComplexReason =
   | 'SCORE_EXCEEDED'
   | 'INNER_VALUES_EXCEEDED'
   | 'EXPRESSION_TOO_LONG'
-  | 'ENGINE_TIMEOUT';
+  | 'ENGINE_TIMEOUT'
+  | 'AGGR_TOO_LARGE';
 
 export function tooComplex(reason: TooComplexReason, message: string, detail: Record<string, unknown>): ToolError {
   return new ToolError('NOT_SUPPORTED_YET', message, detail, 'Soruyu daraltın (dönem, takım vb. ekleyin) veya adım sayısını azaltın.', reason);
@@ -11288,6 +11327,55 @@ export class StepBuilder {
       return { field: x.field, set: x.set, negative: r.op === 'not_in' };
     });
   }
+}
+
+/**
+ * İfadedeki her Aggr(…) için boyut listesini çıkarır ve tahmini satır sayısını
+ * (boyutların tekil değer sayılarının çarpımı) hesaplar. Bilinmeyen alan 1 sayılır.
+ * Engine Aggr'ı çalışma anında boyut kombinasyonları üzerinde sanal bir tablo kurarak hesaplar;
+ * çarpım, bu tablonun en kötü durumdaki büyüklüğüdür (gerçek kombinasyon sayısı genelde daha azdır).
+ */
+export function aggrEstimates(expr: string, cardinality: (field: string) => number | undefined): Array<{ dims: string[]; rows: number }> {
+  const out: Array<{ dims: string[]; rows: number }> = [];
+  const re = /\bAggr\s*\(/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(expr))) {
+    const args: string[] = [];
+    let depth = 0;
+    let cur = '';
+    let quote = '';
+    let i = m.index + m[0].length;
+    for (; i < expr.length; i++) {
+      const c = expr[i];
+      if (quote) {
+        cur += c;
+        if (c === quote) quote = '';
+        continue;
+      }
+      if (c === "'" || c === '"' || c === '`') quote = c;
+      else if (c === '[') quote = ']';
+      if (c === '(' || c === '{' || c === '<') depth++;
+      if (c === ')' || c === '}' || c === '>') {
+        if (depth === 0 && c === ')') break;
+        if (c !== '>' || depth > 0) depth = Math.max(0, depth - 1);
+      }
+      if (c === ',' && depth === 0) {
+        args.push(cur);
+        cur = '';
+        continue;
+      }
+      cur += c;
+    }
+    args.push(cur);
+    const dims = args
+      .slice(1)
+      .map((a) => a.trim().replace(/^(NODISTINCT|DISTINCT)\s+/i, ''))
+      .map((a) => a.replace(/^\[(.*?)\](\s*<.*>)?$/s, '$1').trim())
+      .filter(Boolean);
+    const rows = dims.reduce((n, d) => n * Math.max(1, cardinality(d) ?? 1), 1);
+    out.push({ dims, rows });
+  }
+  return out;
 }
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/steps.ts >>>>>>>>>>
@@ -12205,6 +12293,7 @@ export interface AppMetadata {
  * Değerler yalnızca eşleştirme sonucundan gelir; netleştirme kararları (bulunamadı, belirsiz, ölçü yok,
  * grup seviyesi belirsiz) koddadır.
  */
+import { matchFieldNames } from '../matching/value-matcher';
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { PlanCalc, PlanFilter, PlanStep, QueryPlan } from '../compiler/plan-types';
@@ -12395,6 +12484,28 @@ function dimOptions(fields: FieldMeta[]): string[] {
     .slice(0, 6)
     .map((f) => f.label);
 }
+
+/**
+ * Ayrıştırıcı "alan yok" (no_data) dediğinde eksik kavrama yakın alan var mı? (alan adı, etiket, eş anlamlılar)
+ * Varsa soru reddedilmez, kullanıcıya bu alanlardan birini mi kastettiği sorulur.
+ */
+export function nearFields(concept: string, fields: FieldMeta[], minScore = 80, limit = 4): Array<{ field: string; label: string; score: number }> {
+  const c = concept.trim();
+  if (!c) return [];
+  const pool = fields.filter((f) => f.role !== 'key' || f.agg);
+  const seen = new Map<string, { field: string; label: string; score: number }>();
+  // kavramın tamamı ve 2 kelimelik parçaları ("müşteri memnuniyeti puanı" → "müşteri memnuniyeti", "memnuniyeti puanı")
+  const words = c.split(/\s+/).filter(Boolean);
+  const parts = new Set([c, ...words.slice(0, -1).map((w, i) => `${w} ${words[i + 1]}`)]);
+  for (const p of parts) {
+    for (const m of matchFieldNames(p, pool, minScore, limit)) {
+      const prev = seen.get(m.field);
+      if (!prev || prev.score < m.score) seen.set(m.field, { field: m.field, label: m.label, score: m.score });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
 
 <<<<<<<<<< BUNDLE END: src/core/structure/plan-builder.ts >>>>>>>>>>
 
@@ -14219,9 +14330,9 @@ import { MatchService, TermInput } from './match.service';
 import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
-import { RejectionCode, RejectionLogService } from './rejection-log.service';
+import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
-import { buildPlan, collectTerms } from '../core/structure/plan-builder';
+import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
 export interface AskRequest {
   appId: string;
@@ -14503,7 +14614,7 @@ export class AssistantService {
     timings.metadataMs = Date.now() - t;
 
     /** compile_and_run sonucu → özet → yanıt (v2 kullanır) */
-    const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}) => {
+    const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}, note = '') => {
       const cols = ((result.columns ?? []) as Json[]).map((c) => String(c.name));
       turnData = {
         columns: cols,
@@ -14546,14 +14657,15 @@ export class AssistantService {
         out.answer = sr.text;
         timings.summarizerMs = Date.now() - ts;
       }
+      if (note) out.answer = out.answer ? `${out.answer}\n\n${note}` : note;
       return done('answered', out);
     };
     /**
      * Reddetme: kullanıcıya sade mesaj; sınıf kodu, neden ve ayrıntı error alanında ve JSONL kaydında.
      * Aynı soru sonra incelenip model (NEEDS_MODEL_CHANGE) veya servis (NOT_SUPPORTED_YET) iyileştirilir.
      */
-    const reject = async (code: RejectionCode, reason: string, detail: string, answer: string, extra: { plan?: unknown; details?: unknown; understood?: string[] } = {}) => {
-      this.log.warn(`Reddedildi ${code}/${reason}: ${detail}`);
+    const logReject = async (code: RejectionCode, reason: string, detail: string, extra: { plan?: unknown; details?: unknown; understood?: string[]; partial?: boolean } = {}) => {
+      this.log.warn(`Reddedildi${extra.partial ? ' (kısmi)' : ''} ${code}/${reason}: ${detail}`);
       const logged = await this.rejections.write({
         at: new Date().toISOString(),
         appId: req.appId,
@@ -14569,8 +14681,13 @@ export class AssistantService {
         ...(trace.structure ? { structure: trace.structure } : {}),
         ...(extra.plan ? { plan: extra.plan } : {}),
         ...(extra.details ? { details: extra.details } : {}),
+        ...(extra.partial ? { partial: true } : {}),
       });
-      trace.rejection = { code, reason, logged: logged ? this.rejections.file : false };
+      trace.rejection = { code, reason, partial: extra.partial === true, logged: logged ? this.rejections.file : false };
+      return logged;
+    };
+    const reject = async (code: RejectionCode, reason: string, detail: string, answer: string, extra: { plan?: unknown; details?: unknown; understood?: string[] } = {}) => {
+      const logged = await logReject(code, reason, detail, extra);
       return done('rejected', {
         answer,
         ...(extra.understood ? { understood: extra.understood } : {}),
@@ -14634,13 +14751,26 @@ export class AssistantService {
         const answer = a.rejectAnswers?.[kind] ?? a.outOfScopeAnswer;
         const lines = understoodLines(dec);
         const why = dec.rejectWhy || '';
-        if (kind === 'why' || kind === 'forecast' || kind === 'scenario') {
-          return reject('OUT_OF_SCOPE', kind, why || `Neden/tahmin/senaryo sorusu (${kind}).`, answer, { understood: lines });
-        }
         if (kind === 'no_data') {
-          return reject('NEEDS_MODEL_CHANGE', 'MISSING_FIELD', why || 'Soru için gereken alan veya ilişki veri modelinde yok.', answer, { understood: lines });
+          // yakın alan kontrolü: LLM "alan yok" dese de etiket/eş anlamlılarda yakın alan varsa sor
+          const near = nearFields(why, md.fields);
+          if (near.length) {
+            const q = (a.nearFieldQuestion ?? 'Uygulamada "{concept}" diye bir alan bulamadım. Şunlardan birini mi kastettiniz?').replace('{concept}', why);
+            trace.nearFields = near;
+            return done('clarify', { answer: q, question: q, options: near.map((x) => x.label) });
+          }
         }
-        return reject('NOT_SUPPORTED_YET', kind === 'sequence' ? 'ROW_SEQUENCE' : 'UNSUPPORTED_RELATION', why || `Sözlük dışı ilişki (${kind}).`, answer, { understood: lines });
+        const c = classifyReject(kind);
+        return reject(c.code, c.reason, why || `Reddedilen soru türü: ${kind}.`, answer, { understood: lines });
+      }
+      // kısmi ret: sorunun bir kısmı cevaplanabiliyor, reddedilen kısım kaydedilir ve cevabın sonunda belirtilir
+      let partialNote = '';
+      if (dec.reject && dec.items.length) {
+        const c = classifyReject(dec.reject);
+        await logReject(c.code, c.reason, dec.rejectWhy || `Kısmi ret: ${dec.reject}`, { understood: understoodLines(dec), partial: true });
+        const msg = a.rejectAnswers?.[dec.reject] ?? '';
+        partialNote = msg ? (a.partialNote ?? 'Not: Sorunuzun bir kısmını yanıtlayamadım. {answer}').replace('{answer}', msg) : '';
+        trace.partial = { code: c.code, reason: c.reason };
       }
       let understood = understoodLines(dec);
       emit({ type: 'understood', lines: understood });
@@ -14696,7 +14826,7 @@ export class AssistantService {
           const tq = Date.now();
           const result = (await svcCall('compile_and_run', { appId: req.appId, plan: built.plan }, () => this.query.compileAndRun(ctx, req.appId, built.plan, { maxRows: req.maxRows }), (r) => r)) as Json;
           timings.queryMs = Date.now() - tq;
-          return await finish(built.plan, result, match, { understood });
+          return await finish(built.plan, result, match, { understood, ...(trace.partial ? { rejection: { ...(trace.partial as Json), partial: true } } : {}) }, partialNote);
         } catch (e) {
           if (!(e instanceof ToolError)) throw e;
           if (e.code === 'NOT_SUPPORTED_YET') return limitReject(e, built.plan, understood);
@@ -15339,11 +15469,12 @@ export class MetadataService {
 <<<<<<<<<< BUNDLE END: src/services/metadata.service.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/services/query.service.ts >>>>>>>>>>
+import { FieldMeta } from '../core/metadata/types';
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { PlanCompiler } from '../core/compiler/plan-compiler';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
-import { analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
+import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
 import { computeVerdict } from '../core/compiler/verdict';
 import { CompiledPlan, ExtraSet } from '../core/compiler/plan-types';
 import { ToolError } from '../core/util/errors';
@@ -15394,7 +15525,7 @@ export class QueryService {
     let steps: StepsReport | undefined;
     let stepWarnings: string[] = [];
     if (parsed.steps?.length) {
-      const r = await this.resolveSteps(ctx, appId, parsed, compiler);
+      const r = await this.resolveSteps(ctx, appId, parsed, compiler, md.fields);
       extra = r.extra;
       steps = r.report;
       stepWarnings = r.warnings;
@@ -15402,6 +15533,7 @@ export class QueryService {
       throw new ToolError('INVALID_PLAN', 'filterFrom kullanılmış ama plan.steps boş.');
     }
     const compiled = compiler.compile(parsed, extra);
+    for (const m of compiled.measures) this.checkAggr(m.expression, md.fields, { measure: m.label });
     if (steps) {
       compiled.warnings.unshift(...stepWarnings);
       if (!parsed.filterFrom?.length) compiled.warnings.push('plan.steps tanımlı ama ana plan filterFrom ile hiçbir adımı kullanmıyor.');
@@ -15477,6 +15609,21 @@ export class QueryService {
     }
   }
 
+  /**
+   * Maliyetli Aggr tespiti: Aggr boyutlarının tekil değer sayıları (qnTotalDistinctValues) çarpımı
+   * steps.maxAggrRows'u aşarsa NOT_SUPPORTED_YET/AGGR_TOO_LARGE.
+   */
+  private checkAggr(expr: string, fields: FieldMeta[], where: Record<string, unknown>): void {
+    const limit = this.cfg.steps.maxAggrRows;
+    if (!limit || limit <= 0 || !/aggr\s*\(/i.test(expr)) return;
+    const card = new Map(fields.map((f) => [f.name, f.cardinality]));
+    for (const a of aggrEstimates(expr, (f) => card.get(f))) {
+      if (a.rows > limit) {
+        throw tooComplex('AGGR_TOO_LARGE', `Aggr(${a.dims.join(', ')}) tahmini ${a.rows} satır; sınır ${limit}.`, { ...where, dims: a.dims, estimatedRows: a.rows, limit });
+      }
+    }
+  }
+
   /** Engine çağrısını süre sınırıyla çalıştırır; aşılırsa NOT_SUPPORTED_YET/ENGINE_TIMEOUT */
   private withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
     const ms = this.cfg.steps.engineTimeoutMs;
@@ -15492,7 +15639,7 @@ export class QueryService {
    * values: önce 1 satırlık deneme ile değer sayısı (qSize) ölçülür, sınırı aşarsa çalıştırılmaz;
    * sonra değerler çekilip {'a','b'} olarak yazılır.
    */
-  private async resolveSteps(ctx: QlikContext, appId: string, plan: ParsedPlanInput, compiler: PlanCompiler): Promise<{ extra: ExtraSet[]; report: StepsReport; warnings: string[] }> {
+  private async resolveSteps(ctx: QlikContext, appId: string, plan: ParsedPlanInput, compiler: PlanCompiler, fields: FieldMeta[]): Promise<{ extra: ExtraSet[]; report: StepsReport; warnings: string[] }> {
     const lim = this.cfg.steps;
     const an = analyzeSteps(plan, lim);
     const warnings: string[] = [];
@@ -15504,6 +15651,7 @@ export class QueryService {
       const set = b.stepSet(st, ex);
       const field = b.field(st).name;
       const inline = an.preferInline ? b.inline(st, set, ex) : undefined;
+      if (inline !== undefined) this.checkAggr(inline, fields, { step: st.id });
       if (inline !== undefined) {
         if (inline.length > lim.maxExpressionLength) {
           throw tooComplex('EXPRESSION_TOO_LONG', `Adım ${st.id} ifadesi ${inline.length} karakter; sınır ${lim.maxExpressionLength}.`, { step: st.id, length: inline.length, limit: lim.maxExpressionLength });
@@ -15513,6 +15661,7 @@ export class QueryService {
         continue;
       }
       const q = b.valuesQuery(st, set, ex);
+      this.checkAggr(q.measure, fields, { step: st.id });
       if (q.measure.length > lim.maxExpressionLength) {
         throw tooComplex('EXPRESSION_TOO_LONG', `Adım ${st.id} ifadesi ${q.measure.length} karakter; sınır ${lim.maxExpressionLength}.`, { step: st.id, length: q.measure.length, limit: lim.maxExpressionLength });
       }
@@ -15648,6 +15797,14 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 export type RejectionCode = 'NEEDS_MODEL_CHANGE' | 'NOT_SUPPORTED_YET' | 'OUT_OF_SCOPE';
 export const REJECTION_CODES: RejectionCode[] = ['NEEDS_MODEL_CHANGE', 'NOT_SUPPORTED_YET', 'OUT_OF_SCOPE'];
 
+/** Ayrıştırıcının ret türü → sınıf kodu ve alt neden */
+export function classifyReject(kind: string): { code: RejectionCode; reason: string } {
+  if (kind === 'why' || kind === 'forecast' || kind === 'scenario') return { code: 'OUT_OF_SCOPE', reason: kind };
+  if (kind === 'no_data') return { code: 'NEEDS_MODEL_CHANGE', reason: 'MISSING_FIELD' };
+  if (kind === 'sequence') return { code: 'NOT_SUPPORTED_YET', reason: 'ROW_SEQUENCE' };
+  return { code: 'NOT_SUPPORTED_YET', reason: 'UNSUPPORTED_RELATION' };
+}
+
 export interface RejectionRecord {
   at: string;
   appId: string;
@@ -15661,6 +15818,8 @@ export interface RejectionRecord {
   reason: string;
   detail: string;
   pipeline: string;
+  /** true: sorunun yalnızca bir kısmı reddedildi, kalanı cevaplandı */
+  partial?: boolean;
   /** v2: ayrıştırıcının kısa cümleleri */
   understood: string[];
   decomposition?: unknown;
@@ -16005,7 +16164,8 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     const app = await makeApp(llm);
     const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'olaylar neden arttı?' }).expect(200);
     expect(r.body).toMatchObject({ status: 'rejected', rejection: { code: 'OUT_OF_SCOPE', reason: 'why', logged: true } });
-    expect(r.body.answer).toContain('Neden');
+    expect(r.body.answer).toContain('nedenini veriden gösteremiyorum');
+    expect(r.body.answer).toContain('dağılımını');
     expect(r.body.answer).not.toMatch(/OUT_OF_SCOPE/);
     const rec = JSON.parse(fs.readFileSync(REJ_LOG, 'utf8').trim().split('\n').pop()!);
     expect(rec).toMatchObject({ appId: 'demo-olay', question: 'olaylar neden arttı?', code: 'OUT_OF_SCOPE', reason: 'why', detail: 'artış nedeni' });
@@ -16037,7 +16197,31 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(rej.body).toMatchObject({ ok: true, action: 'reject', code: 'OUT_OF_SCOPE', reason: 'forecast' });
     await app.close();
   });
+
+  it('kısmi soru: cevaplanabilen kısım cevaplanır, neden kısmı not olarak eklenir ve kısmi kayıt yazılır', async () => {
+    fs.rmSync(REJ_LOG, { force: true });
+    const dec = { ...DEC, reject: 'why', rejectWhy: 'artışın nedeni' };
+    const llm = new FakeLlm({ decomposer: [dec], structurer: [STRUCT], summarizer: ['Tablo burada.'] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: Q + ' ve neden?' }).expect(200);
+    expect(r.body.status).toBe('answered');
+    expect(r.body.answer).toMatch(/^Tablo burada\.\n\nNot: Sorunuzun bir kısmını yanıtlayamadım\. Bunun nedenini veriden gösteremiyorum/);
+    expect(r.body.rejection).toMatchObject({ code: 'OUT_OF_SCOPE', reason: 'why', partial: true });
+    const rec = JSON.parse(fs.readFileSync(REJ_LOG, 'utf8').trim().split('\n').pop()!);
+    expect(rec).toMatchObject({ code: 'OUT_OF_SCOPE', partial: true, detail: 'artışın nedeni' });
+    await app.close();
+  });
+
+  it('"alan yok" denen kavrama yakın alan varsa reddetmek yerine sorar', async () => {
+    const llm = new FakeLlm({ decomposer: [{ intent: 'reject', reject: 'no_data', rejectWhy: 'kapanma süresi', items: [] }] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'ortalama kapanma süresi' }).expect(200);
+    expect(r.body.status).toBe('clarify');
+    expect(r.body.options).toContain('Çözüm Süresi');
+    await app.close();
+  });
 });
+
 
 <<<<<<<<<< BUNDLE END: test/assistant-v2.e2e.spec.ts >>>>>>>>>>
 
@@ -17416,9 +17600,9 @@ describe('steps: yürütme', () => {
 import * as fs from 'fs';
 import * as path from 'path';
 import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
-import { DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
+import { aggrEstimates, DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
 import { FieldMeta } from '../src/core/metadata/types';
-import { buildPlan, collectTerms, MatchLike } from '../src/core/structure/plan-builder';
+import { buildPlan, collectTerms, MatchLike, nearFields } from '../src/core/structure/plan-builder';
 import { Decomposition, parseDecomposition, parseStructure, Structure, understoodLines, validate } from '../src/core/structure/structure';
 import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
 import { QueryService } from '../src/services/query.service';
@@ -17481,7 +17665,7 @@ function fakeMatch(terms: ReturnType<typeof collectTerms>['terms']): MatchLike[]
   return terms.map((t) => ({ term: t.text, status: 'matched', matches: [{ field: t.fieldHint || 'Takim', value: t.variants[0] || t.text, score: 100 }] }) as MatchLike);
 }
 
-function service() {
+function service(fields: FieldMeta[] = FIELDS) {
   const calls: HyperCubeRequest[] = [];
   const cfg: any = { compiler: DEFAULT_COMPILER_OPTIONS, steps: { ...DEFAULT_STEP_LIMITS }, query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true } };
   const gw: any = {
@@ -17494,7 +17678,7 @@ function service() {
       return { columns: [...req.dimensions.map((d) => ({ name: d.label ?? d.field, kind: 'dimension' })), ...req.measures.map((m) => ({ name: m.label, kind: 'measure' }))], rows: [[...req.dimensions.map(() => 'X'), ...req.measures.map(() => 5)]], formatted: [], totalRows: 1, truncated: false };
     },
   };
-  const md: any = { getMetadata: async () => ({ fields: FIELDS }), getFieldValues: async () => ['Bütçe', 'Revize'] };
+  const md: any = { getMetadata: async () => ({ fields }), getFieldValues: async () => ['Bütçe', 'Revize'] };
   return { svc: new QueryService(cfg, gw, md), calls };
 }
 
@@ -17644,6 +17828,33 @@ describe('v2 prompt örnekleri: ayrıştırıcı + yapılandırıcı → kodla d
       check: { kind: 'compare', op: '>', left: 'm1', right: 'm2' },
     });
     expect(res.verdict).toBeDefined();
+  });
+
+  it('Aggr maliyet tahmini: boyutların tekil değer sayıları çarpımı', () => {
+    const card: Record<string, number> = { CalisanNo: 3000, Takim: 50, YilAy: 36 };
+    const e = "Count({<[TalepOnceligi]={'Düşük'}>} DISTINCT [TalepNo]) > Avg(TOTAL <[Takim]> Aggr(Count({<[X]={'a,b'}>} DISTINCT [TalepNo]), [CalisanNo], [Takim])) + Sum(Aggr(NODISTINCT Sum([IzinGun]), [CalisanNo], [YilAy]))";
+    expect(aggrEstimates(e, (f) => card[f])).toEqual([
+      { dims: ['CalisanNo', 'Takim'], rows: 150000 },
+      { dims: ['CalisanNo', 'YilAy'], rows: 108000 },
+    ]);
+  });
+
+  it('Aggr tahmini maxAggrRows (1.000.000) aşarsa NOT_SUPPORTED_YET / AGGR_TOO_LARGE', async () => {
+    const big = FIELDS.map((x) => (x.name === 'CalisanNo' ? { ...x, cardinality: 200000 } : x.name === 'Takim' ? { ...x, cardinality: 20 } : x));
+    const st = STRUCT[1];
+    const { terms, refs } = collectTerms(st);
+    const built = buildPlan(st, fakeMatch(terms), refs, big);
+    if (built.action !== 'run') throw new Error('run bekleniyordu');
+    const { svc } = service(big);
+    await expect(svc.compileAndRun({} as any, 'app', built.plan)).rejects.toMatchObject({
+      code: 'NOT_SUPPORTED_YET', reason: 'AGGR_TOO_LARGE', details: { dims: ['CalisanNo', 'Takim'], estimatedRows: 4000000, limit: 1000000 },
+    });
+  });
+
+  it('yakın alan kontrolü: "alan yok" denen kavrama benzeyen alan bulunur', () => {
+    const fields = [...FIELDS, f('MemnuniyetPuani', 'measure', { label: 'Memnuniyet Puanı', syn: ['müşteri memnuniyeti', 'csat'], agg: 'avg' })];
+    expect(nearFields('müşteri memnuniyeti puanı', fields)[0]).toMatchObject({ field: 'MemnuniyetPuani' });
+    expect(nearFields('müşteri memnuniyeti puanı', FIELDS)).toEqual([]);
   });
 });
 

@@ -327,6 +327,9 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 | S37 | "Art arda 3 ay talep sayısı artan çalışanlar" | NOT_SUPPORTED_YET | ROW_SEQUENCE |
 | S38 | "Müşteri memnuniyeti puanı en düşük takım hangisi?" | NEEDS_MODEL_CHANGE | MISSING_FIELD (alan yok) |
 | S39 | 5'ten fazla ara adım gerektiren soru | NOT_SUPPORTED_YET | TOO_MANY_STEPS (sınır) |
+| S40 | "2026'da kaç talep geldi ve neden arttı?" | OUT_OF_SCOPE, **kısmi** | why: **559** cevaplanır, sonuna "Not: Sorunuzun bir kısmını yanıtlayamadım. Bunun nedenini veriden gösteremiyorum …" eklenir; kayıt `partial: true` |
+| S41 | "Talep aciliyetine göre 2026 talep sayısı" (eş anlamlı alan) | ret değil | Ayrıştırıcı yanlışlıkla `no_data` (rejectWhy "talep aciliyeti") derse bile yakın alan kontrolü "Talep Önceliği" alanını bulur ve ret yerine kullanıcıya sorar |
+| S42 | Aggr boyutlarının tekil değer çarpımı 1.000.000'u aşan grup içi kıyas | NOT_SUPPORTED_YET | AGGR_TOO_LARGE (sınır; bu test uygulamasında çarpım küçük olduğu için `steps.maxAggrRows: 100` ile denenebilir: S25 → 30 × 7 = 210 > 100) |
 
-Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
+Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
 

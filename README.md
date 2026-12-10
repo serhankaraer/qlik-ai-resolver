@@ -406,22 +406,28 @@ POST /ask
 - `run` → `plan` doğrudan `compile_and_run`'a verilir.
 - `retry` → `issuesText` ilgili LLM'e (`retryStage`: `decompose` veya `structure`) "ÖNCEKİ HATA" olarak verilir.
 - `clarify` → `question`, `options`.
-- `reject` → `code`, `reason`, `answer` (kayıt da yazılır).
+- `reject` → `code`, `reason`, `answer` (kayıt da yazılır). `run` yanıtında `partial` varsa sorunun bir kısmı reddedilmiştir; `partial.note` cevabın sonuna eklenir.
 - `smalltalk`, `out_of_scope`.
 
 `POST /tools/log_rejection {appId, question, code, reason, detail, understood?, plan?}` iş akışında `compile_and_run` sınır hatası döndüğünde kayıt için kullanılır.
 
-**Reddedilen sorular** (`rejections.enabled`, `rejections.path` = `./logs/rejections.jsonl`, ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı): her ret bir satırdır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar). Kodlar:
+**Reddedilen sorular.** Her soruya sırayla üç test uygulanır; ilk "hayır" sınıfı belirler:
 
-| Kod | Ne zaman | Kim çözer |
-|---|---|---|
-| `OUT_OF_SCOPE` | Neden / tahmin / senaryo: model ne olursa olsun sayıyla cevaplanamaz | Kalıcı ret |
-| `NEEDS_MODEL_CHANGE` | Gereken alan, ilişki veya tanecik modelde yok | Qlik modeli |
-| `NOT_SUPPORTED_YET` | Qlik ifadesiyle yazılabilir ama derleyicide kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) ya da sınır aşıldı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED` …) | Servis |
+| Sıra | Test | "Hayır" ise | Örnek | Kim çözer |
+|---|---|---|---|---|
+| 1 | Model ne olursa olsun soru bir sayıyla cevaplanabilir mi? | `OUT_OF_SCOPE` (`why`, `forecast`, `scenario`) | neden arttı, 2027'de kaç olur, 5 kişi eklesek | Kalıcı ret |
+| 2 | Gereken alan, değer, tablolar arası ilişki ve tanecik modelde var mı? | `NEEDS_MODEL_CHANGE` (`MISSING_FIELD`) | memnuniyet puanı yok, saatlik veri yok, geçmiş takım bilgisi tutulmuyor | Qlik modeli |
+| 3 | Bir Qlik geliştiricisi bunu bu modelde tek ifadeyle yazabilir mi? Evet ama biz yazamıyorsak | `NOT_SUPPORTED_YET`: kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) veya sınır aşımı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED`, `INNER_VALUES_EXCEEDED`, `EXPRESSION_TOO_LONG`, `ENGINE_TIMEOUT`, `AGGR_TOO_LARGE`) | art arda 3 ay artan, çok büyük Aggr | Servis |
 
-> Sınıfların sınırları ürün sahibiyle netleştiriliyor; ayrıntılar değişebilir.
+- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, ortalama seviyesinin belirsizliği, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
+- **Yakın alan kontrolü:** Ayrıştırıcı "alan yok" (`no_data`) derse eksik kavram (`rejectWhy`) kodla alan adı, etiket ve eş anlamlılarda aranır; yakın alan varsa ret yerine "Şunlardan birini mi kastettiniz?" diye sorulur (`assistant.nearFieldQuestion`).
+- **Kısmi sorular:** "2026'da kaç talep geldi ve neden arttı?" → cevaplanabilen kısım cevaplanır, cevabın sonuna `assistant.partialNote` notu eklenir, kayıt `partial: true` ile yazılır, yanıtta `rejection.partial: true` olur.
+- **Konu dışı** (`out_of_scope`, ör. hava durumu) ve sohbet kaydedilmez.
+- Kullanıcı yalnızca sade mesajı görür (`assistant.rejectAnswers`, sınır aşımında `assistant.tooComplex`); kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve kayıttadır.
 
-**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları).
+**Kayıt:** `rejections.enabled`, `rejections.path` (`./logs/rejections.jsonl`; ortam değişkeni `REJECTION_LOG_PATH`, boş = kapalı). Her ret bir satır: `at, appId, conversationId, message, question, code, reason, detail, pipeline, partial, understood, decomposition, structure, plan, details`. Listelemek için `GET /rejections?limit=100&code=NOT_SUPPORTED_YET&appId=…` (en yeni önce, kod bazında sayılar).
+
+**Ayarlar** (`config/default.json` → `assistant`): `pipeline` (`v2`|`v1`), `prompts.decomposer`, `prompts.structurer`, `maxStructureRetries` (1), `rejectAnswers` (`why`, `forecast`, `scenario`, `sequence`, `unsupported`, `no_data` için kullanıcı mesajları), `partialNote`, `nearFieldQuestion`; `steps.maxAggrRows`.
 
 > v2 sahte LLM ve mock Qlik ile test edildi; gerçek qwen3nextinstruct ve gerçek Engine ile henüz denenmedi.
 
@@ -706,6 +712,7 @@ Benzer sorular:
 | `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
 | `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
+| `maxAggrRows` | 1.000.000: her `Aggr(…)` için boyutların tekil değer sayıları (`qnTotalDistinctValues`) çarpımı, yani Engine'in çalışma anında kuracağı ara tablonun en kötü durumdaki satır sayısı (0 = kontrol yok) | `AGGR_TOO_LARGE` |
 | `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
 | `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
 | `inheritTime` / `inheritFilters` | `true` / `false` (ana zaman / ana filtreler adımlara aktarılsın mı) | – |

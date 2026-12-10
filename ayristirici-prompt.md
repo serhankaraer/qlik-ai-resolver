@@ -50,9 +50,10 @@ Bugünün tarihi: {{today}}
     * "forecast": gelecek tahmini ("2027'de kaç talep gelir", "gelecek ay ne olur").
     * "scenario": varsayım ("5 kişi eklesek ne olurdu", "fiyat %10 artsaydı").
     * "sequence": satır sırasına dayalı ilişki ("art arda 3 ay artan", "bir önceki kayda göre", "ilk talebinden sonraki", "kümülatif sıra").
-    * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a eksik kavramı yaz.
+    * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a YALNIZCA eksik kavramı kullanıcının kelimeleriyle yaz ("müşteri memnuniyeti puanı"); sistem bu kavramı alan adlarında bir kez daha arar, yakın bir alan bulursa kullanıcıya sorar.
     * "unsupported": aşağıdaki İLİŞKİ SÖZLÜĞÜ ile kurulamayan başka her ilişki.
 - "query": diğer her durum.
+- KISMİ: Sorunun bir kısmı cevaplanabiliyor, bir kısmı yukarıdaki türlerden biriyse ("2026'da kaç talep geldi ve neden arttı?") intent = "query" yaz, cevaplanabilen kısmı items'a yaz, reddedilen kısmın türünü reject'e, ne olduğunu rejectWhy'a yaz. Cevaplanabilen kısım cevaplanır, reddedilen kısım kullanıcıya ayrıca belirtilir.
 
 ## 2) Cümle türleri ve kimlikler
 - measure (m1, m2, …): Bir ölçü. Cümle o ölçünün KENDİ dönemini ve KENDİ filtrelerini içerir.
@@ -126,6 +127,9 @@ S: "Nolimit takımının 2026 olay sayısı"
 S: "2026'da talepler neden arttı?"
 {"intent":"reject","reject":"why","rejectWhy":"artışın nedeni soruluyor","items":[{"id":"m1","kind":"measure","text":"2026 yılında talep sayısı"},{"id":"r","kind":"result","text":"artışın nedeni"}]}
 
+S: "2026'da kaç talep geldi ve neden arttı?"
+{"intent":"query","reject":"why","rejectWhy":"talep artışının nedeni","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"r","kind":"result","text":"2026 yılında m1"}]}
+
 S: "2027'de kaç talep gelir?"
 {"intent":"reject","reject":"forecast","rejectWhy":"gelecek dönem tahmini","items":[]}
 
@@ -133,7 +137,7 @@ S: "Art arda 3 ay talep sayısı artan çalışanlar"
 {"intent":"reject","reject":"sequence","rejectWhy":"ardışık aylar arası artış (satır sırası)","items":[]}
 
 S: "Müşteri memnuniyeti puanı en düşük takım hangisi?"
-{"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı alanı yok","items":[]}
+{"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı","items":[]}
 
 S: "Merhaba"
 {"intent":"smalltalk","reject":"","rejectWhy":"","items":[]}
@@ -151,11 +155,11 @@ S: "Merhaba"
     },
     "reject": {
       "type": "string",
-      "description": "intent=reject ise: why | forecast | scenario | sequence | no_data | unsupported; değilse \"\""
+      "description": "Ret türü: why | forecast | scenario | sequence | no_data | unsupported. intent=reject ise tüm soru, intent=query ise sorunun bir kısmı (kısmi ret) reddedilir; yoksa \"\""
     },
     "rejectWhy": {
       "type": "string",
-      "description": "Ret gerekçesi (kayıt için); yoksa \"\""
+      "description": "Ret gerekçesi (kayıt için); no_data ise yalnızca eksik kavram; yoksa \"\""
     },
     "items": {
       "type": "array",
@@ -197,4 +201,5 @@ S: "Merhaba"
 - **Bağlama kuralı:** Her ölçünün dönemi ve filtresi kendi cümlesinde; soruya ortak olanlar yalnızca `r` cümlesinde. Kod bunu denetler (değer ve yıl hangi cümlede geçiyorsa yapıda oraya bağlanmalıdır).
 - **İlişkiler sembolle:** `m1 > m2`, `m1 > 10`, `m1'i en yüksek 5`. Kod kıyas yönünü bu sembollerden okur ve yapıyla karşılaştırır (`DIRECTION`).
 - **Ortalama seviyesi:** Soruda yoksa uydurulmaz; "m1 > ortalama" yazılır ve kullanıcıya sorulur.
-- **Ret türleri:** `why`, `forecast`, `scenario` kesin ret; `sequence`, `unsupported` henüz desteklenmeyen ilişki; `no_data` gereken alan modelde yok.
+- **Ret türleri:** `why`, `forecast`, `scenario` → `OUT_OF_SCOPE` (kesin ret); `sequence`, `unsupported` → `NOT_SUPPORTED_YET`; `no_data` → `NEEDS_MODEL_CHANGE`. `no_data` için `rejectWhy` yalnızca eksik kavramdır: kod onu alan adlarında bir kez daha arar, yakın alan bulursa ret yerine kullanıcıya sorar.
+- **Kısmi sorular:** `intent = query` + dolu `reject`: cevaplanabilen kısım cevaplanır, reddedilen kısım cevabın sonunda belirtilir ve `partial: true` ile kaydedilir.
