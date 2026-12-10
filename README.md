@@ -114,9 +114,17 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
-| `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Dikey (crosstable) fact ölçüsü: değerin anlamı bu sabit kolonlara bağlıdır (ör. `pivot=HedefTipi,Senaryo`). Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar |
+| `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
+
+**Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
+
+```
+COMMENT TABLE Hedefler WITH 'Takım hedefleri (crosstable) - fact; pivot=HedefTipi,Senaryo';
+```
+
+Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile okur. Yorum serbest metin içerebilir; yalnızca `pivot=` (eş: `sabit=`, `fixed=`) parçası kullanılır. Tablodaki her ölçü alanına (`role=measure`) bu pivot atanır; pivot alanlarının kendisi ve anahtarlar etkilenmez. Bir ölçünün kendi yorumunda `pivot=` varsa o geçerlidir. Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar.
 
 **Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
 
@@ -968,7 +976,7 @@ src/
 
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
-- **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri, `pivot=HedefTipi,Senaryo` COMMENT'i ile.
+- **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar.
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
 

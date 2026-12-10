@@ -311,7 +311,7 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 
 ### Crosstable (sabit kolon / pivot)
 
-**S31. "Nolimit takımının olay kapatma hedefi ne?"** → `HedefDeger` alanında `pivot=HedefTipi,Senaryo`. HedefTipi seçildi, **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250**, "Revize" → **270**.
+**S31. "Nolimit takımının olay kapatma hedefi ne?"** → `Hedefler` tablo yorumunda `pivot=HedefTipi,Senaryo`; servis bunu tablodaki ölçüye (`HedefDeger`) uygular (get_metadata'da `HedefDeger` için `pivot` görünmeli). HedefTipi seçildi, **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250**, "Revize" → **270**.
 
 **S32. "Takımlara göre bütçe senaryosundaki talep karşılama hedefleri"** → iki pivot alanı da tek değer → çalışır: Nolimit 90, Kurumsal Satış 80, Bireysel Destek 85, Ağ Operasyon 70, Faturalama 88, Çağrı Merkezi 110, İş Zekâsı 75 (toplam 598).
 

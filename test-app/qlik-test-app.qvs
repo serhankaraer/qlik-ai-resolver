@@ -401,7 +401,7 @@ AUTOGENERATE $(vGunSayisi);
 //  Geniş tablo (her hedef tipi bir kolon) CROSSTABLE ile dikeye çevrilir:
 //  %TakimNo, Senaryo, HedefTipi, HedefDeger. Tüm hedefler 2026 içindir.
 //  HedefDeger tek başına toplanırsa anlamsızdır (olay kapatma + talep karşılama,
-//  bütçe + revize toplanır). Bu yüzden COMMENT'inde pivot=HedefTipi,Senaryo var:
+//  bütçe + revize toplanır). Bu yüzden TABLO yorumunda pivot=HedefTipi,Senaryo var:
 //  servis bu iki alanda tek değer seçilmemişse kullanıcıya sorar.
 //  Takvime bağlı DEĞİLDİR (Yil seçimi hedefleri süzmez).
 // =====================================================================
@@ -458,7 +458,7 @@ Statu|label=Statü; syn=durum,status,kayıt durumu; role=dimension
 StatuGrubu|label=Statü Grubu; syn=açık/kapalı,durum grubu; role=dimension; desc=Açık (Açık+İşlemde+Beklemede) / Kapalı (Tamamlandı+İptal Edildi)
 Oncelik|label=Olay Önceliği; syn=öncelik,olay önceliği,priority,aciliyet,önem; role=dimension; desc=Olay (incident) kayıtlarının önceliği; talepler için Talep Önceliği alanını kullanın
 TalepOnceligi|label=Talep Önceliği; syn=talep önceliği,talep aciliyeti,öncelik; role=dimension; desc=Müşteri taleplerinin önceliği; olaylar için Olay Önceliği alanını kullanın
-HedefDeger|label=Hedef; syn=hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; pivot=HedefTipi,Senaryo; desc=Takım bazında 2026 hedefleri; Hedef Tipi ve Senaryo seçilmeden toplanamaz
+HedefDeger|label=Hedef; syn=hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; desc=Takım bazında 2026 hedefleri; Hedef Tipi ve Senaryo seçilmeden toplanamaz
 HedefTipi|label=Hedef Tipi; syn=hedef türü; role=dimension
 Senaryo|label=Senaryo; syn=bütçe senaryosu,plan versiyonu; role=dimension; desc=Bütçe (ilk plan) veya Revize (güncellenmiş plan)
 Tarife|label=Tarife; syn=paket,ürün,tarife adı; role=dimension
@@ -485,7 +485,9 @@ COMMENT TABLE Olaylar   WITH 'Olay (incident) kayıtları - fact';
 COMMENT TABLE Talepler  WITH 'Müşteri talepleri - fact';
 COMMENT TABLE Izinler   WITH 'Çalışan izinleri - fact';
 COMMENT TABLE Calisma   WITH 'Çalışan x ay çalışma saatleri - fact';
-COMMENT TABLE Hedefler  WITH 'Takım hedefleri (crosstable, dikey) - fact';
+// Crosstable sabit kolonları tablo bazında bir bilgidir -> tablo yorumuna yazılır.
+// Servis bu tablodaki ölçülere (HedefDeger) pivot=HedefTipi,Senaryo uygular.
+COMMENT TABLE Hedefler  WITH 'Takım hedefleri (crosstable, dikey) - fact; pivot=HedefTipi,Senaryo';
 COMMENT TABLE Link      WITH 'Fact tablolarını ortak boyutlara bağlayan link tablosu';
 COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 

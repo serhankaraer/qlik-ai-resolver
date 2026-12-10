@@ -8021,9 +8021,17 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
-| `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Dikey (crosstable) fact ölçüsü: değerin anlamı bu sabit kolonlara bağlıdır (ör. `pivot=HedefTipi,Senaryo`). Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar |
+| `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
+
+**Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
+
+```
+COMMENT TABLE Hedefler WITH 'Takım hedefleri (crosstable) - fact; pivot=HedefTipi,Senaryo';
+```
+
+Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile okur. Yorum serbest metin içerebilir; yalnızca `pivot=` (eş: `sabit=`, `fixed=`) parçası kullanılır. Tablodaki her ölçü alanına (`role=measure`) bu pivot atanır; pivot alanlarının kendisi ve anahtarlar etkilenmez. Bir ölçünün kendi yorumunda `pivot=` varsa o geçerlidir. Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar.
 
 **Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
 
@@ -8875,7 +8883,7 @@ src/
 
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
-- **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri, `pivot=HedefTipi,Senaryo` COMMENT'i ile.
+- **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar.
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
 
@@ -12189,6 +12197,38 @@ function pivotOf(extra: Record<string, string>): string[] | undefined {
   return list.length ? list : undefined;
 }
 
+/** Tablo yorumundaki pivot=A,B (eş: sabit=, fixed=). Yorum serbest metin + anahtar=değer karışık olabilir. */
+export function tablePivot(comment: string | undefined): string[] | undefined {
+  const m = /(?:^|[;|])\s*(?:pivot|sabit|fixed)\s*=\s*([^;|]+)/i.exec(comment ?? '');
+  if (!m) return undefined;
+  const list = m[1].split(',').map((x) => x.trim()).filter(Boolean);
+  return list.length ? list : undefined;
+}
+
+/**
+ * Crosstable (dikey) tablolar: tablo yorumunda pivot=A,B varsa o tablodaki ölçü alanlarına (role=measure)
+ * pivot atanır. Alanın kendi yorumunda pivot varsa o geçerlidir. Pivot alanlarının kendisi ve anahtarlar atlanır.
+ */
+export function applyTablePivots(fields: FieldMeta[], tables: Array<{ qName: string; qComment?: string }>): void {
+  const byTable = new Map<string, string[]>();
+  for (const t of tables ?? []) {
+    const p = tablePivot(t.qComment);
+    if (p) byTable.set(t.qName, p);
+  }
+  if (!byTable.size) return;
+  for (const f of fields) {
+    if (f.pivot?.length || f.role !== 'measure') continue;
+    for (const t of f.tables) {
+      const p = byTable.get(t);
+      if (p && !p.includes(f.name)) {
+        f.pivot = [...p];
+        break;
+      }
+    }
+  }
+}
+
+
 <<<<<<<<<< BUNDLE END: src/core/metadata/field-classifier.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/format.ts >>>>>>>>>>
@@ -12268,7 +12308,7 @@ export interface FieldMeta {
   samples?: string[];
   /**
    * Dikey (crosstable) fact ölçüsü: bu alanın anlamı aynı tablodaki sabit kolonlara bağlı
-   * (COMMENT: `pivot=OlcuTipi,Senaryo`). Ölçü kullanıldığında bu alanların her biri ya tek
+   * (tablo yorumu `COMMENT TABLE … WITH '…; pivot=OlcuTipi,Senaryo'` ya da alan yorumu `pivot=…`). Ölçü kullanıldığında bu alanların her biri ya tek
    * değerle filtrelenmeli ya da kırılım olmalı; yoksa kullanıcıya hangisinin kastedildiği sorulur.
    */
   pivot?: string[];
@@ -14245,6 +14285,8 @@ export interface AppList {
 export interface TableRecord {
   qName: string;
   qNoOfRows?: number;
+  /** COMMENT TABLE … WITH '…' (ör. crosstable için 'pivot=HedefTipi,Senaryo') */
+  qComment?: string;
   qFields: Array<{
     qName: string;
     qTags?: string[];
@@ -15319,7 +15361,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { LruCache } from '../core/cache/lru-cache';
-import { buildFieldMeta, mergeTableFields } from '../core/metadata/field-classifier';
+import { applyTablePivots, buildFieldMeta, mergeTableFields } from '../core/metadata/field-classifier';
 import { AppMetadata, FieldMeta } from '../core/metadata/types';
 import { AppInfo, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 
@@ -15421,6 +15463,7 @@ export class MetadataService {
       const m = buildFieldMeta(f, dict[f.name], this.cfg.metadata);
       if (m) fields.push(m);
     }
+    applyTablePivots(fields, tables);
     fields.sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'tr'));
 
     if (withSamples) {
@@ -16490,8 +16533,8 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
 
 <<<<<<<<<< BUNDLE FILE: test/comment-parser.spec.ts >>>>>>>>>>
 import { parseFieldComment } from '../src/core/metadata/comment-parser';
-import { buildFieldMeta, heuristicRole, mergeTableFields } from '../src/core/metadata/field-classifier';
-import { RawFieldInfo } from '../src/core/metadata/types';
+import { applyTablePivots, buildFieldMeta, heuristicRole, mergeTableFields, tablePivot } from '../src/core/metadata/field-classifier';
+import { FieldMeta, RawFieldInfo } from '../src/core/metadata/types';
 
 describe('alan yorumu ayrıştırıcı', () => {
   it('yapısal yorumu ayrıştırır', () => {
@@ -16567,6 +16610,34 @@ describe('alan sınıflandırma', () => {
     expect(k.cardinality).toBe(7);
     expect(k.comment).toBe('anahtar');
     expect(merged.find((f) => f.name === 'X')!.comment).toBe('label=İks');
+  });
+});
+
+describe('crosstable tablo yorumu (pivot)', () => {
+  const fm = (name: string, role: FieldMeta['role'], tables: string[], pivot?: string[]): FieldMeta => ({ name, label: name, syn: [], role, priority: 3, cardinality: 10, tags: [], tables, source: 'comment', ...(pivot ? { pivot } : {}) });
+
+  it('serbest metin + pivot=A,B (eş: sabit=, fixed=) okunur', () => {
+    expect(tablePivot('Takım hedefleri (crosstable) - fact; pivot=HedefTipi, Senaryo')).toEqual(['HedefTipi', 'Senaryo']);
+    expect(tablePivot('sabit=OlcuTipi')).toEqual(['OlcuTipi']);
+    expect(tablePivot('Olay kayıtları - fact')).toBeUndefined();
+  });
+
+  it('tablodaki ölçülere pivot atanır; alanın kendi pivot yorumu ve başka tablolar etkilenmez', () => {
+    const fields = [
+      fm('HedefDeger', 'measure', ['Hedefler']),
+      fm('HedefTipi', 'dimension', ['Hedefler']),
+      fm('Senaryo', 'dimension', ['Hedefler']),
+      fm('Ozel', 'measure', ['Hedefler'], ['Senaryo']),
+      fm('IzinGun', 'measure', ['Izinler']),
+    ];
+    applyTablePivots(fields, [{ qName: 'Hedefler', qComment: 'Takım hedefleri; pivot=HedefTipi,Senaryo' }, { qName: 'Izinler', qComment: 'İzinler - fact' }]);
+    expect(fields.map((f) => [f.name, f.pivot])).toEqual([
+      ['HedefDeger', ['HedefTipi', 'Senaryo']],
+      ['HedefTipi', undefined],
+      ['Senaryo', undefined],
+      ['Ozel', ['Senaryo']],
+      ['IzinGun', undefined],
+    ]);
   });
 });
 

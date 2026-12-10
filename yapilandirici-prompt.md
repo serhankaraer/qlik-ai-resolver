@@ -662,5 +662,5 @@ CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
 
 - **Aynı değer birden fazla alanda:** Öncelik değerleri hem olay hem talep önceliğinde bulunabilir. `fieldHint`, cümlenin ölçüsüne göre seçilir; match_values bu ipucuyla doğru alanı bulur.
 - **Grup içi kıyas:** `group` = grup alanı ("kendi takımının" → Takim), "Tüm şirket" veya seviye yoksa `""`. Boş bırakılırsa kullanıcıya seviye sorulur.
-- **Crosstable ölçüleri** (`pivot=` COMMENT'i olan alanlar): pivot alanları değer ya da kırılım olarak verilmezse servis kullanıcıya sorar; yapılandırıcının tahmin etmesi gerekmez.
+- **Crosstable ölçüleri** (tablo yorumunda `pivot=` olan tablolardaki ölçüler): pivot alanları değer ya da kırılım olarak verilmezse servis kullanıcıya sorar; yapılandırıcının tahmin etmesi gerekmez.
 - **Gösterim:** Yalnızca kümede veya hesapta kullanılan ölçüler `show`'a yazılmaz; servis onları gizli tutar.
