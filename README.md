@@ -87,7 +87,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
-| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
@@ -598,7 +598,7 @@ Benzer sorular:
 | Adım alanı | Anlamı |
 |---|---|
 | `field` | Değerleri toplanan alan (adımın çıktısı) |
-| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın filtreleri ve zamanı adıma otomatik aktarılır**; adımın aynı alandaki kendi filtresi ve kendi `time`'ı önceliklidir. `independent: true` aktarımı kapatır |
+| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın zamanı**, kendi `time`'ı olmayan adıma otomatik aktarılır (`steps.inheritTime`). **Ana filtreler aktarılmaz** (`steps.inheritFilters: false`): "yüksek öncelikli talepler" gibi ana filtreler son sorgunun nesnesini niteler, izin adımına aktarılırsa kümeyi boşaltır. Adıma ait değerleri terim ayırıcı `values[].step` ile adıma yazar. `independent: true` zaman aktarımını da kapatır |
 | `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
 | `measure` + `topN` + `direction` | "En çok olay açan 3" |
 | (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
@@ -622,6 +622,7 @@ Benzer sorular:
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
 | `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
 | `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
+| `inheritTime` / `inheritFilters` | `true` / `false` (ana zaman / ana filtreler adımlara aktarılsın mı) | – |
 
 Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1**, ölçü koşulu **+2**, topN **+3**, her bağımlılık (`filterFrom`) **+1**, her boyut **+1** (adımın çıktı alanı da bir boyut sayılır). Örnekler: "30'dan fazla olayı olan takımların talep sayısı" = 6 (tek ifade); "en çok olay açan 3 takımın … 5 günden fazla izin kullanan çalışan sayısı" = 12 (değer listesi); 4 koşullu adım + gruplu ana sorgu ≈ 22 (yanıtlanmaz).
 
@@ -714,7 +715,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular, null içermeyen JSON şeması ve 29 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular (ara küme ayırma yöntemi), null içermeyen JSON şeması ve 32 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -738,7 +739,7 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 20 örnek (4'ü çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 21 örnek (5'i çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.

@@ -219,6 +219,30 @@ Not: Her çalışanın her ay `Calisma` kaydı olduğundan 2026'da her çalışa
 ```
 → **3** (Çağrı Merkezi 96, Nolimit 87, Faturalama 77). Sınırda: Bireysel Destek 76, Kurumsal Satış 75, İş Zekâsı 75, Ağ Operasyon 73.
 
+### steps (çok adımlı)
+
+**S21. "2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?"**
+
+Beklenen ayrım: ara küme s1 = 2025'te `IzinTuru = Hastalık İzni` izin günü toplamı > 10 olan `CalisanNo`'lar. Ana soru = bu çalışanların 2026 talep sayısı (`TalepNo`), `YilAy` kırılımı, ana filtre `Oncelik = Yüksek`.
+
+```json
+{ "queryType": ["grouped", "steps"],
+  "measures": [{ "field": "TalepNo", "agg": "countDistinct" }], "dimensions": ["YilAy"],
+  "filters": [{ "field": "Oncelik", "op": "in", "values": ["Yüksek"] }], "time": { "type": "year", "year": 2026 },
+  "steps": [{ "id": "s1", "field": "CalisanNo", "filters": [{ "field": "IzinTuru", "op": "in", "values": ["Hastalık İzni"] }],
+              "time": { "type": "year", "year": 2025 }, "measure": { "field": "IzinGun", "agg": "sum" },
+              "condition": { "op": ">", "value": 10 }, "filterFrom": [] }],
+  "filterFrom": [{ "step": "s1", "op": "in" }] }
+```
+- s1 → yalnızca **Barış Kara (1029)**, 10,5 gün. Sınır testi: Emre Aydın (1008) tam **10** gün, `>` olduğu için dışarıda kalır (`>=` ile 2 çalışan).
+- Ana filtre (`Oncelik = Yüksek`) s1 adımına **aktarılmamalı** (servis varsayılanı `steps.inheritFilters: false`). Aktarılırsa izin adımı boş küme döner.
+- **Veri modeli notu:** Bu test uygulamasında `Oncelik` yalnızca **olaylarda** var; taleplerin önceliği yok. Bu yüzden soru bu uygulamada **boş** sonuç döner (Qlik önceliği talebe Link tablosu üzerinden bağlamaya çalışır ve eşleşen talep yoktur). Ayrım ve plan doğrudur; sayı kontrolü için S22'yi kullanın.
+- Öncelik filtresi olmadan ("… 2026 talepleri aylara göre") → toplam **17**: Oca 1, Şub 1, Mar 3, Nis 2, Haz 3, Tem 1, Ağu 1, Eyl 2, Eki 2, Kas 1.
+
+**S22. "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı"** (S21'in veri modeline uyan hâli: ölçü `OlayNo`)
+→ toplam **7**: Oca 2026 1, Nis 2026 1, May 2026 1, Ağu 2026 1, Eyl 2026 2, Kas 2026 1.
+Koşul "5 günden fazla" ile → 8 çalışan (1001, 1003, 1004, 1005, 1008, 1020, 1025, 1029), toplam **52**: Oca 7, Şub 5, Mar 4, Nis 5, May 4, Haz 1, Tem 4, Ağu 5, Eyl 6, Eki 5, Kas 6.
+
 ### Karışık / uçtan uca
 
 **S20. "Çağrı merkezi kanalından gelen 2026 talepleri kaç?"** → önce `ambiguous` (Takim mı, Talep Kanalı mı). Kullanıcı "kanal" derse `Talep Kanalı = Çağrı Merkezi` → **137** (statüye göre: Tamamlandı 81, Açık 12, İşlemde 16, Beklemede 15, İptal Edildi 13).
