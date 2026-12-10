@@ -10,10 +10,11 @@
 //          reload aynı veriyi üretir ve test-sorulari.md'deki beklenen
 //          cevaplar birebir tutar.
 //  Model : 4 fact (Olaylar, Talepler, Izinler, Calisma) ortak boyutlara
-//          tek bir LINK tablosu üzerinden bağlanır.
+//          tek bir LINK tablosu üzerinden bağlanır. 5. fact Hedefler
+//          (crosstable) yalnızca Takim'a bağlıdır.
 //          -> sentetik anahtar yok, döngü (circular reference) yok.
 //
-//            Takim ── Calisan ──┐
+// Hedefler ─ Takim ── Calisan ──┐
 //                               │ CalisanNo
 //  Oncelik ─┐                   │
 //  Tarife ──┼─ Olaylar ─┐       │
@@ -179,6 +180,17 @@ Kod, Ad
 4, Teknik Destek
 ];
 
+// Talep önceliği: Olay önceliğiyle AYNI değerler (Kritik/Yüksek/Orta/Düşük) ama ayrı alan.
+// "düşük öncelikli talepler" -> fieldHint TalepOnceligi; değer iki alanda da birebir -> alan ipucu testi.
+Map_TalepOnceligi:
+MAPPING LOAD * INLINE [
+Kod, Ad
+1, Kritik
+2, Yüksek
+3, Orta
+4, Düşük
+];
+
 Map_IzinTuru:
 MAPPING LOAD * INLINE [
 Kod, Ad
@@ -252,7 +264,8 @@ LOAD
     1001 + Mod(H2, 30)                                           as CalisanNo,
     Pick(Mod(H3, 10) + 1, 4,4,4,4,4,4,1,2,3,5)                   as %StatuKod,
     ApplyMap('Map_Kanal',     Mod(Floor(H3 / 10), 4) + 1)        as [Talep Kanalı],
-    ApplyMap('Map_TalepTipi', Mod(Floor(H2 / 30), 4) + 1)        as TalepTipi
+    ApplyMap('Map_TalepTipi', Mod(Floor(H2 / 30), 4) + 1)        as TalepTipi,
+    ApplyMap('Map_TalepOnceligi', Mod(Floor(H4 / 10), 4) + 1)    as TalepOnceligi
 WHERE Year(Tarih) = 2026
    OR (Year(Tarih) = 2025 AND Mod(H4, 10) < 8)
    OR (Year(Tarih) = 2024 AND Mod(H4, 10) < 6);
@@ -273,7 +286,8 @@ LOAD
     Num(CalisanNo, '0') & '|' & Num(Tarih, '0') & '|' & %StatuKod               as %LinkKey,
     TalepNo,
     [Talep Kanalı],
-    TalepTipi
+    TalepTipi,
+    TalepOnceligi
 RESIDENT Talep_Tmp;
 
 Concatenate (Link_Tmp)
@@ -381,6 +395,37 @@ LOAD
 AUTOGENERATE $(vGunSayisi);
 
 
+///$tab Hedefler
+// =====================================================================
+//  HEDEFLER (CROSSTABLE, dikey fact)
+//  Geniş tablo (her hedef tipi bir kolon) CROSSTABLE ile dikeye çevrilir:
+//  %TakimNo, Senaryo, HedefTipi, HedefDeger. Tüm hedefler 2026 içindir.
+//  HedefDeger tek başına toplanırsa anlamsızdır (olay kapatma + talep karşılama,
+//  bütçe + revize toplanır). Bu yüzden COMMENT'inde pivot=HedefTipi,Senaryo var:
+//  servis bu iki alanda tek değer seçilmemişse kullanıcıya sorar.
+//  Takvime bağlı DEĞİLDİR (Yil seçimi hedefleri süzmez).
+// =====================================================================
+Hedefler:
+CROSSTABLE (HedefTipi, HedefDeger, 2)
+LOAD * INLINE [
+%TakimNo, Senaryo, Olay Kapatma, Talep Karşılama
+1, Bütçe, 250, 90
+1, Revize, 270, 95
+2, Bütçe, 200, 80
+2, Revize, 210, 85
+3, Bütçe, 230, 85
+3, Revize, 220, 80
+4, Bütçe, 300, 70
+4, Revize, 320, 75
+5, Bütçe, 210, 88
+5, Revize, 215, 90
+6, Bütçe, 320, 110
+6, Revize, 330, 115
+7, Bütçe, 180, 75
+7, Revize, 190, 80
+];
+
+
 ///$tab Yorumlar
 // =====================================================================
 //  ALAN YORUMLARI (COMMENT)
@@ -411,7 +456,11 @@ Takim|label=Takım; syn=ekip,grup,birim,departman; role=dimension
 Bolge|label=Bölge; syn=region,lokasyon; role=dimension
 Statu|label=Statü; syn=durum,status,kayıt durumu; role=dimension
 StatuGrubu|label=Statü Grubu; syn=açık/kapalı,durum grubu; role=dimension; desc=Açık (Açık+İşlemde+Beklemede) / Kapalı (Tamamlandı+İptal Edildi)
-Oncelik|label=Öncelik; syn=priority,aciliyet,önem; role=dimension
+Oncelik|label=Olay Önceliği; syn=öncelik,olay önceliği,priority,aciliyet,önem; role=dimension; desc=Olay (incident) kayıtlarının önceliği; talepler için Talep Önceliği alanını kullanın
+TalepOnceligi|label=Talep Önceliği; syn=talep önceliği,talep aciliyeti,öncelik; role=dimension; desc=Müşteri taleplerinin önceliği; olaylar için Olay Önceliği alanını kullanın
+HedefDeger|label=Hedef; syn=hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; pivot=HedefTipi,Senaryo; desc=Takım bazında 2026 hedefleri; Hedef Tipi ve Senaryo seçilmeden toplanamaz
+HedefTipi|label=Hedef Tipi; syn=hedef türü; role=dimension
+Senaryo|label=Senaryo; syn=bütçe senaryosu,plan versiyonu; role=dimension; desc=Bütçe (ilk plan) veya Revize (güncellenmiş plan)
 Tarife|label=Tarife; syn=paket,ürün,tarife adı; role=dimension
 Talep Kanalı|label=Talep Kanalı; syn=kanal,channel,başvuru kanalı; role=dimension
 TalepTipi|label=Talep Tipi; syn=talep türü,talep çeşidi; role=dimension
@@ -436,6 +485,7 @@ COMMENT TABLE Olaylar   WITH 'Olay (incident) kayıtları - fact';
 COMMENT TABLE Talepler  WITH 'Müşteri talepleri - fact';
 COMMENT TABLE Izinler   WITH 'Çalışan izinleri - fact';
 COMMENT TABLE Calisma   WITH 'Çalışan x ay çalışma saatleri - fact';
+COMMENT TABLE Hedefler  WITH 'Takım hedefleri (crosstable, dikey) - fact';
 COMMENT TABLE Link      WITH 'Fact tablolarını ortak boyutlara bağlayan link tablosu';
 COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 
@@ -443,7 +493,7 @@ COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 ///$tab Kontrol
 // =====================================================================
 //  KONTROL: reload penceresinde beklenen değerlerle karşılaştırın.
-//    Olaylar=1899  Talepler=1420  Izinler=600  Calisma=1050
+//    Olaylar=1899  Talepler=1420  Izinler=600  Calisma=1050  Hedefler=28
 //    Link=4743  Toplam IzinGun=1231  Toplam CalismaSaat=168005
 // =====================================================================
 Kontrol_Tmp:
