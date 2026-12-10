@@ -317,8 +317,12 @@ c) Sorudaki her yıl, her sayı ve her değer (takım adı, öncelik, kanal, izi
 d) İlişkiler kimlikle ve sembolle yazılır: >, >=, <, <=, =, !=. "fazla/çok/üzerinde/geçen" → >, "az/altında" → <, "en az" → >=, "en fazla" → <=, "eşit" → =.
    Yön: "A, B'den fazla" → A > B. Cümledeki sıra soruyla aynı kalır.
 e) Küme cümlesi neyin kümesi olduğunu söyler (çalışanlar, takımlar, bölgeler …). Kıyas hangi varlık için yapılıyorsa o.
-f) Ortalama, toplam gibi bir GRUP DEĞERİYLE kıyas varsa grubu yaz: "kendi takımının ortalaması", "bölgesinin ortalaması", "tüm şirket ortalaması".
-   Soruda seviye YOKSA ("ortalamanın üzerinde olan çalışanlar") uydurma: "m1 > ortalama olan çalışanlar" yaz; sistem kullanıcıya hangi seviyede olduğunu soracak.
+f) Ortalama, toplam gibi bir GRUP DEĞERİYLE kıyasta seviye (boyut) yalnızca soruda AÇIKÇA yazılmışsa yazılır: "kendi takımının ortalaması", "bölgesinin ortalaması".
+   Soruda seviye YOKSA ("ortalamanın üzerinde olan çalışanlar") seviye uydurma: "m1 > ortalama olan çalışanlar" yaz. Bu, boyutsuz, yani tüm veri üzerinden ortalama demektir.
+   Ortalama, m1 ile AYNI filtre ve dönemle hesaplanır; ayrı bir ölçü cümlesi yazma.
+f2) KIYASLANAN TARAF: "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi yazılmadıkça A ile aynıdır. B cümlesine yalnızca A'dan FARKLI olanı yaz, A'nın filtrelerini tekrar yazma (sistem kendisi aktarır).
+   B'de ölçü tekrar edilmemişse ("2026'da düşük öncelikli talep sayısı 2025'tekinden fazla") B'yi m1'in türevi olarak yaz: "m2: m1'in 2025 yılındaki değeri".
+   B ölçüsü açıkça yazılmışsa ("2025'teki yüksek öncelikli talep sayısından") B'yi kendi farklı parçalarıyla yaz: "m2: 2025 yılında yüksek öncelikli talep sayısı".
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -341,6 +345,9 @@ S: "2026'da talep sayısı kendi takımının ortalamasının üzerinde olan ça
 
 S: "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında talep sayısı"},{"id":"s1","kind":"set","text":"m1 > ortalama olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
+
+S: "2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında düşük öncelikli talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2025 yılındaki değeri"},{"id":"s1","kind":"set","text":"m1 > m2 olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanların bölgeleri"}]}
 
 S: "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2025 yılında hastalık izni günü"},{"id":"s1","kind":"set","text":"m1 > 10 olan çalışanlar"},{"id":"m2","kind":"measure","text":"2026 yılında yüksek öncelikli olay sayısı"},{"id":"r","kind":"result","text":"s1'deki çalışanlar için aylara göre m2"}]}
@@ -1147,7 +1154,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct ("" ise alanın varsayılanı). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
-{"id","text","field","agg","time":ZAMAN,"values":[DEĞER]}
+{"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
+- base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
+- KIYAS: "m1 > m2" kıyasında m2'nin filtre ve dönemi, aksi yazılmadıkça m1 ile aynıdır; sistem m1'in filtrelerini m2'ye kendisi aktarır. m1'in değerlerini m2'ye KOPYALAMA, yalnızca m2 cümlesinde geçenleri yaz.
 
 ## sets[]  (s cümleleri)
 {"id","text","field","fieldWord","rule","measure","op","value","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
@@ -1158,7 +1167,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
   * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
-      "tüm şirket ortalaması" → group "Tüm şirket". Seviye YAZILMAMIŞSA ("m1 > ortalama") group = "" bırak (sistem kullanıcıya soracak). Uydurma.
+      Seviye YAZILMAMIŞSA ("m1 > ortalama", "tüm şirket ortalaması") group = "" bırak: boyutsuz, tüm veri üzerinden hesaplanır. Seviye uydurma.
+      Ortalama m1 ile aynı filtre ve dönemle hesaplanır.
   * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in".
 - Diğer kurallarda da önceki bir kümeye bağlıysa ("s1'deki çalışanlar arasında …") from'a yaz. from yalnızca ÖNCEKİ kümeleri gösterebilir.
 - Kullanılmayan: measure "", op "", value 0, right "", topN 0, direction "", group "", groupAgg "", from [].
@@ -1185,22 +1195,28 @@ Cümlede olup hiçbir alana bağlayamadığın kelimeler (yoksa []).
 ## ÖRNEKLER
 
 CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "2025 yılında yüksek öncelikli talep sayısı", s1 "m1 > m2 olan çalışanlar", r "s1'deki çalışanların bölgeleri"
-{"measures":[{"id":"m1","text":"2026 yılında düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"2025 yılında yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[{"id":"s1","text":"m1 > m2 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeleri","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[{"id":"m1","text":"2026 yılında düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"2025 yılında yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[{"id":"s1","text":"m1 > m2 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeleri","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > kendi takımının ortalaması olan çalışanlar", r "s1'deki çalışanlar"
-{"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > kendi takımının ortalaması olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"Takim","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > kendi takımının ortalaması olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"Takim","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "yüksek öncelikli talep sayısı", m2 "toplam talep sayısı", c1 "m1 / m2", r "2026 yılında takımlara göre c1"
-{"measures":[{"id":"m1","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"toplam talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"ratio","left":"m1","right":"m2","label":"Yüksek Öncelik Oranı"}],"result":{"show":["c1"],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[{"id":"m1","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"toplam talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"ratio","left":"m1","right":"m2","label":"Yüksek Öncelik Oranı"}],"result":{"show":["c1"],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "düşük öncelikli talep sayısı", m2 "yüksek öncelikli talep sayısı", k1 "m1 > m2 mi?", r "2026 yılında Nolimit takımı için k1"
-{"measures":[{"id":"m1","text":"düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"compare","left":"m1","op":">","right":"m2","value":0,"subject":"Nolimit"},"unresolved":[]}
+{"measures":[{"id":"m1","text":"düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"compare","left":"m1","op":">","right":"m2","value":0,"subject":"Nolimit"},"unresolved":[]}
 
 CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar", s3 "s1'de olup s2'de olmayan çalışanlar", r "s3'teki çalışanlar"
 {"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
-{"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "m1'in 2025 yılındaki değeri", s1 "m1 > m2 olan çalışanlar", r "s1'deki çalışanların bölgeleri"
+{"measures":[{"id":"m1","text":"2026 yılında düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"m1'in 2025 yılındaki değeri","field":"","agg":"","base":"m1","time":{"text":"2025 yılındaki","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > m2 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeleri","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > ortalama olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/yapilandirici.txt >>>>>>>>>>
 
@@ -8301,7 +8317,12 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. Ortalamanın seviyesi yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") kullanıcıya hangi seviyede (takım, bölge, tüm şirket) olduğu sorulur.
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+
+**Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
+- **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
+- **Filtre:** "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi belirtilmedikçe A ile aynıdır. Kod, A'nın filtrelerini B'ye aktarır; B'de açıkça yazılan alan (ör. başka bir öncelik ya da yıl) A'nınkini ezer. B farklı bir fact'in ölçüsüyse A'nın fact'ine özgü filtreler (yalnızca A'nın tablosunda olan alanlar, ör. talep önceliği) aktarılmaz; ortak boyut filtreleri (takım, bölge) aktarılır.
+- **Türev ölçü:** B'de ölçü tekrar edilmemişse ("2025'tekinden fazla") ayrıştırıcı "m2: m1'in 2025 yılındaki değeri" yazar; yapılandırıcı `base: "m1"` verir ve alan, toplama ve filtreler m1'den gelir.
 
 **Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
 
@@ -8334,7 +8355,7 @@ POST /ask
 | 2 | Gereken alan, değer, tablolar arası ilişki ve tanecik modelde var mı? | `NEEDS_MODEL_CHANGE` (`MISSING_FIELD`) | memnuniyet puanı yok, saatlik veri yok, geçmiş takım bilgisi tutulmuyor | Qlik modeli |
 | 3 | Bir Qlik geliştiricisi bunu bu modelde tek ifadeyle yazabilir mi? Evet ama biz yazamıyorsak | `NOT_SUPPORTED_YET`: kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) veya sınır aşımı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED`, `INNER_VALUES_EXCEEDED`, `EXPRESSION_TOO_LONG`, `ENGINE_TIMEOUT`, `AGGR_TOO_LARGE`) | art arda 3 ay artan, çok büyük Aggr | Servis |
 
-- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, ortalama seviyesinin belirsizliği, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
+- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
 - **Yakın alan kontrolü:** Ayrıştırıcı "alan yok" (`no_data`) derse eksik kavram (`rejectWhy`) kodla alan adı, etiket ve eş anlamlılarda aranır; yakın alan varsa ret yerine "Şunlardan birini mi kastettiniz?" diye sorulur (`assistant.nearFieldQuestion`).
 - **Kısmi sorular:** "2026'da kaç talep geldi ve neden arttı?" → cevaplanabilen kısım cevaplanır, cevabın sonuna `assistant.partialNote` notu eklenir, kayıt `partial: true` ile yazılır, yanıtta `rejection.partial: true` olur.
 - **Konu dışı** (`out_of_scope`, ör. hava durumu) ve sohbet kaydedilmez.
@@ -12430,29 +12451,69 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     };
   }
 
+  // ---- türev ölçüler (base): alan, toplama, dönem ve filtreler temelden; kendi yazdıkları aynı alanı ezer
+  const resolved = new Map<string, { field: string; agg: string; time: Structure['measures'][number]['time'] }>();
+  for (const m of st.measures) {
+    const b = m.base ? resolved.get(m.base) : undefined;
+    const r = { field: m.field || b?.field || '', agg: m.agg || (m.field ? '' : b?.agg ?? ''), time: m.time.type ? m.time : b?.time ?? m.time };
+    resolved.set(m.id, r);
+    if (b) {
+      const own = filters.get(m.id) ?? [];
+      const inherited = (filters.get(m.base) ?? []).filter((f) => !own.some((o) => o.field === f.field));
+      const merged = [...inherited.map((f) => ({ ...f, values: [...f.values] })), ...own];
+      if (merged.length) filters.set(m.id, merged);
+    }
+  }
+
+  // ---- kıyasta sağ taraf, aksi belirtilmedikçe sol tarafın filtre ve dönemini alır (Serhan kuralı, 2026-12-10).
+  // Sağ ölçünün kendi yazdığı alanlar ezer. Sol ölçünün fact'ine özgü filtreler (ör. talep önceliği) başka fact'in
+  // ölçüsüne aktarılmaz: filtre alanı sol ölçünün tablosunda olup sağ ölçünün hiçbir tablosunda yoksa atlanır.
+  const pairs: Array<[string, string]> = [
+    ...st.sets.filter((x) => x.rule === 'compare' && x.measure && x.right).map((x) => [x.measure, x.right] as [string, string]),
+    ...(st.check.kind === 'compare' && st.check.left && st.check.right ? [[st.check.left, st.check.right] as [string, string]] : []),
+  ];
+  for (const [l, r] of pairs) {
+    const L = resolved.get(l);
+    const R = resolved.get(r);
+    if (!L || !R || l === r) continue;
+    const lt = new Set(byName.get(L.field)?.tables ?? []);
+    const rt = new Set(byName.get(R.field)?.tables ?? []);
+    const own = filters.get(r) ?? [];
+    const factOnly = (f: string) => {
+      const t = byName.get(f)?.tables ?? [];
+      return L.field !== R.field && t.some((x) => lt.has(x)) && !t.some((x) => rt.has(x));
+    };
+    const inherited = (filters.get(l) ?? []).filter((f) => !own.some((o) => o.field === f.field) && !factOnly(f.field));
+    if (inherited.length) {
+      filters.set(r, [...inherited.map((f) => ({ ...f, values: [...f.values] })), ...own]);
+      notes.push(`${r}, ${l} ile aynı filtreleri aldı: ${inherited.map((f) => `${label(f.field)} ${f.values.join(', ')}`).join('; ')}.`);
+    }
+    if (!R.time.type && L.time.type) R.time = L.time;
+  }
+
   // ---- boş alanlar → netleştirme
   for (const m of st.measures) {
-    if (!m.field) return { action: 'clarify', question: `"${m.text}" için uygulamada uygun bir ölçü bulamadım. Hangi ölçüyü kastettiniz?`, options: measureOptions(fields), reason: 'NO_MEASURE_FIELD' };
+    if (!resolved.get(m.id)?.field) return { action: 'clarify', question: `"${m.text}" için uygulamada uygun bir ölçü bulamadım. Hangi ölçüyü kastettiniz?`, options: measureOptions(fields), reason: 'NO_MEASURE_FIELD' };
   }
   for (const d of st.result.dimensions) {
     if (!d.field) return { action: 'clarify', question: `"${d.text}" kırılımı için uygun bir alan bulamadım. Hangisini kastettiniz?`, options: dimOptions(fields), reason: 'NO_DIM_FIELD' };
   }
-  for (const x of st.sets) {
-    if (x.rule === 'group' && !x.group) {
-      return { action: 'clarify', question: `"${x.text}" için karşılaştırma hangi seviyede yapılsın?`, options: [...dimOptions(fields).slice(0, 4), 'Tüm şirket'], reason: 'GROUP_LEVEL' };
-    }
-  }
+  // grup içi kıyasta seviye (boyut) açıkça yazılmamışsa boyutsuz hesaplanır: tüm şirket (Serhan kuralı, 2026-12-10)
+  for (const x of st.sets) if (x.rule === 'group' && !x.group) notes.push(`'${x.text}': seviye belirtilmediği için tüm veri üzerinden hesaplandı.`);
 
   // ---- plan
   const plan: QueryPlan = {
-    measures: st.measures.map((m) => ({
-      id: m.id,
-      field: m.field,
-      agg: (m.agg || byName.get(m.field)?.agg || 'sum') as QueryPlan['measures'][number]['agg'],
-      label: cap(m.text) || label(m.field),
-      ...(filters.get(m.id)?.length ? { filters: filters.get(m.id) } : {}),
-      ...(toPlanTime(m.time) ? { time: toPlanTime(m.time) } : {}),
-    })),
+    measures: st.measures.map((m) => {
+      const r = resolved.get(m.id)!;
+      return {
+        id: m.id,
+        field: r.field,
+        agg: (r.agg || byName.get(r.field)?.agg || 'sum') as QueryPlan['measures'][number]['agg'],
+        label: cap(m.text) || label(r.field),
+        ...(filters.get(m.id)?.length ? { filters: filters.get(m.id) } : {}),
+        ...(toPlanTime(r.time) ? { time: toPlanTime(r.time) } : {}),
+      };
+    }),
     dimensions: st.result.dimensions.map((d) => ({ field: d.field, ...(['year', 'quarter', 'month', 'week', 'day'].includes(d.timeGrain) ? { timeGrain: d.timeGrain as 'month' } : {}) })),
     filters: filters.get('result') ?? [],
     ...(toPlanTime(st.result.time) ? { time: toPlanTime(st.result.time) } : {}),
@@ -12475,7 +12536,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         return { ...base, measureRef: x.measure, topN: Math.max(1, Math.floor(x.topN)), direction: x.direction === 'asc' ? 'asc' : 'desc' };
       case 'group': {
         const agg = (['avg', 'sum', 'min', 'max'].includes(x.groupAgg) ? x.groupAgg : 'avg') as 'avg';
-        const all = x.group === '*' || normalize(x.group) === normalize('Tüm şirket');
+        const all = !x.group || x.group === '*' || normalize(x.group) === normalize('Tüm şirket');
         return { ...base, measureRef: x.measure, condition: { op, value: 0, group: { field: all ? '*' : x.group, agg } } };
       }
       default:
@@ -12602,7 +12663,11 @@ export type SetRule = 'filter' | 'condition' | 'compare' | 'top' | 'group' | 'co
 
 /** Yapılandırıcı LLM çıktısı */
 export interface Structure {
-  measures: Array<{ id: string; text: string; field: string; agg: string; time: STime; values: SValue[] }>;
+  /**
+   * base: kıyaslanan ölçü bu ölçünün bir türeviyse ("2025'tekinden fazla" → m2 = m1'in 2025 değeri) temel ölçünün id'si.
+   * Alan, toplama, filtreler ve dönem temelden gelir; bu ölçüde yazılanlar (aynı alan için) temeli ezer.
+   */
+  measures: Array<{ id: string; text: string; field: string; agg: string; base: string; time: STime; values: SValue[] }>;
   sets: Array<{
     id: string;
     text: string;
@@ -12698,7 +12763,7 @@ export function parseStructure(raw: unknown): Structure {
   return {
     measures: arr(o.measures)
       .filter((m) => m && s(m.id))
-      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), time: time(m.time), values: values(m.values) })),
+      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), base: s(m.base), time: time(m.time), values: values(m.values) })),
     sets: arr(o.sets)
       .filter((x) => x && s(x.id))
       .map((x) => ({
@@ -12811,6 +12876,14 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     used.add(id);
     if (!kinds.some((k) => k.has(id))) add('structure', 'BAD_REF', `${ctx}: '${id}' tanımlı değil.`, id);
   };
+  const seenMeasures = new Set<string>();
+  for (const m of st.measures) {
+    if (m.base) {
+      used.add(m.base);
+      if (!seenMeasures.has(m.base)) add('structure', 'BAD_REF', `${m.id}.base: '${m.base}' önceki ölçülerden biri değil.`, m.id);
+    }
+    seenMeasures.add(m.id);
+  }
   const seenSets = new Set<string>();
   for (const x of st.sets) {
     if (!x.field) add('structure', 'SET_FIELD', `'${x.id}' kümesinin alanı (field) boş.`, x.id);
@@ -17838,13 +17911,70 @@ describe('v2 prompt örnekleri: ayrıştırıcı + yapılandırıcı → kodla d
     expect(codes).toContain('UNKNOWN_FIELD');
   });
 
-  it('ortalamanın seviyesi yazılmamışsa (group "") kullanıcıya seviye sorulur', () => {
+  it('ortalamanın seviyesi yazılmamışsa (group "") soru sorulmaz, boyutsuz (tüm veri) hesaplanır', async () => {
     const st = parseStructure(JSON.parse(JSON.stringify(STRUCT[1])));
     st.sets[0].group = '';
     const { terms, refs } = collectTerms(st);
     const built = buildPlan(st, fakeMatch(terms), refs, FIELDS);
-    expect(built).toMatchObject({ action: 'clarify', reason: 'GROUP_LEVEL' });
-    if (built.action === 'clarify') expect(built.options).toContain('Tüm şirket');
+    if (built.action !== 'run') throw new Error('run bekleniyordu');
+    expect(built.plan.steps?.[0]).toMatchObject({ measureRef: 'm1', condition: { op: '>', group: { field: '*', agg: 'avg' } } });
+    const { svc, calls } = service();
+    const res: any = await svc.compileAndRun({} as any, 'app', built.plan);
+    const all = JSON.stringify({ calls, steps: res.steps });
+    expect(all).toMatch(/Avg\(TOTAL Aggr\(/);
+    expect(all).not.toMatch(/TOTAL </);
+  });
+
+  const T0 = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+  const Y = (y: number) => ({ ...T0, text: `${y} yılında`, type: 'year', year: y });
+  const V = (text: string, fieldHint: string, variants: string[] = []) => ({ text, variants, fieldWord: '', fieldHint, negate: false, family: false });
+  const cmp = (measures: unknown[]) =>
+    parseStructure({
+      measures,
+      sets: [{ id: 's1', text: 'm1 > m2 olan çalışanlar', field: 'CalisanNo', rule: 'compare', measure: 'm1', op: '>', right: 'm2', values: [], time: T0, from: [] }],
+      calcs: [],
+      result: { show: [], dimensions: [{ text: 'bölgeleri', field: 'Bolge', timeGrain: '' }], values: [], time: T0, from: [{ set: 's1', op: 'in' }], sort: { by: '', direction: '', topN: 0 } },
+      check: { kind: '' },
+    });
+  const planOf = (st: Structure) => {
+    const { terms, refs } = collectTerms(st);
+    const built = buildPlan(st, fakeMatch(terms), refs, FIELDS);
+    if (built.action !== 'run') throw new Error('run bekleniyordu');
+    return built.plan;
+  };
+
+  it('kıyasta sağ taraf, aksi belirtilmedikçe sol tarafın filtre ve dönemini alır; kendi yazdığı alan ezer', () => {
+    const plan = planOf(cmp([
+      { id: 'm1', text: '2026 yılında Nolimit takımının düşük öncelikli talep sayısı', field: 'TalepNo', agg: 'countDistinct', time: Y(2026), values: [V('Nolimit', 'Takim'), V('düşük', 'TalepOnceligi', ['Düşük'])] },
+      { id: 'm2', text: 'yüksek öncelikli talep sayısı', field: 'TalepNo', agg: 'countDistinct', time: T0, values: [V('yüksek', 'TalepOnceligi', ['Yüksek'])] },
+    ]));
+    expect(plan.measures[1]).toMatchObject({
+      id: 'm2',
+      filters: [{ field: 'Takim', op: 'in', values: ['Nolimit'] }, { field: 'TalepOnceligi', op: 'in', values: ['Yüksek'] }],
+      time: { type: 'year', year: 2026 },
+    });
+  });
+
+  it('farklı fact ölçüsüne kıyasta sol fact\'e özgü filtre aktarılmaz, ortak boyut filtresi aktarılır', () => {
+    const fields = FIELDS.map((x) =>
+      x.name === 'TalepNo' || x.name === 'TalepOnceligi' ? { ...x, tables: ['Talepler'] } : x.name === 'OlayNo' ? { ...x, tables: ['Olaylar'] } : x.name === 'Takim' ? { ...x, tables: ['Takim'] } : x,
+    );
+    const st = cmp([
+      { id: 'm1', text: 'Nolimit takımının düşük öncelikli talep sayısı', field: 'TalepNo', agg: 'countDistinct', time: T0, values: [V('Nolimit', 'Takim'), V('düşük', 'TalepOnceligi', ['Düşük'])] },
+      { id: 'm2', text: 'olay sayısı', field: 'OlayNo', agg: 'countDistinct', time: T0, values: [] },
+    ]);
+    const { terms, refs } = collectTerms(st);
+    const built = buildPlan(st, fakeMatch(terms), refs, fields);
+    if (built.action !== 'run') throw new Error('run bekleniyordu');
+    expect(built.plan.measures[1].filters).toEqual([{ field: 'Takim', op: 'in', values: ['Nolimit'] }]);
+  });
+
+  it("türev ölçü (base): \"2025'tekinden\" → m2 = m1'in 2025 değeri; alan, toplama ve filtreler m1'den", () => {
+    const plan = planOf(cmp([
+      { id: 'm1', text: '2026 yılında düşük öncelikli talep sayısı', field: 'TalepNo', agg: 'countDistinct', time: Y(2026), values: [V('düşük', 'TalepOnceligi', ['Düşük'])] },
+      { id: 'm2', text: "m1'in 2025 yılındaki değeri", field: '', agg: '', base: 'm1', time: Y(2025), values: [] },
+    ]));
+    expect(plan.measures[1]).toMatchObject({ id: 'm2', field: 'TalepNo', agg: 'countDistinct', filters: [{ field: 'TalepOnceligi', values: ['Düşük'] }], time: { year: 2025 } });
   });
 
   it('grup içi kıyas: TOTAL <Takim> Aggr ifadesi', async () => {

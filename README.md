@@ -394,7 +394,12 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. Ortalamanın seviyesi yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") kullanıcıya hangi seviyede (takım, bölge, tüm şirket) olduğu sorulur.
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+
+**Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
+- **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
+- **Filtre:** "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi belirtilmedikçe A ile aynıdır. Kod, A'nın filtrelerini B'ye aktarır; B'de açıkça yazılan alan (ör. başka bir öncelik ya da yıl) A'nınkini ezer. B farklı bir fact'in ölçüsüyse A'nın fact'ine özgü filtreler (yalnızca A'nın tablosunda olan alanlar, ör. talep önceliği) aktarılmaz; ortak boyut filtreleri (takım, bölge) aktarılır.
+- **Türev ölçü:** B'de ölçü tekrar edilmemişse ("2025'tekinden fazla") ayrıştırıcı "m2: m1'in 2025 yılındaki değeri" yazar; yapılandırıcı `base: "m1"` verir ve alan, toplama ve filtreler m1'den gelir.
 
 **Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
 
@@ -427,7 +432,7 @@ POST /ask
 | 2 | Gereken alan, değer, tablolar arası ilişki ve tanecik modelde var mı? | `NEEDS_MODEL_CHANGE` (`MISSING_FIELD`) | memnuniyet puanı yok, saatlik veri yok, geçmiş takım bilgisi tutulmuyor | Qlik modeli |
 | 3 | Bir Qlik geliştiricisi bunu bu modelde tek ifadeyle yazabilir mi? Evet ama biz yazamıyorsak | `NOT_SUPPORTED_YET`: kalıp yok (`ROW_SEQUENCE`, `UNSUPPORTED_RELATION`) veya sınır aşımı (`TOO_MANY_STEPS`, `SCORE_EXCEEDED`, `INNER_VALUES_EXCEEDED`, `EXPRESSION_TOO_LONG`, `ENGINE_TIMEOUT`, `AGGR_TOO_LARGE`) | art arda 3 ay artan, çok büyük Aggr | Servis |
 
-- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, ortalama seviyesinin belirsizliği, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
+- Ret sayılmayanlar (kullanıcıya sorulur ya da boş sonuç döner): bulunamayan değer, crosstable sabit kolonunun seçilmemesi, o dönemde verisi olmayan alan.
 - **Yakın alan kontrolü:** Ayrıştırıcı "alan yok" (`no_data`) derse eksik kavram (`rejectWhy`) kodla alan adı, etiket ve eş anlamlılarda aranır; yakın alan varsa ret yerine "Şunlardan birini mi kastettiniz?" diye sorulur (`assistant.nearFieldQuestion`).
 - **Kısmi sorular:** "2026'da kaç talep geldi ve neden arttı?" → cevaplanabilen kısım cevaplanır, cevabın sonuna `assistant.partialNote` notu eklenir, kayıt `partial: true` ile yazılır, yanıtta `rejection.partial: true` olur.
 - **Konu dışı** (`out_of_scope`, ör. hava durumu) ve sohbet kaydedilmez.

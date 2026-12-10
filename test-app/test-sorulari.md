@@ -285,7 +285,17 @@ Kontrol: Öncelik filtresi `Oncelik` (olay önceliği) alanına bağlanırsa her
 Plan özeti: s1 `condition {op ">", group {field Takim, agg avg}}` → `m1 > Avg(TOTAL <Takim> Aggr(m1, CalisanNo, Takim))`.
 → **14 çalışan**: Nolimit (ort. 17,4): Ayşe Yılmaz 19, Mehmet Kaya 18, Elif Şahin 20 · Kurumsal Satış (18,75): Mustafa Yıldız 20, Şule Doğan 20 · Bireysel Destek (19): Fatma Koç 21, Çağrı Kurt 22 · Ağ Operasyon (18,25): Selin Özdemir 21, Oğuz Kılıç 20 · Faturalama (19,25): Serkan Polat 23 · Çağrı Merkezi (19,2): Esra Tekin 22, Cem Bulut 20 · İş Zekâsı (18,75): İlker Uçar 19, Özge Tunç 23.
 
-**S26. "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"** → ortalamanın seviyesi belirsiz → **clarify**: "… için karşılaştırma hangi seviyede yapılsın?" seçenekler: boyutlar (Takım, Bölge …) + **Tüm şirket**. "Takım" seçilirse S25'in cevabı.
+**S26. "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"** → seviye yazılmadığı için **soru sorulmaz**, ortalama boyutsuz (tüm veri) hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. 2026 ortalaması 559 / 30 = **18,63** → **15 çalışan**: Serkan Polat 23, Özge Tunç 23, Çağrı Kurt 22, Esra Tekin 22, Fatma Koç 21, Selin Özdemir 21, Elif Şahin 20, Mustafa Yıldız 20, Şule Doğan 20, Oğuz Kılıç 20, Cem Bulut 20, Ayşe Yılmaz 19, Derya Yıldırım 19, Uğur Şimşek 19, İlker Uçar 19. ("Kendi takımının ortalaması" denirse S25.)
+
+**S43. "2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri"** (kıyaslanan taraf filtreyi miras alır)
+
+Şöyle anladım:
+- m1 (ölçü): 2026 yılında düşük öncelikli talep sayısı
+- m2 (ölçü): m1'in 2025 yılındaki değeri
+- s1 (küme): m1 > m2 olan çalışanlar
+- Sonuç: s1'deki çalışanların bölgeleri
+
+m2 = `base: m1` → `TalepNo`, `TalepOnceligi = Düşük` m1'den gelir, dönem 2025. → s1 = **16 çalışan**; bölgeler (**5**): Akdeniz 2, Doğu Anadolu 3, Ege 4, Marmara 5, İç Anadolu 2 (çalışan sayısı). Kontrol: "Düşük" m2.ye aktarılmazsa m2 tüm 2025 talepleri olur ve sonuç hatalı biçimde boşalır.
 
 ### Oran ve değişim
 
