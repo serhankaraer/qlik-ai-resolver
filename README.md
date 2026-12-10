@@ -21,6 +21,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
+- [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -148,6 +149,9 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | POST | `/tools/compile_and_run` (`/apps/:appId/query`) | `appId`, `plan` (nesne veya JSON string), `dryRun?`, `maxRows?` |
 | POST | `/ask` (`/tools/ask`, `/apps/:appId/ask`) | Tüm akış tek uçta: `appId`, `question`, `conversationId?`, `history?`, `summarize?`, `debug?`, `maxRows?`. Bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask) |
 | POST | `/ask/reset` | `{ conversationId }`: konuşma geçmişini siler |
+| POST | `/ask/stream` | `/ask` ile aynı parametreler; aşamaları ve süreleri Server-Sent Events olarak canlı yayınlar |
+| GET | `/apps` | Erişilebilir stream ve uygulamalar (`Global.GetDocList` + `GetStreamList`) |
+| GET | `/ui` (`/` buraya yönlenir) | Chat ekranı |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -327,6 +331,39 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 ### Prompt dosyaları
 
 `/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `terim-ayirici-prompt.md`, `planlayici-prompt.md` ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+
+---
+
+## Chat ekranı (/ui)
+
+Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
+
+- **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
+- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
+- **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
+  - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
+  - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
+  - **UI**: tarayıcıdan ölçülen `GET /apps` ve `POST /ask/stream` süreleri (ilk olaya kadar geçen süre dahil)
+  
+  Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
+
+### /ask/stream olay biçimi
+
+Yanıt `text/event-stream`'dir. Her olay `data: {json}` satırıdır:
+
+```
+data: {"type":"stage","stage":"plan","label":"Sorgu planı hazırlanıyor","at":1421}
+data: {"type":"call","kind":"llm","name":"planner","ms":1805,"ok":true,"request":{…},"response":{…},"at":3226}
+data: {"type":"call","kind":"endpoint","name":"compile_and_run","ms":42,"ok":true,"request":{…},"response":{…},"at":3270}
+data: {"type":"result","at":4449,"data":{"ok":true,"status":"answered", … /ask yanıtı …}}
+data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
+```
+
+`stage` değerleri: `rewrite`, `metadata`, `split`, `match`, `plan`, `query`, `summarize`. `at`, isteğin başından itibaren geçen milisaniyedir.
+
+> **Not:** Uygulama listesi servis kullanıcısının (`qlik.auth.userId`) görebildiği uygulamalardır. Kullanıcı bazlı yetki (section access) `IdentityResolver` değiştirildiğinde listeye de yansır. Arada bir reverse proxy varsa `/ask/stream` için yanıt tamponlamayı kapatın (nginx: `proxy_buffering off;`); servis zaten `X-Accel-Buffering: no` başlığını gönderir.
 
 ---
 
@@ -721,7 +758,7 @@ src/
 │   └── identity.ts       # Kimlik çözümleyici (şimdilik sabit servis kullanıcısı)
 ├── llm/                  # llm-client.ts (HTTP, openai/template biçimi), json-extract.ts
 ├── services/             # MetadataService, MatchService, QueryService, AssistantService (/ask akışı), ConversationStore
-├── api/                  # ToolsController (araç uçları), AssistantController (/ask), AdminController (health, cache)
+├── api/                  # ToolsController (araç uçları), AssistantController (/ask, /ask/stream, /apps), UiController (/ui), AdminController
 ├── common/               # ToolErrorFilter (ok:false yanıtları)
 └── config/               # app-config.ts (default.json + local.json + env)
 ```
