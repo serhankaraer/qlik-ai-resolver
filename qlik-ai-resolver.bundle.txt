@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 63
+# Dosya sayısı: 65
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -131,6 +131,24 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxMeasures": 10,
     "maxDimensions": 5
   },
+  "steps": {
+    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values",
+    "maxSteps": 4,
+    "maxDepth": 4,
+    "maxInnerValues": 500,
+    "maxExpressionLength": 4196,
+    "engineTimeoutMs": 10000,
+    "maxScore": 20,
+    "inlineMaxScore": 10,
+    "mode": "auto",
+    "score": {
+      "base": 1,
+      "condition": 2,
+      "topN": 3,
+      "dependency": 1,
+      "dimension": 1
+    }
+  },
   "query": {
     "defaultRows": 100,
     "maxRows": 1000,
@@ -197,7 +215,18 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
       "priority"
     ],
     "smalltalkAnswer": "Merhaba! Qlik uygulamasındaki veriler hakkında soru sorabilirsiniz, örneğin: \"2026'da tamamlanan olay sayısı kaç?\"",
-    "outOfScopeAnswer": "Bu soru bu uygulamadaki verilerle cevaplanamıyor. Uygulamadaki alanlarla ilgili bir soru sorabilirsiniz."
+    "outOfScopeAnswer": "Bu soru bu uygulamadaki verilerle cevaplanamıyor. Uygulamadaki alanlarla ilgili bir soru sorabilirsiniz.",
+    "tooComplex": {
+      "answer": "Bu soru şu an yanıtlanamayacak kadar geniş ya da karmaşık.",
+      "hints": {
+        "INNER_VALUES_EXCEEDED": "Ara sonuç çok fazla değer içeriyor. Bir dönem, takım veya başka bir filtre ekleyerek daraltabilir misiniz?",
+        "EXPRESSION_TOO_LONG": "Ara sonuç çok fazla değer içeriyor. Bir dönem, takım veya başka bir filtre ekleyerek daraltabilir misiniz?",
+        "ENGINE_TIMEOUT": "Sorgu çok uzun sürdü. Daha kısa bir dönem seçerek tekrar dener misiniz?",
+        "SCORE_EXCEEDED": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
+        "TOO_MANY_STEPS": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
+        "TOO_DEEP": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?"
+      }
+    }
   }
 }
 
@@ -237,6 +266,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
    - ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
    - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
+   - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."
+     steps[].valueCount doluysa ara sonucu bir yan cümleyle belirtebilirsin ("Koşulu sağlayan **4** takım bulundu.").
    - liste (sadece boyut): kaç değer olduğunu söyle: "Nolimit takımında **8** çalışan var." Tabloda sadece boyut sütun(lar)ı olur, toplam satırı yazılmaz.
    - evet/hayır, kıyaslama: yukarıdaki EVET/HAYIR VE KIYASLAMA kuralları.
 2) Tablo (aşağıdaki TABLO KURALLARI).
@@ -385,6 +416,7 @@ Bugünün tarihi: {{today}}
 Çıktıda null YOKTUR. Kullanılmayan her şey boş yazılır: metin "", sayı 0, dizi [], boolean false.
 plan içindeki time, sort, compare, ratio ve nested nesneleri HER ZAMAN yazılır; kullanılmıyorsa içleri boştur
 (time.type = "", sort.direction = "", compare.shift = {"unit":"","n":0} ve compare.time.type = "", ratio.kind = "", nested.inner.field = "", check.kind = "").
+steps ve filterFrom çok adımlı değilse [].
 
 ## KARAR: action
 - "smalltalk": soru veriyle ilgili değil. plan boş.
@@ -441,6 +473,13 @@ plan içindeki time, sort, compare, ratio ve nested nesneleri HER ZAMAN yazılı
 12) Liste soruları (SPLIT.measures boş, dimensions dolu): measures = [] bırak. Filtreleri ve zamanı normal yaz. Ölçü UYDURMA;
     servis Qlik'te filtrenin uygulanabilmesi için gizli bir yardımcı ölçü ekler ve onu sonuçta göstermez.
 13) ÖNCEKİ HATA doluysa: hatayı düzelten planı üret. UNKNOWN_FIELD → ALANLAR'dan doğru name'i seç; INVALID_PLAN → mesajdaki eksik alanı tamamla. Aynı planı tekrar üretme.
+14) steps (çok adımlı; SPLIT.steps dolu): her SPLIT adımını plan.steps'e aynı id ve sırayla taşı.
+   - field, measure {field, agg}, topN, direction, filterFrom aynen. condition = {"op": adım.op, "value": adım.value} (op boşsa {"op":"","value":0}).
+   - time: adımın kendi zamanı (type doluysa); boşsa type "" bırak. Ana planın filtreleri ve zamanı adımlara SERVİS tarafından aktarılır; adımlara tekrar YAZMA.
+   - filters: SPLIT.values içinde step = adım id'si olan değerlerin MATCH sonuçları (4. kuraldaki gibi). step = "" olan değerler ana planın filters'ına girer.
+   - independent = false (yalnızca kullanıcı adımın ana filtrelerden bağımsız olduğunu açıkça söylerse true).
+   - plan.filterFrom = SPLIT.filterFrom. queryType'a "steps" ekle.
+   - Qlik ifadesi yazma; adımları tek ifadede mi yoksa değer listesiyle mi çalıştıracağına servis karar verir. Adım sayısı ve karmaşıklık sınırını da servis denetler.
 
 ## ÖRNEKLER
 (Örnek alanlar test-app/qlik-test-app.qvs uygulamasındandır: OlayNo, TalepNo, IzinGun, CalismaSaat, CalisanNo, Calisan, Takim, Statu, Tarife, YilAy, Tarih.
@@ -451,112 +490,140 @@ Soru: nolmiit takımının 2026'da tamamlanan olay sayısı
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
 MATCH: [{"term":"nolmiit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"fuzzy","score":89.3}]},{"term":"tamamlanan","status":"matched","matchedVariant":"tamamlandı","matches":[{"field":"Statu","value":"Tamamlandı","matchType":"normalized","score":99}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]},{"field":"Statu","op":"in","values":["Tamamlandı"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]},{"field":"Statu","op":"in","values":["Tamamlandı"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### negate → not_in
 Soru: bu yıl iptal edilenler hariç olay sayısı
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"bu yıl","type":"YTD"}}
 MATCH: [{"term":"iptal edilen","status":"matched","negate":true,"matchedVariant":"iptal edildi","matches":[{"field":"Statu","value":"İptal Edildi","matchType":"normalized","score":99}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Statu","op":"not_in","values":["İptal Edildi"]}],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Statu","op":"not_in","values":["İptal Edildi"]}],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### grouped + topN
 Soru: 2025'te en çok izin kullanan 3 personel
 SPLIT (özet): {"queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"time":{"text":"2025'te","type":"year","year":2025},"sort":{"direction":"desc","topN":3,"on":"value"}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","topN"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2025,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"value"},"topN":3,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","topN"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2025,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"value"},"topN":3,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### trend (timeGrain)
 Soru: 2026 haftalık olay sayısı
 SPLIT (özet): {"queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"time":{"text":"2026","type":"year","year":2026}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Tarih","timeGrain":"week"}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Tarih","timeGrain":"week"}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### timeCompare + topN
 Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
 SPLIT (özet): {"queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre","shift":{"unit":"year","n":1}}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","timeCompare","topN"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"diff"},"topN":3,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","timeCompare","topN"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"measure","index":0,"direction":"desc","on":"diff"},"topN":3,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### timeCompare (açık dönem)
 Soru: Mart 2026'da şubata göre izin günü değişimi
 SPLIT (özet): {"queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2}}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":3,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":2,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":3,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"month","field":"","n":0,"unit":"","year":2026,"month":2,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### ratio share (değerin payı)
 Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
 SPLIT (özet): {"queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"toplam … payı","kind":"share","shareOf":"Nolimit"}}
 MATCH: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","ratio"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"share","of":0,"numerator":0,"denominator":0,"excludeFilterFields":["Takim"],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","ratio"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"share","of":0,"numerator":0,"denominator":0,"excludeFilterFields":["Takim"],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### ratio divide
 Soru: Takım bazında 2026 izin günü / çalışma saati oranı
 SPLIT (özet): {"queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"time":{"text":"2026","type":"year","year":2026},"ratio":{"text":"oranı","kind":"divide","shareOf":""}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","ratio"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"},{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"divide","of":0,"numerator":0,"denominator":1,"excludeFilterFields":[],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","ratio"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"},{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"divide","of":0,"numerator":0,"denominator":1,"excludeFilterFields":[],"keepParts":true},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### nested
 Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
 SPLIT (özet): {"queryType":["nested"],"time":{"text":"2026'da","type":"year","year":2026},"condition":{"text":"…","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["nested"],"measures":[],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"IzinGun","agg":"sum","by":["CalisanNo","YilAy"]},"outerAgg":"avg","condition":{"op":">","value":1},"result":{"field":"CalisanNo","agg":"countDistinct"}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["nested"],"measures":[],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"IzinGun","agg":"sum","by":["CalisanNo","YilAy"]},"outerAgg":"avg","condition":{"op":">","value":1},"result":{"field":"CalisanNo","agg":"countDistinct"}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### ambiguous + suggestedFilter (aile)
 Soru: 2026'da nolimit tarifelerinin talep sayısı
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026}}
 MATCH: [{"term":"nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[],"filters":[{"field":"Tarife","op":"like","values":["*Nolimit*"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[],"filters":[{"field":"Tarife","op":"like","values":["*Nolimit*"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### clarify (bulunamadı)
 Soru: Zeus takımının 2026 olay sayısı
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
 MATCH: [{"term":"Zeus","status":"not_found","matches":[],"suggestions":[]}]
 ÇIKTI:
-{"action":"clarify","question":"'Zeus' adında bir takım bulamadım. Takım adını kontrol edip tekrar yazar mısınız?","options":[],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"clarify","question":"'Zeus' adında bir takım bulamadım. Takım adını kontrol edip tekrar yazar mısınız?","options":[],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### clarify (ambiguous, aile değil)
 Soru: Nolimit tarifesinin 2026 talep sayısı
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026","type":"year","year":2026}}
 MATCH: [{"term":"Nolimit","status":"ambiguous","matches":[{"field":"Tarife","value":"Nolimit 20GB Faturalı Tarife","score":90},{"field":"Tarife","value":"Nolimit Gençlik Paketi","score":90}],"suggestedFilter":{"field":"Tarife","op":"like","values":["*Nolimit*"],"covers":2}}]
 ÇIKTI:
-{"action":"clarify","question":"Birden fazla Nolimit tarifesi var. Hangisini kastettiniz?","options":["Nolimit 20GB Faturalı Tarife","Nolimit Gençlik Paketi","Tüm Nolimit tarifeleri"],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"clarify","question":"Birden fazla Nolimit tarifesi var. Hangisini kastettiniz?","options":["Nolimit 20GB Faturalı Tarife","Nolimit Gençlik Paketi","Tüm Nolimit tarifeleri"],"plan":{"queryType":[],"measures":[],"dimensions":[],"filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### evet/hayır (threshold)
 Soru: 2026'da 1000'den fazla olay kaydı var mı?
 SPLIT (özet): {"queryType":["kpi"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"threshold","measureIndex":0,"op":">","value":1000,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"threshold","measureIndex":0,"op":">","value":1000,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### kıyaslama (değerler)
 Soru: 2026'da Nolimit ekibinin talep sayısı Faturalama'dan fazla mı?
 SPLIT (özet): {"queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"time":{"text":"2026'da","type":"year","year":2026},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"}}
 MATCH: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]},{"term":"Faturalama","status":"matched","matches":[{"field":"Takim","value":"Faturalama","matchType":"exact","score":100}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[{"field":"Takim","op":"in","values":["Nolimit","Faturalama"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"compare","measureIndex":0,"op":">","value":0,"subject":"Nolimit"}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[{"field":"Takim","op":"in","values":["Nolimit","Faturalama"]}],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"compare","measureIndex":0,"op":">","value":0,"subject":"Nolimit"},"steps":[],"filterFrom":[]}}
 
 ### kıyaslama (dönemler)
 Soru: Bu yıl izin günü geçen yıldan az mı?
 SPLIT (özet): {"queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"time":{"text":"bu yıl","type":"YTD"},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1}},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""}}
 MATCH: []
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"compare","measureIndex":0,"op":"<","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","timeCompare"],"measures":[{"field":"IzinGun","agg":"sum","label":"İzin Günü"}],"dimensions":[],"filters":[],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"year","n":1},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"compare","measureIndex":0,"op":"<","value":0,"subject":""},"steps":[],"filterFrom":[]}}
 
 ### liste (ölçüsüz + filtre)
 Soru: Nolimit takımındaki çalışanlar kimler?
 SPLIT (özet): {"queryType":["grouped"],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}]}
 MATCH: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""}}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped"],"measures":[],"dimensions":[{"field":"Calisan","timeGrain":""}],"filters":[{"field":"Takim","op":"in","values":["Nolimit"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[],"filterFrom":[]}}
+
+### çok adımlı (koşul → başka ölçü)
+Soru: 2026'da 30'dan fazla olay kaydı olan takımların talep sayısı
+SPLIT (özet): {"queryType":["kpi","steps"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026},"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}]}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","steps"],"measures":[{"field":"TalepNo","agg":"countDistinct","label":"Talep Sayısı"}],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"OlayNo","agg":"countDistinct"},"condition":{"op":">","value":30},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"in"}]}}
+
+### çok adımlı (topN → koşul → sayım)
+Soru: En çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı
+SPLIT (özet): {"queryType":["kpi","steps"],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"time":{"text":"2026'da","type":"year","year":2026},"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}]}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","steps"],"measures":[{"field":"CalisanNo","agg":"countDistinct","label":"Çalışan Sayısı"}],"dimensions":[],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"OlayNo","agg":"countDistinct"},"condition":{"op":"","value":0},"topN":3,"direction":"desc","filterFrom":[],"independent":false},{"id":"s2","field":"CalisanNo","filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"IzinGun","agg":"sum"},"condition":{"op":">","value":5},"topN":0,"direction":"","filterFrom":[{"step":"s1","op":"in"}],"independent":false}],"filterFrom":[{"step":"s2","op":"in"}]}}
+
+### çok adımlı (adımın kendi dönemi)
+Soru: Geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki çalışma saati
+SPLIT (özet): {"queryType":["kpi","steps"],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"time":{"text":"bu yılki","type":"YTD"},"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}]}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["kpi","steps"],"measures":[{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[],"filters":[],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"CalisanNo","filters":[],"time":{"type":"PY","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"IzinGun","agg":"sum"},"condition":{"op":">","value":10},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"in"}]}}
+
+### çok adımlı (hariç tutma)
+Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
+SPLIT (özet): {"queryType":["grouped","steps"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026},"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}]}
+MATCH: [{"term":"kritik","status":"matched","matches":[{"field":"Oncelik","value":"Kritik","matchType":"normalized","score":100}]}]
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[{"field":"Oncelik","op":"in","values":["Kritik"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"","agg":""},"condition":{"op":"","value":0},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"not_in"}]}}
 
 <<<<<<<<<< BUNDLE END: config/prompts/planlayici.txt >>>>>>>>>>
 
@@ -641,6 +708,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
+   - step: Değer bir ara adımın (13) içindeki filtreyse o adımın id'si ("s1"); ana soruya aitse "".
 
 4) time: Zaman ifadesi (en fazla bir tane).
    - "2026", "2026 yılı", "2026'da"                 → {"type":"year","year":2026}
@@ -684,6 +752,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - "kpi": tek sayı (dimensions boş).    - "grouped": dimensions dolu (trend dahil).
    - "topN": sort.topN dolu.              - "timeCompare": compare dolu.
    - "ratio": ratio dolu.                 - "nested": condition dolu (tek başına kullanılır).
+   - "steps": steps dolu (ana sorunun tipleri de yazılır: ["kpi","steps"], ["grouped","steps"]).
    Liste soruları (11) "grouped"tır.
    Tutarlı olmalı: compare boşken "timeCompare" yazma. smalltalk/out_of_scope için [].
 
@@ -705,6 +774,20 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
 
 12) unresolved: Anlamlı görünen ama hiçbir gruba koyamadığın kelimeler.
 
+13) steps ve filterFrom: Çok adımlı sorular. Bir ara sonuç (bir alanın değer kümesi) başka bir sorguda filtre olarak kullanılıyorsa:
+   "30'dan fazla olayı olan takımların talep sayısı", "en çok olay açan 3 takımın çalışanlarından 5 günden fazla izin kullananlar",
+   "geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki mesaisi", "hiç kritik olayı olmayan takımlar".
+   - Her ara sonuç bir adımdır: {"id":"s1","text":…,"field":AlanAdı,"fieldWord":…,"measure":{text,field,agg},"op":…,"value":…,"topN":…,"direction":…,"time":ZAMAN,"filterFrom":[…]}
+     field = değerleri toplanan alan ("takımlar" → Takim, "çalışanlar" → CalisanNo).
+     Koşul varsa measure + op + value ("30'dan fazla olayı olan" → OlayNo countDistinct, ">", 30). "en çok N" ise measure + topN + direction ("desc"/"asc"), op "".
+     Sadece filtreyle tanımlanan kümede ("kritik olayı olan takımlar") measure boş, op "", topN 0; filtre değeri values'a step = "s1" ile yazılır.
+     time: adımın KENDİ dönemi ana sorudan farklıysa ("geçen yıl … kullananların bu yılki …"); aynıysa type "" (ana zaman servis tarafından adıma aktarılır).
+   - Adımlar sırayla yazılır (s1, s2, …). Bir adım önceki bir adımın sonucunu kullanıyorsa filterFrom = [{"step":"s1","op":"in"}].
+   - Ana soru (son sorgu) hangi adımı kullanıyorsa kök seviyedeki filterFrom'a yazılır. "… olmayan / dışındaki" ise op = "not_in".
+   - Ana sorunun ölçüsü, kırılımı ve zamanı normal alanlara (measures, dimensions, time) yazılır.
+   - Tek bir koşulla varlık SAYMA ("76'dan fazla talep açan takım sayısı") steps değil condition'dır (8). Sonuç başka bir ölçüye/alana filtre oluyorsa steps kullan.
+   - En fazla 4 adım yaz. Çok adımlı değilse steps = [], filterFrom = [].
+
 ## ALAN EŞLEME (tüm alan adı yazılan yerler için tek yöntem)
 Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir kelimeyi alana çevirirken:
   a) Kelimeyi yalın hale getir ("ekiplerinin" → "ekip", "statüdeki" → "statü", "vakaların" → "vaka").
@@ -718,16 +801,16 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
 - Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
 - Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
 - "mı/mi/mu/mü" ile biten sorularda check'i doldurmayı unutma; ama "kaç", "ne kadar" soruları evet/hayır değildir.
-- field, fieldHint, time.field, condition.entity, condition.per ve condition.measure.field değerleri ya ALANLAR'daki bir AlanAdı ya da "" olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
+- field, fieldHint, time.field, condition.entity, condition.per, condition.measure.field, steps[].field ve steps[].measure.field değerleri ya ALANLAR'daki bir AlanAdı ya da "" olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
 - Aşağıdaki örneklerdeki alan adları yalnızca örnektir; sen sadece yukarıdaki ALANLAR listesini kullan.
 
 ## ÇIKTI ŞEMASI (null yok; boş = "" / 0 / [])
 {
   "intent": "query" | "smalltalk" | "out_of_scope",
-  "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"],
+  "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"|"steps"],
   "measures":   [{"text": string, "field": AlanAdı|"", "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|""}],
   "dimensions": [{"text": string, "field": AlanAdı|"", "timeGrain": "year"|"quarter"|"month"|"week"|"day"|""}],
-  "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean}],
+  "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean, "step": string}],
   "time":       ZAMAN,
   "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|""},
   "compare":    {"text": string, "shift": {"unit": "year"|"month"|"", "n": int (yoksa 0)}, "time": ZAMAN},
@@ -735,6 +818,10 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
   "condition":  {"text": string, "entity": AlanAdı|"", "measure": {"text": string, "field": AlanAdı|"", "agg": string},
                  "per": AlanAdı|"", "outerAgg": "avg"|"sum"|"min"|"max"|"", "op": ">"|">="|"<"|"<="|"="|"", "value": number (yoksa 0)},
   "check":      {"text": string, "kind": "threshold"|"compare"|"", "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number (yoksa 0), "subject": string},
+  "steps":      [{"id": string, "text": string, "field": AlanAdı|"", "fieldWord": string, "measure": {"text": string, "field": AlanAdı|"", "agg": string},
+                  "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number, "topN": int, "direction": "asc"|"desc"|"", "time": ZAMAN,
+                  "filterFrom": [{"step": string, "op": "in"|"not_in"}]}],
+  "filterFrom": [{"step": string, "op": "in"|"not_in"}],
   "unresolved": [string]
 }
 ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n"|"R12"|"year"|"month"|"range"|"",
@@ -759,79 +846,91 @@ ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n
 Dikkat: "ekip", "grup", "durum", "personel", "vaka", "mesai" alan adı değildir; syn eşlemesiyle Takim, Statu, Calisan, OlayNo ve CalismaSaat alanlarına çevrilir. "müdürlük" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = "" kalır.
 
 Soru: nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: nolmiit ekibinin 2025 talep sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Kritik öncelikli olayların 2026 sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da açık olay sayısı
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü ve mesai
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026 aylık talep sayısı trendi
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026 haftalık olay sayısı
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2025'te en çok izin kullanan 3 personel
-{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da en az olay kaydı olan 3 takım
-{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped","topN"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
-{"intent":"query","queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped","timeCompare","topN"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Mart 2026'da şubata göre izin günü değişimi
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da takımların toplam izin günündeki payı
-{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
-{"intent":"query","queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi","ratio"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü / çalışma saati oranı
-{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped","ratio"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
-{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da 76'dan fazla talep açan takım sayısı
-{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["nested"],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Nolimit müdürlüğünün beklemedeki kayıtları
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false,"step":""},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da 1000'den fazla olay kaydı var mı?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Nolimit'te bu yıl kritik olay var mı?
-{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi"],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: 2026'da Nolimit ekibinin talep sayısı Faturalama'dan fazla mı?
-{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Bu yıl izin günü geçen yıldan az mı?
-{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["kpi","timeCompare"],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 Soru: Nolimit takımındaki çalışanlar kimler?
-{"intent":"query","queryType":["grouped"],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","queryType":["grouped"],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
+
+Soru: 2026'da 30'dan fazla olay kaydı olan takımların talep sayısı
+{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"unresolved":[]}
+
+Soru: En çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı
+{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}],"unresolved":[]}
+
+Soru: Geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki çalışma saati
+{"intent":"query","queryType":["kpi","steps"],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"unresolved":[]}
+
+Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
+{"intent":"query","queryType":["grouped","steps"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"unresolved":[]}
 
 Soru: merhaba, bugün nasılsın?
-{"intent":"smalltalk","queryType":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"smalltalk","queryType":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"steps":[],"filterFrom":[],"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/terim-ayirici.txt >>>>>>>>>>
 
@@ -7484,7 +7583,8 @@ CMD ["node", "dist/main.js"]
     if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
     if (d.status === 'answered') {
       html += d.answer ? md(d.answer) : tableFromResult(d.result);
-      const exprs = (d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`).join('\n\n');
+      const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
+      const exprs = [stepTxt, ...(d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`)].filter(Boolean).join('\n\n');
       html += `<div class="meta"><span>Toplam ${fmtMs(total)}</span>${llmMs != null ? `<span>LLM ${fmtMs(llmMs)}</span>` : ''}` +
         `${d.trace?.timings?.queryMs != null ? `<span>Qlik ${fmtMs(d.trace.timings.queryMs)}</span>` : ''}` +
         (exprs ? `<details><summary>Kullanılan ifadeler ve plan</summary><pre>${esc(exprs)}\n\n${esc(pretty(d.plan))}</pre></details>` : '') + '</div>';
@@ -7602,6 +7702,8 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
 Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
@@ -7852,6 +7954,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 | `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
+| `too_complex` | Çok adımlı plan sınırları aştı (`error.reason`, `error.details`) | `assistant.tooComplex` mesajı; teknik ayrıntı kullanıcıya gösterilmez |
 
 Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", …}}`, LLM'e ulaşılamazsa `LLM_UNAVAILABLE`, `LLM_HTTP_ERROR`, `LLM_BAD_RESPONSE` veya `LLM_CONFIG` döner. `trace` yalnızca `debug:true` ile gelir.
 
@@ -7918,7 +8021,10 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "ratio":   { "kind": "share", "of": 0, "excludeFilterFields": [] },            // ratio
   "nested":  { "inner": { "field": "…", "agg": "sum", "by": ["…"] },            // nested
                "outerAgg": "avg", "condition": { "op": ">", "value": 1 } },
-  "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 } // evet/hayır, kıyaslama
+  "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 }, // evet/hayır, kıyaslama
+  "steps":   [{ "id": "s1", "field": "Takım", "measure": { "field": "Olay No", "agg": "countDistinct" },
+                "condition": { "op": ">", "value": 30 }, "filterFrom": [] }],          // çok adımlı (bkz. Sorgu tipleri 7)
+  "filterFrom": [{ "step": "s1", "op": "in" }]
 }
 ```
 
@@ -7973,6 +8079,7 @@ Planlayıcı LLM önce sorunun **şeklini** seçer: `queryType`. Değer filtrele
 | `timeCompare` | "Geçen yıla göre artış" | `time` + `compare` |
 | `ratio` | "Takımların toplam izindeki payı", "izin / çalışma oranı" | `ratio` |
 | `nested` | "Aylık ortalama izni 1 günden fazla olan çalışan sayısı" | `nested` |
+| `steps` | "30'dan fazla olayı olan takımların talep sayısı" (ara sonuç başka sorguda filtre) | `steps` + `filterFrom` |
 
 ### 1) kpi
 
@@ -8088,6 +8195,55 @@ Benzer sorular:
 - "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
 - "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
 
+### 7) steps (çok adımlı / n seviyeli sorgular)
+
+`nested` tek seviyelidir. Daha derin sorular ("en çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı") iç içe bir ağaç olarak değil, **düz bir adım listesi** olarak planlanır. Her adım bir alanın değer kümesini üretir; sonraki adımlar ve ana plan bu kümeyi `filterFrom` ile filtre olarak kullanır. LLM her seferinde kısa ve düz bir parça üretir; şemada özyineleme (`$ref`) gerekmez.
+
+```json
+{ "queryType": ["kpi", "steps"],
+  "measures": [{ "field": "CalisanNo", "agg": "countDistinct" }],
+  "time": { "type": "year", "year": 2026 },
+  "steps": [
+    { "id": "s1", "field": "Takim", "measure": { "field": "OlayNo", "agg": "countDistinct" }, "topN": 3, "direction": "desc", "filterFrom": [] },
+    { "id": "s2", "field": "CalisanNo", "measure": { "field": "IzinGun", "agg": "sum" }, "condition": { "op": ">", "value": 5 },
+      "filterFrom": [{ "step": "s1", "op": "in" }] } ],
+  "filterFrom": [{ "step": "s2", "op": "in" }] }
+```
+
+| Adım alanı | Anlamı |
+|---|---|
+| `field` | Değerleri toplanan alan (adımın çıktısı) |
+| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın filtreleri ve zamanı adıma otomatik aktarılır**; adımın aynı alandaki kendi filtresi ve kendi `time`'ı önceliklidir. `independent: true` aktarımı kapatır |
+| `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
+| `measure` + `topN` + `direction` | "En çok olay açan 3" |
+| (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
+| `filterFrom` | Önceki adımların kümeleri: `in` veya `not_in` ("… olmayan takımlar") |
+
+**Nasıl çalıştırılır (karar kodda, LLM'de değil):**
+
+- **inline** (tek ifade, Engine'e tek çağrı): koşulsuz adım `P({set} [Alan])`, koşullu adım ``({`=koşul`}*P({set} [Alan]))`` olarak sonraki set ifadesine gömülür. Karmaşıklık puanı `inlineMaxScore`'un altındaysa ve adım uygunsa kullanılır.
+- **values** (değerler tek tek): adım ayrı bir hiperküple çalıştırılır ve dönen değerler `{'Nolimit', 'Turbo'}` olarak yazılır. `topN` adımları, iç içe gelişmiş arama gerektiren adımlar ve puanı `inlineMaxScore`'u aşan planlar bu modda çalışır. Önce **1 satırlık bir deneme** ile değer sayısı (hiperküp `qSize`) ölçülür; `maxInnerValues` aşılırsa değerler hiç çekilmez. Hiç değer dönmezse küme `{"=0"}` (boş) yazılır.
+- Yanıttaki `steps` alanı her adımın modunu, ifadesini, değer sayısını ve ilk 20 değerini, puan dökümünü gösterir (chat ekranında "Kullanılan ifadeler ve plan" altında).
+
+**Sınırlar ve karmaşıklık puanı** (`config/default.json` → `steps`):
+
+| Ayar | Varsayılan | Aşılırsa (`reason`) |
+|---|---|---|
+| `maxSteps` | 4 ara adım (ana sorgu hariç) | `TOO_MANY_STEPS` |
+| `maxDepth` | 4 seviye bağımlılık zinciri | `TOO_DEEP` |
+| `maxInnerValues` | 500 değer / adım | `INNER_VALUES_EXCEEDED` |
+| `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
+| `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
+| `maxScore` | 20 | `SCORE_EXCEEDED` |
+| `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
+| `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
+
+Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1**, ölçü koşulu **+2**, topN **+3**, her bağımlılık (`filterFrom`) **+1**, her boyut **+1** (adımın çıktı alanı da bir boyut sayılır). Örnekler: "30'dan fazla olayı olan takımların talep sayısı" = 6 (tek ifade); "en çok olay açan 3 takımın … 5 günden fazla izin kullanan çalışan sayısı" = 12 (değer listesi); 4 koşullu adım + gruplu ana sorgu ≈ 22 (yanıtlanmaz).
+
+**Hata biçimi:** `compile_and_run` → `{ok:false, error:{code:"TOO_COMPLEX", reason:"INNER_VALUES_EXCEEDED", message, hint, details:{step:"s2", values:3812, limit:500}}}`. `/ask` bu durumda planlayıcıya geri dönmez; `status:"too_complex"` ile yalnızca sade bir Türkçe mesaj (`assistant.tooComplex.answer` + nedene göre öneri) döner, teknik ayrıntı yanıtın `error` alanında ve debug ekranında görünür.
+
+> Gerçek Engine'de doğrulanmadı: `P()` ve gelişmiş aramanın parantezli öğe kümesi içinde (``({`=…`}*P(…))``) birlikte kullanımı Qlik belgelerindeki sözdizimine göre yazıldı. İlk gerçek testte `EXPRESSION_INVALID` alırsanız `steps.mode: "values"` ile değer listesi moduna geçebilirsiniz.
+
 ---
 
 ## Dinamik Tool tanımları (Admin UI)
@@ -8173,7 +8329,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, null içermeyen JSON şeması ve 20 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular, null içermeyen JSON şeması ve 29 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -8197,7 +8353,7 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 16 örnek. Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 20 örnek (4'ü çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
@@ -8748,7 +8904,7 @@ export class ToolErrorFilter implements ExceptionFilter {
     if (exception instanceof ToolError) {
       return res.status(this.errorsAsHttp200 ? 200 : 400).json({
         ok: false,
-        error: { code: exception.code, message: exception.message, hint: exception.hint, details: exception.details },
+        error: { code: exception.code, ...(exception.reason ? { reason: exception.reason } : {}), message: exception.message, hint: exception.hint, details: exception.details },
       });
     }
     if (exception instanceof HttpException) {
@@ -8769,6 +8925,7 @@ import * as path from 'path';
 import { ClassifierOptions } from '../core/metadata/field-classifier';
 import { MatchThresholds } from '../core/matching/value-matcher';
 import { CompilerOptions } from '../core/compiler/plan-compiler';
+import { DEFAULT_STEP_LIMITS, StepLimits } from '../core/compiler/steps';
 
 export interface QlikAuthConfig {
   /** cert: 4747 portuna sertifika ile; header: virtual proxy header auth; none: kimliksiz (Desktop/dev) */
@@ -8818,6 +8975,8 @@ export interface AppConfig {
     aliasesFile?: string | null;
   };
   compiler: CompilerOptions;
+  /** Çok adımlı planların sınırları ve karmaşıklık puanı */
+  steps: StepLimits;
   query: { defaultRows: number; maxRows: number; suppressZero: boolean; suppressMissing: boolean };
   llm: {
     url: string;
@@ -8852,6 +9011,8 @@ export interface AppConfig {
     plannerFieldKeys: string[];
     smalltalkAnswer: string;
     outOfScopeAnswer: string;
+    /** TOO_COMPLEX durumunda kullanıcıya giden sade mesaj ve nedene göre daraltma önerisi */
+    tooComplex: { answer: string; hints: Record<string, string> };
   };
 }
 
@@ -8910,6 +9071,8 @@ export function loadConfig(root = process.cwd()): AppConfig {
   cfg.llm.tls = { rejectUnauthorized: true, ...(cfg.llm.tls ?? {}) };
   if (env.LLM_TLS_INSECURE) cfg.llm.tls.rejectUnauthorized = !['1', 'true', 'yes'].includes(env.LLM_TLS_INSECURE.toLowerCase());
   if (env.LLM_CA_FILE) cfg.llm.tls.caFile = env.LLM_CA_FILE;
+
+  cfg.steps = deepMerge(DEFAULT_STEP_LIMITS, cfg.steps);
 
   // Göreli yolları proje köküne göre çöz
   const abs = (p?: string | null) => (p ? path.resolve(root, p) : p);
@@ -9013,7 +9176,7 @@ import { Aggregation, FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { ToolError } from '../util/errors';
 import { ParsedPlanInput } from './plan-parser';
-import { CompiledDimension, CompiledMeasure, CompiledPlan, PlanFilter, PlanNested, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledDimension, CompiledMeasure, CompiledPlan, ExtraSet, PlanFilter, PlanNested, PlanTime, QueryType, TimeGrain } from './plan-types';
 
 /** Alan adını köşeli parantezle sarar: `Satış ]X` -> `[Satış ]]X]` */
 export function bracket(field: string): string {
@@ -9116,7 +9279,7 @@ export class PlanCompiler {
     return s;
   }
 
-  private valueLiteral(f: FieldMeta, v: string | number): string {
+  valueLiteral(f: FieldMeta, v: string | number): string {
     if (typeof v === 'number' && this.isNumericField(f)) return String(v);
     // Structured output yalnızca array[string] destekleyebilir: sayısal alanda "2026" → 2026
     if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) && this.isNumericField(f)) return v.trim();
@@ -9234,7 +9397,7 @@ export class PlanCompiler {
    * Set ifadesini üretir: `{1<[A]={'x'}, [B]-={'y'}>}`
    * opts.timeOffset: zaman filtresini kaydır (karşılaştırma dönemi)
    * opts.excludeFields: bu alanlardaki filtreleri uygulama (pay paydası)
-   * opts.extra: ek pozitif kümeler (nested: varlık alanında gelişmiş arama)
+   * opts.extra: ek kümeler (nested: varlık alanında gelişmiş arama; steps: adım sonuçları, negative → hariç)
    */
   buildSet(
     filters: PlanFilter[],
@@ -9242,7 +9405,7 @@ export class PlanCompiler {
     ignoreSelections: boolean,
     warnings: string[],
     used: Set<string>,
-    opts: { timeOffset?: { unit: 'year' | 'month'; n: number }; excludeFields?: Set<string>; extra?: Array<{ field: string; set: string }> } = {},
+    opts: { timeOffset?: { unit: 'year' | 'month'; n: number }; excludeFields?: Set<string>; extra?: ExtraSet[] } = {},
   ): string {
     const pos = new Map<string, string[]>();
     const neg = new Map<string, string[]>();
@@ -9274,15 +9437,26 @@ export class PlanCompiler {
       if (!opts.excludeFields?.has(f.name)) push(pos, f.name, this.timeSet(f, time, opts.timeOffset));
     }
 
-    for (const e of opts.extra ?? []) push(pos, e.field, e.set);
+    // adım/ek kümeler: P(...) veya {`=...`} gibi; parantezli öğe kümesi olarak eklenir
+    const negExtra = new Map<string, string[]>();
+    for (const e of opts.extra ?? []) {
+      if (!e.negative) {
+        push(pos, e.field, e.set);
+        continue;
+      }
+      if (!pos.has(e.field) && !neg.has(e.field) && !negExtra.has(e.field)) order.push(e.field);
+      negExtra.set(e.field, [...(negExtra.get(e.field) ?? []), e.set]);
+    }
 
     const mods = order.map((field) => {
       const p = pos.get(field) ?? [];
       const n = neg.get(field) ?? [];
+      const nx = negExtra.get(field) ?? [];
       // not_in değerleri tek kümede birleştir
       const negUnion = n.length ? `{${n.map((s) => s.slice(1, -1)).join(', ')}}` : '';
-      if (p.length) return `${bracket(field)}=${p.join('*')}${negUnion ? '-' + negUnion : ''}`;
-      return `${bracket(field)}-=${negUnion}`;
+      const negs = [negUnion, ...nx].filter(Boolean);
+      if (p.length) return `${bracket(field)}=${p.join('*')}${negs.map((x) => '-' + x).join('')}`;
+      return `${bracket(field)}-=${negs.join('+')}`;
     });
 
     const ident = ignoreSelections ? '1' : '$';
@@ -9325,6 +9499,7 @@ export class PlanCompiler {
     dims: CompiledDimension[],
     warnings: string[],
     used: Set<string>,
+    extra: ExtraSet[] = [],
   ): CompiledMeasure {
     const innerF = this.resolveField(nested.inner.field, 'nested.inner.field', warnings);
     const by = nested.inner.by.map((b, i) => this.resolveField(b, `nested.inner.by[${i}]`, warnings));
@@ -9369,12 +9544,12 @@ export class PlanCompiler {
     }
     // Gelişmiş arama: koşul ` ile sınırlanır; böylece içerideki set ifadeleri (" ve ') serbestçe kullanılabilir
     const finalSet = this.buildSet(plan.filters, plan.time, plan.ignoreSelections !== false, warnings, used, {
-      extra: [{ field: entity.name, set: `{\`=${cond}\`}` }],
+      extra: [...extra, { field: entity.name, set: `{\`=${cond}\`}` }],
     });
     return { label, expression: this.measureExpression(resF, result.agg, finalSet), role: 'nested' };
   }
 
-  compile(plan: ParsedPlanInput): CompiledPlan {
+  compile(plan: ParsedPlanInput, extra: ExtraSet[] = []): CompiledPlan {
     const warnings: string[] = [];
     const used = new Set<string>();
     const declared = new Set<QueryType>(Array.isArray(plan.queryType) ? plan.queryType : plan.queryType ? [plan.queryType] : []);
@@ -9413,7 +9588,7 @@ export class PlanCompiler {
     }
 
     const timePlan = { ...plan, time };
-    const set = this.buildSet(plan.filters, time, ignore, warnings, used);
+    const set = this.buildSet(plan.filters, time, ignore, warnings, used, { extra });
 
     // ---- Boyutlar ----
     const dimensions: CompiledDimension[] = plan.dimensions.map((d, i) => {
@@ -9446,8 +9621,8 @@ export class PlanCompiler {
     let periods: CompiledPlan['periods'];
     if (compare) {
       const prevSet = compare.time
-        ? this.buildSet(plan.filters, compare.time, ignore, warnings, used)
-        : this.buildSet(plan.filters, time, ignore, warnings, used, { timeOffset: compare.shift });
+        ? this.buildSet(plan.filters, compare.time, ignore, warnings, used, { extra })
+        : this.buildSet(plan.filters, time, ignore, warnings, used, { timeOffset: compare.shift, extra });
       periods = { current: set, previous: prevSet };
       const outs = compare.outputs ?? ['current', 'previous', 'diff', 'pct'];
       const prevTag = compare.time ? 'karşılaştırma dönemi' : compare.shift!.unit === 'year' ? `${compare.shift!.n} yıl önce` : `${compare.shift!.n} ay önce`;
@@ -9473,7 +9648,7 @@ export class PlanCompiler {
       if (ratio.kind === 'share') {
         const k = idx(ratio.of, 'of');
         const exclude = new Set((ratio.excludeFilterFields ?? []).map((x, i) => this.resolveField(x, `ratio.excludeFilterFields[${i}]`, warnings).name));
-        const denSet = exclude.size ? this.buildSet(plan.filters, time, ignore, warnings, used, { excludeFields: exclude }) : set;
+        const denSet = exclude.size ? this.buildSet(plan.filters, time, ignore, warnings, used, { excludeFields: exclude, extra }) : set;
         const den = this.measureExpression(baseMeta[k].f, baseMeta[k].agg, denSet, dimensions.length > 0);
         if (!dimensions.length && !exclude.size) {
           warnings.push('ratio share: boyut ve excludeFilterFields yok; pay her zaman %100 çıkar. Paydada kaldırılacak filtre alanını excludeFilterFields ile verin.');
@@ -9489,7 +9664,7 @@ export class PlanCompiler {
       }
     }
 
-    if (plan.nested) measures.push(this.compileNested(plan.nested, timePlan, set, dimensions, warnings, used));
+    if (plan.nested) measures.push(this.compileNested(plan.nested, timePlan, set, dimensions, warnings, used, extra));
 
     if (plan.rawExpression) {
       if (!this.opts.allowRawExpression) {
@@ -9553,6 +9728,7 @@ export class PlanCompiler {
     if (plan.nested) queryTypes.push('nested');
     queryTypes.push(dimensions.length ? 'grouped' : 'kpi');
     if (topN) queryTypes.push('topN');
+    if (extra.length || plan.steps?.length) queryTypes.push('steps');
     if (compare) queryTypes.push('timeCompare');
     if (ratio) queryTypes.push('ratio');
 
@@ -9573,7 +9749,7 @@ export class PlanCompiler {
 import { AGGREGATIONS, Aggregation } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { toObject, tryParseJson } from '../util/coerce';
-import { CheckOp, FilterOp, PlanCompare, PlanFilter, PlanNested, PlanRatio, PlanSort, PlanTime, QUERY_TYPES, QueryPlan, QueryType, TimeGrain, TimeType } from './plan-types';
+import { CheckOp, FilterOp, PlanCompare, PlanFilter, PlanStep, PlanStepRef, PlanNested, PlanRatio, PlanSort, PlanTime, QUERY_TYPES, QueryPlan, QueryType, TimeGrain, TimeType } from './plan-types';
 
 const OP_ALIASES: Record<string, FilterOp> = {
   in: 'in', '=': 'in', '==': 'in', eq: 'in', equals: 'in', is: 'in',
@@ -9672,23 +9848,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     return { field: String(d.field), label: d.label ? String(d.label) : undefined, timeGrain: grain as TimeGrain | undefined };
   });
 
-  const filters: PlanFilter[] = asArray(raw.filters).filter((f: any) => !isBlank(f?.field)).map((f: any, i) => {
-    if (!f || typeof f !== 'object' || !f.field) {
-      throw new ToolError('INVALID_PLAN', `filters[${i}] için 'field' zorunlu.`);
-    }
-    const opKey = String(f.op ?? 'in').toLowerCase().trim();
-    const op = OP_ALIASES[opKey];
-    if (!op) throw new ToolError('INVALID_PLAN', `filters[${i}].op geçersiz: '${f.op}'. İzin verilenler: in, not_in, >, >=, <, <=, between, like`);
-    let values = f.values ?? f.value;
-    values = tryParseJson(values);
-    if (!Array.isArray(values)) values = values === undefined || values === null ? [] : [values];
-    values = (values as unknown[]).filter((x) => !isBlank(x));
-    if (!values.length) throw new ToolError('INVALID_PLAN', `filters[${i}] (${f.field}) için en az bir değer gerekli.`);
-    if (op === 'between' && values.length !== 2) {
-      throw new ToolError('INVALID_PLAN', `filters[${i}] between için tam 2 değer gerekli: [alt, üst].`);
-    }
-    return { field: String(f.field), op, values: values as Array<string | number> };
-  });
+  const filters = parseFilters(raw.filters, 'filters');
 
   const time = parseTime(raw.time, 'plan.time');
 
@@ -9727,6 +9887,8 @@ export function parsePlan(input: unknown): ParsedPlanInput {
   const compare = parseCompare(raw.compare);
   const ratio = parseRatio(raw.ratio);
   const nested = parseNested(raw.nested);
+  const steps = parseSteps(raw.steps);
+  const filterFrom = parseRefs(raw.filterFrom, 'filterFrom');
 
   if (!measures.length && !dimensions.length && !rawExpression && !nested) {
     throw new ToolError('INVALID_PLAN', 'Plan en az bir measure, dimension, nested veya rawExpression içermeli.');
@@ -9747,7 +9909,78 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     ratio,
     nested,
     check,
+    ...(steps.length ? { steps } : {}),
+    ...(filterFrom.length ? { filterFrom } : {}),
   };
+}
+
+/** filterFrom: [{step:"s1", op:"in"}] veya ["s1"] */
+function parseRefs(v: unknown, ctx: string): PlanStepRef[] {
+  return asArray(v)
+    .filter((r: any) => !(typeof r === 'object' ? isBlank(r?.step) : isBlank(r)))
+    .map((r: any, i) => {
+      if (typeof r !== 'object') return { step: String(r).trim(), op: 'in' as const };
+      const op = String(r.op ?? 'in').toLowerCase().trim();
+      const o = OP_ALIASES[op] ?? (op === '' ? 'in' : undefined);
+      if (o !== 'in' && o !== 'not_in') throw new ToolError('INVALID_PLAN', `${ctx}[${i}].op geçersiz: '${r.op}'. İzin verilenler: in, not_in`);
+      return { step: String(r.step).trim(), op: o };
+    });
+}
+
+function parseSteps(v: unknown): PlanStep[] {
+  return asArray(v)
+    .filter((st: any) => st && typeof st === 'object' && !isBlank(st.field))
+    .map((st: any, i) => {
+      const ctx = `steps[${i}]`;
+      const id = str(st.id) ?? `s${i + 1}`;
+      const m = toObject<any>(st.measure, `${ctx}.measure`);
+      const measure = m && !isBlank(m.field) ? { field: String(m.field), agg: parseAgg(m.agg) ?? 'sum' } : undefined;
+      const c = toObject<any>(st.condition, `${ctx}.condition`);
+      let condition: PlanStep['condition'];
+      if (c && !isBlank(c.op)) {
+        if (!COND_OPS.includes(c.op)) throw new ToolError('INVALID_PLAN', `${ctx}.condition.op geçersiz: '${c.op}'. İzin verilenler: ${COND_OPS.join(', ')}`);
+        const value = Number(c.value ?? 0);
+        if (!Number.isFinite(value)) throw new ToolError('INVALID_PLAN', `${ctx}.condition.value sayı olmalı.`);
+        condition = { op: c.op, value };
+      }
+      const topN = posNum(st.topN);
+      if (topN !== undefined && topN < 1) throw new ToolError('INVALID_PLAN', `${ctx}.topN pozitif tam sayı olmalı.`);
+      if ((condition || topN) && !measure) {
+        throw new ToolError('INVALID_PLAN', `${ctx}: condition veya topN için measure {field, agg} gerekli.`);
+      }
+      return {
+        id,
+        field: String(st.field),
+        filters: parseFilters(st.filters, `${ctx}.filters`),
+        time: parseTime(st.time, `${ctx}.time`),
+        measure,
+        condition,
+        topN: topN !== undefined ? Math.floor(topN) : undefined,
+        direction: String(st.direction ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc',
+        filterFrom: parseRefs(st.filterFrom, `${ctx}.filterFrom`),
+        independent: st.independent === true || st.independent === 'true',
+      };
+    });
+}
+
+function parseFilters(v: unknown, ctx: string): PlanFilter[] {
+  return asArray(v).filter((f: any) => !isBlank(f?.field)).map((f: any, i) => {
+    if (!f || typeof f !== 'object' || !f.field) {
+      throw new ToolError('INVALID_PLAN', `${ctx}[${i}] için 'field' zorunlu.`);
+    }
+    const opKey = String(f.op ?? 'in').toLowerCase().trim();
+    const op = OP_ALIASES[opKey];
+    if (!op) throw new ToolError('INVALID_PLAN', `${ctx}[${i}].op geçersiz: '${f.op}'. İzin verilenler: in, not_in, >, >=, <, <=, between, like`);
+    let values = f.values ?? f.value;
+    values = tryParseJson(values);
+    if (!Array.isArray(values)) values = values === undefined || values === null ? [] : [values];
+    values = (values as unknown[]).filter((x) => !isBlank(x));
+    if (!values.length) throw new ToolError('INVALID_PLAN', `${ctx}[${i}] (${f.field}) için en az bir değer gerekli.`);
+    if (op === 'between' && values.length !== 2) {
+      throw new ToolError('INVALID_PLAN', `${ctx}[${i}] between için tam 2 değer gerekli: [alt, üst].`);
+    }
+    return { field: String(f.field), op, values: values as Array<string | number> };
+  });
 }
 
 function parseCheck(v: unknown): QueryPlan['check'] {
@@ -9930,7 +10163,7 @@ export interface PlanSort {
   on?: 'value' | 'previous' | 'diff' | 'pct' | 'ratio';
 }
 
-export const QUERY_TYPES = ['kpi', 'grouped', 'topN', 'timeCompare', 'ratio', 'nested'] as const;
+export const QUERY_TYPES = ['kpi', 'grouped', 'topN', 'timeCompare', 'ratio', 'nested', 'steps'] as const;
 export type QueryType = (typeof QUERY_TYPES)[number];
 
 /** timeCompare: aynı ölçünün karşılaştırma dönemindeki değeri, farkı ve % değişimi */
@@ -9993,6 +10226,42 @@ export interface QueryPlan {
   nested?: PlanNested;
   /** Evet/hayır ve kıyaslama soruları: sonuç üzerinden deterministik karar (verdict) */
   check?: PlanCheck;
+  /**
+   * Çok adımlı (n seviyeli) sorgu: her adım bir alanın değer kümesini üretir ("10'dan fazla olayı olan takımlar").
+   * Sonraki adımlar ve ana plan bu kümeyi filterFrom ile filtre olarak kullanır.
+   */
+  steps?: PlanStep[];
+  /** Ana planın kullandığı adım kümeleri */
+  filterFrom?: PlanStepRef[];
+}
+
+/** Önceki bir adımın değer kümesine bağlanma: in → o değerler, not_in → o değerler hariç */
+export interface PlanStepRef {
+  step: string;
+  op: 'in' | 'not_in';
+}
+
+/**
+ * Bir ara adım: `field` alanının, (filtreler + zaman + bağlı adımlar) altında
+ * - condition varsa: measure koşulunu sağlayan değerleri,
+ * - topN varsa: measure'a göre ilk/son N değeri,
+ * - hiçbiri yoksa: filtrelerle olası (veride geçen) değerleri üretir.
+ * Ana planın filtreleri ve zamanı adıma kendiliğinden aktarılır (independent=false).
+ * Adımın kendi filtresi aynı alandaki aktarılan filtrenin yerine geçer; kendi zamanı ana zamanın yerine geçer.
+ */
+export interface PlanStep {
+  id: string;
+  field: string;
+  filters: PlanFilter[];
+  time?: PlanTime;
+  measure?: { field: string; agg: Aggregation };
+  condition?: { op: CheckOp; value: number };
+  topN?: number;
+  /** topN yönü: desc (en çok, varsayılan) / asc (en az) */
+  direction?: 'asc' | 'desc';
+  filterFrom: PlanStepRef[];
+  /** true: ana planın filtre ve zamanı bu adıma aktarılmaz */
+  independent?: boolean;
 }
 
 export type CheckOp = '>' | '>=' | '<' | '<=' | '=' | '!=';
@@ -10053,7 +10322,273 @@ export interface CompiledPlan {
   check?: PlanCheck;
 }
 
+/** Derleyiciye dışarıdan verilen ek öğe kümesi (adım sonuçları): [field]=set veya [field]-=set */
+export interface ExtraSet {
+  field: string;
+  set: string;
+  negative?: boolean;
+}
+
 <<<<<<<<<< BUNDLE END: src/core/compiler/plan-types.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/compiler/steps.ts >>>>>>>>>>
+/**
+ * Çok adımlı (n seviyeli) planlar: doğrulama, karmaşıklık puanı ve adım ifadeleri.
+ *
+ * Her adım bir alanın değer kümesini üretir. Küme iki biçimde sonraki adıma/ana plana aktarılır:
+ *  - inline: tek ifade içinde P({set} [Alan]) veya gelişmiş arama {`=koşul`} (Engine'e tek çağrı)
+ *  - values: adım ayrı bir hiperküple çalıştırılır, dönen değerler {'a','b',...} olarak tek tek yazılır
+ * Hangisinin kullanılacağına LLM değil kod karar verir (puan + kalıp uygunluğu).
+ */
+import { FieldMeta } from '../metadata/types';
+import { ToolError } from '../util/errors';
+import { ParsedPlanInput } from './plan-parser';
+import { bracket, PlanCompiler } from './plan-compiler';
+import { ExtraSet, PlanFilter, PlanStep, PlanStepRef, PlanTime } from './plan-types';
+
+export interface StepScoreWeights {
+  /** kpi veya grouped temel puanı */
+  base: number;
+  /** ölçü üzerinde koşul (>10 gibi) */
+  condition: number;
+  /** topN / rank */
+  topN: number;
+  /** önceki adıma bağlı her filtre (filterFrom) */
+  dependency: number;
+  /** her boyut (adımın çıktı alanı da bir boyut sayılır) */
+  dimension: number;
+}
+
+export interface StepLimits {
+  /** En fazla ara adım (ana sorgu hariç) */
+  maxSteps: number;
+  /** En uzun bağımlılık zinciri (ara adım seviyesi) */
+  maxDepth: number;
+  /** values modunda bir adımdan dönebilecek en fazla değer */
+  maxInnerValues: number;
+  /** Üretilen herhangi bir ifadenin en fazla karakter sayısı */
+  maxExpressionLength: number;
+  /** Ara sorgu ve adımlı ana sorgu için Engine süre sınırı */
+  engineTimeoutMs: number;
+  /** Bu puanın üstü yanıtlanmaz */
+  maxScore: number;
+  /** auto modunda bu puana kadar uygun adımlar tek ifadede (inline) birleştirilir; üstünde değerler yazılır */
+  inlineMaxScore: number;
+  mode: 'auto' | 'inline' | 'values';
+  score: StepScoreWeights;
+}
+
+export const DEFAULT_STEP_LIMITS: StepLimits = {
+  maxSteps: 4,
+  maxDepth: 4,
+  maxInnerValues: 500,
+  maxExpressionLength: 4196,
+  engineTimeoutMs: 10000,
+  maxScore: 20,
+  inlineMaxScore: 10,
+  mode: 'auto',
+  score: { base: 1, condition: 2, topN: 3, dependency: 1, dimension: 1 },
+};
+
+export type TooComplexReason =
+  | 'TOO_MANY_STEPS'
+  | 'TOO_DEEP'
+  | 'SCORE_EXCEEDED'
+  | 'INNER_VALUES_EXCEEDED'
+  | 'EXPRESSION_TOO_LONG'
+  | 'ENGINE_TIMEOUT';
+
+export function tooComplex(reason: TooComplexReason, message: string, detail: Record<string, unknown>): ToolError {
+  return new ToolError('TOO_COMPLEX', message, detail, 'Soruyu daraltın (dönem, takım vb. ekleyin) veya adım sayısını azaltın.', reason);
+}
+
+export interface StepScore {
+  id: string;
+  score: number;
+  parts: string[];
+}
+
+export interface StepAnalysis {
+  /** Çalıştırma sırası (plan sırası; bağımlılıklar hep öncekilere) */
+  steps: PlanStep[];
+  depth: number;
+  score: number;
+  breakdown: StepScore[];
+  /** inline denenecek mi (auto: puan ≤ inlineMaxScore) */
+  preferInline: boolean;
+}
+
+/** Adım yapısını doğrular, derinlik ve puanı hesaplar; sınır aşılırsa TOO_COMPLEX fırlatır. */
+export function analyzeSteps(plan: ParsedPlanInput, limits: StepLimits): StepAnalysis {
+  const steps = plan.steps ?? [];
+  const ids = new Map<string, PlanStep>();
+  steps.forEach((st, i) => {
+    if (ids.has(st.id)) throw new ToolError('INVALID_PLAN', `steps[${i}].id tekrar ediyor: '${st.id}'.`);
+    ids.set(st.id, st);
+  });
+  const depthOf = new Map<string, number>();
+  const checkRefs = (refs: PlanStepRef[], ctx: string, allowed: Set<string>) => {
+    for (const r of refs) {
+      if (!ids.has(r.step)) throw new ToolError('INVALID_PLAN', `${ctx}.filterFrom: '${r.step}' adlı adım yok. Tanımlı adımlar: ${[...ids.keys()].join(', ') || '(yok)'}`);
+      if (!allowed.has(r.step)) throw new ToolError('INVALID_PLAN', `${ctx}.filterFrom: '${r.step}' bu adımdan sonra tanımlı; adım yalnızca kendinden önceki adımları kullanabilir.`);
+    }
+  };
+  const seen = new Set<string>();
+  steps.forEach((st, i) => {
+    checkRefs(st.filterFrom, `steps[${i}]`, seen);
+    depthOf.set(st.id, 1 + Math.max(0, ...st.filterFrom.map((r) => depthOf.get(r.step) ?? 0)));
+    seen.add(st.id);
+  });
+  const mainRefs = plan.filterFrom ?? [];
+  checkRefs(mainRefs, 'plan', seen);
+
+  if (steps.length > limits.maxSteps) {
+    throw tooComplex('TOO_MANY_STEPS', `Plan ${steps.length} ara adım içeriyor; sınır ${limits.maxSteps}.`, { steps: steps.length, limit: limits.maxSteps });
+  }
+  const depth = Math.max(0, ...mainRefs.map((r) => depthOf.get(r.step) ?? 0), ...[...depthOf.values()]);
+  if (depth > limits.maxDepth) {
+    throw tooComplex('TOO_DEEP', `Adım zinciri ${depth} seviye; sınır ${limits.maxDepth}.`, { depth, limit: limits.maxDepth });
+  }
+
+  const w = limits.score;
+  const breakdown: StepScore[] = steps.map((st) => {
+    const parts = [`temel ${w.base}`, `boyut (${st.field}) +${w.dimension}`];
+    let score = w.base + w.dimension;
+    if (st.condition) {
+      score += w.condition;
+      parts.push(`koşul +${w.condition}`);
+    }
+    if (st.topN) {
+      score += w.topN;
+      parts.push(`topN +${w.topN}`);
+    }
+    if (st.filterFrom.length) {
+      score += w.dependency * st.filterFrom.length;
+      parts.push(`bağımlılık ×${st.filterFrom.length} +${w.dependency * st.filterFrom.length}`);
+    }
+    return { id: st.id, score, parts };
+  });
+  {
+    const parts = [`temel ${w.base}`];
+    let score = w.base;
+    const nd = plan.dimensions.length;
+    if (nd) {
+      score += w.dimension * nd;
+      parts.push(`boyut ×${nd} +${w.dimension * nd}`);
+    }
+    if (plan.topN) {
+      score += w.topN;
+      parts.push(`topN +${w.topN}`);
+    }
+    if (plan.nested) {
+      score += w.condition;
+      parts.push(`nested koşul +${w.condition}`);
+    }
+    if (mainRefs.length) {
+      score += w.dependency * mainRefs.length;
+      parts.push(`bağımlılık ×${mainRefs.length} +${w.dependency * mainRefs.length}`);
+    }
+    breakdown.push({ id: 'ana', score, parts });
+  }
+  const score = breakdown.reduce((a, b) => a + b.score, 0);
+  if (score > limits.maxScore) {
+    throw tooComplex('SCORE_EXCEEDED', `Karmaşıklık puanı ${score}; sınır ${limits.maxScore}.`, { score, limit: limits.maxScore, breakdown });
+  }
+  const preferInline = limits.mode === 'inline' || (limits.mode === 'auto' && score <= limits.inlineMaxScore);
+  return { steps, depth, score, breakdown, preferInline };
+}
+
+/** Adım için derleyiciye dayalı ifade üretimi */
+export class StepBuilder {
+  constructor(
+    private readonly compiler: PlanCompiler,
+    private readonly plan: ParsedPlanInput,
+    readonly warnings: string[],
+    readonly used: Set<string>,
+  ) {}
+
+  /** Ana planın filtre/zamanı + adımın kendi filtreleri (aynı alanda adımınki geçerli) */
+  effective(st: PlanStep): { filters: PlanFilter[]; time?: PlanTime } {
+    if (st.independent) return { filters: st.filters, time: st.time };
+    const own = new Set(st.filters.map((f) => this.compiler.resolveField(f.field, `steps(${st.id}).filters`, this.warnings).name));
+    const inherited = this.plan.filters.filter((f) => !own.has(this.compiler.resolveField(f.field, 'filters', this.warnings).name));
+    return { filters: [...inherited, ...st.filters], time: st.time ?? this.plan.time };
+  }
+
+  field(st: PlanStep): FieldMeta {
+    const f = this.compiler.resolveField(st.field, `steps(${st.id}).field`, this.warnings);
+    this.used.add(f.name);
+    return f;
+  }
+
+  /** Adımın set ifadesi (bağlı adımların kümeleri dahil) */
+  stepSet(st: PlanStep, extra: ExtraSet[]): string {
+    const e = this.effective(st);
+    return this.compiler.buildSet(e.filters, e.time, this.plan.ignoreSelections !== false, this.warnings, this.used, { extra });
+  }
+
+  measureExpr(st: PlanStep, set: string): string | undefined {
+    if (!st.measure) return undefined;
+    const mf = this.compiler.resolveField(st.measure.field, `steps(${st.id}).measure`, this.warnings);
+    this.used.add(mf.name);
+    return this.compiler.measureExpression(mf, st.measure.agg, set);
+  }
+
+  condition(st: PlanStep, set: string): string | undefined {
+    if (!st.condition) return undefined;
+    const op = st.condition.op === '!=' ? '<>' : st.condition.op;
+    return `${this.measureExpr(st, set)} ${op} ${st.condition.value}`;
+  }
+
+  /** P({set} [Alan]) */
+  possible(st: PlanStep, set: string): string {
+    return `P(${set ? `${set} ` : ''}${bracket(this.field(st).name)})`;
+  }
+
+  /**
+   * Tek ifadeye gömülebilen öğe kümesi; uygun değilse undefined (topN, iç içe gelişmiş arama).
+   * Koşullu adımda P() ile kesişim alınır: yalnızca filtrelerle veride geçen değerler (values moduyla aynı anlam).
+   */
+  inline(st: PlanStep, set: string): string | undefined {
+    if (st.topN) return undefined;
+    if (st.measure && !st.condition) this.warnings.push(`steps(${st.id}): measure koşulsuz ve topN'siz; yok sayıldı.`);
+    const p = this.possible(st, set);
+    if (!st.condition) return p;
+    const cond = this.condition(st, set)!;
+    if (cond.includes('`')) return undefined; // gelişmiş arama ` ile sınırlanır; iç içe olamaz
+    return `({\`=${cond}\`}*${p})`;
+  }
+
+  /** values modunda çalıştırılacak hiperküp tanımı (tek boyut = adım alanı) */
+  valuesQuery(st: PlanStep, set: string): { field: string; label: string; measure: string; sort: 'asc' | 'desc' | null; maxRows?: number } {
+    const f = this.field(st);
+    if (st.topN) {
+      return { field: f.name, label: f.label, measure: this.measureExpr(st, set)!, sort: st.direction ?? 'desc', maxRows: st.topN };
+    }
+    if (st.condition) {
+      // koşulu sağlamayan satır 0 → suppressZero ile atılır
+      return { field: f.name, label: f.label, measure: `If(${this.condition(st, set)}, 1, 0)`, sort: null };
+    }
+    return { field: f.name, label: f.label, measure: `Count(${set ? `${set} ` : ''}DISTINCT ${bracket(f.name)})`, sort: null };
+  }
+
+  /** Dönen değerleri öğe kümesine çevirir. Boş küme: {"=0"} (hiçbir değer) */
+  valuesSet(st: PlanStep, values: Array<string | number>): string {
+    const f = this.field(st);
+    if (!values.length) return '{"=0"}';
+    return `{${values.map((v) => this.compiler.valueLiteral(f, v)).join(', ')}}`;
+  }
+
+  /** Ref listesini ExtraSet listesine çevirir */
+  extras(refs: PlanStepRef[], resolved: Map<string, { field: string; set: string }>): ExtraSet[] {
+    return refs.map((r) => {
+      const x = resolved.get(r.step)!;
+      return { field: x.field, set: x.set, negative: r.op === 'not_in' };
+    });
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/core/compiler/steps.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/compiler/verdict.ts >>>>>>>>>>
 import { CompiledPlan, CheckOp } from './plan-types';
@@ -11303,6 +11838,8 @@ export class ToolError extends Error {
     message: string,
     public readonly details?: unknown,
     public readonly hint?: string,
+    /** Alt neden (ör. TOO_COMPLEX → INNER_VALUES_EXCEEDED) */
+    public readonly reason?: string,
   ) {
     super(message);
     this.name = 'ToolError';
@@ -12380,7 +12917,7 @@ export type AskEvent =
 
 export type AskEventHandler = (e: AskEvent) => void;
 
-export type AskStatus = 'answered' | 'clarify' | 'smalltalk' | 'out_of_scope';
+export type AskStatus = 'answered' | 'clarify' | 'smalltalk' | 'out_of_scope' | 'too_complex';
 
 type Json = Record<string, any>;
 
@@ -12501,10 +13038,13 @@ export class AssistantService {
 
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
-    const { setExpression, periods, ...rest } = res;
+    const { setExpression, periods, steps, ...rest } = res;
     void setExpression;
     void periods;
-    return { ...rest, measures: (res.measures ?? []).map(({ expression, ...m }: Json) => (void expression, m)) };
+    return {
+      ...rest,
+      ...(steps ? { steps: (steps.items ?? []).map((x: Json) => ({ id: x.id, field: x.field, valueCount: x.valueCount })) } : {}),
+      measures: (res.measures ?? []).map(({ expression, ...m }: Json) => (void expression, m)) };
   }
 
   async ask(ctx: QlikContext, req: AskRequest, onEvent?: AskEventHandler) {
@@ -12544,7 +13084,16 @@ export class AssistantService {
         return r;
       } catch (e) {
         const te = e as ToolError;
-        emit({ type: 'call', kind: 'endpoint', name, ms: Date.now() - ts, ok: false, request, error: `${te.code ?? 'ERROR'}: ${te.message}` });
+        emit({
+          type: 'call',
+          kind: 'endpoint',
+          name,
+          ms: Date.now() - ts,
+          ok: false,
+          request,
+          error: `${te.code ?? 'ERROR'}${te.reason ? `/${te.reason}` : ''}: ${te.message}`,
+          ...(te instanceof ToolError ? { response: { error: { code: te.code, reason: te.reason, message: te.message, details: te.details } } } : {}),
+        });
         throw e;
       }
     };
@@ -12715,6 +13264,7 @@ export class AssistantService {
             warnings: result.warnings,
             ...(result.verdict ? { verdict: result.verdict } : {}),
             ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
+            ...(result.steps ? { steps: result.steps } : {}),
             measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
             ...(result.mock ? { mock: true } : {}),
           },
@@ -12746,6 +13296,18 @@ export class AssistantService {
         return done('answered', out);
       } catch (e) {
         if (!(e instanceof ToolError)) throw e;
+        if (e.code === 'TOO_COMPLEX') {
+          // Planı LLM'e düzelttirmek yerine kullanıcıdan daraltma istenir; teknik ayrıntı yalnızca yanıtın error alanında / debug'da
+          attempt.error = `${e.code}/${e.reason}: ${e.message}`;
+          this.log.warn(`TOO_COMPLEX (${e.reason}): ${e.message}`);
+          const tc = this.cfg.assistant.tooComplex;
+          const hint = (e.reason && tc.hints?.[e.reason]) || tc.hints?.default || '';
+          return done('too_complex', {
+            answer: [tc.answer, hint].filter(Boolean).join(' '),
+            plan: planner.plan,
+            error: { code: e.code, reason: e.reason, message: e.message, details: e.details },
+          });
+        }
         lastError = `${e.code}: ${e.message}${e.hint ? ` ${e.hint}` : ''}`;
         attempt.error = lastError;
         this.log.warn(`Plan denemesi ${i + 1} başarısız: ${lastError}`);
@@ -13231,16 +13793,34 @@ export class MetadataService {
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { PlanCompiler } from '../core/compiler/plan-compiler';
-import { parsePlan } from '../core/compiler/plan-parser';
+import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
+import { analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
 import { computeVerdict } from '../core/compiler/verdict';
-import { CompiledPlan } from '../core/compiler/plan-types';
+import { CompiledPlan, ExtraSet } from '../core/compiler/plan-types';
 import { ToolError } from '../core/util/errors';
-import { HyperCubeRequest, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+import { HyperCubeRequest, HyperCubeResult, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
 
 export interface CompileRunOptions {
   dryRun?: boolean;
   maxRows?: number;
+}
+
+/** Çok adımlı planın yürütme özeti (debug ekranı ve yanıt için) */
+export interface StepsReport {
+  score: number;
+  depth: number;
+  breakdown: Array<{ id: string; score: number; parts: string[] }>;
+  items: Array<{
+    id: string;
+    field: string;
+    mode: 'inline' | 'values';
+    /** inline: gömülen öğe kümesi; values: çalıştırılan ölçü ifadesi */
+    expression: string;
+    valueCount?: number;
+    values?: Array<string | number>;
+    ms?: number;
+  }>;
 }
 
 @Injectable()
@@ -13252,9 +13832,35 @@ export class QueryService {
   ) {}
 
   async compile(ctx: QlikContext, appId: string, planInput: unknown): Promise<CompiledPlan> {
+    return (await this.prepare(ctx, appId, planInput)).compiled;
+  }
+
+  /** Planı ayrıştırır; adımlar varsa çözer (gerekirse ara sorguları çalıştırır), derler ve Engine ile doğrular. */
+  private async prepare(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport }> {
     const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
     const parsed = parsePlan(planInput);
-    const compiled = new PlanCompiler(md.fields, this.cfg.compiler).compile(parsed);
+    const compiler = new PlanCompiler(md.fields, this.cfg.compiler);
+    let extra: ExtraSet[] = [];
+    let steps: StepsReport | undefined;
+    let stepWarnings: string[] = [];
+    if (parsed.steps?.length) {
+      const r = await this.resolveSteps(ctx, appId, parsed, compiler);
+      extra = r.extra;
+      steps = r.report;
+      stepWarnings = r.warnings;
+    } else if (parsed.filterFrom?.length) {
+      throw new ToolError('INVALID_PLAN', 'filterFrom kullanılmış ama plan.steps boş.');
+    }
+    const compiled = compiler.compile(parsed, extra);
+    if (steps) {
+      compiled.warnings.unshift(...stepWarnings);
+      if (!parsed.filterFrom?.length) compiled.warnings.push('plan.steps tanımlı ama ana plan filterFrom ile hiçbir adımı kullanmıyor.');
+      const limit = this.cfg.steps.maxExpressionLength;
+      const long = compiled.measures.find((m) => m.expression.length > limit);
+      if (long) {
+        throw tooComplex('EXPRESSION_TOO_LONG', `Üretilen ifade ${long.expression.length} karakter; sınır ${limit}.`, { measure: long.label, length: long.expression.length, limit });
+      }
+    }
     const known = new Set(md.fields.map((f) => f.name));
 
     // Deneysel ifadelerde alan beyaz listesi
@@ -13285,11 +13891,81 @@ export class QueryService {
         'Plan alanlarını get_metadata ile kontrol edip planı düzelterek tekrar deneyin.',
       );
     }
-    return compiled;
+    return { compiled, steps };
+  }
+
+  /** Engine çağrısını süre sınırıyla çalıştırır; aşılırsa TOO_COMPLEX/ENGINE_TIMEOUT */
+  private withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
+    const ms = this.cfg.steps.engineTimeoutMs;
+    let timer: NodeJS.Timeout;
+    const t = new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(tooComplex('ENGINE_TIMEOUT', `${what} ${ms} ms içinde tamamlanmadı.`, { query: what, limitMs: ms })), ms);
+    });
+    return Promise.race([p, t]).finally(() => clearTimeout(timer));
+  }
+
+  /**
+   * Adımları sırayla çözer. inline: P()/gelişmiş arama olarak gömülür (Engine çağrısı yok).
+   * values: önce 1 satırlık deneme ile değer sayısı (qSize) ölçülür, sınırı aşarsa çalıştırılmaz;
+   * sonra değerler çekilip {'a','b'} olarak yazılır.
+   */
+  private async resolveSteps(ctx: QlikContext, appId: string, plan: ParsedPlanInput, compiler: PlanCompiler): Promise<{ extra: ExtraSet[]; report: StepsReport; warnings: string[] }> {
+    const lim = this.cfg.steps;
+    const an = analyzeSteps(plan, lim);
+    const warnings: string[] = [];
+    const b = new StepBuilder(compiler, plan, warnings, new Set());
+    const resolved = new Map<string, { field: string; set: string }>();
+    const items: StepsReport['items'] = [];
+    for (const st of an.steps) {
+      const set = b.stepSet(st, b.extras(st.filterFrom, resolved));
+      const field = b.field(st).name;
+      const inline = an.preferInline ? b.inline(st, set) : undefined;
+      if (inline !== undefined) {
+        if (inline.length > lim.maxExpressionLength) {
+          throw tooComplex('EXPRESSION_TOO_LONG', `Adım ${st.id} ifadesi ${inline.length} karakter; sınır ${lim.maxExpressionLength}.`, { step: st.id, length: inline.length, limit: lim.maxExpressionLength });
+        }
+        resolved.set(st.id, { field, set: inline });
+        items.push({ id: st.id, field, mode: 'inline', expression: inline });
+        continue;
+      }
+      const q = b.valuesQuery(st, set);
+      if (q.measure.length > lim.maxExpressionLength) {
+        throw tooComplex('EXPRESSION_TOO_LONG', `Adım ${st.id} ifadesi ${q.measure.length} karakter; sınır ${lim.maxExpressionLength}.`, { step: st.id, length: q.measure.length, limit: lim.maxExpressionLength });
+      }
+      const check = await this.qlik.checkExpression(ctx, appId, q.measure);
+      if (!check.ok) {
+        throw new ToolError('EXPRESSION_INVALID', `Adım ${st.id} ifadesi Engine doğrulamasından geçmedi.`, { step: st.id, expression: q.measure, errorMsg: check.errorMsg, badFieldNames: check.badFieldNames });
+      }
+      const cube = (maxRows: number): HyperCubeRequest => ({
+        dimensions: [{ field: q.field, label: q.label, sortAscending: q.sort ? null : true }],
+        measures: [{ expression: q.measure, label: '__adim', sort: q.sort }],
+        interColumnSortOrder: q.sort ? [1, 0] : [0, 1],
+        maxRows,
+        suppressZero: true,
+        suppressMissing: true,
+      });
+      const t0 = Date.now();
+      // ucuz deneme: 1 satır çek, toplam satır (değer) sayısına bak
+      const probe: HyperCubeResult = await this.withTimeout(this.qlik.runHyperCube(ctx, appId, cube(1)), `Adım ${st.id} deneme sorgusu`);
+      const count = q.maxRows ? Math.min(q.maxRows, probe.totalRows) : probe.totalRows;
+      if (count > lim.maxInnerValues) {
+        throw tooComplex('INNER_VALUES_EXCEEDED', `Adım ${st.id} ${count} değer döndürüyor; sınır ${lim.maxInnerValues}.`, { step: st.id, field, values: count, limit: lim.maxInnerValues });
+      }
+      const res: HyperCubeResult = count <= 1 ? probe : await this.withTimeout(this.qlik.runHyperCube(ctx, appId, cube(count)), `Adım ${st.id} sorgusu`);
+      const values = res.rows.slice(0, count).map((r) => r[0]).filter((v): v is string | number => v !== null && v !== undefined);
+      const vset = b.valuesSet(st, values);
+      resolved.set(st.id, { field, set: vset });
+      items.push({ id: st.id, field, mode: 'values', expression: q.measure, valueCount: values.length, values: values.slice(0, 20), ms: Date.now() - t0 });
+    }
+    return {
+      warnings,
+      extra: b.extras(plan.filterFrom ?? [], resolved),
+      report: { score: an.score, depth: an.depth, breakdown: an.breakdown, items },
+    };
   }
 
   async compileAndRun(ctx: QlikContext, appId: string, planInput: unknown, opts: CompileRunOptions = {}) {
-    const compiled = await this.compile(ctx, appId, planInput);
+    const { compiled, steps } = await this.prepare(ctx, appId, planInput);
     const base = {
       appId,
       queryTypes: compiled.queryTypes,
@@ -13301,6 +13977,7 @@ export class QueryService {
         : {}),
       dimensions: compiled.dimensions,
       warnings: compiled.warnings,
+      ...(steps ? { steps } : {}),
     };
     if (opts.dryRun) return { ...base, dryRun: true };
 
@@ -13337,7 +14014,8 @@ export class QueryService {
     };
 
     const t0 = Date.now();
-    const res = await this.qlik.runHyperCube(ctx, appId, req);
+    const run = this.qlik.runHyperCube(ctx, appId, req);
+    const res = steps ? await this.withTimeout(run, 'Ana sorgu') : await run;
     // gizli kolonları çıkar
     const hiddenCols = new Set(compiled.measures.map((m, i) => (m.hidden ? nd + i : -1)).filter((i) => i >= 0));
     const keep = res.columns.map((_, i) => i).filter((i) => !hiddenCols.has(i));
@@ -13647,6 +14325,25 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     const f = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'x' }).expect(200);
     expect(f.body).toMatchObject({ ok: false, error: { code: 'PLAN_FAILED' } });
     expect(llm.calls.filter((c) => c.step === 'planner')).toHaveLength(3);
+    await app.close();
+  });
+
+  it('çok adımlı plan: adımlar çözülür; sınır aşılırsa too_complex (kullanıcıya sade mesaj, ayrıntı error alanında)', async () => {
+    const step = (id: string, from: string[]) => ({ id, field: 'Takım', filters: [], time: T0, measure: { field: 'Olay No', agg: 'countDistinct' }, condition: { op: '>', value: 1 }, topN: 0, direction: '', filterFrom: from.map((x) => ({ step: x, op: 'in' })), independent: false });
+    const ok = { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], steps: [step('s1', [])], filterFrom: [{ step: 's1', op: 'in' }] };
+    const big = { ...ok, steps: ['s1', 's2', 's3', 's4', 's5'].map((id, i, a) => step(id, i ? [a[i - 1]] : [])), filterFrom: [{ step: 's5', op: 'in' }] };
+    const llm = new FakeLlm({ splitter: [SPLIT, SPLIT], planner: [{ action: 'run', plan: ok }, { action: 'run', plan: big }], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'birden fazla olayı olan takımların olay sayısı' }).expect(200);
+    expect(a.body.status).toBe('answered');
+    expect(a.body.result.steps.items[0]).toMatchObject({ id: 's1', mode: 'inline' });
+    expect(a.body.result.measures[0].expression).toContain('[Takım]=({`=Count(');
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'çok derin soru', conversationId: a.body.conversationId }).expect(200);
+    expect(b.body.status).toBe('too_complex');
+    expect(b.body.answer).toContain('yanıtlanamayacak');
+    expect(b.body.answer).not.toMatch(/TOO_|adım|sınır/);
+    expect(b.body.error).toMatchObject({ code: 'TOO_COMPLEX', reason: 'TOO_MANY_STEPS', details: { steps: 5, limit: 4 } });
+    expect(llm.calls.filter((c) => c.step === 'planner')).toHaveLength(2); // planlayıcıya tekrar gidilmez
     await app.close();
   });
 
@@ -14631,6 +15328,211 @@ describe('9) sadece boyut (ölçüsüz) + filtre: gizli yardımcı ölçü', () 
 });
 
 <<<<<<<<<< BUNDLE END: test/query-types.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/steps.spec.ts >>>>>>>>>>
+import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
+import { analyzeSteps, DEFAULT_STEP_LIMITS, StepLimits } from '../src/core/compiler/steps';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { FieldMeta } from '../src/core/metadata/types';
+import { ToolError } from '../src/core/util/errors';
+import { HyperCubeRequest, HyperCubeResult } from '../src/qlik/qlik-gateway';
+import { QueryService } from '../src/services/query.service';
+
+const f = (name: string, role: FieldMeta['role'], tags: string[] = [], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 10, tags, tables: ['T'], source: 'comment', ...extra,
+});
+const FIELDS: FieldMeta[] = [
+  f('OlayNo', 'key', ['$key'], { label: 'Olay', agg: 'countDistinct' }),
+  f('Takim', 'dimension', ['$text'], { label: 'Takım' }),
+  f('Musteri', 'dimension', ['$text'], { label: 'Müşteri' }),
+  f('Durum', 'dimension', ['$text']),
+  f('Ciro', 'measure', ['$numeric'], { agg: 'sum' }),
+  f('Tarih', 'date', ['$date', '$timestamp', '$numeric', '$integer'], { priority: 1 }),
+];
+const Y2026 = `[Tarih]={">=$(=Date(MakeDate(2026)))<=$(=Date(YearEnd(MakeDate(2026))))"}`;
+
+/** 10'dan fazla olayı olan takımlar → bu takımların müşterileri → 2026 cirosu */
+const PLAN3 = {
+  measures: [{ field: 'Ciro', agg: 'sum' }],
+  dimensions: [],
+  filters: [],
+  time: { type: 'year', year: 2026 },
+  steps: [
+    { id: 's1', field: 'Takim', filters: [], time: { type: '' }, measure: { field: 'OlayNo', agg: 'countDistinct' }, condition: { op: '>', value: 10 }, topN: 0, direction: '', filterFrom: [], independent: false },
+    { id: 's2', field: 'Musteri', filters: [], time: { type: '' }, measure: { field: '', agg: '' }, condition: { op: '', value: 0 }, topN: 0, direction: '', filterFrom: [{ step: 's1', op: 'in' }], independent: false },
+  ],
+  filterFrom: [{ step: 's2', op: 'in' }],
+};
+
+function service(opts: { limits?: Partial<StepLimits>; cube?: (req: HyperCubeRequest) => HyperCubeResult | Promise<HyperCubeResult> } = {}) {
+  const calls: HyperCubeRequest[] = [];
+  const cfg: any = {
+    compiler: DEFAULT_COMPILER_OPTIONS,
+    steps: { ...DEFAULT_STEP_LIMITS, ...opts.limits },
+    query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true },
+  };
+  const gw: any = {
+    kind: 'enigma',
+    checkExpression: async () => ({ ok: true, badFieldNames: [], dangerousFieldNames: [] }),
+    getFieldsFromExpression: async () => [],
+    runHyperCube: async (_c: unknown, _a: string, req: HyperCubeRequest) => {
+      calls.push(req);
+      if (opts.cube) return opts.cube(req);
+      return { columns: req.measures.map((m) => ({ name: m.label, kind: 'measure' })), rows: [[123]], formatted: [], totalRows: 1, truncated: false };
+    },
+  };
+  const md: any = { getMetadata: async () => ({ fields: FIELDS }) };
+  return { svc: new QueryService(cfg, gw, md), calls };
+}
+
+const ctx = { identityKey: 't' };
+/** values modunda adım sorgularına sahte değerler döner */
+const valuesCube = (vals: Record<string, string[]>) => (req: HyperCubeRequest): HyperCubeResult => {
+  if (req.measures[0].label === '__adim') {
+    const all = vals[req.dimensions[0].field] ?? [];
+    const rows = all.slice(0, req.maxRows).map((v) => [v, 1]);
+    return { columns: [], rows, formatted: [], totalRows: all.length, truncated: false };
+  }
+  return { columns: req.measures.map((m) => ({ name: m.label, kind: 'measure' as const })), rows: [[999]], formatted: [], totalRows: 1, truncated: false };
+};
+
+describe('steps: ayrıştırma ve analiz', () => {
+  it('boş adımlar ve boş alanlar yok sayılır, varsayılanlar', () => {
+    const p = parsePlan(PLAN3);
+    expect(p.steps).toHaveLength(2);
+    expect(p.steps![0]).toMatchObject({ id: 's1', field: 'Takim', condition: { op: '>', value: 10 }, filterFrom: [], independent: false, direction: 'desc' });
+    expect(p.steps![1].measure).toBeUndefined();
+    expect(p.steps![1].condition).toBeUndefined();
+    expect(p.filterFrom).toEqual([{ step: 's2', op: 'in' }]);
+    const bare = parsePlan({ measures: ['Ciro'], steps: [{ id: '', field: '' }], filterFrom: [] });
+    expect(bare.steps).toBeUndefined();
+  });
+
+  it('puan, derinlik ve inline tercihi', () => {
+    const a = analyzeSteps(parsePlan(PLAN3), DEFAULT_STEP_LIMITS);
+    // s1: 1+1+2 = 4 ; s2: 1+1+1 = 3 ; ana: 1+1 = 2
+    expect(a.breakdown.map((b) => b.score)).toEqual([4, 3, 2]);
+    expect(a.score).toBe(9);
+    expect(a.depth).toBe(2);
+    expect(a.preferInline).toBe(true);
+  });
+
+  it('ileriye ve olmayan adıma referans reddedilir', () => {
+    const bad = { ...PLAN3, steps: [{ ...PLAN3.steps[1], id: 's2' }, { ...PLAN3.steps[0], id: 's1' }] };
+    expect(() => analyzeSteps(parsePlan(bad), DEFAULT_STEP_LIMITS)).toThrow(/sonra tanımlı/);
+    expect(() => analyzeSteps(parsePlan({ ...PLAN3, filterFrom: [{ step: 'x', op: 'in' }] }), DEFAULT_STEP_LIMITS)).toThrow(/'x' adlı adım yok/);
+  });
+
+  it('sınırlar: adım sayısı, derinlik, puan', () => {
+    const chain = (n: number) => ({
+      measures: ['Ciro'],
+      steps: Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, field: 'Takim', filterFrom: i ? [{ step: `s${i}`, op: 'in' }] : [] })),
+      filterFrom: [{ step: `s${n}`, op: 'in' }],
+    });
+    const err = (fn: () => unknown) => {
+      try {
+        fn();
+      } catch (e) {
+        return e as ToolError;
+      }
+      throw new Error('hata bekleniyordu');
+    };
+    expect(err(() => analyzeSteps(parsePlan(chain(5)), DEFAULT_STEP_LIMITS)).reason).toBe('TOO_MANY_STEPS');
+    expect(err(() => analyzeSteps(parsePlan(chain(4)), { ...DEFAULT_STEP_LIMITS, maxDepth: 3 })).reason).toBe('TOO_DEEP');
+    const e = err(() => analyzeSteps(parsePlan(PLAN3), { ...DEFAULT_STEP_LIMITS, maxScore: 8 }));
+    expect(e.code).toBe('TOO_COMPLEX');
+    expect(e.reason).toBe('SCORE_EXCEEDED');
+    expect((e.details as any).score).toBe(9);
+  });
+});
+
+describe('steps: yürütme', () => {
+  it('inline: P() ve gelişmiş arama tek ifadede, dış zaman filtresi her seviyeye aktarılır', async () => {
+    const { svc, calls } = service();
+    const r: any = await svc.compileAndRun(ctx, 'app', PLAN3);
+    expect(calls).toHaveLength(1); // ara sorgu yok
+    const s1 = `({\`=Count({1<${Y2026}>} DISTINCT [OlayNo]) > 10\`}*P({1<${Y2026}>} [Takim]))`;
+    const s2 = `P({1<${Y2026}, [Takim]=${s1}>} [Musteri])`;
+    expect(r.steps.items.map((x: any) => x.mode)).toEqual(['inline', 'inline']);
+    expect(r.steps.items[1].expression).toBe(s2);
+    expect(r.measures[0].expression).toBe(`Sum({1<${Y2026}, [Musteri]=${s2}>} [Ciro])`);
+    expect(r.queryTypes).toContain('steps');
+  });
+
+  it('values: deneme + değerlerin tek tek yazılması (puan inline eşiğinin üstünde)', async () => {
+    const { svc, calls } = service({ limits: { inlineMaxScore: 5 }, cube: valuesCube({ Takim: ['Nolimit', 'Turbo'], Musteri: ["Ege A'Ş"] }) });
+    const r: any = await svc.compileAndRun(ctx, 'app', PLAN3);
+    // s1: deneme + değerler, s2: deneme (1 değer → tekrar çağrılmaz), ana sorgu
+    expect(calls.map((c) => c.maxRows)).toEqual([1, 2, 1, 100]);
+    expect(calls[0].measures[0].expression).toBe(`If(Count({1<${Y2026}>} DISTINCT [OlayNo]) > 10, 1, 0)`);
+    expect(calls[0].suppressZero).toBe(true);
+    expect(calls[2].measures[0].expression).toBe(`Count({1<${Y2026}, [Takim]={'Nolimit', 'Turbo'}>} DISTINCT [Musteri])`);
+    expect(r.measures[0].expression).toBe(`Sum({1<${Y2026}, [Musteri]={'Ege A''Ş'}>} [Ciro])`);
+    expect(r.steps.items.map((x: any) => [x.mode, x.valueCount])).toEqual([['values', 2], ['values', 1]]);
+  });
+
+  it('topN adımı her zaman values modunda; not_in hariç tutar; boş sonuç {"=0"}', async () => {
+    const plan = {
+      measures: [{ field: 'OlayNo', agg: 'countDistinct' }],
+      dimensions: ['Takim'],
+      steps: [
+        { id: 'top', field: 'Musteri', measure: { field: 'Ciro', agg: 'sum' }, topN: 3, direction: 'desc' },
+        { id: 'yok', field: 'Durum', filters: [{ field: 'Durum', op: 'in', values: ['İptal'] }] },
+      ],
+      filterFrom: [{ step: 'top', op: 'not_in' }, { step: 'yok', op: 'in' }],
+    };
+    // puan 11 (> inlineMaxScore 10) → hepsi values; eşik yükseltilince topN yine values kalır
+    const { svc, calls } = service({ limits: { inlineMaxScore: 20 }, cube: valuesCube({ Musteri: ['A', 'B', 'C', 'D', 'E'], Durum: [] }) });
+    const r: any = await svc.compileAndRun(ctx, 'app', plan);
+    expect(r.steps.score).toBe(11);
+    expect(r.steps.items.map((x: any) => x.mode)).toEqual(['values', 'inline']);
+    expect(calls[0].measures[0].sort).toBe('desc');
+    expect(calls[1].maxRows).toBe(3);
+    expect(r.measures[0].expression).toBe(`Count({1<[Musteri]-={'A', 'B', 'C'}, [Durum]=P({1<[Durum]={'İptal'}>} [Durum])>} DISTINCT [OlayNo])`);
+
+    const v = service({ cube: valuesCube({ Musteri: ['A', 'B', 'C', 'D', 'E'], Durum: [] }) });
+    const r2: any = await v.svc.compileAndRun(ctx, 'app', plan);
+    expect(r2.steps.items.map((x: any) => x.mode)).toEqual(['values', 'values']);
+    expect(r2.measures[0].expression).toBe(`Count({1<[Musteri]-={'A', 'B', 'C'}, [Durum]={"=0"}>} DISTINCT [OlayNo])`);
+  });
+
+  it('values: adım sınırı aşan değer döndürürse TOO_COMPLEX/INNER_VALUES_EXCEEDED, değerler çekilmez', async () => {
+    const many = Array.from({ length: 600 }, (_, i) => `T${i}`);
+    const { svc, calls } = service({ limits: { mode: 'values' }, cube: valuesCube({ Takim: many }) });
+    await expect(svc.compileAndRun(ctx, 'app', PLAN3)).rejects.toMatchObject({ code: 'TOO_COMPLEX', reason: 'INNER_VALUES_EXCEEDED', details: { step: 's1', values: 600, limit: 500 } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ifade uzunluğu sınırı', async () => {
+    const vals = Array.from({ length: 400 }, (_, i) => `Musteri numarasi ${i}`);
+    const { svc } = service({ limits: { mode: 'values' }, cube: valuesCube({ Takim: ['A'], Musteri: vals }) });
+    await expect(svc.compileAndRun(ctx, 'app', PLAN3)).rejects.toMatchObject({ code: 'TOO_COMPLEX', reason: 'EXPRESSION_TOO_LONG' });
+  });
+
+  it('Engine zaman aşımı', async () => {
+    const { svc } = service({ limits: { engineTimeoutMs: 30 }, cube: () => new Promise(() => undefined) });
+    await expect(svc.compileAndRun(ctx, 'app', PLAN3)).rejects.toMatchObject({ code: 'TOO_COMPLEX', reason: 'ENGINE_TIMEOUT' });
+  });
+
+  it('adımın kendi filtresi aynı alandaki ana filtrenin yerine geçer; independent aktarmaz', async () => {
+    const plan = {
+      measures: ['Ciro'],
+      filters: [{ field: 'Takim', op: 'in', values: ['Turbo'] }],
+      time: { type: 'year', year: 2026 },
+      steps: [
+        { id: 'a', field: 'Musteri', filters: [{ field: 'Takim', op: 'in', values: ['Nolimit'] }] },
+        { id: 'b', field: 'Durum', independent: true },
+      ],
+      filterFrom: [{ step: 'a' }, { step: 'b' }],
+    };
+    const { svc } = service();
+    const r: any = await svc.compileAndRun(ctx, 'app', plan);
+    expect(r.steps.items[0].expression).toBe(`P({1<[Takim]={'Nolimit'}, ${Y2026}>} [Musteri])`);
+    expect(r.steps.items[1].expression).toBe('P({1} [Durum])');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/steps.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/value-matcher.spec.ts >>>>>>>>>>
 import { buildAliasIndex, buildFieldIndex, DEFAULT_THRESHOLDS, FieldValues, matchFieldNames, matchTerm, scoreInField } from '../src/core/matching/value-matcher';

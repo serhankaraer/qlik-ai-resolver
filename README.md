@@ -87,6 +87,8 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
 Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
@@ -337,6 +339,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 | `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
+| `too_complex` | Çok adımlı plan sınırları aştı (`error.reason`, `error.details`) | `assistant.tooComplex` mesajı; teknik ayrıntı kullanıcıya gösterilmez |
 
 Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", …}}`, LLM'e ulaşılamazsa `LLM_UNAVAILABLE`, `LLM_HTTP_ERROR`, `LLM_BAD_RESPONSE` veya `LLM_CONFIG` döner. `trace` yalnızca `debug:true` ile gelir.
 
@@ -403,7 +406,10 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "ratio":   { "kind": "share", "of": 0, "excludeFilterFields": [] },            // ratio
   "nested":  { "inner": { "field": "…", "agg": "sum", "by": ["…"] },            // nested
                "outerAgg": "avg", "condition": { "op": ">", "value": 1 } },
-  "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 } // evet/hayır, kıyaslama
+  "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 }, // evet/hayır, kıyaslama
+  "steps":   [{ "id": "s1", "field": "Takım", "measure": { "field": "Olay No", "agg": "countDistinct" },
+                "condition": { "op": ">", "value": 30 }, "filterFrom": [] }],          // çok adımlı (bkz. Sorgu tipleri 7)
+  "filterFrom": [{ "step": "s1", "op": "in" }]
 }
 ```
 
@@ -458,6 +464,7 @@ Planlayıcı LLM önce sorunun **şeklini** seçer: `queryType`. Değer filtrele
 | `timeCompare` | "Geçen yıla göre artış" | `time` + `compare` |
 | `ratio` | "Takımların toplam izindeki payı", "izin / çalışma oranı" | `ratio` |
 | `nested` | "Aylık ortalama izni 1 günden fazla olan çalışan sayısı" | `nested` |
+| `steps` | "30'dan fazla olayı olan takımların talep sayısı" (ara sonuç başka sorguda filtre) | `steps` + `filterFrom` |
 
 ### 1) kpi
 
@@ -573,6 +580,55 @@ Benzer sorular:
 - "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
 - "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
 
+### 7) steps (çok adımlı / n seviyeli sorgular)
+
+`nested` tek seviyelidir. Daha derin sorular ("en çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı") iç içe bir ağaç olarak değil, **düz bir adım listesi** olarak planlanır. Her adım bir alanın değer kümesini üretir; sonraki adımlar ve ana plan bu kümeyi `filterFrom` ile filtre olarak kullanır. LLM her seferinde kısa ve düz bir parça üretir; şemada özyineleme (`$ref`) gerekmez.
+
+```json
+{ "queryType": ["kpi", "steps"],
+  "measures": [{ "field": "CalisanNo", "agg": "countDistinct" }],
+  "time": { "type": "year", "year": 2026 },
+  "steps": [
+    { "id": "s1", "field": "Takim", "measure": { "field": "OlayNo", "agg": "countDistinct" }, "topN": 3, "direction": "desc", "filterFrom": [] },
+    { "id": "s2", "field": "CalisanNo", "measure": { "field": "IzinGun", "agg": "sum" }, "condition": { "op": ">", "value": 5 },
+      "filterFrom": [{ "step": "s1", "op": "in" }] } ],
+  "filterFrom": [{ "step": "s2", "op": "in" }] }
+```
+
+| Adım alanı | Anlamı |
+|---|---|
+| `field` | Değerleri toplanan alan (adımın çıktısı) |
+| `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın filtreleri ve zamanı adıma otomatik aktarılır**; adımın aynı alandaki kendi filtresi ve kendi `time`'ı önceliklidir. `independent: true` aktarımı kapatır |
+| `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
+| `measure` + `topN` + `direction` | "En çok olay açan 3" |
+| (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
+| `filterFrom` | Önceki adımların kümeleri: `in` veya `not_in` ("… olmayan takımlar") |
+
+**Nasıl çalıştırılır (karar kodda, LLM'de değil):**
+
+- **inline** (tek ifade, Engine'e tek çağrı): koşulsuz adım `P({set} [Alan])`, koşullu adım ``({`=koşul`}*P({set} [Alan]))`` olarak sonraki set ifadesine gömülür. Karmaşıklık puanı `inlineMaxScore`'un altındaysa ve adım uygunsa kullanılır.
+- **values** (değerler tek tek): adım ayrı bir hiperküple çalıştırılır ve dönen değerler `{'Nolimit', 'Turbo'}` olarak yazılır. `topN` adımları, iç içe gelişmiş arama gerektiren adımlar ve puanı `inlineMaxScore`'u aşan planlar bu modda çalışır. Önce **1 satırlık bir deneme** ile değer sayısı (hiperküp `qSize`) ölçülür; `maxInnerValues` aşılırsa değerler hiç çekilmez. Hiç değer dönmezse küme `{"=0"}` (boş) yazılır.
+- Yanıttaki `steps` alanı her adımın modunu, ifadesini, değer sayısını ve ilk 20 değerini, puan dökümünü gösterir (chat ekranında "Kullanılan ifadeler ve plan" altında).
+
+**Sınırlar ve karmaşıklık puanı** (`config/default.json` → `steps`):
+
+| Ayar | Varsayılan | Aşılırsa (`reason`) |
+|---|---|---|
+| `maxSteps` | 4 ara adım (ana sorgu hariç) | `TOO_MANY_STEPS` |
+| `maxDepth` | 4 seviye bağımlılık zinciri | `TOO_DEEP` |
+| `maxInnerValues` | 500 değer / adım | `INNER_VALUES_EXCEEDED` |
+| `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
+| `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
+| `maxScore` | 20 | `SCORE_EXCEEDED` |
+| `inlineMaxScore` | 10 (bu puana kadar tek ifade, üstünde değer listesi) | – |
+| `mode` | `auto` (`inline`: mümkünse hep tek ifade, `values`: hep değer listesi) | – |
+
+Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1**, ölçü koşulu **+2**, topN **+3**, her bağımlılık (`filterFrom`) **+1**, her boyut **+1** (adımın çıktı alanı da bir boyut sayılır). Örnekler: "30'dan fazla olayı olan takımların talep sayısı" = 6 (tek ifade); "en çok olay açan 3 takımın … 5 günden fazla izin kullanan çalışan sayısı" = 12 (değer listesi); 4 koşullu adım + gruplu ana sorgu ≈ 22 (yanıtlanmaz).
+
+**Hata biçimi:** `compile_and_run` → `{ok:false, error:{code:"TOO_COMPLEX", reason:"INNER_VALUES_EXCEEDED", message, hint, details:{step:"s2", values:3812, limit:500}}}`. `/ask` bu durumda planlayıcıya geri dönmez; `status:"too_complex"` ile yalnızca sade bir Türkçe mesaj (`assistant.tooComplex.answer` + nedene göre öneri) döner, teknik ayrıntı yanıtın `error` alanında ve debug ekranında görünür.
+
+> Gerçek Engine'de doğrulanmadı: `P()` ve gelişmiş aramanın parantezli öğe kümesi içinde (``({`=…`}*P(…))``) birlikte kullanımı Qlik belgelerindeki sözdizimine göre yazıldı. İlk gerçek testte `EXPRESSION_INVALID` alırsanız `steps.mode: "values"` ile değer listesi moduna geçebilirsiniz.
+
 ---
 
 ## Dinamik Tool tanımları (Admin UI)
@@ -658,7 +714,7 @@ Result
 
 ### Terim ayırıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, null içermeyen JSON şeması ve 20 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`terim-ayirici-prompt.md`](terim-ayirici-prompt.md) (repo kökünde, bundle dışında) (alan eşleme kuralları, sorgu tipleri, çok adımlı sorular, null içermeyen JSON şeması ve 29 örnek). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Kullanıcının sorusunu Qlik sorgusu için parçalara ayır. Sadece JSON döndür.
@@ -682,7 +738,7 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 16 örnek. Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 20 örnek (4'ü çok adımlı). Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
