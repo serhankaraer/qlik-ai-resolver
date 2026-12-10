@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 59
+# Dosya sayısı: 61
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -730,6 +730,7 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY config ./config
 COPY fixtures ./fixtures
+COPY public ./public
 EXPOSE 3000
 CMD ["node", "dist/main.js"]
 
@@ -741,6 +742,7 @@ CMD ["node", "dist/main.js"]
   "apps": {
     "demo-satis": {
       "title": "Satış Analizi (Demo)",
+      "stream": "Satış",
       "lastReloadTime": "2026-12-08T06:00:00.000Z",
       "tables": [
         {
@@ -1012,6 +1014,7 @@ CMD ["node", "dist/main.js"]
     },
     "demo-olay": {
       "title": "Olay Yönetimi (Demo)",
+      "stream": "Operasyon",
       "lastReloadTime": "2026-12-08T05:00:00.000Z",
       "tables": [
         {
@@ -6944,6 +6947,449 @@ CMD ["node", "dist/main.js"]
 
 <<<<<<<<<< BUNDLE END: package.json >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: public/chat.html >>>>>>>>>>
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qlik Asistan</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --border: #e3e6eb; --text: #1d232b; --muted: #6b7480;
+    --accent: #0b6e4f; --accent-soft: #e6f2ee; --user: #0b6e4f; --user-text: #ffffff;
+    --llm: #6941c6; --llm-soft: #f1ecfb; --ep: #1d63b8; --ep-soft: #e8f0fb; --ui: #8a6100; --ui-soft: #fbf3df;
+    --err: #b42318; --err-soft: #fdecea; --ok: #0b6e4f;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  header label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  select, button, textarea { font: inherit; }
+  select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; min-width: 180px; max-width: 320px; }
+  button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #c5cbd3; background: #fafbfc; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: #095c42; }
+  .spacer { flex: 1; }
+  #appMeta { color: var(--muted); font-size: 12px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #chatCol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 460px; }
+  .empty h2 { color: var(--text); font-size: 18px; margin-bottom: 6px; }
+  .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .examples button { text-align: left; }
+  .msg { max-width: 860px; }
+  .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); padding: 8px 12px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
+  .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-x: auto; }
+  .msg.bot.error { border-color: #f3c3bd; background: var(--err-soft); }
+  .msg.bot p { margin: 0 0 8px; } .msg.bot p:last-child { margin-bottom: 0; }
+  .msg.bot table { border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .msg.bot th, .msg.bot td { border: 1px solid var(--border); padding: 4px 10px; }
+  .msg.bot th { background: #f3f5f7; font-weight: 600; }
+  .msg.bot td.r, .msg.bot th.r { text-align: right; }
+  .msg.bot blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); font-size: 13px; }
+  .msg.bot code { font-family: var(--mono); font-size: 12px; background: #f3f5f7; padding: 1px 4px; border-radius: 4px; }
+  .meta { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .meta details { width: 100%; }
+  .meta summary { cursor: pointer; }
+  .meta pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 11px; background: #f6f7f9; padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto; }
+  .resolved { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .options { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .options button { border-color: var(--accent); color: var(--accent); }
+  .loading { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); }
+  .spinner { width: 16px; height: 16px; border: 2px solid #d5dbe1; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; margin-top: 2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .stage-now { color: var(--text); }
+  .stage-list { list-style: none; padding: 0; margin: 4px 0 0; font-size: 12px; }
+  .stage-list li::before { content: "✓ "; color: var(--ok); }
+  #composer { border-top: 1px solid var(--border); background: var(--panel); padding: 12px 16px; display: flex; gap: 10px; align-items: flex-end; }
+  #question { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 40px; max-height: 160px; }
+  #question:focus, select:focus, button:focus-visible { outline: 2px solid #9fd3c1; outline-offset: 1px; }
+  #debug { width: 440px; flex: none; border-left: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  #debug.hidden { display: none; }
+  #debug .dhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  #debug .dhead h2 { font-size: 14px; margin: 0; flex: 1; }
+  #debugBody { flex: 1; overflow-y: auto; padding: 8px 10px 20px; }
+  .run { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .run-head { padding: 8px 10px; background: #f8f9fb; border-bottom: 1px solid var(--border); }
+  .run-q { font-weight: 600; font-size: 13px; word-break: break-word; }
+  .run-sum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .run-sum b { color: var(--text); font-weight: 600; }
+  .ev { border-top: 1px solid #f0f2f5; font-size: 12px; }
+  .ev:first-child { border-top: 0; }
+  .ev-row { display: grid; grid-template-columns: 62px 1fr 70px; gap: 8px; align-items: center; padding: 5px 10px; cursor: pointer; }
+  .ev-row:hover { background: #fafbfc; }
+  .ev.stage .ev-row { cursor: default; color: var(--muted); }
+  .badge { font-size: 10px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 10px; text-align: center; }
+  .badge.llm { color: var(--llm); background: var(--llm-soft); }
+  .badge.endpoint { color: var(--ep); background: var(--ep-soft); }
+  .badge.ui { color: var(--ui); background: var(--ui-soft); }
+  .badge.stage { color: var(--muted); background: #eef0f3; }
+  .badge.err { color: var(--err); background: var(--err-soft); }
+  .ev-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .ev-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 4px; border-radius: 2px; background: #eef0f3; }
+  .bar i { display: block; height: 100%; border-radius: 2px; }
+  .bar i.llm { background: var(--llm); } .bar i.endpoint { background: var(--ep); } .bar i.ui { background: var(--ui); }
+  .ev-ms { text-align: right; font-variant-numeric: tabular-nums; }
+  .ev-ms.err { color: var(--err); }
+  .ev-detail { display: none; padding: 0 10px 8px; }
+  .ev.open .ev-detail { display: block; }
+  .ev-detail h4 { margin: 6px 0 2px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+  .ev-detail pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 11px; background: #f6f7f9; padding: 6px 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+  .legend { display: flex; gap: 6px; font-size: 11px; }
+  @media (max-width: 900px) { #debug { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 100vw); z-index: 5; box-shadow: -4px 0 16px rgba(0,0,0,.08); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Qlik Asistan</h1>
+  <label>Stream <select id="stream" aria-label="Stream"></select></label>
+  <label>Uygulama <select id="app" aria-label="Uygulama"></select></label>
+  <span id="appMeta"></span>
+  <span class="spacer"></span>
+  <button id="newChat" title="Konuşma geçmişini sıfırlar">Yeni konuşma</button>
+  <button id="toggleDebug" aria-pressed="true">Debug</button>
+</header>
+<main>
+  <section id="chatCol">
+    <div id="messages" aria-live="polite"></div>
+    <form id="composer">
+      <textarea id="question" rows="1" placeholder="Sorunuzu yazın… (Enter: gönder, Shift+Enter: yeni satır)" aria-label="Soru"></textarea>
+      <button id="send" class="primary" type="submit">Gönder</button>
+    </form>
+  </section>
+  <aside id="debug">
+    <div class="dhead">
+      <h2>Debug</h2>
+      <div class="legend"><span class="badge llm">LLM</span><span class="badge endpoint">ENDPOINT</span><span class="badge ui">UI</span></div>
+      <button id="clearDebug" title="Debug kayıtlarını temizle">Temizle</button>
+    </div>
+    <div id="debugBody"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { streams: [], apps: [], conversationId: null, busy: false };
+  const UNPUBLISHED = '__unpublished__';
+  const STAGES = { rewrite: 'Bağlam', metadata: 'Alanlar', split: 'Ayrıştırma', match: 'Değer arama', plan: 'Plan', query: 'Sorgu', summarize: 'Cevap' };
+
+  // ---------- yardımcılar ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMs = (ms) => (ms == null ? '–' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} sn`);
+  const pretty = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+  const fmtNum = (v) => (typeof v === 'number' ? v.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) : v == null ? '–' : esc(v));
+
+  function inline(s) {
+    return s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+  /** Küçük Markdown: paragraf, **kalın**, `kod`, > alıntı, - liste, | tablo | */
+  function md(src) {
+    const lines = esc(src).split(/\r?\n/);
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^\s*\|/.test(l)) {
+        const rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+        const cells = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        let head = cells(rows[0]), align = [], body = rows.slice(1);
+        if (body.length && /^[\s|:\-]+$/.test(body[0])) { align = cells(body[0]).map((c) => (/-:$/.test(c) ? 'r' : '')); body = body.slice(1); }
+        out.push('<table><thead><tr>' + head.map((c, k) => `<th class="${align[k] || ''}">${inline(c)}</th>`).join('') + '</tr></thead><tbody>' +
+          body.map((r) => '<tr>' + cells(r).map((c, k) => `<td class="${align[k] || ''}">${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
+        continue;
+      }
+      if (/^\s*&gt;/.test(l)) {
+        const q = [];
+        while (i < lines.length && /^\s*&gt;/.test(lines[i])) q.push(lines[i++].replace(/^\s*&gt;\s?/, ''));
+        out.push('<blockquote>' + q.map(inline).join('<br>') + '</blockquote>');
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(l)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*]\s+/, ''));
+        out.push('<ul>' + items.map((x) => `<li>${inline(x)}</li>`).join('') + '</ul>');
+        continue;
+      }
+      if (!l.trim()) { i++; continue; }
+      const p = [];
+      while (i < lines.length && lines[i].trim() && !/^\s*(\||&gt;|[-*]\s)/.test(lines[i])) p.push(lines[i++]);
+      out.push('<p>' + p.map(inline).join('<br>') + '</p>');
+    }
+    return out.join('');
+  }
+
+  /** Özet yoksa sonucu düz tablo olarak gösterir */
+  function tableFromResult(r) {
+    if (!r || !r.columns) return '';
+    const cols = r.columns;
+    const head = cols.map((c) => `<th class="${c.kind === 'measure' ? 'r' : ''}">${esc(c.name)}</th>`).join('');
+    const body = (r.rows || []).slice(0, 50).map((row) => '<tr>' + cols.map((c) => `<td class="${c.kind === 'measure' ? 'r' : ''}">${fmtNum(row[c.name])}</td>`).join('') + '</tr>').join('');
+    return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  // ---------- debug paneli ----------
+  const runs = [];
+  function newRun(title) {
+    const run = { title, events: [], el: document.createElement('div'), start: performance.now(), status: 'çalışıyor' };
+    run.el.className = 'run';
+    $('debugBody').prepend(run.el);
+    runs.push(run);
+    renderRun(run);
+    return run;
+  }
+  function addEvent(run, ev) {
+    run.events.push(ev);
+    renderRun(run);
+  }
+  function renderRun(run) {
+    const calls = run.events.filter((e) => e.type === 'call');
+    const sum = (k) => calls.filter((e) => e.kind === k).reduce((n, e) => n + (e.ms || 0), 0);
+    const max = Math.max(1, ...calls.map((e) => e.ms || 0));
+    const total = run.total != null ? run.total : performance.now() - run.start;
+    const open = new Set([...run.el.querySelectorAll('.ev.open')].map((x) => x.dataset.i));
+    run.el.innerHTML =
+      `<div class="run-head"><div class="run-q">${esc(run.title)}</div><div class="run-sum">` +
+      `<span>Durum: <b>${esc(run.status)}</b></span><span>Toplam: <b>${fmtMs(total)}</b></span>` +
+      `<span>LLM: <b>${fmtMs(sum('llm'))}</b> (${calls.filter((e) => e.kind === 'llm').length})</span>` +
+      `<span>Endpoint: <b>${fmtMs(sum('endpoint'))}</b> (${calls.filter((e) => e.kind === 'endpoint').length})</span></div></div>` +
+      run.events.map((e, i) => {
+        if (e.type === 'stage') {
+          return `<div class="ev stage"><div class="ev-row"><span class="badge stage">AŞAMA</span><span class="ev-name"><span>${esc(e.label)}</span></span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
+        }
+        const kind = e.kind;
+        const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : 'UI';
+        const parts = [];
+        if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
+        if (e.response !== undefined) parts.push(`<h4>Yanıt</h4><pre>${esc(pretty(e.response))}</pre>`);
+        if (e.error) parts.push(`<h4>Hata</h4><pre>${esc(e.error)}</pre>`);
+        return `<div class="ev${open.has(String(i)) ? ' open' : ''}" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
+          `<span class="badge ${e.ok === false ? 'err' : kind}">${label}</span>` +
+          `<span class="ev-name"><span>${esc(e.name)}${e.at != null ? ` <small style="color:var(--muted)">@${fmtMs(e.at)}</small>` : ''}</span>` +
+          `<span class="bar"><i class="${kind}" style="width:${Math.max(2, ((e.ms || 0) / max) * 100)}%"></i></span></span>` +
+          `<span class="ev-ms${e.ok === false ? ' err' : ''}">${fmtMs(e.ms)}</span></div>` +
+          `<div class="ev-detail">${parts.join('')}</div></div>`;
+      }).join('');
+  }
+  $('debugBody').addEventListener('click', (ev) => {
+    const row = ev.target.closest('.ev:not(.stage) .ev-row');
+    if (row) row.parentElement.classList.toggle('open');
+  });
+  $('clearDebug').onclick = () => { $('debugBody').innerHTML = ''; runs.length = 0; };
+  $('toggleDebug').onclick = () => {
+    const d = $('debug');
+    d.classList.toggle('hidden');
+    $('toggleDebug').setAttribute('aria-pressed', String(!d.classList.contains('hidden')));
+    localStorage.setItem('qa.debug', d.classList.contains('hidden') ? '0' : '1');
+  };
+  if (localStorage.getItem('qa.debug') === '0') { $('debug').classList.add('hidden'); $('toggleDebug').setAttribute('aria-pressed', 'false'); }
+
+  // ---------- stream / uygulama seçimi ----------
+  async function loadApps() {
+    const run = newRun('Uygulama listesi (GET /apps)');
+    const t = performance.now();
+    try {
+      const res = await fetch('apps');
+      const data = await res.json();
+      const ms = performance.now() - t;
+      addEvent(run, { type: 'call', kind: 'ui', name: 'GET /apps', ms, ok: !!data.ok, response: data.ok ? { streams: data.streams, appCount: data.apps.length, serverMs: data.elapsedMs } : data.error });
+      run.total = ms; run.status = data.ok ? 'tamam' : 'hata'; renderRun(run);
+      if (!data.ok) throw new Error(data.error?.message || 'Liste alınamadı');
+      state.streams = data.streams; state.apps = data.apps;
+      const sel = $('stream');
+      const opts = data.streams.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`);
+      if (data.apps.some((a) => !a.streamId)) opts.push(`<option value="${UNPUBLISHED}">Yayınlanmamış (kişisel)</option>`);
+      sel.innerHTML = opts.join('');
+      const saved = localStorage.getItem('qa.stream');
+      if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
+      fillApps();
+    } catch (e) {
+      $('stream').innerHTML = '<option>Liste alınamadı</option>';
+      showError(`Stream ve uygulama listesi alınamadı: ${e.message}`);
+    }
+  }
+  function fillApps() {
+    const sid = $('stream').value;
+    const apps = state.apps.filter((a) => (sid === UNPUBLISHED ? !a.streamId : a.streamId === sid));
+    $('app').innerHTML = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.title)}</option>`).join('') || '<option value="">(uygulama yok)</option>';
+    const saved = localStorage.getItem('qa.app');
+    if (saved && apps.some((a) => a.id === saved)) $('app').value = saved;
+    onAppChange();
+  }
+  function onAppChange() {
+    const a = state.apps.find((x) => x.id === $('app').value);
+    $('appMeta').textContent = a?.lastReloadTime ? `Son yükleme: ${new Date(a.lastReloadTime).toLocaleString('tr-TR')}` : '';
+    localStorage.setItem('qa.stream', $('stream').value);
+    localStorage.setItem('qa.app', $('app').value);
+    resetConversation(false);
+  }
+  $('stream').onchange = fillApps;
+  $('app').onchange = onAppChange;
+
+  // ---------- sohbet ----------
+  function scrollDown() { const m = $('messages'); m.scrollTop = m.scrollHeight; }
+  function showEmpty() {
+    $('messages').innerHTML = `<div class="empty"><h2>Uygulamadaki verilere soru sorun</h2>
+      <div>Yukarıdan stream ve uygulama seçin, sonra sorunuzu yazın.</div>
+      <div class="examples">
+        <button type="button">2026'da tamamlanan olay sayısı kaç?</button>
+        <button type="button">Takım bazında bu yılki olay sayısı</button>
+        <button type="button">Geçen yıla göre olay sayısı en çok artan 3 takım</button>
+      </div></div>`;
+    $('messages').querySelectorAll('.examples button').forEach((b) => (b.onclick = () => ask(b.textContent)));
+  }
+  function addMsg(cls, html) {
+    const empty = $('messages').querySelector('.empty');
+    if (empty) empty.remove();
+    const d = document.createElement('div');
+    d.className = `msg ${cls}`;
+    d.innerHTML = html;
+    $('messages').append(d);
+    scrollDown();
+    return d;
+  }
+  function showError(text) { addMsg('bot error', esc(text)); }
+  async function resetConversation(clearScreen = true) {
+    if (state.conversationId) {
+      fetch('ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
+    }
+    state.conversationId = null;
+    if (clearScreen || !$('messages').children.length) showEmpty();
+  }
+  $('newChat').onclick = () => resetConversation(true);
+
+  function setBusy(b) {
+    state.busy = b;
+    $('send').disabled = b;
+    $('question').disabled = b;
+    $('stream').disabled = b;
+    $('app').disabled = b;
+    if (!b) $('question').focus();
+  }
+
+  async function ask(text) {
+    const question = String(text || '').trim();
+    const appId = $('app').value;
+    if (!question || state.busy) return;
+    if (!appId) { showError('Önce bir uygulama seçin.'); return; }
+    addMsg('user', esc(question));
+    const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
+    const run = newRun(question);
+    setBusy(true);
+    const t0 = performance.now();
+    let current = null;
+    const done = [];
+    const tick = setInterval(() => {
+      const el = bot.querySelector('.stage-now');
+      if (el && current) el.textContent = `${current} … ${fmtMs(performance.now() - t0)}`;
+      renderRun(run);
+    }, 250);
+    let firstEventMs = null;
+    try {
+      const res = await fetch('ask/stream', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ appId, question, conversationId: state.conversationId, debug: true }),
+      });
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let final = null;
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end) break;
+        buf += dec.decode(value, { stream: true });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, k);
+          buf = buf.slice(k + 2);
+          const line = chunk.split('\n').find((x) => x.startsWith('data: '));
+          if (!line) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (firstEventMs == null) firstEventMs = performance.now() - t0;
+          if (ev.type === 'stage') {
+            if (current) done.push(current);
+            current = ev.label;
+            bot.querySelector('.stage-list').innerHTML = done.map((s) => `<li>${esc(s)}</li>`).join('');
+            bot.querySelector('.stage-now').textContent = `${current} …`;
+            addEvent(run, ev);
+          } else if (ev.type === 'call') {
+            addEvent(run, ev);
+          } else {
+            final = ev;
+          }
+        }
+      }
+      const total = performance.now() - t0;
+      addEvent(run, { type: 'call', kind: 'ui', name: 'POST /ask/stream (tarayıcıdan ölçülen)', ms: total, ok: final?.type === 'result',
+        response: { ilkOlay: fmtMs(firstEventMs), sunucuToplam: final ? fmtMs(final.at) : '–', trace: final?.data?.trace?.timings } });
+      run.total = total;
+      if (!final) throw new Error('Sunucu yanıtı tamamlanmadı.');
+      if (final.type === 'error') {
+        run.status = `hata: ${final.error.code}`;
+        bot.classList.add('error');
+        bot.innerHTML = `<strong>Sorgu çalıştırılamadı.</strong> ${esc(final.error.message)}${final.error.hint ? `<div class="meta">${esc(final.error.hint)}</div>` : ''}`;
+        return;
+      }
+      const d = final.data;
+      state.conversationId = d.conversationId || state.conversationId;
+      run.status = d.status;
+      renderBot(bot, d, question, total);
+    } catch (e) {
+      run.status = 'hata';
+      bot.classList.add('error');
+      bot.textContent = `Bağlantı hatası: ${e.message}`;
+    } finally {
+      clearInterval(tick);
+      renderRun(run);
+      setBusy(false);
+      scrollDown();
+    }
+  }
+
+  function renderBot(bot, d, question, total) {
+    const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
+    let html = '';
+    if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
+    if (d.status === 'answered') {
+      html += d.answer ? md(d.answer) : tableFromResult(d.result);
+      const exprs = (d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`).join('\n\n');
+      html += `<div class="meta"><span>Toplam ${fmtMs(total)}</span>${llmMs != null ? `<span>LLM ${fmtMs(llmMs)}</span>` : ''}` +
+        `${d.trace?.timings?.queryMs != null ? `<span>Qlik ${fmtMs(d.trace.timings.queryMs)}</span>` : ''}` +
+        (exprs ? `<details><summary>Kullanılan ifadeler ve plan</summary><pre>${esc(exprs)}\n\n${esc(pretty(d.plan))}</pre></details>` : '') + '</div>';
+    } else if (d.status === 'clarify') {
+      html += md(d.question || d.answer || '');
+      if (d.options?.length) html += '<div class="options">' + d.options.map((o) => `<button type="button">${esc(o)}</button>`).join('') + '</div>';
+    } else {
+      html += md(d.answer || '');
+    }
+    bot.innerHTML = html;
+    bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => ask(b.textContent)));
+  }
+
+  $('composer').onsubmit = (e) => { e.preventDefault(); const q = $('question').value; $('question').value = ''; autosize(); ask(q); };
+  $('question').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } });
+  function autosize() { const t = $('question'); t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }
+  $('question').addEventListener('input', autosize);
+
+  showEmpty();
+  loadApps();
+})();
+</script>
+</body>
+</html>
+
+<<<<<<<<<< BUNDLE END: public/chat.html >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: README.md >>>>>>>>>>
 # qlik-ai-resolver
 
@@ -6968,6 +7414,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
+- [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -7095,6 +7542,9 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | POST | `/tools/compile_and_run` (`/apps/:appId/query`) | `appId`, `plan` (nesne veya JSON string), `dryRun?`, `maxRows?` |
 | POST | `/ask` (`/tools/ask`, `/apps/:appId/ask`) | Tüm akış tek uçta: `appId`, `question`, `conversationId?`, `history?`, `summarize?`, `debug?`, `maxRows?`. Bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask) |
 | POST | `/ask/reset` | `{ conversationId }`: konuşma geçmişini siler |
+| POST | `/ask/stream` | `/ask` ile aynı parametreler; aşamaları ve süreleri Server-Sent Events olarak canlı yayınlar |
+| GET | `/apps` | Erişilebilir stream ve uygulamalar (`Global.GetDocList` + `GetStreamList`) |
+| GET | `/ui` (`/` buraya yönlenir) | Chat ekranı |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -7274,6 +7724,39 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 ### Prompt dosyaları
 
 `/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `terim-ayirici-prompt.md`, `planlayici-prompt.md` ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+
+---
+
+## Chat ekranı (/ui)
+
+Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
+
+- **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
+- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
+- **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
+  - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
+  - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
+  - **UI**: tarayıcıdan ölçülen `GET /apps` ve `POST /ask/stream` süreleri (ilk olaya kadar geçen süre dahil)
+  
+  Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
+
+### /ask/stream olay biçimi
+
+Yanıt `text/event-stream`'dir. Her olay `data: {json}` satırıdır:
+
+```
+data: {"type":"stage","stage":"plan","label":"Sorgu planı hazırlanıyor","at":1421}
+data: {"type":"call","kind":"llm","name":"planner","ms":1805,"ok":true,"request":{…},"response":{…},"at":3226}
+data: {"type":"call","kind":"endpoint","name":"compile_and_run","ms":42,"ok":true,"request":{…},"response":{…},"at":3270}
+data: {"type":"result","at":4449,"data":{"ok":true,"status":"answered", … /ask yanıtı …}}
+data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
+```
+
+`stage` değerleri: `rewrite`, `metadata`, `split`, `match`, `plan`, `query`, `summarize`. `at`, isteğin başından itibaren geçen milisaniyedir.
+
+> **Not:** Uygulama listesi servis kullanıcısının (`qlik.auth.userId`) görebildiği uygulamalardır. Kullanıcı bazlı yetki (section access) `IdentityResolver` değiştirildiğinde listeye de yansır. Arada bir reverse proxy varsa `/ask/stream` için yanıt tamponlamayı kapatın (nginx: `proxy_buffering off;`); servis zaten `X-Accel-Buffering: no` başlığını gönderir.
 
 ---
 
@@ -7668,7 +8151,7 @@ src/
 │   └── identity.ts       # Kimlik çözümleyici (şimdilik sabit servis kullanıcısı)
 ├── llm/                  # llm-client.ts (HTTP, openai/template biçimi), json-extract.ts
 ├── services/             # MetadataService, MatchService, QueryService, AssistantService (/ask akışı), ConversationStore
-├── api/                  # ToolsController (araç uçları), AssistantController (/ask), AdminController (health, cache)
+├── api/                  # ToolsController (araç uçları), AssistantController (/ask, /ask/stream, /apps), UiController (/ui), AdminController
 ├── common/               # ToolErrorFilter (ok:false yanıtları)
 └── config/               # app-config.ts (default.json + local.json + env)
 ```
@@ -7775,13 +8258,14 @@ export class AdminController {
 <<<<<<<<<< BUNDLE END: src/api/admin.controller.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/api/assistant.controller.ts >>>>>>>>>>
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import { ToolError } from '../core/util/errors';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { QLIK_GATEWAY, QlikGateway } from '../qlik/qlik-gateway';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { requireString, toBool, toInt } from '../core/util/coerce';
 import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
-import { AssistantService } from '../services/assistant.service';
+import { AskEvent, AskRequest, AssistantService } from '../services/assistant.service';
 
 /**
  * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
@@ -7793,13 +8277,20 @@ export class AssistantController {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
     private readonly assistant: AssistantService,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
   ) {}
 
-  @Post(['ask', 'tools/ask', 'apps/:appId/ask'])
-  @HttpCode(200)
-  async ask(@Body() body: Record<string, unknown>, @Req() req: Request) {
+  /** Erişilebilir stream ve uygulamalar: GET /apps */
+  @Get(['apps', 'tools/list_apps'])
+  async listApps(@Req() req: Request) {
+    const t0 = Date.now();
+    const list = await this.qlik.listApps(this.identity.resolve(req.headers));
+    return { ok: true, ...list, elapsedMs: Date.now() - t0 };
+  }
+
+  private parse(body: Record<string, unknown>, req: Request): AskRequest {
     const p: Record<string, unknown> = { ...(body ?? {}), ...(req.params?.appId ? { appId: req.params.appId } : {}) };
-    const res = await this.assistant.ask(this.identity.resolve(req.headers), {
+    return {
       appId: requireString(p.appId, 'appId'),
       question: requireString(p.question, 'question'),
       clarification: typeof p.clarification === 'string' && p.clarification.trim() ? p.clarification.trim() : undefined,
@@ -7808,7 +8299,41 @@ export class AssistantController {
       conversationId: typeof p.conversationId === 'string' ? p.conversationId : undefined,
       history: parseHistory(p.history),
       maxRows: p.maxRows !== undefined ? toInt(p.maxRows, 'maxRows', this.cfg.query.defaultRows, 1, this.cfg.query.maxRows) : undefined,
-    });
+    };
+  }
+
+  /**
+   * Aşamaları canlı yayınlayan sürüm (Server-Sent Events): POST /ask/stream
+   * Olaylar: {type:"stage"} {type:"call"} ve en sonda {type:"result", data:{ok:true,...}} veya {type:"error", error}
+   */
+  @Post(['ask/stream', 'tools/ask/stream'])
+  async askStream(@Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    const send = (e: Record<string, unknown>) => {
+      if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`);
+    };
+    const t0 = Date.now();
+    try {
+      const r = this.parse(body, req);
+      const out = await this.assistant.ask(this.identity.resolve(req.headers), r, (e: AskEvent) => send(e));
+      send({ type: 'result', at: Date.now() - t0, data: { ok: true, ...out } });
+    } catch (e) {
+      const te = e as { code?: string; message?: string; hint?: string; details?: unknown };
+      send({ type: 'error', at: Date.now() - t0, error: { code: te.code ?? 'INTERNAL', message: te.message ?? String(e), hint: te.hint, details: te.details } });
+    } finally {
+      res.end();
+    }
+  }
+
+  @Post(['ask', 'tools/ask', 'apps/:appId/ask'])
+  @HttpCode(200)
+  async ask(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    const res = await this.assistant.ask(this.identity.resolve(req.headers), this.parse(body, req));
     return { ok: true, ...res };
   }
 
@@ -7969,10 +8494,45 @@ export class ToolsController {
 
 <<<<<<<<<< BUNDLE END: src/api/tools.controller.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/api/ui.controller.ts >>>>>>>>>>
+import { Controller, Get, Header, Redirect } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/** Basit chat ekranı: GET /ui (public/chat.html). Göreli yollar kullandığı için globalPrefix ile de çalışır. */
+@Controller()
+export class UiController {
+  private html?: string;
+
+  private file(): string {
+    const candidates = [path.join(__dirname, '..', '..', 'public', 'chat.html'), path.join(process.cwd(), 'public', 'chat.html')];
+    const f = candidates.find((p) => fs.existsSync(p));
+    if (!f) throw new Error('public/chat.html bulunamadı');
+    return f;
+  }
+
+  @Get('ui')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  page() {
+    if (!this.html || process.env.NODE_ENV === 'development') this.html = fs.readFileSync(this.file(), 'utf8');
+    return this.html;
+  }
+
+  @Get()
+  @Redirect('ui', 302)
+  root() {
+    return undefined;
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/api/ui.controller.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/app.module.ts >>>>>>>>>>
 import { DynamicModule, Module } from '@nestjs/common';
 import { AdminController } from './api/admin.controller';
 import { AssistantController } from './api/assistant.controller';
+import { UiController } from './api/ui.controller';
 import { ToolsController } from './api/tools.controller';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { EnigmaGateway } from './qlik/enigma-gateway';
@@ -7991,7 +8551,7 @@ export class AppModule {
   static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient): DynamicModule {
     return {
       module: AppModule,
-      controllers: [ToolsController, AdminController, AssistantController],
+      controllers: [ToolsController, AdminController, AssistantController, UiController],
       providers: [
         { provide: APP_CONFIG, useValue: cfg },
         {
@@ -10716,6 +11276,8 @@ import {
   QlikContext,
   QlikGateway,
   TableRecord,
+  AppList,
+  AppListEntry,
 } from './qlik-gateway';
 
 const enigma = require('enigma.js');
@@ -11070,6 +11632,42 @@ export class EnigmaGateway implements QlikGateway {
     );
   }
 
+  async listApps(ctx: QlikContext): Promise<AppList> {
+    const session = this.createSession('engineData', ctx);
+    try {
+      const global = (await this.withTimeout(session.open(), 'Engine bağlantısı')) as any;
+      const docs: any[] = (await this.withTimeout(global.getDocList(), 'GetDocList')) ?? [];
+      let streams: Array<{ id: string; name: string }> = [];
+      try {
+        const sl: any[] = (await this.withTimeout(global.getStreamList(), 'GetStreamList')) ?? [];
+        streams = sl.map((s) => ({ id: String(s.qId), name: String(s.qName) }));
+      } catch {
+        // GetStreamList desteklenmiyorsa stream adları qMeta.stream'den alınır
+      }
+      const apps: AppListEntry[] = docs.map((d) => {
+        const st = d.qMeta?.stream;
+        if (st?.id && !streams.some((s) => s.id === st.id)) streams.push({ id: String(st.id), name: String(st.name ?? st.id) });
+        return {
+          id: String(d.qDocId),
+          title: String(d.qTitle || d.qDocName || d.qDocId),
+          streamId: st?.id ? String(st.id) : undefined,
+          streamName: st?.name ? String(st.name) : streams.find((s) => s.id === st?.id)?.name,
+          published: d.qMeta?.published === true || !!st?.id,
+          lastReloadTime: d.qLastReloadTime || undefined,
+        };
+      });
+      streams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+      apps.sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+      return { streams, apps };
+    } finally {
+      try {
+        await session.close();
+      } catch {
+        /* yoksay */
+      }
+    }
+  }
+
   async ping(ctx: QlikContext) {
     const session = this.createSession('engineData', ctx);
     try {
@@ -11155,6 +11753,8 @@ import {
   QlikContext,
   QlikGateway,
   TableRecord,
+  AppList,
+  AppListEntry,
 } from './qlik-gateway';
 
 interface MockApp {
@@ -11272,6 +11872,17 @@ export class MockGateway implements QlikGateway {
     };
   }
 
+  async listApps(): Promise<AppList> {
+    const streams = new Map<string, string>();
+    const apps: AppListEntry[] = Object.entries(this.apps).map(([id, a]) => {
+      const name = (a as MockApp & { stream?: string }).stream;
+      const sid = name ? `stream-${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : undefined;
+      if (sid && name) streams.set(sid, name);
+      return { id, title: a.title ?? id, streamId: sid, streamName: name, published: !!sid, lastReloadTime: a.lastReloadTime };
+    });
+    return { streams: [...streams].map(([id, name]) => ({ id, name })), apps };
+  }
+
   async ping() {
     return { ok: true, version: 'mock' };
   }
@@ -11309,6 +11920,20 @@ export interface AppInfo {
   title?: string;
   lastReloadTime?: string;
   modified?: string;
+}
+
+export interface AppListEntry {
+  id: string;
+  title: string;
+  streamId?: string;
+  streamName?: string;
+  published?: boolean;
+  lastReloadTime?: string;
+}
+
+export interface AppList {
+  streams: Array<{ id: string; name: string }>;
+  apps: AppListEntry[];
 }
 
 export interface TableRecord {
@@ -11365,6 +11990,8 @@ export interface QlikGateway {
   checkExpression(ctx: QlikContext, appId: string, expression: string): Promise<ExpressionCheck>;
   getFieldsFromExpression(ctx: QlikContext, appId: string, expression: string): Promise<string[]>;
   runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult>;
+  /** Kullanıcının erişebildiği stream ve uygulamalar (Global.GetDocList + GetStreamList) */
+  listApps(ctx: QlikContext): Promise<AppList>;
   /** Engine bağlantı testi */
   ping(ctx: QlikContext): Promise<{ ok: boolean; version?: string; error?: string }>;
   closeApp(appId?: string): Promise<void>;
@@ -11413,6 +12040,23 @@ export interface AskRequest {
   /** İstemci geçmişi kendisi tutuyorsa: [{role:'user'|'assistant', content}] (servisteki geçmişin yerine geçer) */
   history?: Array<{ role: string; content: string }>;
 }
+
+/** Canlı ilerleme olayları (POST /ask/stream ve chat ekranı için) */
+export type AskEvent =
+  | { type: 'stage'; stage: string; label: string; at: number }
+  | {
+      type: 'call';
+      kind: 'llm' | 'endpoint';
+      name: string;
+      ms: number;
+      ok: boolean;
+      request?: unknown;
+      response?: unknown;
+      error?: string;
+      at: number;
+    };
+
+export type AskEventHandler = (e: AskEvent) => void;
 
 export type AskStatus = 'answered' | 'clarify' | 'smalltalk' | 'out_of_scope';
 
@@ -11520,8 +12164,47 @@ export class AssistantService {
     return { ...rest, measures: (res.measures ?? []).map(({ expression, ...m }: Json) => (void expression, m)) };
   }
 
-  async ask(ctx: QlikContext, req: AskRequest) {
+  async ask(ctx: QlikContext, req: AskRequest, onEvent?: AskEventHandler) {
     const t0 = Date.now();
+    const emit = (e: Record<string, unknown>) => {
+      if (!onEvent) return;
+      try {
+        onEvent({ ...e, at: Date.now() - t0 } as AskEvent);
+      } catch {
+        /* dinleyici hatası akışı bozmasın */
+      }
+    };
+    const stage = (name: string, label: string) => emit({ type: 'stage', stage: name, label });
+    /** LLM çağrısı: süre + istek/yanıt olayı */
+    const llmCall = async (step: string, messages: ChatMessage[], opts: { json?: boolean }) => {
+      const ts = Date.now();
+      const request = {
+        step,
+        systemPromptChars: messages.filter((m) => m.role === 'system').reduce((n, m) => n + m.content.length, 0),
+        user: messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n'),
+      };
+      try {
+        const r = await this.llm.chat(messages, { step, ...opts });
+        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text });
+        return r;
+      } catch (e) {
+        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: false, request, error: (e as Error).message });
+        throw e;
+      }
+    };
+    /** İç servis çağrısı (get_metadata, match_values, compile_and_run): süre + istek/yanıt olayı */
+    const svcCall = async <T>(name: string, request: unknown, fn: () => Promise<T>, view: (r: T) => unknown): Promise<T> => {
+      const ts = Date.now();
+      try {
+        const r = await fn();
+        emit({ type: 'call', kind: 'endpoint', name, ms: Date.now() - ts, ok: true, request, response: view(r) });
+        return r;
+      } catch (e) {
+        const te = e as ToolError;
+        emit({ type: 'call', kind: 'endpoint', name, ms: Date.now() - ts, ok: false, request, error: `${te.code ?? 'ERROR'}: ${te.message}` });
+        throw e;
+      }
+    };
     const prompts = this.getPrompts();
     const conversationId = req.conversationId?.trim() || randomUUID();
     const timings: Record<string, number> = {};
@@ -11548,12 +12231,14 @@ export class AssistantService {
     const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
     if (history) {
       const tr = Date.now();
-      const rw = await this.llm.chat(
+      stage('rewrite', 'Soru önceki konuşmayla tamamlanıyor');
+      const rw = await llmCall(
+        'rewriter',
         [
           { role: 'system', content: fill(prompts.rewriter, { today: this.today() }) },
           { role: 'user', content: `ÖNCEKİ KONUŞMA:\n${history}\n\nYENİ MESAJ: ${message}` },
         ],
-        { step: 'rewriter', json: true },
+        { json: true },
       );
       const q = (rw.json as Json)?.question;
       if (typeof q === 'string' && q.trim()) question = q.trim();
@@ -11563,7 +12248,13 @@ export class AssistantService {
 
     // 1) metadata
     let t = Date.now();
-    const md = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples });
+    stage('metadata', 'Uygulamanın alanları okunuyor');
+    const md = await svcCall(
+      'get_metadata',
+      { appId: req.appId },
+      () => this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples }),
+      (m) => ({ appTitle: m.appTitle, lastReloadTime: m.lastReloadTime, fieldCount: m.fields.length, fields: m.fields.map((f) => `${f.name} (${f.role})`) }),
+    );
     const keys = this.cfg.assistant.plannerFieldKeys;
     const fieldsText = md.fields.map(compactLine).join('\n');
     const fieldsJson = JSON.stringify(
@@ -11573,12 +12264,14 @@ export class AssistantService {
 
     // 2) terim ayırıcı
     t = Date.now();
-    const splitRes = await this.llm.chat(
+    stage('split', 'Soru parçalarına ayrılıyor (ölçü, kırılım, değer, zaman)');
+    const splitRes = await llmCall(
+      'splitter',
       [
         { role: 'system', content: fill(prompts.splitter, { today: this.today(), 'metadata.fieldsText': fieldsText }) },
         { role: 'user', content: question },
       ],
-      { step: 'splitter', json: true },
+      { json: true },
     );
     const split = (splitRes.json ?? {}) as Json;
     trace.split = split;
@@ -11592,7 +12285,8 @@ export class AssistantService {
     const terms = AssistantService.toTerms(split.values);
     let match: Json[] = [];
     if (terms.length) {
-      const m = await this.matcher.matchValues(ctx, { appId: req.appId, terms });
+      stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
+      const m = await svcCall('match_values', { appId: req.appId, terms }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms }), (r) => r);
       match = m.results as unknown as Json[];
     }
     trace.match = match;
@@ -11611,12 +12305,14 @@ export class AssistantService {
         `MATCH: ${JSON.stringify(match)}`,
         `ÖNCEKİ HATA: ${lastError}`,
       ].join('\n');
-      const pr = await this.llm.chat(
+      stage('plan', i ? `Sorgu planı düzeltiliyor (deneme ${i + 1})` : 'Sorgu planı hazırlanıyor');
+      const pr = await llmCall(
+        'planner',
         [
           { role: 'system', content: plannerSystem },
           { role: 'user', content: user },
         ],
-        { step: 'planner', json: true },
+        { json: true },
       );
       const planner = (pr.json ?? {}) as Json;
       timings[`plannerMs${i ? `_${i + 1}` : ''}`] = Date.now() - t;
@@ -11639,7 +12335,13 @@ export class AssistantService {
       // 5) compile_and_run
       t = Date.now();
       try {
-        const result = (await this.query.compileAndRun(ctx, req.appId, planner.plan, { maxRows: req.maxRows })) as Json;
+        stage('query', "Qlik'te sorgu çalıştırılıyor");
+        const result = (await svcCall(
+          'compile_and_run',
+          { appId: req.appId, plan: planner.plan },
+          () => this.query.compileAndRun(ctx, req.appId, planner.plan, { maxRows: req.maxRows }),
+          (r) => r,
+        )) as Json;
         timings.queryMs = Date.now() - t;
         const out: Json = {
           plan: planner.plan,
@@ -11661,7 +12363,9 @@ export class AssistantService {
         const summarize = req.summarize ?? this.cfg.assistant.summarize;
         if (summarize) {
           t = Date.now();
-          const sr = await this.llm.chat(
+          stage('summarize', 'Cevap ve tablo hazırlanıyor');
+          const sr = await llmCall(
+            'summarizer',
             [
               { role: 'system', content: prompts.summarizer },
               {
@@ -11673,7 +12377,7 @@ export class AssistantService {
                 ].join('\n'),
               },
             ],
-            { step: 'summarizer' },
+            {},
           );
           out.answer = sr.text;
           timings.summarizerMs = Date.now() - t;
@@ -12616,6 +13320,40 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     }).expect(200);
     expect(r.body.resolvedQuestion).toBe('2025 olay sayısı');
     expect(llm.calls[0].messages[1].content).toContain('Kullanıcı: 2026 olay sayısı\nAsistan: 2026: **10**');
+    await app.close();
+  });
+
+  it('GET /apps, GET /ui ve POST /ask/stream (SSE: aşama, çağrı, sonuç)', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }] } }],
+      summarizer: ['**5**'],
+    });
+    const app = await makeApp(llm);
+    const a = await request(app.getHttpServer()).get('/apps').expect(200);
+    expect(a.body.streams.map((x: any) => x.name).sort()).toEqual(['Operasyon', 'Satış']);
+    expect(a.body.apps.find((x: any) => x.id === 'demo-olay')).toMatchObject({ streamName: 'Operasyon', title: 'Olay Yönetimi (Demo)' });
+    const ui = await request(app.getHttpServer()).get('/ui').expect(200);
+    expect(ui.headers['content-type']).toContain('text/html');
+    expect(ui.text).toContain('ask/stream');
+
+    const r = await request(app.getHttpServer()).post('/ask/stream').send({ appId: 'demo-olay', question: 'nolmit 2026 olay sayısı' }).buffer(true).parse((res, cb) => {
+      let d = ''; res.on('data', (c: Buffer) => (d += c.toString())); res.on('end', () => cb(null, d));
+    }).expect(200);
+    expect(r.headers['content-type']).toContain('text/event-stream');
+    const events = String(r.body).split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
+    expect(events.filter((e) => e.type === 'stage').map((e) => e.stage)).toEqual(['metadata', 'split', 'match', 'plan', 'query', 'summarize']);
+    const calls = events.filter((e) => e.type === 'call');
+    expect(calls.map((e) => `${e.kind}:${e.name}`)).toEqual(['endpoint:get_metadata', 'llm:splitter', 'endpoint:match_values', 'llm:planner', 'endpoint:compile_and_run', 'llm:summarizer']);
+    expect(calls.every((e) => typeof e.ms === 'number' && e.ok)).toBe(true);
+    const last = events[events.length - 1];
+    expect(last).toMatchObject({ type: 'result', data: { ok: true, status: 'answered', answer: '**5**' } });
+
+    const bad = await request(app.getHttpServer()).post('/ask/stream').send({ appId: 'demo-olay' }).buffer(true).parse((res, cb) => {
+      let d = ''; res.on('data', (c: Buffer) => (d += c.toString())); res.on('end', () => cb(null, d));
+    }).expect(200);
+    expect(String(bad.body)).toContain('"type":"error"');
+    expect(String(bad.body)).toContain('MISSING_PARAM');
     await app.close();
   });
 });
