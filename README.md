@@ -295,7 +295,19 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   Asistan (soru soruyor): Hangi Nolimit tarifesi? Seçenekler: Nolimit 20GB Faturalı Tarife, Nolimit Gençlik Paketi
   YENİ MESAJ: gençlik
   ```
-  → `"Nolimit Gençlik Paketi tarifesinin 2026 talep sayısı"`. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
+  → `"Nolimit Gençlik Paketi tarifesinin 2026 talep sayısı"`.
+- Her tur için yeniden yazıcıya şunlar da gider: o turda `match_values` ile bulunan **gerçek değerler** (`"nolmit" → Takim = Nolimit`; sonraki sorularda yazım hatalı hali değil gerçek değer kullanılır) ve kullanıcıya gösterilen **veri tablosu** (ilk 20 satır, `assistant.historyRows`):
+  ```
+  #1 Kullanıcı: 2025'te en çok izin kullanan 3 personel
+  Asistan: 2025'te en çok izin kullanan Şule Doğan (22,5 gün).
+  Veri (35 satırdan ilk 3):
+  | Çalışan | İzin Günü |
+  | Şule Doğan | 22.5 |
+  | Emre Aydın | 18 |
+  | Çağrı Kurt | 18 |
+  YENİ MESAJ: bu çalışanların takımları ne?
+  ```
+  → `"Şule Doğan, Emre Aydın ve Çağrı Kurt çalışanlarının takımları"`. Tabloya işaret eden sorular ("bunlar", "ilk 3'ü", "en yüksek olan") az sayıda satırda değerler yazılarak, çok satırda tabloyu üreten sorunun koşulları korunarak tamamlanır. Yeni kırılım ekleme, filtreleme ve sıralama istekleri önceki soruya eklenir. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
@@ -390,9 +402,28 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "compare": { "shift": { "unit": "year", "n": 1 } },                            // timeCompare
   "ratio":   { "kind": "share", "of": 0, "excludeFilterFields": [] },            // ratio
   "nested":  { "inner": { "field": "…", "agg": "sum", "by": ["…"] },            // nested
-               "outerAgg": "avg", "condition": { "op": ">", "value": 1 } }
+               "outerAgg": "avg", "condition": { "op": ">", "value": 1 } },
+  "check":   { "kind": "compare", "op": ">", "subject": "Nolimit", "measureIndex": 0 } // evet/hayır, kıyaslama
 }
 ```
+
+### Evet/hayır ve kıyaslama (`check` → `verdict`)
+
+Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal tiplerle (kpi, grouped, timeCompare) çekilir, `check` alanı da kararın **servis tarafında deterministik** hesaplanmasını sağlar. LLM sayı karşılaştırmaz, yalnızca `verdict`'i cümleye döker. Bu yaklaşım yeni bir derleme yolu eklemediği için her mevcut tiple birlikte çalışır ve "hangisi büyük" hatasına yer bırakmaz.
+
+| Soru | Plan | `verdict` |
+|---|---|---|
+| "2026'da 1000'den fazla olay var mı?" | kpi + `check: {kind:"threshold", op:">", value:1000}` | `answer: yes/no`, değer ve eşik |
+| "Nolimit'te kritik olay var mı?" | kpi + `check: {kind:"threshold", op:">", value:0}` | sonuç boşsa değer 0 kabul edilir → `no` |
+| "Takımların hepsi 50'yi geçti mi?" | grouped + threshold | satır bazında `pass`; hepsi → `yes`, bazısı → `partial` |
+| "Nolimit'in talebi Faturalama'dan fazla mı?" | grouped (Takim) + `filters: Takim in [Nolimit, Faturalama]` + `check: {kind:"compare", op:">", subject:"Nolimit"}` | özne, diğerleri, `diff`, `pct`, sıralama |
+| "Bu yıl izin geçen yıldan az mı?" | kpi + `compare.shift` + `check: {kind:"compare", op:"<"}` | güncel ve önceki dönem |
+
+`answer`: `yes` / `no` / `partial` / `unknown` (`reason` ile). `check.kind: ""` ise karar üretilmez.
+
+### Sadece boyut (ölçüsüz) sorgular
+
+"Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT [ilk boyut])`. Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
 
 | `time.type` | Anlamı | Ek alanlar |
 |---|---|---|
@@ -651,7 +682,7 @@ Structured output şeması:
 
 ### Planlayıcı LLM, sistem istemi (örnek)
 
-> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 12 örnek. Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
+> Ayrıntılı ve güncel sürüm: [`planlayici-prompt.md`](planlayici-prompt.md) (repo kökünde, bundle dışında): match_values bağlantısı, clarify kararı, null içermeyen şema ve doğrulanmış 16 örnek. Aşağıdaki kısa sürüm yalnızca genel fikir içindir.
 
 ```
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
@@ -676,12 +707,12 @@ Eşleşen değerler:
 
 Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`, `boolean`, `object`, `array[string]`, `array[number]`, `array[object]` kullanır; `null`, birleşik tip, `anyOf` ve `$ref` yoktur. İzin verilen değerler `description` içinde yazılıdır (aracınız `enum` destekliyorsa ekleyebilirsiniz).
 
-**Boş değer kuralı:** Kullanılmayan bir blok "boş" haliyle gönderilir: metin `""`, sayı `0`, dizi `[]`. Servis bunları "verilmedi" sayar: `time.type: ""` → zaman yok, `topN: 0` → sınır yok, `sort.direction: ""` → varsayılan sıralama, `compare` içindeki tüm alanlar boşsa → karşılaştırma yok, `ratio.kind: ""` → oran yok, `nested.inner.field: ""` → nested yok, `field: ""` olan measure/dimension/filter satırları atlanır. Sayısal alanlara metin olarak gelen filtre değerleri (`"2026"`) sayı olarak derlenir.
+**Boş değer kuralı:** Kullanılmayan bir blok "boş" haliyle gönderilir: metin `""`, sayı `0`, dizi `[]`. Servis bunları "verilmedi" sayar: `time.type: ""` → zaman yok, `topN: 0` → sınır yok, `sort.direction: ""` → varsayılan sıralama, `compare` içindeki tüm alanlar boşsa → karşılaştırma yok, `ratio.kind: ""` → oran yok, `nested.inner.field: ""` → nested yok, `check.kind: ""` → karar yok, `field: ""` olan measure/dimension/filter satırları atlanır. Sayısal alanlara metin olarak gelen filtre değerleri (`"2026"`) sayı olarak derlenir.
 
 ```json
 {
   "type": "object",
-  "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested"],
+  "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested", "check"],
   "properties": {
     "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
     "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
@@ -692,7 +723,8 @@ Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`
     "topN": {"type": "integer", "description": "yoksa 0"},
     "compare": {"type": "object", "properties": {"shift": {"type": "object", "properties": {"unit": {"type": "string", "description": "year|month; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}}, "required": ["unit", "n"]}, "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]}, "outputs": {"type": "array", "items": {"type": "string"}, "description": "current|previous|diff|pct; boşsa hepsi"}}, "required": ["shift", "time", "outputs"]},
     "ratio": {"type": "object", "properties": {"kind": {"type": "string", "description": "share|divide; oran yoksa \"\""}, "of": {"type": "integer"}, "numerator": {"type": "integer"}, "denominator": {"type": "integer"}, "excludeFilterFields": {"type": "array", "items": {"type": "string"}}, "keepParts": {"type": "boolean"}}, "required": ["kind", "of", "numerator", "denominator", "excludeFilterFields", "keepParts"]},
-    "nested": {"type": "object", "properties": {"inner": {"type": "object", "properties": {"field": {"type": "string", "description": "nested yoksa \"\""}, "agg": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}}}, "required": ["field", "agg", "by"]}, "outerAgg": {"type": "string", "description": "sum|avg|min|max|count; yoksa \"\""}, "condition": {"type": "object", "properties": {"op": {"type": "string", "description": "> | >= | < | <= | = | !="}, "value": {"type": "number"}}, "required": ["op", "value"]}, "result": {"type": "object", "properties": {"field": {"type": "string", "description": "yoksa \"\""}, "agg": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg"]}}, "required": ["inner", "outerAgg", "condition", "result"]}
+    "nested": {"type": "object", "properties": {"inner": {"type": "object", "properties": {"field": {"type": "string", "description": "nested yoksa \"\""}, "agg": {"type": "string"}, "by": {"type": "array", "items": {"type": "string"}}}, "required": ["field", "agg", "by"]}, "outerAgg": {"type": "string", "description": "sum|avg|min|max|count; yoksa \"\""}, "condition": {"type": "object", "properties": {"op": {"type": "string", "description": "> | >= | < | <= | = | !="}, "value": {"type": "number"}}, "required": ["op", "value"]}, "result": {"type": "object", "properties": {"field": {"type": "string", "description": "yoksa \"\""}, "agg": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg"]}}, "required": ["inner", "outerAgg", "condition", "result"]},
+    "check": {"type": "object", "properties": {"kind": {"type": "string", "description": "threshold|compare; yoksa \"\""}, "measureIndex": {"type": "integer"}, "op": {"type": "string", "description": ">|>=|<|<=|=|!=; yoksa \"\""}, "value": {"type": "number", "description": "yoksa 0"}, "subject": {"type": "string", "description": "compare öznesi (gerçek değer); yoksa \"\""}}, "required": ["kind", "measureIndex", "op", "value", "subject"]}
   }
 }
 ```
@@ -701,7 +733,7 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 
 ### Özetleyici LLM, ipuçları
 
-> Ayrıntılı ve güncel sürüm: [`ozetleyici-prompt.md`](ozetleyici-prompt.md) (repo kökünde, bundle dışında): sonucu kısa bir cevap ve Türkçe biçimli Markdown tablo olarak gösteren prompt ve 5 örnek.
+> Ayrıntılı ve güncel sürüm: [`ozetleyici-prompt.md`](ozetleyici-prompt.md) (repo kökünde, bundle dışında): sonucu kısa bir cevap ve Türkçe biçimli Markdown tablo olarak gösteren prompt ve 7 örnek (evet/hayır ve liste dahil).
 
 - `rows`, `grandTotals` ve `truncated` değerlerini kullanarak cevap ver. Sayıları yuvarla ve binlik ayraç kullan.
 - `fuzzy` eşleşme olduysa belirt: *"'arcelk' için Arçelik kullanıldı."*
