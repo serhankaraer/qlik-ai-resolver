@@ -51,10 +51,12 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
    fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
    negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
+   empty = "takımı boş olan", "kanalı girilmemiş", "atanmamış" → alanın BOŞ (NULL) olduğu kayıtlar: text "boş" (kullanıcının kelimesi), fieldHint = boş olan alan, empty true; "dolu olan" / "boş olmayan" → empty true + negate true. Değer aranmaz.
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
    "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
+   AÇIK UÇLU: "Mart 2026'dan beri / itibaren" → range from "2026-03-01", to "". "Haziran 2026 sonuna kadar" → range from "", to "2026-06-30". "15 Mart'tan önce" → to bir önceki gün ("2026-03-14"); "15 Mart'tan sonra" → from ertesi gün.
 5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct ("" ise alanın varsayılanı). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
@@ -65,11 +67,11 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
 
 ## sets[]  (s cümleleri)
-{"id","text","field","fieldWord","rule","measure","op","value","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
+{"id","text","field","fieldWord","rule","measure","op","value","value2","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
 - field = kümenin varlık alanı ("çalışanlar" → CalisanNo, "takımlar" → Takim, "bölgeler" → Bolge). fieldWord = kullanıcının kelimesi.
 - rule:
   * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
-  * "condition": "m1 > 10" → measure "m1", op ">", value 10.
+  * "condition": "m1 > 10" → measure "m1", op ">", value 10. "m1 10 ile 20 arasında" → op "between", value 10, value2 20 (sınırlar dahil). Diğer kurallarda value2 0.
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
   * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
@@ -87,7 +89,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 {"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
 - show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
-- from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]).
+- from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
 - sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
 
@@ -114,6 +116,9 @@ CÜMLELER: m1 "düşük öncelikli talep sayısı", m2 "yüksek öncelikli talep
 
 CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar", s3 "s1'de olup s2'de olmayan çalışanlar", r "s3'teki çalışanlar"
 {"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: s1 "2026 yılında kritik öncelikli olayı olan takımlar", r "s1'de olmayan takımlar"
+{"measures":[],"sets":[{"id":"s1","text":"2026 yılında kritik öncelikli olayı olan takımlar","field":"Takim","fieldWord":"takımlar","rule":"filter","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"öncelikli","fieldHint":"Oncelik","negate":false,"family":false,"empty":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"takımlar","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
 {"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
@@ -230,6 +235,10 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
                 },
                 "family": {
                   "type": "boolean"
+                },
+                "empty": {
+                  "type": "boolean",
+                  "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
                 }
               },
               "required": [
@@ -238,7 +247,8 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
                 "fieldWord",
                 "fieldHint",
                 "negate",
-                "family"
+                "family",
+                "empty"
               ]
             }
           }
@@ -285,6 +295,10 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           "value": {
             "type": "number"
           },
+          "value2": {
+            "type": "number",
+            "description": "op 'between' için üst sınır; yoksa 0"
+          },
           "right": {
             "type": "string"
           },
@@ -329,6 +343,10 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
                 },
                 "family": {
                   "type": "boolean"
+                },
+                "empty": {
+                  "type": "boolean",
+                  "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
                 }
               },
               "required": [
@@ -337,7 +355,8 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
                 "fieldWord",
                 "fieldHint",
                 "negate",
-                "family"
+                "family",
+                "empty"
               ]
             }
           },
@@ -418,6 +437,7 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           "measure",
           "op",
           "value",
+          "value2",
           "right",
           "topN",
           "direction",
@@ -518,6 +538,10 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
               },
               "family": {
                 "type": "boolean"
+              },
+              "empty": {
+                "type": "boolean",
+                "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
               }
             },
             "required": [
@@ -526,7 +550,8 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
               "fieldWord",
               "fieldHint",
               "negate",
-              "family"
+              "family",
+              "empty"
             ]
           }
         },

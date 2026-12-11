@@ -107,6 +107,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
    - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
      Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
+   - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
@@ -125,6 +126,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - "son 12 ay"                                    → {"type":"R12"}
    - "Mart 2025", "2025 Mart'ında"                  → {"type":"month","year":2025,"month":3}
    - "1-15 Ocak 2026", "01.01.2026 ile 15.01.2026"  → {"type":"range","from":"2026-01-01","to":"2026-01-15"}
+   - "Mart 2026'dan beri / itibaren" → {"type":"range","from":"2026-03-01","to":""} · "Haziran 2026 sonuna kadar" → {"type":"range","from":"","to":"2026-06-30"} · "15 Mart'tan önce" → to bir önceki gün
    - Yıl verilmemiş ay adı ("Mart'ta") → bugünün yılını kullan.
    - field: Zamanın hangi tarihe göre olduğunu belirten bir kelime varsa ("açılan", "kapatılan", "çözülen") onu ALAN EŞLEME kuralıyla role=date bir AlanAdı'na çevir; kelime yoksa veya hiçbir tarih alanı uymuyorsa "".
    - Zaman ifadesi yoksa time.type = "" (diğer alanlar "" / 0).

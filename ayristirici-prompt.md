@@ -89,6 +89,10 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
    - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
    - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
+f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 10 ile 20 arasında olan çalışanlar" (iki sayı da cümlede).
+f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
+f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
+f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -135,6 +139,9 @@ S: "2026'da en çok olay açılan 3 takımın çalışanlarının izin günü to
 
 S: "2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2025 yılında hastalık izni kullanan çalışanlar"},{"id":"s2","kind":"set","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar"},{"id":"s3","kind":"set","text":"s1'de olup s2'de olmayan çalışanlar"},{"id":"r","kind":"result","text":"s3'teki çalışanlar"}]}
+
+S: "2026'da hiç kritik olayı olmayan takımlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında kritik öncelikli olayı olan takımlar"},{"id":"r","kind":"result","text":"s1'de olmayan takımlar"}]}
 
 S: "Nolimit takımının 2026 olay sayısı"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olay sayısı"},{"id":"r","kind":"result","text":"Nolimit takımı için 2026 yılında m1"}]}

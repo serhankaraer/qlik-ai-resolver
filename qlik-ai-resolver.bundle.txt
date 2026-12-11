@@ -328,6 +328,10 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
    - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
    - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
+f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 10 ile 20 arasında olan çalışanlar" (iki sayı da cümlede).
+f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
+f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
+f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -374,6 +378,9 @@ S: "2026'da en çok olay açılan 3 takımın çalışanlarının izin günü to
 
 S: "2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2025 yılında hastalık izni kullanan çalışanlar"},{"id":"s2","kind":"set","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar"},{"id":"s3","kind":"set","text":"s1'de olup s2'de olmayan çalışanlar"},{"id":"r","kind":"result","text":"s3'teki çalışanlar"}]}
+
+S: "2026'da hiç kritik olayı olmayan takımlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında kritik öncelikli olayı olan takımlar"},{"id":"r","kind":"result","text":"s1'de olmayan takımlar"}]}
 
 S: "Nolimit takımının 2026 olay sayısı"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olay sayısı"},{"id":"r","kind":"result","text":"Nolimit takımı için 2026 yılında m1"}]}
@@ -596,6 +603,7 @@ steps ve filterFrom çok adımlı değilse [].
    - matched / fuzzy → {"field": matches[0].field, "op": "in", "values": [matches[0].value]}
    - aynı alanda birden fazla terim → tek filtrede birleştir: "values": ["Nolimit","Faturalama"]
    - negate = true → op "not_in"
+   - SPLIT.values'ta text "boş" / "girilmemiş" / "atanmamış" (MATCH'te yoktur) → {"field": fieldHint, "op": "empty", "values": []}; negate true ise "not_empty". Ölçü bir kayıt sayımı (ör. TalepNo countDistinct) olmalı.
    - MATCH'te "literal" varsa ("tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var) → action = "clarify", question: "'<term>' iki şekilde anlaşılabiliyor: veride '<literal.value>' diye bir kayıt var, içinde '<quantifier.core>' geçen değerler de var. Hangisini kastettiniz?", options = [literal.value, "İçinde '<quantifier.core>' geçenlerin tümü"].
    - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural).
    - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
@@ -879,6 +887,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
    - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
      Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
+   - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
@@ -897,6 +906,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - "son 12 ay"                                    → {"type":"R12"}
    - "Mart 2025", "2025 Mart'ında"                  → {"type":"month","year":2025,"month":3}
    - "1-15 Ocak 2026", "01.01.2026 ile 15.01.2026"  → {"type":"range","from":"2026-01-01","to":"2026-01-15"}
+   - "Mart 2026'dan beri / itibaren" → {"type":"range","from":"2026-03-01","to":""} · "Haziran 2026 sonuna kadar" → {"type":"range","from":"","to":"2026-06-30"} · "15 Mart'tan önce" → to bir önceki gün
    - Yıl verilmemiş ay adı ("Mart'ta") → bugünün yılını kullan.
    - field: Zamanın hangi tarihe göre olduğunu belirten bir kelime varsa ("açılan", "kapatılan", "çözülen") onu ALAN EŞLEME kuralıyla role=date bir AlanAdı'na çevir; kelime yoksa veya hiçbir tarih alanı uymuyorsa "".
    - Zaman ifadesi yoksa time.type = "" (diğer alanlar "" / 0).
@@ -1175,10 +1185,12 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
    fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
    negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
+   empty = "takımı boş olan", "kanalı girilmemiş", "atanmamış" → alanın BOŞ (NULL) olduğu kayıtlar: text "boş" (kullanıcının kelimesi), fieldHint = boş olan alan, empty true; "dolu olan" / "boş olmayan" → empty true + negate true. Değer aranmaz.
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
    "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
+   AÇIK UÇLU: "Mart 2026'dan beri / itibaren" → range from "2026-03-01", to "". "Haziran 2026 sonuna kadar" → range from "", to "2026-06-30". "15 Mart'tan önce" → to bir önceki gün ("2026-03-14"); "15 Mart'tan sonra" → from ertesi gün.
 5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct ("" ise alanın varsayılanı). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
@@ -1189,11 +1201,11 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
 
 ## sets[]  (s cümleleri)
-{"id","text","field","fieldWord","rule","measure","op","value","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
+{"id","text","field","fieldWord","rule","measure","op","value","value2","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
 - field = kümenin varlık alanı ("çalışanlar" → CalisanNo, "takımlar" → Takim, "bölgeler" → Bolge). fieldWord = kullanıcının kelimesi.
 - rule:
   * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
-  * "condition": "m1 > 10" → measure "m1", op ">", value 10.
+  * "condition": "m1 > 10" → measure "m1", op ">", value 10. "m1 10 ile 20 arasında" → op "between", value 10, value2 20 (sınırlar dahil). Diğer kurallarda value2 0.
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
   * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
@@ -1211,7 +1223,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 {"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
 - show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
-- from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]).
+- from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
 - sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
 
@@ -1238,6 +1250,9 @@ CÜMLELER: m1 "düşük öncelikli talep sayısı", m2 "yüksek öncelikli talep
 
 CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar", s3 "s1'de olup s2'de olmayan çalışanlar", r "s3'teki çalışanlar"
 {"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: s1 "2026 yılında kritik öncelikli olayı olan takımlar", r "s1'de olmayan takımlar"
+{"measures":[],"sets":[{"id":"s1","text":"2026 yılında kritik öncelikli olayı olan takımlar","field":"Takim","fieldWord":"takımlar","rule":"filter","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"öncelikli","fieldHint":"Oncelik","negate":false,"family":false,"empty":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"takımlar","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
 {"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
@@ -1739,7 +1754,7 @@ CMD ["node", "dist/main.js"]
                 "$text"
               ],
               "qComment": "label=Segment; syn=müşteri segmenti; role=dimension",
-              "qnTotalDistinctValues": 4,
+              "qnTotalDistinctValues": 5,
               "qnRows": 5000
             }
           ]
@@ -1758,7 +1773,8 @@ CMD ["node", "dist/main.js"]
           "Kurumsal Altın",
           "Kurumsal Gümüş",
           "Bireysel",
-          "Kamu"
+          "Kamu",
+          "Bayi Kurumsal"
         ]
       }
     }
@@ -8293,6 +8309,13 @@ Yanıttaki anahtarlar:
 - Yalnızca birebir kayıt varsa onu, yalnızca aile varsa `like` filtresini kullanır (yapılandırıcı `family` işaretlemese de).
 - "içeren / içinde … geçen / ile başlayan" açıkça içerme demektir, birebir kayıt aranmaz. Seçenekten birebir yazılan kayıt (`Tüm Mobil`) kaydın kendisi sayılır; böylece netleştirme döngüye girmez.
 - Mock uygulama `demo-kanal` bu durumu içerir (Kanal: Mobil Bireysel/Kurumsal/Ticari + Tüm Mobil; Segment: Kurumsal Altın/Gümüş).
+- **"X ile başlayan" / "X ile biten"** → `like 'X*'` / `like '*X'` (aileden yalnızca baştan/sondan uyanlar).
+
+**Diğer filtre kalıpları** (bkz. "Bağlam ve filtre kelimeleri" listesi):
+- **Boş (NULL) / dolu:** `filters: [{field, op: "empty"}]` / `"not_empty"`. Qlik'te NULL seçilemediği için boş olanlar kayıt anahtarı üzerinden bulunur: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`; dolu `[Takim]={"*"}`. Anahtar: plandaki ilk anahtar sayımı ölçüsü (ör. TalepNo countDistinct) ya da ölçü tablosunun anahtar alanı; yoksa `NOT_SUPPORTED_YET / EMPTY_NEEDS_KEY`. v2'de değer `empty: true` ("takımı boş olan"), v1'de "boş" terimi aranmaz, planlayıcı `empty` filtresi yazar.
+- **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
+- **Açık uçlu dönem:** `time: {type: "range", from}` ("-den beri") ya da `{type: "range", to}` ("-e kadar"); "-den önce/sonra" bir gün kaydırılır.
+- **Hiç … olmayan:** v2'de "s1: … olan takımlar" + "r: s1'de olmayan takımlar" → `[Takim]-=P({…} [Takim])` (E() karşılığı).
 
 `status` alanının değerleri:
 
@@ -9962,6 +9985,28 @@ export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
 };
 
 export class PlanCompiler {
+  /** 'empty' (boş/NULL) filtresinde sayılacak kayıt anahtarı: planın ilk anahtar sayımı ölçüsü ya da ölçü tablosunun anahtarı */
+  emptyAnchor?: string;
+
+  useAnchorFrom(plan: { measures?: Array<{ field: string; agg?: string }>; steps?: Array<{ measure?: { field: string; agg?: string } }> }): void {
+    const ms = [...(plan.measures ?? []), ...(plan.steps ?? []).map((s) => s.measure).filter((m): m is { field: string; agg?: string } => !!m)];
+    const all = [...this.byName.values()];
+    for (const m of ms) {
+      const f = this.byName.get(m.field);
+      if (f && (m.agg === 'countDistinct' || m.agg === 'count' || f.role === 'key')) {
+        this.emptyAnchor = f.name;
+        return;
+      }
+    }
+    for (const m of ms) {
+      const f = this.byName.get(m.field);
+      const k = f && all.find((x) => x.role === 'key' && x.tables.length === 1 && f.tables.includes(x.tables[0]));
+      if (k) {
+        this.emptyAnchor = k.name;
+        return;
+      }
+    }
+  }
   private readonly byName = new Map<string, FieldMeta>();
   private readonly byNorm = new Map<string, FieldMeta>();
 
@@ -10043,6 +10088,11 @@ export class PlanCompiler {
         const [a, b] = vals;
         return { set: `{${quoteSearch(`>=${this.compareValue(f, a)}<=${this.compareValue(f, b)}`)}}`, negative: false };
       }
+      case 'not_empty':
+        return { set: '{"*"}', negative: false };
+      case 'empty':
+        // buildSet anahtar alana taşır (NULL doğrudan seçilemez)
+        return { set: '', negative: false };
       case 'like': {
         const parts = vals.map((v) => {
           const s = String(v);
@@ -10166,6 +10216,16 @@ export class PlanCompiler {
       if (opts.excludeFields?.has(f.name)) return;
       if (f.role === 'key') warn(`filters[${i}]: '${f.name}' bir anahtar alan; filtre beklenmedik sonuç verebilir.`);
       if (opts.timeOffset && f.role === 'date') warn(`filters[${i}]: '${f.name}' tarih filtresi karşılaştırma döneminde kaydırılmaz; dönemi plan.time ile verin.`);
+      if (flt.op === 'empty') {
+        // Qlik'te NULL seçilemez: boş olan satırlar = alanın herhangi bir değeriyle ilişkili OLMAYAN anahtarlar
+        const key = this.emptyAnchor;
+        if (!key) {
+          throw new ToolError('NOT_SUPPORTED_YET', `'${f.label}' boş olan kayıtlar için sayılacak bir kayıt anahtarı (ör. TalepNo) gerekli; ölçü bir anahtar sayımı değil.`, { field: f.name }, undefined, 'EMPTY_NEEDS_KEY');
+        }
+        used.add(key);
+        push(pos, key, `E({1<${bracket(f.name)}={"*"}>} ${bracket(key)})`);
+        return;
+      }
       const { set, negative } = this.filterSet(f, flt);
       push(negative ? neg : pos, f.name, set);
     });
@@ -10303,6 +10363,7 @@ export class PlanCompiler {
   }
 
   compile(plan: ParsedPlanInput, extra: ExtraSet[] = []): CompiledPlan {
+    if (!this.emptyAnchor) this.useAnchorFrom(plan as never);
     const warnings: string[] = [];
     const used = new Set<string>();
     const declared = new Set<QueryType>(Array.isArray(plan.queryType) ? plan.queryType : plan.queryType ? [plan.queryType] : []);
@@ -10615,6 +10676,8 @@ const OP_ALIASES: Record<string, FilterOp> = {
   '<': '<', lt: '<', '<=': '<=', lte: '<=', le: '<=',
   between: 'between', range: 'between',
   like: 'like', contains: 'like', search: 'like',
+  empty: 'empty', is_null: 'empty', null: 'empty', bos: 'empty', 'boş': 'empty',
+  not_empty: 'not_empty', not_null: 'not_empty', dolu: 'not_empty',
 };
 
 const AGG_ALIASES: Record<string, Aggregation> = {
@@ -10625,7 +10688,7 @@ const AGG_ALIASES: Record<string, Aggregation> = {
 
 const GRAINS: TimeGrain[] = ['year', 'quarter', 'month', 'week', 'day'];
 const SORT_ON = ['value', 'previous', 'diff', 'pct', 'ratio'] as const;
-const COND_OPS = ['>', '>=', '<', '<=', '=', '!='] as const;
+const COND_OPS = ['>', '>=', '<', '<=', '=', '!=', 'between'] as const;
 
 const TIME_TYPES: TimeType[] = ['YTD', 'QTD', 'MTD', 'CY', 'PY', 'PYTD', 'PM', 'last_n', 'R12', 'year', 'month', 'range'];
 
@@ -10830,6 +10893,11 @@ function parseSteps(v: unknown): PlanStep[] {
         const value = Number(c.value ?? 0);
         if (!Number.isFinite(value)) throw new ToolError('INVALID_PLAN', `${ctx}.condition.value sayı olmalı.`);
         condition = { op: c.op, value };
+        if (c.op === 'between') {
+          const v2 = Number(c.value2);
+          if (!Number.isFinite(v2) || v2 < value) throw new ToolError('INVALID_PLAN', `${ctx}.condition: between için value ≤ value2 gerekli.`);
+          condition.value2 = v2;
+        }
         const right = str(c.right);
         if (right) condition.right = right;
         const g = toObject<any>(c.group, `${ctx}.condition.group`);
@@ -10863,11 +10931,12 @@ function parseFilters(v: unknown, ctx: string): PlanFilter[] {
     }
     const opKey = String(f.op ?? 'in').toLowerCase().trim();
     const op = OP_ALIASES[opKey];
-    if (!op) throw new ToolError('INVALID_PLAN', `${ctx}[${i}].op geçersiz: '${f.op}'. İzin verilenler: in, not_in, >, >=, <, <=, between, like`);
+    if (!op) throw new ToolError('INVALID_PLAN', `${ctx}[${i}].op geçersiz: '${f.op}'. İzin verilenler: in, not_in, >, >=, <, <=, between, like, empty, not_empty`);
     let values = f.values ?? f.value;
     values = tryParseJson(values);
     if (!Array.isArray(values)) values = values === undefined || values === null ? [] : [values];
     values = (values as unknown[]).filter((x) => !isBlank(x));
+    if (op === 'empty' || op === 'not_empty') return { field: String(f.field), op, values: [] };
     if (!values.length) throw new ToolError('INVALID_PLAN', `${ctx}[${i}] (${f.field}) için en az bir değer gerekli.`);
     if (op === 'between' && values.length !== 2) {
       throw new ToolError('INVALID_PLAN', `${ctx}[${i}] between için tam 2 değer gerekli: [alt, üst].`);
@@ -10999,7 +11068,11 @@ export type FilterOp =
   | '<'
   | '<='
   | 'between'
-  | 'like';
+  | 'like'
+  /** Alan boş (NULL): satır, alanın hiçbir değeriyle ilişkili değil → [Anahtar]=E({<[F]={"*"}>} [Anahtar]) */
+  | 'empty'
+  /** Alan dolu: [F]={"*"} */
+  | 'not_empty';
 
 export interface PlanMeasure {
   field: string;
@@ -11178,7 +11251,8 @@ export interface PlanStep {
    * value: sabit eşik · right: başka bir isimli ölçü (m1 > m2) ·
    * group: grup içi kıyas (m1 > kendi takımının ortalaması): {field: grup alanı, agg: avg|max|min|sum}
    */
-  condition?: { op: CheckOp; value: number; right?: string; group?: { field: string; agg: Aggregation } };
+  /** op 'between': value ≤ ölçü ≤ value2 ("10 ile 20 arasında") */
+  condition?: { op: CheckOp | 'between'; value: number; value2?: number; right?: string; group?: { field: string; agg: Aggregation } };
   topN?: number;
   /** topN yönü: desc (en çok, varsayılan) / asc (en az) */
   direction?: 'asc' | 'desc';
@@ -11502,6 +11576,10 @@ export class StepBuilder {
   /** Koşulun sağ tarafı: sabit, başka ölçü; grup içi kıyas için undefined (values modunda ayrı kurulur) */
   condition(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
     if (!st.condition || st.condition.group) return undefined;
+    if (st.condition.op === 'between') {
+      const L = this.measureExpr(st, set, extra);
+      return `(${L} >= ${st.condition.value} and ${L} <= ${st.condition.value2 ?? st.condition.value})`;
+    }
     const op = st.condition.op === '!=' ? '<>' : st.condition.op;
     const right = st.condition.right ? this.refExpr(st, st.condition.right, extra) : String(st.condition.value);
     return `${this.measureExpr(st, set, extra)} ${op} ${right}`;
@@ -12728,6 +12806,7 @@ export function describeTime(t: STime): string {
 
 /** Filtreyi okunur yazar: "Talep Kanalı: Mobil" / "Takım: hariç Turbo" */
 export function describeFilter(f: PlanFilter, label: (field: string) => string): string {
+  if (f.op === 'empty' || f.op === 'not_empty') return `${label(f.field)}: ${f.op === 'empty' ? 'boş' : 'dolu'}`;
   const vals = (f.values ?? []).map(String).join(', ');
   return `${label(f.field)}: ${f.op === 'not_in' ? 'hariç ' : f.op === 'like' ? 'içeren ' : ''}${vals}`;
 }
@@ -12778,6 +12857,7 @@ export function collectTerms(st: Structure): { terms: Array<{ text: string; vari
   const refs: Array<TermRef & { term: number }> = [];
   const push = (owner: string, list: SValue[]) =>
     list.forEach((v, index) => {
+      if (v.empty) return; // boş/dolu filtresi: değer aranmaz (buildPlan ekler)
       const key = `${normalize(v.text)}|${v.fieldHint}|${v.fieldWord}`;
       let k = keyIdx.get(key);
       if (k === undefined) {
@@ -12834,6 +12914,15 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     else list.push(f);
     filters.set(owner, list);
   };
+  // boş (NULL) / dolu filtreleri: değer eşlemesi yok, alan fieldHint
+  const owners: Array<[string, SValue[]]> = [...st.measures.map((m) => [m.id, m.values] as [string, SValue[]]), ...st.sets.map((x) => [x.id, x.values] as [string, SValue[]]), ['result', st.result.values]];
+  for (const [owner, list] of owners) {
+    for (const v of list.filter((x) => x.empty)) {
+      const fld = byName.get(v.fieldHint) ? v.fieldHint : fields.find((f) => f.role !== 'measure' && (normalize(f.label) === normalize(v.fieldHint || v.fieldWord) || f.syn.some((y) => normalize(y) === normalize(v.fieldWord))))?.name;
+      if (!fld) return { action: 'clarify', question: `"${v.fieldWord || v.text}" hangi alanın boş olduğunu kastediyor?`, options: dimOptions(fields), reason: 'EMPTY_NO_FIELD' };
+      addFilter(owner, { field: fld, op: v.negate ? 'not_empty' : 'empty', values: [] });
+    }
+  }
   for (const r of refs) {
     const m = matches[r.term];
     const v = r.value;
@@ -12994,6 +13083,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     };
     switch (x.rule) {
       case 'condition':
+        if (x.op === 'between') return { ...base, measureRef: x.measure, condition: { op: 'between', value: x.value, value2: x.value2 } };
         return { ...base, measureRef: x.measure, condition: { op, value: x.value } };
       case 'compare':
         return { ...base, measureRef: x.measure, condition: { op, value: 0, right: x.right } };
@@ -13144,6 +13234,8 @@ export interface SValue {
   negate: boolean;
   /** Kullanıcı ailenin tamamını kastediyor ("nolimit tarifeleri") → ambiguous ise like filtresi */
   family: boolean;
+  /** "takımı boş olan" → fieldHint alanı boş (NULL); negate ise dolu. Değer aranmaz. */
+  empty?: boolean;
 }
 
 export interface STime {
@@ -13176,6 +13268,8 @@ export interface Structure {
     measure: string;
     op: string;
     value: number;
+    /** op 'between': üst sınır ("10 ile 20 arasında" → value 10, value2 20) */
+    value2: number;
     right: string;
     topN: number;
     direction: string;
@@ -13230,7 +13324,13 @@ function values(v: unknown): SValue[] {
       fieldHint: s(x.fieldHint),
       negate: x.negate === true || x.negate === 'true',
       family: x.family === true || x.family === 'true',
+      empty: x.empty === true || x.empty === 'true' || isEmptyWord(s(x.text)),
     }));
+}
+
+/** "boş", "girilmemiş", "atanmamış", "tanımsız", "değeri olmayan" → alan boş (NULL) */
+export function isEmptyWord(text: string): boolean {
+  return /^(boş|bos|girilmemiş|girilmemis|atanmamış|atanmamis|tanımsız|tanimsiz|belirtilmemiş|belirtilmemis|değeri olmayan|degeri olmayan|null)$/i.test(text.trim().toLocaleLowerCase('tr-TR'));
 }
 const refs = (v: unknown) => arr(v).filter((x) => x && s(x.set)).map((x) => ({ set: s(x.set), op: s(x.op) === 'not_in' ? 'not_in' : 'in' }));
 
@@ -13274,6 +13374,7 @@ export function parseStructure(raw: unknown): Structure {
         measure: s(x.measure),
         op: s(x.op),
         value: n(x.value),
+        value2: n(x.value2),
         right: s(x.right),
         topN: n(x.topN),
         direction: s(x.direction),
@@ -13388,7 +13489,8 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     if (!x.field) add('structure', 'SET_FIELD', `'${x.id}' kümesinin alanı (field) boş.`, x.id);
     if (['condition', 'compare', 'top', 'group'].includes(x.rule)) ref(x.measure, `${x.id}.measure`, [mIds, cIds]);
     if (x.rule === 'compare') ref(x.right, `${x.id}.right`, [mIds, cIds]);
-    if (['condition', 'compare', 'group'].includes(x.rule) && !ops.includes(x.op)) add('structure', 'BAD_OP', `'${x.id}' için op geçersiz: '${x.op}'.`, x.id);
+    if (x.rule === 'condition' && x.op === 'between' && !(x.value2 >= x.value)) add('structure', 'BAD_OP', `'${x.id}' için between: value ≤ value2 olmalı (${x.value}, ${x.value2}).`, x.id);
+    if (['condition', 'compare', 'group'].includes(x.rule) && !ops.includes(x.op) && !(x.rule === 'condition' && x.op === 'between')) add('structure', 'BAD_OP', `'${x.id}' için op geçersiz: '${x.op}'.`, x.id);
     if (x.rule === 'top' && x.topN <= 0) add('structure', 'TOP_N', `'${x.id}' için topN gerekli.`, x.id);
     for (const f of x.from) {
       used.add(f.set);
@@ -13463,6 +13565,7 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     } else if (x.rule === 'condition') {
       const nums = (textOf(x.id).replace(YEAR_RE, ' ').match(/\b\d+(?:[.,]\d+)?\b/g) ?? []).map((z) => Number(z.replace(',', '.')));
       if (nums.length && !nums.includes(x.value)) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesindeki sayı (${nums.join(', ')}) koşul değeriyle (${x.value}) uyuşmuyor.`, x.id);
+      if (x.op === 'between' && nums.length && !nums.includes(x.value2)) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesindeki sayılar (${nums.join(', ')}) üst sınırla (${x.value2}) uyuşmuyor.`, x.id);
     }
     if (x.rule === 'top') {
       const m = TOP_RE.exec(textOf(x.id));
@@ -14957,7 +15060,7 @@ import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance } from '../core/structure/context-chain';
-import { issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
+import { isEmptyWord, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
 export interface AskRequest {
@@ -15131,7 +15234,7 @@ export class AssistantService {
   static toTerms(values: unknown): TermInput[] {
     if (!Array.isArray(values)) return [];
     return values
-      .filter((v) => v && typeof v === 'object' && !blank((v as Json).text))
+      .filter((v) => v && typeof v === 'object' && !blank((v as Json).text) && !isEmptyWord(String((v as Json).text)))
       .map((v: Json) => ({
         text: String(v.text).trim(),
         variants: Array.isArray(v.variants) ? v.variants.map(String).filter((x: string) => x.trim()) : [],
@@ -16060,6 +16163,19 @@ export class MatchService {
             familyCount: others.length + 1,
             note: `Veride '${litTop.value}' diye bir kayıt var; içinde '${core}' geçen ${others.length + 1} değer de var. Kullanıcı kaydı mı yoksa '${core}' içerenlerin tümünü mü kastediyor, sorun.`,
           };
+        } else if (/başlayan|biten/.test(q.word) && famVals.length && new Set(famVals.map((m) => m.field)).size === 1) {
+          // "X ile başlayan" → X*, "X ile biten" → *X (Qlik araması büyük/küçük harf duyarsız)
+          const starts = q.word.includes('başlayan');
+          const hits = famVals.filter((m) => (starts ? normalize(m.value).startsWith(nc) : normalize(m.value).endsWith(nc)));
+          r = {
+            ...fam,
+            status: hits.length ? 'ambiguous' : 'not_found',
+            matches: hits,
+            quantifier: q,
+            familyCount: hits.length,
+            ...(hits.length ? { suggestedFilter: { field: hits[0].field, op: 'like' as const, values: [starts ? `${core}*` : `*${core}`], covers: hits.length } } : {}),
+            note: hits.length ? `'${ti.text}': '${core}' ile ${starts ? 'başlayan' : 'biten'} ${hits.length} değer (suggestedFilter, like).` : `'${core}' ile ${starts ? 'başlayan' : 'biten'} değer bulunamadı.`,
+          };
         } else {
           r = { ...fam, quantifier: q, familyCount: famVals.length };
           if (fam.status === 'ambiguous' && fam.suggestedFilter) r.note = `'${ti.text}': içinde '${core}' geçen değerlerin tümü (suggestedFilter, like) kastediliyor.`;
@@ -16315,6 +16431,7 @@ export class QueryService {
     const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
     const parsed = parsePlan(planInput);
     const compiler = new PlanCompiler(md.fields, this.cfg.compiler);
+    compiler.useAnchorFrom(parsed);
     await this.checkPivots(ctx, appId, parsed, md.fields);
     let extra: ExtraSet[] = [];
     let steps: StepsReport | undefined;
@@ -16775,8 +16892,11 @@ describe('API (mock Qlik)', () => {
     expect(g.literal).toBeUndefined();
     // birebir kayıt yoksa yalnızca aile
     const k = await send('tüm kurumsal', 'Segment');
-    expect(k).toMatchObject({ status: 'ambiguous', quantifier: { core: 'kurumsal' }, suggestedFilter: { values: ['*Kurumsal*'] }, familyCount: 2 });
+    expect(k).toMatchObject({ status: 'ambiguous', quantifier: { core: 'kurumsal' }, suggestedFilter: { values: ['*Kurumsal*'] }, familyCount: 3 });
     expect(k.literal).toBeUndefined();
+    // "ile başlayan" → X*, "ile biten" → *X
+    expect(await send('kurumsal ile başlayan', 'Segment')).toMatchObject({ status: 'ambiguous', familyCount: 2, suggestedFilter: { field: 'Segment', op: 'like', values: ['kurumsal*'] } });
+    expect(await send('kurumsal ile biten', 'Segment')).toMatchObject({ status: 'ambiguous', familyCount: 1, matches: [{ value: 'Bayi Kurumsal' }], suggestedFilter: { values: ['*kurumsal'] } });
   });
 
   it('compile_and_run: string plan, sonuç tablosu', async () => {
@@ -18102,6 +18222,31 @@ describe('tarih gösterim biçimi (COMMENT fmt=)', () => {
   });
 });
 
+describe('boş (NULL) / dolu filtresi ve açık uçlu dönem', () => {
+  const F2: FieldMeta[] = [
+    f('TalepNo', 'key', ['$key'], { agg: 'countDistinct', tables: ['Talepler'] }),
+    f('Takim', 'dimension', ['$text'], { tables: ['Takim'] }),
+    f('IzinGun', 'measure', ['$numeric'], { agg: 'sum', tables: ['Izinler'] }),
+    f('Tarih', 'date', ['$date', '$numeric', '$integer'], { priority: 1 }),
+  ];
+  const c2 = (plan: unknown) => new PlanCompiler(F2).compile(parsePlan(plan));
+  it('empty: NULL seçilemez → kayıt anahtarı E() ile; not_empty → {"*"}', () => {
+    const e = c2({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }], filters: [{ field: 'Takim', op: 'empty' }] });
+    expect(e.measures[0].expression).toBe('Count({1<[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])>} DISTINCT [TalepNo])');
+    const n = c2({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }], filters: [{ field: 'Takim', op: 'not_empty' }] });
+    expect(n.measures[0].expression).toBe('Count({1<[Takim]={"*"}>} DISTINCT [TalepNo])');
+  });
+  it('empty: ölçü anahtar sayımı değilse ve tablosunda anahtar yoksa NOT_SUPPORTED_YET', () => {
+    expect(() => c2({ measures: [{ field: 'IzinGun', agg: 'sum' }], filters: [{ field: 'Takim', op: 'empty' }] })).toThrow(expect.objectContaining({ code: 'NOT_SUPPORTED_YET', reason: 'EMPTY_NEEDS_KEY' }));
+  });
+  it('açık uçlu dönem: "-den beri" yalnızca from, "-e kadar" yalnızca to', () => {
+    const a = c2({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }], time: { type: 'range', from: '2026-03-01' } });
+    expect(a.measures[0].expression).toBe('Count({1<[Tarih]={">=$(=Date(MakeDate(2026,3,1)))"}>} DISTINCT [TalepNo])');
+    const b = c2({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }], time: { type: 'range', to: '2026-06-30' } });
+    expect(b.measures[0].expression).toBe('Count({1<[Tarih]={"<=$(=Date(MakeDate(2026,6,30)))"}>} DISTINCT [TalepNo])');
+  });
+});
+
 <<<<<<<<<< BUNDLE END: test/plan-compiler.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/query-types.spec.ts >>>>>>>>>>
@@ -18575,6 +18720,16 @@ describe('steps: yürütme', () => {
     const r2: any = await old.svc.compileAndRun(ctx, 'app', plan);
     expect(r2.steps.items[0].expression).toContain("[Oncelik]={'Yüksek'}");
   });
+
+  it('koşulda between: "10 ile 20 arasında" → (L >= 10 and L <= 20)', async () => {
+    const { svc } = service();
+    const plan = JSON.parse(JSON.stringify(PLAN3));
+    plan.steps[0].condition = { op: 'between', value: 10, value2: 20 };
+    const r: any = await svc.compileAndRun(ctx, 'app', plan);
+    const L = `Count({1<${Y2026}>} DISTINCT [OlayNo])`;
+    expect(r.steps.items[0].expression).toBe(`({\`=(${L} >= 10 and ${L} <= 20)\`}*P({1<${Y2026}>} [Takim]))`);
+    expect(() => parsePlan({ ...plan, steps: [{ ...plan.steps[0], condition: { op: 'between', value: 20, value2: 10 } }] })).toThrow('value ≤ value2');
+  });
 });
 
 <<<<<<<<<< BUNDLE END: test/steps.spec.ts >>>>>>>>>>
@@ -19015,6 +19170,25 @@ describe('bağlam zinciri (Serhan kuralı 2026-12-11)', () => {
     if (r.action !== 'run') throw new Error(JSON.stringify(r));
     expect(r.plan.measures[0].filters).toEqual([{ field: 'Talep Kanalı', op: 'like', values: ['*Mobil*'] }]);
     expect(terms).toHaveLength(1);
+  });
+
+  it('küme koşulunda between ve "takımı boş olan" (empty) değer', async () => {
+    const st = parseStructure({
+      measures: [{ id: 'm1', text: '2026 yılında talep sayısı', field: 'TalepNo', agg: 'countDistinct', time: { text: '2026 yılında', type: 'year', year: 2026 }, values: [] }],
+      sets: [{ id: 's1', text: 'm1 10 ile 20 arasında olan çalışanlar', field: 'CalisanNo', rule: 'condition', measure: 'm1', op: 'between', value: 10, value2: 20 }],
+      result: { show: [], dimensions: [{ text: 'çalışanlar', field: 'Calisan' }], from: [{ set: 's1', op: 'in' }], values: [{ text: 'boş', fieldWord: 'takımı', fieldHint: 'Takim' }] },
+    });
+    const d = parseDecomposition({ items: [{ id: 'm1', kind: 'measure', text: '2026 yılında talep sayısı' }, { id: 's1', kind: 'set', text: 'm1 10 ile 20 arasında olan çalışanlar' }, { id: 'r', kind: 'result', text: "takımı boş olan s1'deki çalışanlar" }] });
+    expect(validate("2026'da talep sayısı 10 ile 20 arasında olan, takımı boş çalışanlar", d, st, FIELDS)).toEqual([]);
+    expect(st.result.values[0].empty).toBe(true);
+    const { terms, refs } = collectTerms(st);
+    expect(terms).toHaveLength(0); // boş değer aranmaz
+    const b = buildPlan(st, [], refs, FIELDS);
+    if (b.action !== 'run') throw new Error(JSON.stringify(b));
+    expect(b.plan.steps?.[0].condition).toEqual({ op: 'between', value: 10, value2: 20 });
+    expect(b.plan.filters).toEqual([{ field: 'Takim', op: 'empty', values: [] }]);
+    const bad = { ...st, sets: [{ ...st.sets[0], value: 20, value2: 10 }] };
+    expect(validate('x', d, bad, FIELDS).map((x) => x.code)).toContain('BAD_OP');
   });
 });
 
