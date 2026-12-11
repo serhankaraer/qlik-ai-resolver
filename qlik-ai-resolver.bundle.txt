@@ -8480,7 +8480,7 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1) ve `ozetleyici-prompt.md` bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md` ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
 
 ---
 
