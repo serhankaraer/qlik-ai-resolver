@@ -7669,49 +7669,63 @@ CMD ["node", "dist/main.js"]
   function newRun(title) {
     const run = { title, events: [], el: document.createElement('div'), start: performance.now(), status: 'çalışıyor' };
     run.el.className = 'run';
+    run.head = document.createElement('div');
+    run.head.className = 'run-head';
+    run.list = document.createElement('div');
+    run.el.append(run.head, run.list);
     $('debugBody').prepend(run.el);
     runs.push(run);
     renderRun(run);
     return run;
   }
+  /** Olay satırı bir kez eklenir; sonradan yeniden çizilmez (açık detayların scroll konumu ve seçim korunur) */
   function addEvent(run, ev) {
     run.events.push(ev);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = eventHtml(ev, run.events.length - 1);
+    run.list.append(wrap.firstElementChild);
     renderRun(run);
   }
+  function eventHtml(e, i) {
+    if (e.type === 'understood') {
+      return `<div class="ev stage"><div class="ev-row"><span class="badge und">ANLADIM</span><span class="ev-name">${e.lines.map((l) => `<span title="${esc(l)}">${esc(l)}</span>`).join('')}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
+    }
+    if (e.type === 'rejection') {
+      return `<div class="ev stage"><div class="ev-row"><span class="badge rej">RET</span><span class="ev-name"><span>${esc(e.code)} / ${esc(e.reason)}</span><span title="${esc(e.detail || '')}">${esc(e.detail || '')}</span><span>${e.logged ? 'JSONL kaydına yazıldı' : 'kayıt yazılmadı'}</span></span><span class="ev-ms"></span></div></div>`;
+    }
+    if (e.type === 'stage') {
+      return `<div class="ev stage"><div class="ev-row"><span class="badge stage">AŞAMA</span><span class="ev-name"><span>${esc(e.label)}</span></span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
+    }
+    const kind = e.kind;
+    const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : 'UI';
+    const parts = [];
+    if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
+    if (e.response !== undefined) parts.push(`<h4>Yanıt</h4><pre>${esc(pretty(e.response))}</pre>`);
+    if (e.error) parts.push(`<h4>Hata</h4><pre>${esc(e.error)}</pre>`);
+    return `<div class="ev" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
+      `<span class="badge ${e.ok === false ? 'err' : kind}">${label}</span>` +
+      `<span class="ev-name"><span>${esc(e.name)}${e.at != null ? ` <small style="color:var(--muted)">@${fmtMs(e.at)}</small>` : ''}</span>` +
+      `<span class="bar"><i class="${kind}" style="width:2%"></i></span></span>` +
+      `<span class="ev-ms${e.ok === false ? ' err' : ''}">${fmtMs(e.ms)}</span></div>` +
+      `<div class="ev-detail">${parts.join('')}</div></div>`;
+  }
+  /** Yalnızca başlık (durum, süreler) ve çubuk genişlikleri güncellenir */
   function renderRun(run) {
     const calls = run.events.filter((e) => e.type === 'call');
     const sum = (k) => calls.filter((e) => e.kind === k).reduce((n, e) => n + (e.ms || 0), 0);
     const max = Math.max(1, ...calls.map((e) => e.ms || 0));
     const total = run.total != null ? run.total : performance.now() - run.start;
-    const open = new Set([...run.el.querySelectorAll('.ev.open')].map((x) => x.dataset.i));
-    run.el.innerHTML =
-      `<div class="run-head"><div class="run-q">${esc(run.title)}</div><div class="run-sum">` +
+    run.head.innerHTML =
+      `<div class="run-q">${esc(run.title)}</div><div class="run-sum">` +
       `<span>Durum: <b>${esc(run.status)}</b></span><span>Toplam: <b>${fmtMs(total)}</b></span>` +
       `<span>LLM: <b>${fmtMs(sum('llm'))}</b> (${calls.filter((e) => e.kind === 'llm').length})</span>` +
-      `<span>Endpoint: <b>${fmtMs(sum('endpoint'))}</b> (${calls.filter((e) => e.kind === 'endpoint').length})</span></div></div>` +
-      run.events.map((e, i) => {
-        if (e.type === 'understood') {
-          return `<div class="ev stage"><div class="ev-row"><span class="badge und">ANLADIM</span><span class="ev-name">${e.lines.map((l) => `<span title="${esc(l)}">${esc(l)}</span>`).join('')}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
-        }
-        if (e.type === 'rejection') {
-          return `<div class="ev stage"><div class="ev-row"><span class="badge rej">RET</span><span class="ev-name"><span>${esc(e.code)} / ${esc(e.reason)}</span><span title="${esc(e.detail || '')}">${esc(e.detail || '')}</span><span>${e.logged ? 'JSONL kaydına yazıldı' : 'kayıt yazılmadı'}</span></span><span class="ev-ms"></span></div></div>`;
-        }
-        if (e.type === 'stage') {
-          return `<div class="ev stage"><div class="ev-row"><span class="badge stage">AŞAMA</span><span class="ev-name"><span>${esc(e.label)}</span></span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
-        }
-        const kind = e.kind;
-        const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : 'UI';
-        const parts = [];
-        if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
-        if (e.response !== undefined) parts.push(`<h4>Yanıt</h4><pre>${esc(pretty(e.response))}</pre>`);
-        if (e.error) parts.push(`<h4>Hata</h4><pre>${esc(e.error)}</pre>`);
-        return `<div class="ev${open.has(String(i)) ? ' open' : ''}" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
-          `<span class="badge ${e.ok === false ? 'err' : kind}">${label}</span>` +
-          `<span class="ev-name"><span>${esc(e.name)}${e.at != null ? ` <small style="color:var(--muted)">@${fmtMs(e.at)}</small>` : ''}</span>` +
-          `<span class="bar"><i class="${kind}" style="width:${Math.max(2, ((e.ms || 0) / max) * 100)}%"></i></span></span>` +
-          `<span class="ev-ms${e.ok === false ? ' err' : ''}">${fmtMs(e.ms)}</span></div>` +
-          `<div class="ev-detail">${parts.join('')}</div></div>`;
-      }).join('');
+      `<span>Endpoint: <b>${fmtMs(sum('endpoint'))}</b> (${calls.filter((e) => e.kind === 'endpoint').length})</span></div>`;
+    for (const el of run.list.querySelectorAll('.ev[data-i]')) {
+      const e = run.events[Number(el.dataset.i)];
+      const bar = el.querySelector('.bar > i');
+      const w = `${Math.max(2, ((e.ms || 0) / max) * 100)}%`;
+      if (bar && bar.style.width !== w) bar.style.width = w;
+    }
   }
   $('debugBody').addEventListener('click', (ev) => {
     const row = ev.target.closest('.ev:not(.stage) .ev-row');
