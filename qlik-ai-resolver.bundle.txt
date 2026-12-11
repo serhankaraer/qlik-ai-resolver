@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 76
+# Dosya sayısı: 77
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -123,6 +123,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "engineSearchLimit": 200,
     "includeFieldMatches": true,
     "phraseSpotting": true,
+    "crossFieldCheck": true,
     "fieldMatchMinScore": 80,
     "maxTerms": 20,
     "aliasesFile": "./config/aliases.json"
@@ -1828,6 +1829,744 @@ CMD ["node", "dist/main.js"]
           "Kurumsal Artıpara",
           "Bireysel Kredi",
           "Ticari Kredi"
+        ]
+      }
+    },
+    "test-app": {
+      "title": "Test Uygulaması (qvs)",
+      "stream": "Test",
+      "lastReloadTime": "2026-12-10T05:00:00.000Z",
+      "tables": [
+        {
+          "qName": "Olaylar",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%LinkKey",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 4743,
+              "qnRows": 1000
+            },
+            {
+              "qName": "OlayNo",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 1900,
+              "qnRows": 1000,
+              "qComment": "label=Olay Sayısı; syn=olay,olay kaydı,olay kayıtları,incident,vaka,arıza kaydı; role=measure; agg=countDistinct; desc=Açılan olay (incident) kayıtlarının tekil sayısı"
+            },
+            {
+              "qName": "%OncelikKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "%TarifeKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Çözüm Süresi (saat)",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 96,
+              "qnRows": 1000
+            }
+          ],
+          "qComment": "Olay (incident) kayıtları - fact"
+        },
+        {
+          "qName": "Talepler",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%LinkKey",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 4743,
+              "qnRows": 1000
+            },
+            {
+              "qName": "TalepNo",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 1500,
+              "qnRows": 1000,
+              "qComment": "label=Talep Sayısı; syn=talep,talepler,istek,request,başvuru; role=measure; agg=countDistinct; desc=Müşteri taleplerinin tekil sayısı"
+            },
+            {
+              "qName": "Talep Kanalı",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=Talep Kanalı; syn=kanal,channel,başvuru kanalı; role=dimension"
+            },
+            {
+              "qName": "TalepTipi",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=Talep Tipi; syn=talep türü,talep çeşidi; role=dimension"
+            },
+            {
+              "qName": "TalepOnceligi",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=Talep Önceliği; syn=talep önceliği,talep aciliyeti,öncelik; role=dimension; desc=Müşteri taleplerinin önceliği; olaylar için Olay Önceliği alanını kullanın"
+            }
+          ],
+          "qComment": "Müşteri talepleri - fact"
+        },
+        {
+          "qName": "Izinler",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%LinkKey",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 4743,
+              "qnRows": 1000
+            },
+            {
+              "qName": "IzinNo",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 600,
+              "qnRows": 1000,
+              "qComment": "label=İzin Kaydı Sayısı; syn=izin kaydı,izin talebi,izin adedi; role=measure; agg=countDistinct; desc=Kaç ayrı izin kaydı girildiği"
+            },
+            {
+              "qName": "IzinTuru",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=İzin Türü; syn=izin tipi,izin çeşidi; role=dimension"
+            },
+            {
+              "qName": "IzinGun",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 6,
+              "qnRows": 1000,
+              "qComment": "label=İzin Günü; syn=izin,izin günü,izin süresi,tatil,izinli gün; role=measure; agg=sum; desc=Kullanılan izin gün sayısı (yarım gün 0,5)"
+            }
+          ],
+          "qComment": "Çalışan izinleri - fact"
+        },
+        {
+          "qName": "Calisma",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%LinkKey",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 4743,
+              "qnRows": 1000
+            },
+            {
+              "qName": "CalismaSaat",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 41,
+              "qnRows": 1000,
+              "qComment": "label=Çalışma Süresi; syn=çalışma saati,mesai,efor,çalışılan saat,çalışma; role=measure; agg=sum; desc=Aylık toplam çalışma saati"
+            }
+          ],
+          "qComment": "Çalışan x ay çalışma saatleri - fact"
+        },
+        {
+          "qName": "Hedefler",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%TakimNo",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Senaryo",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 2,
+              "qnRows": 1000,
+              "qComment": "label=Senaryo; syn=bütçe senaryosu,plan versiyonu; role=dimension; desc=Bütçe (ilk plan) veya Revize (güncellenmiş plan)"
+            },
+            {
+              "qName": "HedefTipi",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 2,
+              "qnRows": 1000,
+              "qComment": "label=Hedef Tipi; syn=hedef türü; role=dimension"
+            },
+            {
+              "qName": "HedefDeger",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 28,
+              "qnRows": 1000,
+              "qComment": "label=Hedef; syn=hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; desc=Takım bazında 2026 hedefleri; Hedef Tipi ve Senaryo seçilmeden toplanamaz"
+            }
+          ],
+          "qComment": "Takım hedefleri (crosstable, dikey) - fact; pivot=HedefTipi,Senaryo"
+        },
+        {
+          "qName": "Link",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%LinkKey",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 4743,
+              "qnRows": 1000
+            },
+            {
+              "qName": "CalisanNo",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 30,
+              "qnRows": 1000,
+              "qComment": "label=Çalışan No; syn=çalışan numarası,personel no; role=key; agg=countDistinct; desc=Çalışan anahtarı; çalışan sayısı için countDistinct kullanın"
+            },
+            {
+              "qName": "Tarih",
+              "qTags": [
+                "$date",
+                "$numeric",
+                "$timestamp"
+              ],
+              "qnTotalDistinctValues": 1065,
+              "qnRows": 1000,
+              "qComment": "label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role=date; priority=1; fmt=DD.MM.YYYY; desc=Olay/talep/izin tarihi; çalışma süresinde ayın ilk günü"
+            },
+            {
+              "qName": "%StatuKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            }
+          ],
+          "qComment": "Fact tablolarını ortak boyutlara bağlayan link tablosu"
+        },
+        {
+          "qName": "Takvim",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "Tarih",
+              "qTags": [
+                "$date",
+                "$numeric",
+                "$timestamp"
+              ],
+              "qnTotalDistinctValues": 1065,
+              "qnRows": 1000,
+              "qComment": "label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role=date; priority=1; fmt=DD.MM.YYYY; desc=Olay/talep/izin tarihi; çalışma süresinde ayın ilk günü"
+            },
+            {
+              "qName": "Yil",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 3,
+              "qnRows": 1000,
+              "qComment": "label=Yıl; syn=sene; role=dimension"
+            },
+            {
+              "qName": "Ceyrek",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=Çeyrek; syn=quarter,dönem; role=dimension"
+            },
+            {
+              "qName": "Ay",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 12,
+              "qnRows": 1000,
+              "qComment": "label=Ay; syn=ay adı; role=dimension; desc=Yıldan bağımsız ay (Ocak..Aralık)"
+            },
+            {
+              "qName": "YilAy",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 36,
+              "qnRows": 1000,
+              "qComment": "label=Yıl-Ay; syn=aylık,ay bazında,dönem; role=dimension; desc=Yıl ile birlikte ay (Oca 2026)"
+            },
+            {
+              "qName": "Gun",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 7,
+              "qnRows": 1000,
+              "qComment": "label=Haftanın Günü; syn=gün adı,hafta günü; role=dimension"
+            }
+          ],
+          "qComment": "Ana takvim (Tarih)"
+        },
+        {
+          "qName": "Calisan",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "CalisanNo",
+              "qTags": [
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 30,
+              "qnRows": 1000,
+              "qComment": "label=Çalışan No; syn=çalışan numarası,personel no; role=key; agg=countDistinct; desc=Çalışan anahtarı; çalışan sayısı için countDistinct kullanın"
+            },
+            {
+              "qName": "Calisan",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 30,
+              "qnRows": 1000,
+              "qComment": "label=Çalışan; syn=personel,kişi,eleman,çalışan adı; role=dimension"
+            },
+            {
+              "qName": "Sicil",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 30,
+              "qnRows": 1000,
+              "qComment": "label=Sicil No; syn=sicil,sicil numarası; role=dimension; desc=BE-XXXX biçiminde personel sicili"
+            },
+            {
+              "qName": "Unvan",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 5,
+              "qnRows": 1000
+            },
+            {
+              "qName": "%TakimNo",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "İşe Giriş Tarihi",
+              "qTags": [
+                "$date",
+                "$numeric",
+                "$timestamp"
+              ],
+              "qnTotalDistinctValues": 30,
+              "qnRows": 1000,
+              "qComment": "label=İşe Giriş Tarihi; syn=işe başlama,giriş tarihi; role=date; priority=2; fmt=DD MMMM YYYY"
+            }
+          ]
+        },
+        {
+          "qName": "Takim",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%TakimNo",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Takim",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 7,
+              "qnRows": 1000,
+              "qComment": "label=Takım; syn=ekip,grup,birim,departman; role=dimension"
+            },
+            {
+              "qName": "Bolge",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 5,
+              "qnRows": 1000,
+              "qComment": "label=Bölge; syn=region,lokasyon; role=dimension"
+            }
+          ]
+        },
+        {
+          "qName": "Statu",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%StatuKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Statu",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 5,
+              "qnRows": 1000,
+              "qComment": "label=Statü; syn=durum,status,kayıt durumu; role=dimension"
+            },
+            {
+              "qName": "StatuGrubu",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 2,
+              "qnRows": 1000,
+              "qComment": "label=Statü Grubu; syn=açık/kapalı,durum grubu; role=dimension; desc=Açık (Açık+İşlemde+Beklemede) / Kapalı (Tamamlandı+İptal Edildi)"
+            }
+          ]
+        },
+        {
+          "qName": "Oncelik",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%OncelikKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Oncelik",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 4,
+              "qnRows": 1000,
+              "qComment": "label=Olay Önceliği; syn=öncelik,olay önceliği,priority,aciliyet,önem; role=dimension; desc=Olay (incident) kayıtlarının önceliği; talepler için Talep Önceliği alanını kullanın"
+            }
+          ]
+        },
+        {
+          "qName": "Tarife",
+          "qNoOfRows": 1000,
+          "qFields": [
+            {
+              "qName": "%TarifeKod",
+              "qTags": [
+                "$key",
+                "$numeric"
+              ],
+              "qnTotalDistinctValues": 10,
+              "qnRows": 1000
+            },
+            {
+              "qName": "Tarife",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 8,
+              "qnRows": 1000,
+              "qComment": "label=Tarife; syn=paket,ürün,tarife adı; role=dimension"
+            },
+            {
+              "qName": "TarifeTipi",
+              "qTags": [
+                "$text"
+              ],
+              "qnTotalDistinctValues": 3,
+              "qnRows": 1000,
+              "qComment": "Tarifenin ödeme modeli: faturalı, faturasız ya da kurumsal"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "Takim": [
+          "Nolimit",
+          "Kurumsal Satış",
+          "Bireysel Destek",
+          "Ağ Operasyon",
+          "Faturalama",
+          "Çağrı Merkezi",
+          "İş Zekâsı"
+        ],
+        "Bolge": [
+          "Marmara",
+          "İç Anadolu",
+          "Doğu Anadolu",
+          "Ege",
+          "Akdeniz"
+        ],
+        "Calisan": [
+          "Ayşe Yılmaz",
+          "Mehmet Kaya",
+          "Zeynep Demir",
+          "Ömer Çelik",
+          "Elif Şahin",
+          "Mustafa Yıldız",
+          "Şule Doğan",
+          "Emre Aydın",
+          "Gülşen Öztürk",
+          "Burak Arslan",
+          "İsmail Güneş",
+          "Fatma Koç",
+          "Çağrı Kurt",
+          "Selin Özdemir",
+          "Hakan Aslan",
+          "Merve Çetin",
+          "Oğuz Kılıç",
+          "Derya Yıldırım",
+          "Serkan Polat",
+          "Ebru Erdoğan",
+          "Tolga Aksoy",
+          "Büşra Korkmaz",
+          "Uğur Şimşek",
+          "Esra Tekin",
+          "Cem Bulut",
+          "Nur Acar",
+          "İlker Uçar",
+          "Gökçe Ateş",
+          "Barış Kara",
+          "Özge Tunç"
+        ],
+        "Sicil": [
+          "BE-1001",
+          "BE-1002",
+          "BE-1003",
+          "BE-1004",
+          "BE-1005",
+          "BE-1006",
+          "BE-1007",
+          "BE-1008",
+          "BE-1009",
+          "BE-1010",
+          "BE-1011",
+          "BE-1012",
+          "BE-1013",
+          "BE-1014",
+          "BE-1015",
+          "BE-1016",
+          "BE-1017",
+          "BE-1018",
+          "BE-1019",
+          "BE-1020",
+          "BE-1021",
+          "BE-1022",
+          "BE-1023",
+          "BE-1024",
+          "BE-1025",
+          "BE-1026",
+          "BE-1027",
+          "BE-1028",
+          "BE-1029",
+          "BE-1030"
+        ],
+        "Unvan": [
+          "Takım Lideri",
+          "Kıdemli Uzman",
+          "Uzman",
+          "Analist",
+          "Mühendis"
+        ],
+        "Statu": [
+          "Açık",
+          "İşlemde",
+          "Beklemede",
+          "Tamamlandı",
+          "İptal Edildi"
+        ],
+        "StatuGrubu": [
+          "Açık",
+          "Kapalı"
+        ],
+        "Oncelik": [
+          "Kritik",
+          "Yüksek",
+          "Orta",
+          "Düşük"
+        ],
+        "TalepOnceligi": [
+          "Kritik",
+          "Yüksek",
+          "Orta",
+          "Düşük"
+        ],
+        "Tarife": [
+          "Nolimit 20GB Faturalı Tarife",
+          "Nolimit Gençlik Paketi",
+          "Süper Avantaj 10GB",
+          "Kurumsal Fiber 100 Mbps",
+          "Ev İnterneti Fiber 50",
+          "Ekonomik Paket 5GB",
+          "Kurumsal Mobil Plus",
+          "Öğrenci İnternet Paketi"
+        ],
+        "TarifeTipi": [
+          "Faturalı",
+          "Faturasız",
+          "Kurumsal"
+        ],
+        "Talep Kanalı": [
+          "Web",
+          "Çağrı Merkezi",
+          "Mobil Uygulama",
+          "Bayi"
+        ],
+        "TalepTipi": [
+          "Yeni Hat",
+          "Tarife Değişikliği",
+          "Fatura İtirazı",
+          "Teknik Destek"
+        ],
+        "IzinTuru": [
+          "Yıllık İzin",
+          "Mazeret İzni",
+          "Hastalık İzni",
+          "Ücretsiz İzin"
+        ],
+        "Yil": [
+          "2024",
+          "2025",
+          "2026"
+        ],
+        "Ceyrek": [
+          "Ç1",
+          "Ç2",
+          "Ç3",
+          "Ç4"
+        ],
+        "Ay": [
+          "Ocak",
+          "Şubat",
+          "Mart",
+          "Nisan",
+          "Mayıs",
+          "Haziran",
+          "Temmuz",
+          "Ağustos",
+          "Eylül",
+          "Ekim",
+          "Kasım",
+          "Aralık"
+        ],
+        "YilAy": [
+          "Oca 2024",
+          "Şub 2024",
+          "Mar 2024",
+          "Nis 2024",
+          "May 2024",
+          "Haz 2024",
+          "Tem 2024",
+          "Ağu 2024",
+          "Eyl 2024",
+          "Eki 2024",
+          "Kas 2024",
+          "Ara 2024",
+          "Oca 2025",
+          "Şub 2025",
+          "Mar 2025",
+          "Nis 2025",
+          "May 2025",
+          "Haz 2025",
+          "Tem 2025",
+          "Ağu 2025",
+          "Eyl 2025",
+          "Eki 2025",
+          "Kas 2025",
+          "Ara 2025",
+          "Oca 2026",
+          "Şub 2026",
+          "Mar 2026",
+          "Nis 2026",
+          "May 2026",
+          "Haz 2026",
+          "Tem 2026",
+          "Ağu 2026",
+          "Eyl 2026",
+          "Eki 2026",
+          "Kas 2026",
+          "Ara 2026"
+        ],
+        "Gun": [
+          "Pzt",
+          "Sal",
+          "Çar",
+          "Per",
+          "Cum",
+          "Cmt",
+          "Paz"
+        ],
+        "HedefTipi": [
+          "Olay Kapatma",
+          "Talep Karşılama"
+        ],
+        "Senaryo": [
+          "Bütçe",
+          "Revize"
         ]
       }
     }
@@ -9115,6 +9854,7 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 5. **Aday üretimi:** Her alan için bellekte bir ters trigram indeksi tutulur. 200 bin değerli bir alanda bir sorgu 0,5 saniyenin altında yanıtlanır. İndeksin ilk kurulumu yaklaşık 3,5 saniye sürer (ölçülen: 200 bin değer, ~220 MB), sonrasında cache'ten kullanılır. `localMaxCardinality` (varsayılan 100 bin) değerini aşan alanlarda Qlik araması kullanılır. Bu durumda yazım hatalarına karşı terimin kendisi, boşluksuz hali, 3 harflik önek ve 3 harflik sonek varyantlarıyla aranır ve sonuçlar yerelde yeniden sıralanır.
 6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `fieldHints` ile kapsam daraltılabilir; ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
 7. **Ortak kelime önerisi:** Birbirine yakın adaylar aynı kelimeyi paylaşıyorsa (`Nolimit 20GB…` ve `Nolimit Gençlik…` gibi) sonuçta `suggestedFilter: {field, op:"like", values:["*Nolimit*"]}` döner. Kullanıcı ailenin tamamını kastediyorsa planlayıcı bu filtreyi doğrudan kullanabilir.
+8. **Değer birden çok alanda (fieldHint kontrolü):** LLM'in tahmin ettiği `fieldHint` alanında bulunan değer diğer boyut alanlarında da aranır (`matching.crossFieldCheck`, varsayılan açık). Bellekteki alanlar için ters dizin (değer → alanlar), `localMaxCardinality` üstündeki alanlar için tüm yüksek kardinaliteli boyutları kapsayan **tek** Engine araması kullanılır. İkisi paralel çalışır, süre `alsoInMs` alanında görünür. Değer başka alanda da varsa ölçünün tablosuna anahtarlar üzerinden en yakın alan seçilir. Başka bir fact tablosunun alanları sona kalır. En yakın birden çok alan varsa sonuç `ambiguous` olur, ölçü bilgisi yoksa ipucu korunur. Seçilen alan ipucundan farklıysa `hintReplaced` döner ve "Şöyle anladım" altına ↳ satırı eklenir. Kullanıcının kendi alan kelimesi ("ekibinin", "olay önceliği") tek bir alanı gösteriyorsa (`hintSource: "user"`) bu kontrol yapılmaz ve hızlı yol aynen çalışır. `match_values` çağıranlar `measureFields` gönderebilir.
 
 | Ayar | Varsayılan | Etki |
 |---|---|---|
@@ -9498,7 +10238,9 @@ export class ToolsController {
       fieldHints = toStringArray(fh, 'fieldHints');
     }
     const limit = toInt(p.limit, 'limit', 10, 1, 100);
-    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit });
+    const mf = tryParseJson(p.measureFields);
+    const measureFields = mf === undefined ? undefined : toStringArray(mf, 'measureFields');
+    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields });
     return { ok: true, ...res };
   }
 
@@ -9783,6 +10525,11 @@ export interface AppConfig {
     includeFieldMatches: boolean;
     /** Soruda bitişik geçen çok kelimeli değerleri ('Bireysel Artıpara') önceden bulup LLM bölmesine karşı korur */
     phraseSpotting?: boolean;
+    /**
+     * Değer birden çok alanda geçebilir: LLM'in tahmin ettiği fieldHint alanında bulunan değer diğer alanlarda da aranır
+     * (düşük kardinalitede ters dizin, yüksekte tek Engine araması). Kullanıcının kendi alan kelimesinden gelen ipucunda yapılmaz.
+     */
+    crossFieldCheck?: boolean;
     fieldMatchMinScore: number;
     maxTerms: number;
     aliasesFile?: string | null;
@@ -15540,6 +16287,19 @@ export class AssistantService {
       }));
   }
 
+  /** Değer başka alanlarda da varsa "Şöyle anladım" altına yazılacak ↳ notları */
+  static crossFieldNotes(match: Json[], fieldLabel: (f: string) => string): string[] {
+    const out: string[] = [];
+    for (const r of match) {
+      const top = r.matches?.[0];
+      if (!top || (r.status !== 'matched' && r.status !== 'fuzzy')) continue;
+      const others = Array.isArray(r.alsoIn) ? (r.alsoIn as Json[]).map((x) => fieldLabel(String(x.field))) : [];
+      if (r.hintReplaced) out.push(`'${top.value}' ${fieldLabel(top.field)} alanından alındı (${fieldLabel(String(r.hintReplaced))} değil)`);
+      else if (others.length) out.push(`'${top.value}' ${fieldLabel(top.field)} alanından alındı; ${others.join(', ')} alanında da var`);
+    }
+    return out;
+  }
+
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
     const { setExpression, periods, steps, ...rest } = res;
@@ -15942,8 +16702,10 @@ export class AssistantService {
       let match: Json[] = [];
       if (terms.length) {
         stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
-        const m = await svcCall('match_values', { appId: req.appId, terms }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms }), (r) => r);
+        const measureFields = st.measures.map((x) => x.field).filter(Boolean);
+        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields }), (r) => r);
         match = m.results as unknown as Json[];
+        phraseNotes = [...phraseNotes, ...AssistantService.crossFieldNotes(match, fieldLabel)];
         turnValues = match.map((r) => ({
           term: String(r.term),
           status: String(r.status),
@@ -16035,8 +16797,11 @@ export class AssistantService {
     let match: Json[] = [];
     if (terms.length) {
       stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
-      const m = await svcCall('match_values', { appId: req.appId, terms }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms }), (r) => r);
+      const measureFields = (Array.isArray(split.measures) ? split.measures : []).map((x: Json) => String(x?.field ?? '')).filter(Boolean);
+      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields }), (r) => r);
       match = m.results as unknown as Json[];
+      const cf = AssistantService.crossFieldNotes(match, fieldLabel);
+      if (cf.length) trace.phraseNotes = phraseNotes = [...phraseNotes, ...cf];
       turnValues = match.map((r) => ({
         term: String(r.term),
         status: String(r.status),
@@ -16253,6 +17018,8 @@ export interface TermInput {
   fieldHint?: string | string[];
   /** Kullanıcının alan için kullandığı ham kelime ("ekip"); fieldHint yoksa yedek olarak eşlenir */
   fieldWord?: string;
+  /** Bu değerin bağlı olduğu ölçü alan(lar)ı: değer birden çok alanda varsa ölçünün tablosundaki alan seçilir */
+  measureFields?: string[];
   /** "hariç", "dışındaki" -> plan'da not_in */
   negate?: boolean;
   /** Kullanıcı bir ailenin tümünü kastediyor ("tüm android" → içinde "android" geçen tüm değerler) */
@@ -16271,6 +17038,43 @@ export interface SpottedPhrase {
   length: number;
 }
 
+/**
+ * Tablo grafı: iki tablo ortak bir alanı (anahtar) paylaşıyorsa komşudur. Başlangıç (ölçü) tablolarından her tabloya
+ * atlama sayısı. Başka bir fact tablosu (ölçü alanı içeren) üzerinden geçilmez; o tablodaki alanlar başka olgunun
+ * niteliğidir ve +100 cezayla sona kalır (link tablosunda %LinkKey tüm fact'leri doğrudan komşu yapar).
+ */
+export function tableDistances(fields: FieldMeta[], start: string[]): Map<string, number> {
+  const adj = new Map<string, Set<string>>();
+  const facts = new Set(fields.filter((f) => f.role === 'measure').flatMap((f) => f.tables));
+  for (const f of fields) {
+    for (const a of f.tables) {
+      const set = adj.get(a) ?? new Set<string>();
+      for (const b of f.tables) if (b !== a) set.add(b);
+      adj.set(a, set);
+    }
+  }
+  const starts = new Set(start);
+  const dist = new Map<string, number>();
+  let frontier = [...starts];
+  for (const t of frontier) dist.set(t, 0);
+  for (let k = 1; frontier.length; k++) {
+    const next: string[] = [];
+    for (const t of frontier) {
+      for (const n of adj.get(t) ?? []) {
+        if (dist.has(n)) continue;
+        if (facts.has(n) && !starts.has(n)) {
+          dist.set(n, k + 100); // başka fact: uç nokta, içinden geçilmez
+          continue;
+        }
+        dist.set(n, k);
+        next.push(n);
+      }
+    }
+    frontier = next;
+  }
+  return dist;
+}
+
 /** Niceleyici kelimeleri: bunlarla başlayan çok kelimeli değerler ("Tüm Mobil") niceleyici mantığına bırakılır */
 const QUANT_WORDS = new Set(['tum', 'butun', 'hepsi', 'tamami']);
 
@@ -16284,13 +17088,29 @@ export interface MatchRequest {
   terms: Array<string | TermInput>;
   /** Tüm terimler için alan listesi veya terim -> alan listesi */
   fieldHints?: string[] | Record<string, string[]>;
+  /** Sorudaki ölçü alanları (terimde measureFields yoksa kullanılır) */
+  measureFields?: string[];
   limit?: number;
+}
+
+/** Değerin başka alanlarda da bulunduğu yer */
+export interface AlsoIn {
+  field: string;
+  value: string;
 }
 
 export interface TermResultOut extends TermResult {
   /** Eşleşmeyi bulan yazım (variants içinden biri olabilir) */
   matchedVariant?: string;
   negate?: boolean;
+  /** Alan ipucunun kaynağı: user = kullanıcının kendi alan kelimesi ("ekibinin"), llm = LLM tahmini, request = çağıranın fieldHints'i */
+  hintSource?: 'user' | 'llm' | 'request';
+  /** Aynı değer başka alanlarda da var (ipucu alanı dışındakiler) */
+  alsoIn?: AlsoIn[];
+  /** Ek alan kontrolünün süresi (ms) */
+  alsoInMs?: number;
+  /** İpucu alanı yerine ölçünün tablosundaki alan seçildi: önceki alan */
+  hintReplaced?: string;
   fieldMatches?: Array<{ field: string; label: string; role: string; score: number; via: string }>;
   searchedFields?: string[];
   /**
@@ -16336,6 +17156,8 @@ export class MatchService {
   private readonly loading = new Map<string, Promise<FieldValues>>();
   private aliasesRaw: { global: AliasEntry[]; apps: Record<string, AliasEntry[]> } = { global: [], apps: {} };
   private readonly aliasIdx = new Map<string, AliasIndex>();
+  /** Ters dizin: cacheKey → normalize değer → (alan, değer). Yalnız bellekteki (düşük kardinaliteli) boyut alanları. */
+  private readonly reverse = new Map<string, Promise<Map<string, AlsoIn[]>>>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -16507,6 +17329,124 @@ export class MatchService {
     return out;
   }
 
+  /** Düşük kardinaliteli boyut alanlarının ters dizini (değer → alanlar); localValues cache'ini kullanır. */
+  private reverseIndex(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[]): Promise<Map<string, AlsoIn[]>> {
+    let p = this.reverse.get(cacheKey);
+    if (!p) {
+      p = (async () => {
+        const idx = new Map<string, AlsoIn[]>();
+        const low = fields.filter((f) => f.role === 'dimension' && f.cardinality <= this.cfg.matching.localMaxCardinality);
+        for (const fv of await Promise.all(low.map((f) => this.localValues(ctx, appId, cacheKey, f)))) {
+          for (const v of fv.values) {
+            const list = idx.get(v.norm);
+            if (list) list.push({ field: fv.field, value: v.value });
+            else idx.set(v.norm, [{ field: fv.field, value: v.value }]);
+          }
+        }
+        return idx;
+      })();
+      p.catch(() => this.reverse.delete(cacheKey));
+      // eski uygulama sürümlerinin dizinleri atılır (cacheKey reload zamanını içerir)
+      if (this.reverse.size >= 50) this.reverse.delete(this.reverse.keys().next().value as string);
+      this.reverse.set(cacheKey, p);
+    }
+    return p;
+  }
+
+  /**
+   * Değer (normalize birebir) ipucu alanı dışında hangi alanlarda var: düşük kardinalitede ters dizin, yüksekte tek
+   * Engine araması; ikisi paralel çalışır.
+   */
+  private async findElsewhere(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], exclude: Set<string>, value: string): Promise<AlsoIn[]> {
+    const nv = normalize(value);
+    if (!nv) return [];
+    const high = fields.filter((f) => f.role === 'dimension' && f.cardinality > this.cfg.matching.localMaxCardinality && !exclude.has(f.name));
+    const [idx, remote] = await Promise.all([
+      this.reverseIndex(ctx, appId, cacheKey, fields),
+      high.length
+        ? this.qlik.searchFieldValues(ctx, appId, high.map((f) => f.name), [value], this.cfg.matching.engineSearchLimit).catch((e: any) => {
+            this.log.warn(`Ek alan araması başarısız (${appId}, "${value}"): ${e.message}`);
+            return [] as Array<{ field: string; value: string }>;
+          })
+        : Promise.resolve([] as Array<{ field: string; value: string }>),
+    ]);
+    const out = [...(idx.get(nv) ?? []).filter((x) => !exclude.has(x.field)), ...remote.filter((x) => normalize(x.value) === nv)];
+    return out.filter((m, i, a) => a.findIndex((x) => x.field === m.field) === i);
+  }
+
+  /**
+   * İpucu alanında bulunan değeri diğer alanlarla karşılaştırır (yalnız LLM/çağıran ipucunda). Sonuç:
+   * başka alanda yoksa aynen; ölçünün tablosuna (anahtarlar üzerinden) en yakın tek aday varsa o alan; en yakın birden
+   * çok aday varsa ambiguous; ölçü bilgisi yoksa ya da adaylara yol yoksa ipucu korunur, alsoIn ile bildirilir.
+   */
+  private async crossCheck(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], r: TermResultOut, measureFields: string[]): Promise<TermResultOut> {
+    const top = r.matches[0];
+    if (!top || (r.status !== 'matched' && r.status !== 'fuzzy')) return r;
+    const t0 = Date.now();
+    const exclude = new Set<string>([top.field]);
+    // birebir değer: ipucu alanındaki eşleşme yaklaşıksa terimin kendisi de aranır ("orta" → başka alanda "Orta")
+    const probes = [top.value, ...(DIRECT_TYPES.includes(top.matchType) ? [] : [r.matchedVariant ?? r.term])];
+    let also: AlsoIn[] = [];
+    for (const v of probes) {
+      also = await this.findElsewhere(ctx, appId, cacheKey, fields, exclude, v);
+      if (also.length) break;
+    }
+    const out: TermResultOut = { ...r, alsoInMs: Date.now() - t0 };
+    if (!also.length) return out;
+    out.alsoIn = also;
+    const exactHere = DIRECT_TYPES.includes(top.matchType);
+    const byName = new Map(fields.map((f) => [f.name, f]));
+    const cands: AlsoIn[] = [...(exactHere ? [{ field: top.field, value: top.value }] : []), ...also];
+    // ölçünün tablosuna en yakın (anahtar alanlar üzerinden en az atlamalı) aday(lar)
+    const dist = tableDistances(fields, measureFields.flatMap((m) => byName.get(m)?.tables ?? []));
+    const d = (c: AlsoIn) => Math.min(...(byName.get(c.field)?.tables ?? []).map((t) => dist.get(t) ?? Infinity));
+    const best = Math.min(...cands.map(d));
+    const inTable = Number.isFinite(best) ? cands.filter((c) => d(c) === best) : [];
+    const label = (f: string) => byName.get(f)?.label || f;
+    if (inTable.length === 1) {
+      const pick = inTable[0];
+      if (pick.field === top.field) {
+        out.note = [r.note, `'${top.value}' ${also.map((x) => label(x.field)).join(', ')} alanında da var; ölçüye en yakın ${label(top.field)} alındı.`].filter(Boolean).join(' ');
+        return out;
+      }
+      out.hintReplaced = top.field;
+      out.status = 'matched';
+      out.matches = [{ field: pick.field, value: pick.value, score: 100, matchType: 'exact' } as never];
+      out.alsoIn = cands.filter((c) => c.field !== pick.field);
+      out.note = [r.note, `'${pick.value}' ölçüye en yakın ${label(pick.field)} alanından alındı (tahmin edilen alan: ${label(top.field)}).`].filter(Boolean).join(' ');
+      return out;
+    }
+    if (inTable.length > 1) {
+      out.status = 'ambiguous';
+      out.matches = inTable.map((c) => ({ field: c.field, value: c.value, score: 100, matchType: 'exact' }) as never);
+      out.note = `'${top.value}' birden çok alanda var (${inTable.map((c) => label(c.field)).join(', ')}). Hangisinin kastedildiğini sorun.`;
+      return out;
+    }
+    if (!exactHere) {
+      // ipucu alanında yalnız yaklaşık vardı, başka alanda birebir var: birebir olan alınır
+      const pick = also[0];
+      out.hintReplaced = top.field;
+      out.status = also.length === 1 ? 'matched' : 'ambiguous';
+      out.matches = also.map((c) => ({ field: c.field, value: c.value, score: 100, matchType: 'exact' }) as never);
+      out.note = also.length === 1 ? `'${pick.value}' birebir ${label(pick.field)} alanında bulundu (tahmin edilen alanda yalnız yaklaşık eşleşme vardı).` : `'${pick.value}' birden çok alanda var (${also.map((c) => label(c.field)).join(', ')}). Hangisinin kastedildiğini sorun.`;
+      return out;
+    }
+    out.note = [r.note, `'${top.value}' ${also.map((x) => label(x.field)).join(', ')} alanında da var; tahmin edilen ${label(top.field)} alındı.`].filter(Boolean).join(' ');
+    return out;
+  }
+
+  /** Kullanıcının alan kelimesi tek bir boyut alanını mı gösteriyor (ad/etiket/eş anlamlı; en iyi skora yakın ikinci yoksa) */
+  private fieldWordPoints(md: FieldMeta[], word: string): string | undefined {
+    if (!word.trim()) return undefined;
+    const dims = md.filter((x) => x.role !== 'measure');
+    const nw = normalize(word);
+    const exact = dims.filter((x) => normalize(x.name) === nw || normalize(x.label) === nw || x.syn.some((y) => normalize(y) === nw));
+    if (exact.length) return exact.length === 1 ? exact[0].name : undefined;
+    const fm = matchFieldNames(word, dims, this.cfg.matching.fieldMatchMinScore, 3);
+    if (!fm.length) return undefined;
+    return fm.length === 1 || fm[1].score < fm[0].score - 5 ? fm[0].field : undefined;
+  }
+
   private static RANK: Record<string, number> = { matched: 3, fuzzy: 2, ambiguous: 1, not_found: 0 };
 
   async matchValues(ctx: QlikContext, req: MatchRequest) {
@@ -16526,6 +17466,7 @@ export class MatchService {
         ? Array.isArray(ti.fieldHint) ? ti.fieldHint : [ti.fieldHint]
         : ti.fieldWord ? [ti.fieldWord] : undefined;
       const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
+      const hintSource: TermResultOut['hintSource'] = !hintNames?.length ? undefined : !ownHint?.length ? 'request' : ti.fieldHint ? 'llm' : 'user';
       const search = async (textsIn: string[]): Promise<TermResultOut> => {
       const texts = textsIn.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
       let best: TermResultOut | undefined;
@@ -16578,6 +17519,15 @@ export class MatchService {
       let r: TermResultOut;
       if (!q) {
         r = await search([ti.text, ...(ti.variants ?? [])]);
+        let source = hintSource;
+        // LLM'in fieldHint'i kullanıcının kendi alan kelimesiyle aynı alana çıkıyorsa kullanıcı ipucu sayılır
+        // (kelime tek bir alanı göstermeli: "öncelik" hem Olay Önceliği hem Talep Önceliği olabilir → belirleyici değil)
+        if (source === 'llm' && ti.fieldWord && r.matches[0] && this.fieldWordPoints(md.fields, ti.fieldWord) === r.matches[0].field) source = 'user';
+        if (source === 'user' && this.fieldWordPoints(md.fields, ti.fieldWord ?? '') === undefined) source = 'llm';
+        if (source) r.hintSource = source;
+        if (source && source !== 'user' && th.crossFieldCheck !== false && r.searchedFields?.length && !/başka alanda bulundu|uygun alan bulunamadı/.test(r.note ?? '')) {
+          r = await this.crossCheck(ctx, req.appId, md.cacheKey, md.fields, r, ti.measureFields ?? req.measureFields ?? []);
+        }
       } else {
         // niceleyici hem operatör hem veri olabilir: birebir yazım ve çekirdek (aile) ayrı aranır
         const core = q.core;
@@ -16673,6 +17623,7 @@ export class MatchService {
   }
 
   invalidate(appId?: string) {
+    this.reverse.clear();
     if (!appId) this.values.clear();
     else this.values.deleteWhere((k) => k.includes(`|${appId}|`));
     this.loadAliases();
@@ -17911,7 +18862,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     });
     const app = await makeApp(llm);
     const a = await request(app.getHttpServer()).get('/apps').expect(200);
-    expect(a.body.streams.map((x: any) => x.name).sort()).toEqual(['Operasyon', 'Satış']);
+    expect(a.body.streams.map((x: any) => x.name).sort()).toEqual(['Operasyon', 'Satış', 'Test']);
     expect(a.body.apps.find((x: any) => x.id === 'demo-olay')).toMatchObject({ streamName: 'Operasyon', title: 'Olay Yönetimi (Demo)' });
     const ui = await request(app.getHttpServer()).get('/ui').expect(200);
     expect(ui.headers['content-type']).toContain('text/html');
@@ -18151,6 +19102,131 @@ describe('crosstable tablo yorumu (pivot)', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/comment-parser.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/cross-field.spec.ts >>>>>>>>>>
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import { AppModule } from '../src/app.module';
+import { loadConfig } from '../src/config/app-config';
+import { MatchService, TermInput } from '../src/services/match.service';
+import { QlikGateway, QLIK_GATEWAY } from '../src/qlik/qlik-gateway';
+
+/**
+ * Değer birden çok alanda geçebilir (test-app: Düşük hem Oncelik hem TalepOnceligi; Çağrı Merkezi hem Takim hem Talep Kanalı;
+ * Açık hem Statu hem StatuGrubu). LLM'in tahmin ettiği fieldHint yanlış alanı gösterebilir.
+ */
+describe('fieldHint: değer başka alanlarda da var', () => {
+  let m: MatchService;
+  let gw: QlikGateway;
+  const ctx = { identityKey: 't' } as never;
+  beforeAll(async () => {
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+    m = mod.get(MatchService);
+    gw = mod.get(QLIK_GATEWAY);
+  });
+  const one = async (t: TermInput, measureFields: string[]) => (await m.matchValues(ctx, { appId: 'test-app', terms: [t], measureFields })).results[0];
+
+  it('LLM ipucu yanlış alanı gösteriyorsa ölçüye en yakın alan alınır', async () => {
+    const r = await one({ text: 'düşük', fieldHint: 'Oncelik' }, ['TalepNo']);
+    expect(r).toMatchObject({ status: 'matched', hintSource: 'llm', hintReplaced: 'Oncelik' });
+    expect(r.matches).toEqual([expect.objectContaining({ field: 'TalepOnceligi', value: 'Düşük' })]);
+    expect(r.alsoIn).toEqual([{ field: 'Oncelik', value: 'Düşük' }]);
+    const r2 = await one({ text: 'çağrı merkezi', fieldHint: 'Takim' }, ['TalepNo']);
+    expect(r2.matches[0]).toMatchObject({ field: 'Talep Kanalı', value: 'Çağrı Merkezi' });
+  });
+
+  it('LLM ipucu doğru alandaysa korunur, diğer alan alsoIn ile bildirilir (anahtar üzerinden yakınlık)', async () => {
+    // Oncelik ayrı tabloda (%OncelikKod ile Olaylar'a bağlı, 1 atlama); TalepOnceligi Talepler'de (Link üzerinden uzak)
+    const r = await one({ text: 'düşük', fieldHint: 'Oncelik' }, ['OlayNo']);
+    expect(r.status).toBe('matched');
+    expect(r.matches[0].field).toBe('Oncelik');
+    expect(r.hintReplaced).toBeUndefined();
+    expect(r.alsoIn).toEqual([{ field: 'TalepOnceligi', value: 'Düşük' }]);
+  });
+
+  it('ölçüye eşit uzaklıkta birden çok alan varsa ambiguous (alan etiketli seçenekler için)', async () => {
+    const r = await one({ text: 'açık', fieldHint: 'Statu' }, ['OlayNo']);
+    expect(r.status).toBe('ambiguous');
+    expect(r.matches.map((x) => x.field).sort()).toEqual(['Statu', 'StatuGrubu']);
+  });
+
+  it('ölçü bilgisi yoksa ipucu korunur, alsoIn ile bildirilir', async () => {
+    const r = await one({ text: 'düşük', fieldHint: 'Oncelik' }, []);
+    expect(r.matches[0].field).toBe('Oncelik');
+    expect(r.alsoIn).toEqual([{ field: 'TalepOnceligi', value: 'Düşük' }]);
+  });
+
+  it('kullanıcının kendi alan kelimesi tek alanı gösteriyorsa ek arama yapılmaz (hızlı yol)', async () => {
+    const r = await one({ text: 'düşük', fieldHint: 'Oncelik', fieldWord: 'olay önceliği' }, ['TalepNo']);
+    expect(r).toMatchObject({ hintSource: 'user', matches: [expect.objectContaining({ field: 'Oncelik' })] });
+    expect(r.alsoIn).toBeUndefined();
+    expect(r.alsoInMs).toBeUndefined();
+    // "öncelik" iki alanı da gösterebilir: belirleyici değil, kontrol yapılır
+    const r2 = await one({ text: 'düşük', fieldHint: 'Oncelik', fieldWord: 'öncelik' }, ['TalepNo']);
+    expect(r2).toMatchObject({ hintSource: 'llm', hintReplaced: 'Oncelik' });
+  });
+
+  it('yüksek kardinaliteli alanlar tek Engine aramasıyla kontrol edilir', async () => {
+    const spy = jest.spyOn(gw, 'searchFieldValues');
+    const cfg = (m as any).cfg;
+    const old = cfg.matching.localMaxCardinality;
+    cfg.matching.localMaxCardinality = 4; // Oncelik/TalepOnceligi (4 değer) yerelde, 4'ten büyükler "yüksek"
+    (m as any).reverse.clear();
+    try {
+      spy.mockClear();
+      await one({ text: 'düşük', fieldHint: 'Oncelik' }, ['TalepNo']);
+      const calls = spy.mock.calls.filter((c) => (c[3] as string[])[0] === 'Düşük');
+      expect(calls).toHaveLength(1);
+      expect((calls[0][2] as string[]).length).toBeGreaterThan(1); // tüm yüksek kardinaliteli boyutlar tek çağrıda
+    } finally {
+      cfg.matching.localMaxCardinality = old;
+      (m as any).reverse.clear();
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('/ask: ipucu alanı düzeltmesi akışta görünür', () => {
+  it('v1: match sonucu düzeltilmiş alanla planlayıcıya gider, not izde', async () => {
+    const T0 = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+    const split = {
+      intent: 'query', multiPart: false, queryType: ['kpi'], steps: [], filterFrom: [], dimensions: [],
+      measures: [{ text: 'talep sayısı', field: 'TalepNo', agg: 'countDistinct' }],
+      values: [{ text: 'düşük', variants: [], fieldWord: 'öncelikli', fieldHint: 'Oncelik', negate: false, step: '' }],
+      time: T0, sort: { direction: '', topN: 0, on: '' }, compare: { text: '', shift: { unit: '', n: 0 }, time: T0 }, ratio: { text: '', kind: '', shareOf: '' },
+      condition: { text: '', entity: '', measure: { text: '', field: '', agg: '' }, per: '', outerAgg: '', op: '', value: 0 },
+      check: { text: '', kind: '', op: '', value: 0, subject: '' }, unresolved: [],
+    };
+    const calls: Array<{ step: string; user: string }> = [];
+    const llm = {
+      async chat(messages: Array<{ role: string; content: string }>, opts: { step: string; json?: boolean }) {
+        calls.push({ step: opts.step, user: messages[messages.length - 1].content });
+        const out: unknown = opts.step === 'splitter' ? split : opts.step === 'planner' ? { action: 'run', question: '', options: [], plan: { measures: [{ field: 'TalepNo', agg: 'countDistinct' }], dimensions: [], filters: [{ field: 'TalepOnceligi', op: 'in', values: ['Düşük'] }] } } : 'tamam';
+        return opts.json ? { text: JSON.stringify(out), json: out, elapsedMs: 1 } : { text: String(out), elapsedMs: 1 };
+      },
+    };
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    cfg.assistant.pipeline = 'v1';
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm as never)] }).compile();
+    const app = mod.createNestApplication({ logger: false });
+    await app.init();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const request = require('supertest');
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'test-app', question: 'düşük öncelikli talep sayısı', debug: true }).expect(200);
+    const tr = r.body.trace ?? r.body.debug?.trace;
+    expect(tr.match[0]).toMatchObject({ hintReplaced: 'Oncelik', matches: [expect.objectContaining({ field: 'TalepOnceligi' })] });
+    expect(tr.phraseNotes.join(' ')).toContain('Talep Önceliği alanından alındı (Olay Önceliği değil)');
+    expect(calls.find((c) => c.step === 'planner')!.user).toContain('"field":"TalepOnceligi"');
+    await app.close();
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/cross-field.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/fuzzy.spec.ts >>>>>>>>>>
 import { combinedScore, jaroWinkler, partialRatio, ratio, tokenSetRatio, tokenSortRatio, trigramSimilarity, trigrams } from '../src/core/text/fuzzy';
