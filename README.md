@@ -22,6 +22,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
+- [Lexer: kurallı ön çözümleme](#lexer-kurallı-ön-çözümleme)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
@@ -503,6 +504,40 @@ POST /ask
 > v2 sahte LLM ve mock Qlik ile test edildi; gerçek qwen3nextinstruct ve gerçek Engine ile henüz denenmedi.
 
 ---
+
+## Lexer: kurallı ön çözümleme
+
+`/ask` her soruyu LLM'den önce kodla etiketler (`src/core/lexer/`). Ayar: `config/default.json` → `assistant.lexer`
+(`enabled`, `fastPath`, `enforceTimes`, `rulesFile`, `promptsDir`). `enabled:false` ile davranış eski (main) akışla aynıdır.
+
+**Ne yapar**
+
+1. **Etiketleme**: dönem (yıl, çeyrek, ay, "geçen ay", "son 3 ay", "15-20 Mart", "Haziran sonuna kadar"…), toplama
+   (ortalama/toplam/sayı), kırılım ("takım bazında", "her ay"), sıralama ("en çok 5"), karşılaştırma ("geçen yıla göre"),
+   karşılaştırma işleci ("10'dan fazla", "15 ile 17 arasında"), hariç/olmayan, niceleyici (tüm/içeren/ile başlayan/ile biten),
+   boş/dolu, oran, reddedilen sorular (neden/tahmin/senaryo) ve sözlükten alan adları ile düşük kardinaliteli değerler.
+   Türkçe ekler, ünlü düşmesi (izin/izni), yumuşama ve fiil kökü (tamamlanan ~ Tamamlandı) tolere edilir.
+2. **Bağlama**: değer ↔ alan ("Nolimit takımının"), toplama ↔ ölçü, hariç ↔ değer, niceleyici ↔ değer, kırılım ↔ alan.
+3. **Belirsizlik (LLM'siz soru)**: "a ve b" ifadesi veride hem tek değer ("Satış ve Pazarlama") hem ayrı değerler olarak
+   varsa; "tüm X" hem birebir kayıt hem aile olabiliyorsa kullanıcıya iki seçenek sunulur. Tırnakla yazılan ifade sorulmaz.
+4. **Hızlı yol**: sorunun tüm kelimeleri etiketlendiyse plan kodda kurulur, LLM yalnızca özet için çağrılır.
+5. **LLM yolu**: hızlı yola uymayan sorularda etiketler LLM'e `ETİKETLER (kodla bulundu…)` bloğu olarak gider
+   (kısaltılmış promptlar `config/prompts/lexer/`); LLM'in yazdığı dönemler takvim hesabıyla düzeltilir (`enforceTimes`).
+
+**Kural ekleme (kod değiştirmeden)**: `config/lexer-rules.json` → `rules[]`, biçim `src/core/lexer/rules.ts` ile aynı:
+
+```json
+{ "id": "filler.zahmet", "kind": "filler", "words": ["zahmet olmazsa"], "priority": 5 }
+{ "id": "time.ytd-en", "kind": "time", "words": ["ytd"], "data": { "type": "YTD" }, "priority": 70 }
+```
+
+`kind`: time | agg | grain | dimcue | sort | op | number | negate | quant | empty | compare | ratio | reject | smalltalk | filler.
+`words` (son kelimede ek serbest) ya da `pattern` (normalize metinde düzenli ifade). Çakışmada `priority` büyük olan,
+eşitse uzun olan kazanır. Dosya değişince `POST /cache/refresh`.
+
+**Ölçüm araçları**: `bench/lex-cli.ts "soru" test-app` (etiketleri ve hızlı planı gösterir),
+`bench/golden-check.ts bench/lexer-golden.json` (doğruluk), `bench/compare.ts --root <ağaç>` (iki kod ağacını sahte LLM ile
+kıyaslar: çağrı sayısı, token, hata senaryoları).
 
 ## Chat ekranı (/ui)
 
