@@ -84,6 +84,10 @@ f) Ortalama, toplam gibi bir GRUP DEĞERİYLE kıyasta seviye (boyut) yalnızca 
 f2) KIYASLANAN TARAF: "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi yazılmadıkça A ile aynıdır. B cümlesine yalnızca A'dan FARKLI olanı yaz, A'nın filtrelerini tekrar yazma (sistem kendisi aktarır).
    B'de ölçü tekrar edilmemişse ("2026'da düşük öncelikli talep sayısı 2025'tekinden fazla") B'yi m1'in türevi olarak yaz: "m2: m1'in 2025 yılındaki değeri".
    B ölçüsü açıkça yazılmışsa ("2025'teki yüksek öncelikli talep sayısından") B'yi kendi farklı parçalarıyla yaz: "m2: 2025 yılında yüksek öncelikli talep sayısı".
+f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıkları ölçünün filtresini, dönemini ve kırılımını taşır; sistem bunu kendisi aktarır.
+   - Dönemin yalnızca söylenen kısmını yaz: "2026 1. çeyrekte … 2. çeyreğe göre" → "m2: m1'in 2. çeyrekteki değeri" (yıl yazma; sistem 2026'yı m1'den alır).
+   - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
+   - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -109,6 +113,9 @@ S: "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"
 
 S: "2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında düşük öncelikli talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2025 yılındaki değeri"},{"id":"s1","kind":"set","text":"m1 > m2 olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanların bölgeleri"}]}
+
+S: "2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2. çeyrekteki değeri"},{"id":"s1","kind":"set","text":"m1 > m2 olan takımlar"},{"id":"r","kind":"result","text":"s1'deki takımlar için takım bazında m1"}]}
 
 S: "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2025 yılında hastalık izni günü"},{"id":"s1","kind":"set","text":"m1 > 10 olan çalışanlar"},{"id":"m2","kind":"measure","text":"2026 yılında yüksek öncelikli olay sayısı"},{"id":"r","kind":"result","text":"s1'deki çalışanlar için aylara göre m2"}]}

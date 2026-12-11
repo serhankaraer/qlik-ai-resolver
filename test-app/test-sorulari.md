@@ -358,3 +358,24 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 - **S44. "Ayşe Yılmaz'ın işe giriş tarihi"** → boyut `=Date([İşe Giriş Tarihi], 'DD MMMM YYYY')` → **15 Mart 2018**.
 - **S45. "2026 Ocak'ta günlük Nolimit olay sayısı"** (timeGrain day) → gün değerleri `01.01.2026` biçiminde.
 
+
+## 6) Bağlam zinciri ve durdurma
+
+İlişkili soru parçacıkları, aksi söylenmedikçe dayandıkları ölçünün filtresini, dönemini ve kırılımını alır. Miras alınan kısımlar "Şöyle anladım"da `↳` ile ayrıca görünür; soru sorulmaz.
+
+- **S46. "2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster"**
+  - Ayrıştırma: m1 "2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı" · m2 "m1'in 2. çeyrekteki değeri" · s1 "m1 > m2 olan takımlar" · r "s1'deki takımlar için takım bazında m1".
+  - Miras: m2 → Talep Kanalı = Mobil Uygulama, dönem 2026-04-01…2026-06-30 (yıl m1'den). Sonuçta m1 kendi bağlamıyla (mobil, 2026 Ç1); kıyas yapıldığı için Ç2 ve Fark sütunları da eklenir.
+  - Beklenen (4 takım):
+
+| Takım | Ç1 mobil | Ç2 mobil | Fark |
+|---|---:|---:|---:|
+| Nolimit | 7 | 4 | 3 |
+| Ağ Operasyon | 7 | 3 | 4 |
+| Faturalama | 6 | 4 | 2 |
+| İş Zekâsı | 8 | 2 | 6 |
+
+  - Yanlış okumanın işareti: sonuçta tüm zamanlar/tüm kanallar talep sayısı (Nolimit 241, Ağ Operasyon 187, Faturalama 188, İş Zekâsı 183) görünüyorsa miras uygulanmamıştır.
+- **S47. S46'yı "tüm kanallarda" ile sorma** ("… 2026 1. çeyrekte talep sayısı tüm kanallarda 2. çeyreğe göre …"): kanal filtresi yok → Nolimit 24/21, Faturalama 22/19, İş Zekâsı 23/21.
+- **S48. "2025 yılındaki" ile kıyas** ("2026 1. çeyrekte mobil talep sayısı 2025 yılındakinden fazla olan takımlar"): m2 dönemi 2025-01-01…2025-03-31 olur (çeyrek m1'den, yıl kendisi).
+- **Durdur + düzelt.** S46'yı sorup "Şöyle anladım" göründükten sonra **Durdur**'a basın, ardından "hayır, tüm kanallarda" yazın. Soru tamamlayıcı durdurulan soruyla birleştirir ("Anlaşılan soru: … tüm kanallarda …") ve S47 sonucu gelir.
