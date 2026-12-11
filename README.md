@@ -428,7 +428,7 @@ POST /ask
 - **Sonuç ölçüsü:** Sonuçta yeniden anılan ölçü ("… takımların talep sayıları") ya doğrudan m1'dir ya da aynı alan ve toplamayla yeni bir ölçüdür; ikincisinde kod m1'in filtre ve dönemini aktarır (sonuçta kendi dönemi/filtresi yazılmışsa o alanlar aktarılmaz).
 - **Kıyas sütunları:** Sonuç bir kıyas kümesine (`m1 > m2`) bağlıysa tabloya kıyasın diğer tarafı ve `Fark` da eklenir; kullanıcı neye göre seçildiğini görür.
 - **Kırılım:** Sonuçta kırılım yoksa ve sonuç cümlesi kümenin varlığını anıyorsa ("takımların …") kırılım o kümenin alanı olur.
-- **Mirası bozan ifadeler:** "tüm/bütün/her <alan>", "<alan> fark etmeksizin" o alanın filtresini; "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi aktarmaz.
+- **Mirası bozan ifadeler:** "tüm/bütün/her <alan>", "<alan> fark etmeksizin" o alanın filtresini (yalnızca "tüm"ün hemen ardından alan kelimesi geliyorsa; "tüm mobil kanallar" mirası kesmez, içinde "Mobil" geçen bütün kanallar demektir: `family` → `like '*Mobil*'`); "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi aktarmaz.
 - **Gösterim:** Miras alınan kısımlar "Şöyle anladım"da ilgili satırın altında `↳ m1 ile aynı koşullar: Talep Kanalı: Mobil Uygulama · dönem: …` biçiminde, aktarılmayanlar `↳ m1'den aktarılmadı: …` olarak görünür (`/tools/build_plan` yanıtında da `understood` ve `inherits`). Yanlışsa kullanıcı durdurup düzeltir.
 
 **Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
