@@ -9854,7 +9854,7 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 5. **Aday üretimi:** Her alan için bellekte bir ters trigram indeksi tutulur. 200 bin değerli bir alanda bir sorgu 0,5 saniyenin altında yanıtlanır. İndeksin ilk kurulumu yaklaşık 3,5 saniye sürer (ölçülen: 200 bin değer, ~220 MB), sonrasında cache'ten kullanılır. `localMaxCardinality` (varsayılan 100 bin) değerini aşan alanlarda Qlik araması kullanılır. Bu durumda yazım hatalarına karşı terimin kendisi, boşluksuz hali, 3 harflik önek ve 3 harflik sonek varyantlarıyla aranır ve sonuçlar yerelde yeniden sıralanır.
 6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `fieldHints` ile kapsam daraltılabilir; ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
 7. **Ortak kelime önerisi:** Birbirine yakın adaylar aynı kelimeyi paylaşıyorsa (`Nolimit 20GB…` ve `Nolimit Gençlik…` gibi) sonuçta `suggestedFilter: {field, op:"like", values:["*Nolimit*"]}` döner. Kullanıcı ailenin tamamını kastediyorsa planlayıcı bu filtreyi doğrudan kullanabilir.
-8. **Değer birden çok alanda (fieldHint kontrolü):** LLM'in tahmin ettiği `fieldHint` alanında bulunan değer diğer boyut alanlarında da aranır (`matching.crossFieldCheck`, varsayılan açık). Bellekteki alanlar için ters dizin (değer → alanlar), `localMaxCardinality` üstündeki alanlar için tüm yüksek kardinaliteli boyutları kapsayan **tek** Engine araması kullanılır. İkisi paralel çalışır, süre `alsoInMs` alanında görünür. Değer başka alanda da varsa ölçünün tablosuna anahtarlar üzerinden en yakın alan seçilir. Başka bir fact tablosunun alanları sona kalır. En yakın birden çok alan varsa sonuç `ambiguous` olur, ölçü bilgisi yoksa ipucu korunur. Seçilen alan ipucundan farklıysa `hintReplaced` döner ve "Şöyle anladım" altına ↳ satırı eklenir. Kullanıcının kendi alan kelimesi ("ekibinin", "olay önceliği") tek bir alanı gösteriyorsa (`hintSource: "user"`) bu kontrol yapılmaz ve hızlı yol aynen çalışır. `match_values` çağıranlar `measureFields` gönderebilir.
+8. **Değer birden çok alanda (fieldHint kontrolü):** LLM'in tahmin ettiği `fieldHint` alanında bulunan değer diğer boyut alanlarında da aranır (`matching.crossFieldCheck`, varsayılan açık). Bellekteki alanlar için ters dizin (değer → alanlar), `localMaxCardinality` üstündeki alanlar için tüm yüksek kardinaliteli boyutları kapsayan **tek** Engine araması kullanılır. İkisi paralel çalışır, süre `alsoInMs` alanında görünür. Değer başka alanda da varsa ölçünün tablosuna anahtarlar üzerinden en yakın alan seçilir. Başka bir fact tablosunun alanları sona kalır. En yakın birden çok alan varsa sonuç `ambiguous` olur, ölçü bilgisi yoksa ipucu korunur. Seçilen alan ipucundan farklıysa `hintReplaced` döner ve "Şöyle anladım" altına ↳ satırı eklenir. Kullanıcının kendi alan kelimesi ("ekibinin", "olay önceliği") tek bir alanı gösteriyorsa (`hintSource: "user"`) bu kontrol yapılmaz ve hızlı yol aynen çalışır. `match_values` çağıranlar `measureFields` gönderebilir. Belirsizlikte seçenekler `Değer (Alan etiketi)` biçimindedir. Kullanıcı birini seçince bu biçim (terim metninde ya da `/ask` mesajında) ya da `pins: [{value, field}]` parametresi değeri yalnız o alanda arar ve kontrolü atlar. `/ask` seçimi konuşma boyunca (takip sorularında) taşır.
 
 | Ayar | Varsayılan | Etki |
 |---|---|---|
@@ -10240,7 +10240,10 @@ export class ToolsController {
     const limit = toInt(p.limit, 'limit', 10, 1, 100);
     const mf = tryParseJson(p.measureFields);
     const measureFields = mf === undefined ? undefined : toStringArray(mf, 'measureFields');
-    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields });
+    // kullanıcının netleştirmede seçtiği alanlar: [{value, field}] (field = alan adı ya da etiketi)
+    const pr = tryParseJson(p.pins);
+    const pins = Array.isArray(pr) ? pr.filter((x: any) => x && x.value && x.field).map((x: any) => ({ value: String(x.value), field: String(x.field) })) : undefined;
+    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields, pins });
     return { ok: true, ...res };
   }
 
@@ -16095,7 +16098,8 @@ import { compactLine, slimField } from '../core/metadata/format';
 import { ToolError } from '../core/util/errors';
 import { ChatMessage, LLM_CLIENT, LlmClient } from '../llm/llm-client';
 import { QlikContext } from '../qlik/qlik-gateway';
-import { MatchService, TermInput } from './match.service';
+import { MatchService, parseFieldOption, TermInput } from './match.service';
+import { normalize } from '../core/text/normalize';
 import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
@@ -16416,11 +16420,13 @@ export class AssistantService {
     const message = req.clarification ? `${req.question} (${req.clarification})` : req.question;
     let question = message;
     let turnValues: ConversationTurn['values'];
+    /** Kullanıcının netleştirmede seçtiği alanlar ("Açık (Statü)"): match_values'a kesin ipucu olarak gider */
+    let pins: Array<{ value: string; field: string }> = [];
     let turnData: ConversationTurn['data'];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, at: Date.now() });
+      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
@@ -16476,6 +16482,18 @@ export class AssistantService {
       md.fields.map((f) => Object.fromEntries(Object.entries(slimField(f)).filter(([k]) => keys.includes(k)))),
     );
     timings.metadataMs = Date.now() - t;
+
+    // netleştirme seçimi: "Düşük (Talep Önceliği)" → TalepOnceligi = Düşük. Bu turda ve konuşma devam ettikçe (followUp) geçerli.
+    {
+      const last = turns[turns.length - 1];
+      const carried = last?.pins && (last.status === 'clarify' || (trace.rewrite as Json | undefined)?.followUp === true) ? last.pins : [];
+      const picked = [req.clarification, req.question]
+        .filter((x): x is string => typeof x === 'string' && !!x.trim())
+        .map((x) => parseFieldOption(x, md.fields))
+        .filter((x): x is { value: string; field: string } => !!x);
+      pins = [...picked, ...carried.filter((c) => !picked.some((p) => normalize(p.value) === normalize(c.value)))];
+      if (pins.length) trace.pins = pins;
+    }
 
     // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
     let phrases: PhraseHit[] = [];
@@ -16703,7 +16721,7 @@ export class AssistantService {
       if (terms.length) {
         stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
         const measureFields = st.measures.map((x) => x.field).filter(Boolean);
-        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields }), (r) => r);
+        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins }), (r) => r);
         match = m.results as unknown as Json[];
         phraseNotes = [...phraseNotes, ...AssistantService.crossFieldNotes(match, fieldLabel)];
         turnValues = match.map((r) => ({
@@ -16798,7 +16816,7 @@ export class AssistantService {
     if (terms.length) {
       stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
       const measureFields = (Array.isArray(split.measures) ? split.measures : []).map((x: Json) => String(x?.field ?? '')).filter(Boolean);
-      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields }), (r) => r);
+      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins }), (r) => r);
       match = m.results as unknown as Json[];
       const cf = AssistantService.crossFieldNotes(match, fieldLabel);
       if (cf.length) trace.phraseNotes = phraseNotes = [...phraseNotes, ...cf];
@@ -16812,6 +16830,18 @@ export class AssistantService {
     }
     trace.match = match;
     timings.matchMs = Date.now() - t;
+
+    // aynı değer birden çok alanda (alan kontrolü): seçenekler kodla "Değer (Alan)" biçiminde sorulur; seçilen cevap
+    // sonraki turda parseFieldOption ile kesin ipucuna döner (planlayıcı LLM'in yazdığı seçeneklerde alan bilgisi kaybolabiliyordu)
+    for (const r of match) {
+      const ms = Array.isArray(r.matches) ? (r.matches as Json[]) : [];
+      const fieldsOf = new Set(ms.map((x) => String(x.field)));
+      if (r.status === 'ambiguous' && !r.quantifier && !r.suggestedFilter && fieldsOf.size > 1 && new Set(ms.map((x) => normalize(String(x.value)))).size === 1) {
+        const options = ms.map((x) => `${x.value} (${fieldLabel(String(x.field))})`);
+        const q = `'${ms[0].value}' birden çok alanda var. Hangisini kastettiniz?`;
+        return done('clarify', { answer: q, question: q, options });
+      }
+    }
 
     // 4) planlayıcı (+ hata olursa tekrar)
     const plannerSystem = fill(prompts.planner, { today: this.today(), 'metadata.fields': fieldsJson });
@@ -16955,6 +16985,8 @@ export interface ConversationTurn {
   stoppedAt?: string;
   /** Kullanıcıya gösterilen "Şöyle anladım" satırları (durdurulan turda rewriter'a iletilir) */
   understood?: string[];
+  /** Kullanıcının netleştirmede seçtiği alan ("Açık (Statü)" → Statu = Açık); sonraki turlarda da geçerli */
+  pins?: Array<{ value: string; field: string }>;
   at: number;
 }
 
@@ -17075,6 +17107,18 @@ export function tableDistances(fields: FieldMeta[], start: string[]): Map<string
   return dist;
 }
 
+/**
+ * Netleştirme seçeneği biçimi: "Açık (Statü)" / "Düşük (Talep Önceliği)". Parantez içi bir boyut alanının adı ya da etiketiyse
+ * {value, field} döner.
+ */
+export function parseFieldOption(text: string, fields: FieldMeta[]): { value: string; field: string } | undefined {
+  const m = text.trim().match(/^(.+?)\s*\(([^()]+)\)$/);
+  if (!m) return undefined;
+  const nl = normalize(m[2]);
+  const f = fields.find((x) => x.role !== 'measure' && (normalize(x.label) === nl || normalize(x.name) === nl));
+  return f ? { value: m[1].trim().replace(/^['"]|['"]$/g, ''), field: f.name } : undefined;
+}
+
 /** Niceleyici kelimeleri: bunlarla başlayan çok kelimeli değerler ("Tüm Mobil") niceleyici mantığına bırakılır */
 const QUANT_WORDS = new Set(['tum', 'butun', 'hepsi', 'tamami']);
 
@@ -17090,6 +17134,11 @@ export interface MatchRequest {
   fieldHints?: string[] | Record<string, string[]>;
   /** Sorudaki ölçü alanları (terimde measureFields yoksa kullanılır) */
   measureFields?: string[];
+  /**
+   * Kullanıcının netleştirmede seçtiği alan-değer çiftleri ("Düşük (Talep Önceliği)"): bu değere eşit terimler yalnız bu
+   * alanda aranır, kullanıcı ipucu sayılır (alan kontrolü yapılmaz).
+   */
+  pins?: Array<{ value: string; field: string }>;
   limit?: number;
 }
 
@@ -17442,6 +17491,17 @@ export class MatchService {
     const nw = normalize(word);
     const exact = dims.filter((x) => normalize(x.name) === nw || normalize(x.label) === nw || x.syn.some((y) => normalize(y) === nw));
     if (exact.length) return exact.length === 1 ? exact[0].name : undefined;
+    // Türkçe ek: "statüsü" → Statü, "önceliğine" → (tek kelimelik ad/etiket/eş anlamlı ön ek, en çok 5 harf fazlası)
+    const pre = dims.filter((x) =>
+      [x.name, x.label, ...x.syn].some((y) => {
+        const ny = normalize(y);
+        if (ny.length < 3 || ny.includes(' ')) return false;
+        // ünsüz yumuşaması: ekip → ekibinin; p→b, t→d, k→g (ç/c normalize sonrası aynı)
+        const soft = ny.replace(/p$/, 'b').replace(/t$/, 'd').replace(/k$/, 'g');
+        return [ny, soft].some((z) => nw.startsWith(z) && nw.length - z.length <= 5);
+      }),
+    );
+    if (pre.length) return pre.length === 1 ? pre[0].name : undefined;
     const fm = matchFieldNames(word, dims, this.cfg.matching.fieldMatchMinScore, 3);
     if (!fm.length) return undefined;
     return fm.length === 1 || fm[1].score < fm[0].score - 5 ? fm[0].field : undefined;
@@ -17461,12 +17521,27 @@ export class MatchService {
 
     const results: TermResultOut[] = [];
     for (const input of req.terms) {
-      const ti: TermInput = typeof input === 'string' ? { text: input } : input;
+      let ti: TermInput = typeof input === 'string' ? { text: input } : input;
+      // seçenek biçimi "Değer (Alan etiketi)" terim olarak gelirse: değer + kullanıcı ipucu
+      let pinned = false;
+      const opt = parseFieldOption(ti.text, md.fields);
+      if (opt) {
+        ti = { ...ti, text: opt.value, fieldHint: opt.field, fieldWord: undefined };
+        pinned = true;
+      } else {
+        const nt = [ti.text, ...(ti.variants ?? [])].map((x) => normalize(x));
+        const pin = (req.pins ?? []).find((p) => nt.includes(normalize(p.value)));
+        const pf = pin && md.fields.find((f) => f.role !== 'measure' && (f.name === pin.field || normalize(f.label) === normalize(pin.field) || normalize(f.name) === normalize(pin.field)));
+        if (pf) {
+          ti = { ...ti, fieldHint: pf.name, fieldWord: undefined };
+          pinned = true;
+        }
+      }
       const ownHint = ti.fieldHint
         ? Array.isArray(ti.fieldHint) ? ti.fieldHint : [ti.fieldHint]
         : ti.fieldWord ? [ti.fieldWord] : undefined;
       const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
-      const hintSource: TermResultOut['hintSource'] = !hintNames?.length ? undefined : !ownHint?.length ? 'request' : ti.fieldHint ? 'llm' : 'user';
+      const hintSource: TermResultOut['hintSource'] = !hintNames?.length ? undefined : pinned ? 'user' : !ownHint?.length ? 'request' : ti.fieldHint ? 'llm' : 'user';
       const search = async (textsIn: string[]): Promise<TermResultOut> => {
       const texts = textsIn.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
       let best: TermResultOut | undefined;
@@ -17523,7 +17598,8 @@ export class MatchService {
         // LLM'in fieldHint'i kullanıcının kendi alan kelimesiyle aynı alana çıkıyorsa kullanıcı ipucu sayılır
         // (kelime tek bir alanı göstermeli: "öncelik" hem Olay Önceliği hem Talep Önceliği olabilir → belirleyici değil)
         if (source === 'llm' && ti.fieldWord && r.matches[0] && this.fieldWordPoints(md.fields, ti.fieldWord) === r.matches[0].field) source = 'user';
-        if (source === 'user' && this.fieldWordPoints(md.fields, ti.fieldWord ?? '') === undefined) source = 'llm';
+        if (source === 'user' && !pinned && this.fieldWordPoints(md.fields, ti.fieldWord ?? '') === undefined) source = 'llm';
+        if (pinned && r.status !== 'not_found') r.note = [r.note, 'Kullanıcının seçtiği alan.'].filter(Boolean).join(' ');
         if (source) r.hintSource = source;
         if (source && source !== 'user' && th.crossFieldCheck !== false && r.searchedFields?.length && !/başka alanda bulundu|uygun alan bulunamadı/.test(r.note ?? '')) {
           r = await this.crossCheck(ctx, req.appId, md.cacheKey, md.fields, r, ti.measureFields ?? req.measureFields ?? []);
@@ -19223,6 +19299,68 @@ describe('/ask: ipucu alanı düzeltmesi akışta görünür', () => {
     expect(tr.phraseNotes.join(' ')).toContain('Talep Önceliği alanından alındı (Olay Önceliği değil)');
     expect(calls.find((c) => c.step === 'planner')!.user).toContain('"field":"TalepOnceligi"');
     await app.close();
+  });
+});
+
+describe('netleştirmede seçilen alan sonraki turda korunur', () => {
+  const T0 = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+  const split = (valueText: string) => ({
+    intent: 'query', multiPart: false, queryType: ['kpi'], steps: [], filterFrom: [], dimensions: [],
+    measures: [{ text: 'olay sayısı', field: 'OlayNo', agg: 'countDistinct' }],
+    values: [{ text: valueText, variants: [], fieldWord: '', fieldHint: 'Statu', negate: false, step: '' }],
+    time: { ...T0, text: '2026', type: 'year', year: 2026 }, sort: { direction: '', topN: 0, on: '' }, compare: { text: '', shift: { unit: '', n: 0 }, time: T0 }, ratio: { text: '', kind: '', shareOf: '' },
+    condition: { text: '', entity: '', measure: { text: '', field: '', agg: '' }, per: '', outerAgg: '', op: '', value: 0 },
+    check: { text: '', kind: '', op: '', value: 0, subject: '' }, unresolved: [],
+  });
+  async function run(valueTextTurn2: string, pipeline: 'v1' | 'auto' = 'v1') {
+    let turn = 0;
+    const plannerUsers: string[] = [];
+    const llm = {
+      async chat(messages: Array<{ role: string; content: string }>, opts: { step: string; json?: boolean }) {
+        const user = messages[messages.length - 1].content;
+        let out: unknown = 'tamam';
+        if (opts.step === 'rewriter') out = { question: "2026'da açık olay sayısı", followUp: true }; // en kötü durum: seçimdeki alan adı düşer
+        if (opts.step === 'splitter') out = split(turn++ === 0 ? 'açık' : valueTextTurn2);
+        if (opts.step === 'planner') {
+          plannerUsers.push(user);
+          const match = JSON.parse(user.split('\nMATCH: ')[1].split('\nÖNCEKİ HATA')[0]);
+          out = { action: 'run', question: '', options: [], plan: { measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [], filters: [{ field: match[0].matches[0].field, op: 'in', values: [match[0].matches[0].value] }], time: { type: 'year', year: 2026 } } };
+        }
+        return opts.json ? { text: JSON.stringify(out), json: out, elapsedMs: 1 } : { text: String(out), elapsedMs: 1 };
+      },
+    };
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    cfg.assistant.pipeline = pipeline;
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm as never)] }).compile();
+    const app = mod.createNestApplication({ logger: false });
+    await app.init();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const request = require('supertest');
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'test-app', question: "2026'da açık olay sayısı", debug: true }).expect(200);
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'test-app', question: a.body.options[1], conversationId: a.body.conversationId, debug: true }).expect(200);
+    // sonraki takip sorusu: seçim (followUp) devam eder
+    const c = await request(app.getHttpServer()).post('/ask').send({ appId: 'test-app', question: 'peki 2025?', conversationId: a.body.conversationId, debug: true }).expect(200);
+    await app.close();
+    return { a: a.body, b: b.body, c: c.body };
+  }
+
+  it('v1: seçenekler alan adlı, seçim sonrası ambiguous olmaz (rewriter alan adını düşürse bile)', async () => {
+    const { a, b, c } = await run('açık');
+    expect(a.status).toBe('clarify');
+    expect(a.options).toEqual(['Açık (Statü)', 'Açık (Statü Grubu)']);
+    expect(b.status).toBe('answered');
+    expect(b.trace.match[0]).toMatchObject({ status: 'matched', hintSource: 'user', matches: [expect.objectContaining({ field: 'StatuGrubu', value: 'Açık' })] });
+    expect(b.plan.filters).toEqual([{ field: 'StatuGrubu', op: 'in', values: ['Açık'] }]);
+    expect(c.status).toBe('answered');
+    expect(c.trace.match[0].matches[0].field).toBe('StatuGrubu');
+  });
+
+  it('terim seçenek biçiminde gelirse ("Açık (Statü Grubu)") değer + alan olarak ayrıştırılır', async () => {
+    const { b } = await run('Açık (Statü Grubu)');
+    expect(b.status).toBe('answered');
+    expect(b.trace.match[0].matches[0]).toMatchObject({ field: 'StatuGrubu', value: 'Açık' });
   });
 });
 
