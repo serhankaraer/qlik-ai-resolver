@@ -596,6 +596,8 @@ steps ve filterFrom çok adımlı değilse [].
    - matched / fuzzy → {"field": matches[0].field, "op": "in", "values": [matches[0].value]}
    - aynı alanda birden fazla terim → tek filtrede birleştir: "values": ["Nolimit","Faturalama"]
    - negate = true → op "not_in"
+   - MATCH'te "literal" varsa ("tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var) → action = "clarify", question: "'<term>' iki şekilde anlaşılabiliyor: veride '<literal.value>' diye bir kayıt var, içinde '<quantifier.core>' geçen değerler de var. Hangisini kastettiniz?", options = [literal.value, "İçinde '<quantifier.core>' geçenlerin tümü"].
+   - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural).
    - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
    - ambiguous ama aile ifadesi yok → action = "clarify", options = matches[].value (+ suggestedFilter varsa "Tümü").
    - MATCH'te olmayan bir değerle filtre YAZMA.
@@ -875,6 +877,8 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - variants: Değer fiilden/sıfattan türemiş bir durum kelimesiyse aynı kökün 2-3 farklı çekimini ver:
        "tamamlanmış" → ["tamamlandı","tamamlanan"], "kapatılan" → ["kapatıldı","kapalı"], "iptal edilen" → ["iptal edildi","iptal"],
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
+   - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
+     Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
@@ -1170,7 +1174,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    m cümlesindeyse measures[].values, s cümlesindeyse sets[].values, r cümlesindeyse result.values. Bir değeri iki yere yazma.
    text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
    fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
-   negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true.
+   negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
@@ -1700,9 +1704,67 @@ CMD ["node", "dist/main.js"]
           "Antalya"
         ]
       }
+    },
+    "demo-kanal": {
+      "title": "Kanal Analizi (Demo)",
+      "stream": "Operasyon",
+      "lastReloadTime": "2026-12-08T05:00:00.000Z",
+      "tables": [
+        {
+          "qName": "Talepler",
+          "qNoOfRows": 5000,
+          "qFields": [
+            {
+              "qName": "Talep No",
+              "qTags": [
+                "$numeric",
+                "$integer"
+              ],
+              "qComment": "label=Talep; syn=talep,başvuru; role=key; agg=countDistinct",
+              "qnTotalDistinctValues": 5000,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Kanal",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Kanal; syn=kanal,başvuru kanalı; role=dimension",
+              "qnTotalDistinctValues": 6,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Segment",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Segment; syn=müşteri segmenti; role=dimension",
+              "qnTotalDistinctValues": 4,
+              "qnRows": 5000
+            }
+          ]
+        }
+      ],
+      "values": {
+        "Kanal": [
+          "Mobil Bireysel",
+          "Mobil Kurumsal",
+          "Mobil Ticari",
+          "Tüm Mobil",
+          "Web",
+          "Bayi"
+        ],
+        "Segment": [
+          "Kurumsal Altın",
+          "Kurumsal Gümüş",
+          "Bireysel",
+          "Kamu"
+        ]
+      }
     }
   }
 }
+
 <<<<<<<<<< BUNDLE END: fixtures/mock-app.json >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: package-lock.json >>>>>>>>>>
@@ -8226,6 +8288,12 @@ Yanıttaki anahtarlar:
       "note": "Bu terim bir değer değil, alan adı/ölçü gibi görünüyor…" } ] }
 ```
 
+**Niceleyiciler ("tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan").** Bu kelimeler hem operatör gibi davranır hem de veride birebir geçebilir. Terimde niceleyici varsa servis iki arama yapar: birebir yazım ("tüm mobil" → `Tüm Mobil` kaydı) ve çekirdek değer (içinde "mobil" geçenler → `suggestedFilter: like '*Mobil*'`). Yanıtta `quantifier {word, core}`, varsa `literal {field, value}` ve `familyCount` döner.
+- İkisi de varsa `ambiguous`: v2 plan kurucu (ve planlayıcı prompt'u) kullanıcıya sorar: `Tüm Mobil` mi, `İçinde 'mobil' geçenlerin tümü` mü.
+- Yalnızca birebir kayıt varsa onu, yalnızca aile varsa `like` filtresini kullanır (yapılandırıcı `family` işaretlemese de).
+- "içeren / içinde … geçen / ile başlayan" açıkça içerme demektir, birebir kayıt aranmaz. Seçenekten birebir yazılan kayıt (`Tüm Mobil`) kaydın kendisi sayılır; böylece netleştirme döngüye girmez.
+- Mock uygulama `demo-kanal` bu durumu içerir (Kanal: Mobil Bireysel/Kurumsal/Ticari + Tüm Mobil; Segment: Kurumsal Altın/Gümüş).
+
 `status` alanının değerleri:
 
 - `matched`: güvenle eşleşti, filtreye konabilir.
@@ -12731,7 +12799,15 @@ export interface MatchLike {
   matches: Array<{ field: string; value: string; score: number }>;
   suggestions?: Array<{ field: string; value: string; score: number }>;
   suggestedFilter?: { field: string; op: 'like'; values: string[] };
+  /** Niceleyicili terim ("tüm mobil"): bkz. MatchService.parseQuantifier */
+  quantifier?: { word: string; core: string };
+  /** Niceleyicili yazımın veride birebir karşılığı ("Tüm Mobil" kaydı) */
+  literal?: { field: string; value: string; score: number };
+  familyCount?: number;
 }
+
+/** Netleştirme seçeneği: "içinde X geçenlerin tümü" (seçilirse soru tamamlayıcı bunu soruya yazar, aile filtresi uygulanır) */
+export const familyOption = (core: string) => `İçinde '${core}' geçenlerin tümü`;
 
 export type BuildResult =
   | { action: 'run'; plan: QueryPlan; notes: string[]; inherits: Inheritance[] }
@@ -12772,7 +12848,16 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
       continue;
     }
     if (m.status === 'ambiguous') {
-      if (v.family && m.suggestedFilter) {
+      // "tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var → hangisi sorulur
+      if (m.literal && m.quantifier) {
+        return {
+          action: 'clarify',
+          question: `'${v.text}' iki şekilde anlaşılabiliyor: veride '${m.literal.value}' diye bir kayıt var, içinde '${m.quantifier.core}' geçen ${m.familyCount ?? m.matches.length} değer de var. Hangisini kastettiniz?`,
+          options: [m.literal.value, familyOption(m.quantifier.core)],
+          reason: 'LITERAL_OR_FAMILY',
+        };
+      }
+      if ((v.family || m.quantifier) && m.suggestedFilter) {
         addFilter(r.owner, { field: m.suggestedFilter.field, op: v.negate ? 'not_in' : 'like', values: m.suggestedFilter.values });
         continue;
       }
@@ -15742,6 +15827,31 @@ export interface TermResultOut extends TermResult {
   negate?: boolean;
   fieldMatches?: Array<{ field: string; label: string; role: string; score: number; via: string }>;
   searchedFields?: string[];
+  /**
+   * Terimde niceleyici var ("tüm mobil", "mobil içeren", "içinde mobil geçen"): hem operatör (aile → like) hem de
+   * veride birebir kayıt olabilir. word = niceleyici, core = çekirdek değer.
+   */
+  quantifier?: { word: string; core: string };
+  /** Niceleyicili yazımın veride birebir karşılığı ("Tüm Mobil" kaydı) */
+  literal?: { field: string; value: string; score: number };
+  /** Çekirdek değeri içeren aday sayısı (aile) */
+  familyCount?: number;
+}
+
+/** "tüm mobil" → {word:'tüm', core:'mobil'}; "mobil içeren", "içinde mobil geçen", "mobil ile başlayanlar", "mobil tümü" */
+export function parseQuantifier(text: string): { word: string; core: string } | undefined {
+  const t = text.trim().replace(/\s+/g, ' ');
+  const unq = (x: string) => x.replace(/^['"‘’“”]+|['"‘’“”]+$/g, '').trim();
+  const pats: Array<[RegExp, number, number]> = [
+    [/^(tüm|bütün|hepsi|tamamı)\s+(.+)$/iu, 1, 2],
+    [/^içinde\s+(.+?)\s+(geçen(?:ler(?:in)?)?|olan(?:lar)?)$/iu, 2, 1],
+    [/^(.+?)\s+(tümü|hepsi|içeren(?:ler(?:in)?)?|geçen(?:ler)?|ile başlayan(?:lar(?:ın)?)?|ile biten(?:ler)?)$/iu, 2, 1],
+  ];
+  for (const [re, w, c] of pats) {
+    const m = t.match(re);
+    if (m && unq(m[c]).length >= 2) return { word: m[w].toLocaleLowerCase('tr-TR'), core: unq(m[c]) };
+  }
+  return undefined;
 }
 
 interface AliasEntry {
@@ -15874,7 +15984,8 @@ export class MatchService {
         ? Array.isArray(ti.fieldHint) ? ti.fieldHint : [ti.fieldHint]
         : ti.fieldWord ? [ti.fieldWord] : undefined;
       const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
-      const texts = [ti.text, ...(ti.variants ?? [])].map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
+      const search = async (textsIn: string[]): Promise<TermResultOut> => {
+      const texts = textsIn.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
       let best: TermResultOut | undefined;
       for (const term of texts) {
       let scope = searchable;
@@ -15916,7 +16027,44 @@ export class MatchService {
       if (!best || rank(r) > rank(best)) best = r;
       if (r.status === 'matched' && DIRECT_TYPES.includes(r.matches[0]?.matchType)) break;
       }
-      const r = best as TermResultOut;
+      return best as TermResultOut;
+      };
+
+      const q = parseQuantifier(ti.text);
+      let r: TermResultOut;
+      if (!q) {
+        r = await search([ti.text, ...(ti.variants ?? [])]);
+      } else {
+        // niceleyici hem operatör hem veri olabilir: birebir yazım ve çekirdek (aile) ayrı aranır
+        const core = q.core;
+        // "içeren / içinde geçen / ile başlayan" açıkça içerme demektir: birebir kayıt aranmaz (netleştirme cevabı da bu biçimde gelir)
+        const explicitContains = /içeren|geçen|olan|başlayan|biten/.test(q.word);
+        const lit: TermResultOut = explicitContains
+          ? { term: ti.text, status: 'not_found', matches: [], suggestions: [] }
+          : await search([ti.text, `${core} tümü`, `${q.word} ${core}`]);
+        const fam = await search([core, ...(ti.variants ?? []).filter((v) => normalize(v) !== normalize(ti.text))]);
+        const nc = normalize(core);
+        const litTop = lit.status === 'matched' && DIRECT_TYPES.includes(lit.matches[0]?.matchType) && normalize(lit.matches[0].value).includes(nc) && normalize(lit.matches[0].value) !== nc ? lit.matches[0] : undefined;
+        const famVals = [...fam.matches, ...(fam.status === 'not_found' ? [] : fam.suggestions)].filter((m, i, a) => normalize(m.value).split(' ').some((w) => w.startsWith(nc.split(' ')[0])) && a.findIndex((x) => x.value === m.value && x.field === m.field) === i);
+        const literalIntended = !!litTop && ti.text.trim().replace(/^['"]|['"]$/g, '') === litTop.value; // seçenekten birebir yazılmış: kayıt kastediliyor
+        if (litTop && (literalIntended || famVals.filter((m) => m.value !== litTop.value).length === 0)) {
+          r = { ...lit, quantifier: q, literal: { field: litTop.field, value: litTop.value, score: litTop.score } };
+        } else if (litTop) {
+          const others = famVals.filter((m) => m.value !== litTop.value);
+          r = {
+            ...fam,
+            status: 'ambiguous',
+            matches: [litTop, ...others],
+            quantifier: q,
+            literal: { field: litTop.field, value: litTop.value, score: litTop.score },
+            familyCount: others.length + 1,
+            note: `Veride '${litTop.value}' diye bir kayıt var; içinde '${core}' geçen ${others.length + 1} değer de var. Kullanıcı kaydı mı yoksa '${core}' içerenlerin tümünü mü kastediyor, sorun.`,
+          };
+        } else {
+          r = { ...fam, quantifier: q, familyCount: famVals.length };
+          if (fam.status === 'ambiguous' && fam.suggestedFilter) r.note = `'${ti.text}': içinde '${core}' geçen değerlerin tümü (suggestedFilter, like) kastediliyor.`;
+        }
+      }
       r.term = ti.text;
       if (r.matchedVariant === ti.text || r.status === 'not_found') delete r.matchedVariant;
       if (ti.negate) r.negate = true;
@@ -16609,6 +16757,26 @@ describe('API (mock Qlik)', () => {
     expect(b).toMatchObject({ term: 'tamamlanmış', status: 'matched', matchedVariant: 'tamamlandı', matches: [{ field: 'Statü', value: 'Tamamlandı' }] });
     expect(c).toMatchObject({ status: 'matched', negate: true, matches: [{ value: 'İptal Edildi' }] });
     expect(d).toMatchObject({ status: 'matched', searchedFields: ['Takım'] }); // fieldWord "ekip" -> syn -> Takım
+  });
+
+  it('match_values: niceleyici ("tüm mobil") hem birebir kayıt hem aile (içinde "mobil" geçenler) olarak aranır', async () => {
+    const send = async (text: string, fieldHint = 'Kanal') =>
+      (await request(app.getHttpServer()).post('/tools/match_values').send({ appId: 'demo-kanal', terms: [{ text, fieldHint }] }).expect(200)).body.results[0];
+    // veride "Tüm Mobil" kaydı da var, içinde "Mobil" geçen 4 değer de → belirsiz, ikisi de sunulur
+    expect(await send('tüm mobil')).toMatchObject({
+      status: 'ambiguous', quantifier: { word: 'tüm', core: 'mobil' }, literal: { field: 'Kanal', value: 'Tüm Mobil' }, familyCount: 4,
+      suggestedFilter: { field: 'Kanal', op: 'like', values: ['*Mobil*'] }, matches: [{ value: 'Tüm Mobil' }, {}, {}, {}],
+    });
+    // seçenekten birebir yazılmış kayıt → kaydın kendisi
+    expect(await send('Tüm Mobil')).toMatchObject({ status: 'matched', matches: [{ value: 'Tüm Mobil' }] });
+    // "içinde … geçen / içeren" açıkça içerme: birebir kayıt aranmaz
+    const g = await send('içinde mobil geçen');
+    expect(g).toMatchObject({ status: 'ambiguous', quantifier: { word: 'geçen', core: 'mobil' }, suggestedFilter: { values: ['*Mobil*'] } });
+    expect(g.literal).toBeUndefined();
+    // birebir kayıt yoksa yalnızca aile
+    const k = await send('tüm kurumsal', 'Segment');
+    expect(k).toMatchObject({ status: 'ambiguous', quantifier: { core: 'kurumsal' }, suggestedFilter: { values: ['*Kurumsal*'] }, familyCount: 2 });
+    expect(k.literal).toBeUndefined();
   });
 
   it('compile_and_run: string plan, sonuç tablosu', async () => {
@@ -18830,6 +18998,23 @@ describe('bağlam zinciri (Serhan kuralı 2026-12-11)', () => {
     expect(b.plan.measures.find((m) => m.id === 'm1')!.filters).toEqual(like);
     expect(b.plan.measures.find((m) => m.id === 'm2')!.filters).toEqual(like);
     expect(b.inherits.find((x) => x.id === 'm2')).toMatchObject({ filters: ['Talep Kanalı: içeren *Mobil*'], broken: [] });
+  });
+
+  it('"tüm mobil": veride birebir kayıt da varsa sorulur; yoksa niceleyici aile filtresi (family işaretsiz de olsa)', () => {
+    const st = ex();
+    st.measures[0].values = [{ text: 'tüm mobil', variants: [], fieldWord: 'kanallardan', fieldHint: 'Talep Kanalı', negate: false, family: false }];
+    const { terms, refs } = collectTerms(st);
+    const base: MatchLike = {
+      term: 'tüm mobil', status: 'ambiguous', quantifier: { word: 'tüm', core: 'mobil' },
+      matches: ['Tüm Mobil', 'Mobil Bireysel', 'Mobil Kurumsal'].map((v) => ({ field: 'Talep Kanalı', value: v, score: 99 })),
+      suggestedFilter: { field: 'Talep Kanalı', op: 'like', values: ['*Mobil*'] },
+    };
+    const c = buildPlan(st, [{ ...base, literal: { field: 'Talep Kanalı', value: 'Tüm Mobil', score: 99 }, familyCount: 3 }], refs, FIELDS, { fuzzyClarifyBelow: 80, texts: texts(st) });
+    expect(c).toMatchObject({ action: 'clarify', reason: 'LITERAL_OR_FAMILY', options: ['Tüm Mobil', "İçinde 'mobil' geçenlerin tümü"] });
+    const r = buildPlan(st, [base], refs, FIELDS, { fuzzyClarifyBelow: 80, texts: texts(st) });
+    if (r.action !== 'run') throw new Error(JSON.stringify(r));
+    expect(r.plan.measures[0].filters).toEqual([{ field: 'Talep Kanalı', op: 'like', values: ['*Mobil*'] }]);
+    expect(terms).toHaveLength(1);
   });
 });
 

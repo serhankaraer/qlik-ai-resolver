@@ -50,7 +50,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    m cümlesindeyse measures[].values, s cümlesindeyse sets[].values, r cümlesindeyse result.values. Bir değeri iki yere yazma.
    text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
    fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
-   negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true.
+   negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".

@@ -219,6 +219,12 @@ Yanıttaki anahtarlar:
       "note": "Bu terim bir değer değil, alan adı/ölçü gibi görünüyor…" } ] }
 ```
 
+**Niceleyiciler ("tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan").** Bu kelimeler hem operatör gibi davranır hem de veride birebir geçebilir. Terimde niceleyici varsa servis iki arama yapar: birebir yazım ("tüm mobil" → `Tüm Mobil` kaydı) ve çekirdek değer (içinde "mobil" geçenler → `suggestedFilter: like '*Mobil*'`). Yanıtta `quantifier {word, core}`, varsa `literal {field, value}` ve `familyCount` döner.
+- İkisi de varsa `ambiguous`: v2 plan kurucu (ve planlayıcı prompt'u) kullanıcıya sorar: `Tüm Mobil` mi, `İçinde 'mobil' geçenlerin tümü` mü.
+- Yalnızca birebir kayıt varsa onu, yalnızca aile varsa `like` filtresini kullanır (yapılandırıcı `family` işaretlemese de).
+- "içeren / içinde … geçen / ile başlayan" açıkça içerme demektir, birebir kayıt aranmaz. Seçenekten birebir yazılan kayıt (`Tüm Mobil`) kaydın kendisi sayılır; böylece netleştirme döngüye girmez.
+- Mock uygulama `demo-kanal` bu durumu içerir (Kanal: Mobil Bireysel/Kurumsal/Ticari + Tüm Mobil; Segment: Kurumsal Altın/Gümüş).
+
 `status` alanının değerleri:
 
 - `matched`: güvenle eşleşti, filtreye konabilir.
