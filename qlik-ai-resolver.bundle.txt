@@ -7506,6 +7506,10 @@ CMD ["node", "dist/main.js"]
   .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); padding: 8px 12px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
   .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-x: auto; }
   .msg.bot.error { border-color: #f3c3bd; background: var(--err-soft); }
+  .msg.bot.stopped { color: var(--muted, #6b7280); font-style: italic; }
+  #stop { display: none; }
+  #composer.busy #stop { display: inline-block; }
+  #composer.busy #send { display: none; }
   .msg.bot p { margin: 0 0 8px; } .msg.bot p:last-child { margin-bottom: 0; }
   .msg.bot table { border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
   .msg.bot th, .msg.bot td { border: 1px solid var(--border); padding: 4px 10px; }
@@ -7586,6 +7590,7 @@ CMD ["node", "dist/main.js"]
     <form id="composer">
       <textarea id="question" rows="1" placeholder="Sorunuzu yazın… (Enter: gönder, Shift+Enter: yeni satır)" aria-label="Soru"></textarea>
       <button id="send" class="primary" type="submit">Gönder</button>
+      <button id="stop" type="button" title="Yanıt beklemeyi bırakır; yeni soru yazıp Enter'a basmak da süreci durdurup yeni soruyu gönderir">Durdur</button>
     </form>
   </section>
   <aside id="debug">
@@ -7600,7 +7605,7 @@ CMD ["node", "dist/main.js"]
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const state = { streams: [], apps: [], conversationId: null, busy: false };
+  const state = { streams: [], apps: [], conversationId: null, busy: false, ac: null, pending: null };
   const UNPUBLISHED = '__unpublished__';
   const STAGES = { rewrite: 'Bağlam', metadata: 'Alanlar', split: 'Ayrıştırma', match: 'Değer arama', plan: 'Plan', query: 'Sorgu', summarize: 'Cevap' };
 
@@ -7787,6 +7792,7 @@ CMD ["node", "dist/main.js"]
   }
   function showError(text) { addMsg('bot error', esc(text)); }
   async function resetConversation(clearScreen = true) {
+    stopRun();
     if (state.conversationId) {
       fetch('ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
     }
@@ -7795,10 +7801,17 @@ CMD ["node", "dist/main.js"]
   }
   $('newChat').onclick = () => resetConversation(true);
 
+  /** Süren isteği durdurur: tarayıcı bağlantıyı keser, sunucu da LLM çağrısını ve sonraki adımları iptal eder */
+  function stopRun() {
+    if (state.ac) state.ac.abort();
+  }
+  $('stop').onclick = () => { state.pending = null; stopRun(); $('question').focus(); };
+
   function setBusy(b) {
     state.busy = b;
-    $('send').disabled = b;
-    $('question').disabled = b;
+    // soru kutusu açık kalır: kullanıcı beklerken yeni soruyu yazabilir
+    $('composer').classList.toggle('busy', b);
+    $('question').placeholder = b ? 'Yanıt bekleniyor… Yeni soru yazıp Enter\'a basarsanız mevcut istek durdurulur.' : 'Sorunuzu yazın… (Enter: gönder, Shift+Enter: yeni satır)';
     $('stream').disabled = b;
     $('app').disabled = b;
     if (!b) $('question').focus();
@@ -7807,11 +7820,19 @@ CMD ["node", "dist/main.js"]
   async function ask(text) {
     const question = String(text || '').trim();
     const appId = $('app').value;
-    if (!question || state.busy) return;
+    if (!question) return;
+    if (state.busy) {
+      // beklerken yeni soru: mevcut isteği durdur, bitince yenisini gönder
+      state.pending = question;
+      stopRun();
+      return;
+    }
     if (!appId) { showError('Önce bir uygulama seçin.'); return; }
     addMsg('user', esc(question));
     const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
     const run = newRun(question);
+    const ac = new AbortController();
+    state.ac = ac;
     setBusy(true);
     const t0 = performance.now();
     let current = null;
@@ -7827,6 +7848,7 @@ CMD ["node", "dist/main.js"]
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ appId, question, conversationId: state.conversationId, debug: true }),
+        signal: ac.signal,
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       const reader = res.body.getReader();
@@ -7880,14 +7902,28 @@ CMD ["node", "dist/main.js"]
       if (d.rejection) addEvent(run, { type: 'rejection', code: d.rejection.code, reason: d.rejection.reason, logged: d.rejection.logged, detail: d.error?.message });
       renderBot(bot, d, question, total);
     } catch (e) {
-      run.status = 'hata';
-      bot.classList.add('error');
-      bot.textContent = `Bağlantı hatası: ${e.message}`;
+      if (ac.signal.aborted) {
+        run.status = 'durduruldu';
+        run.total = performance.now() - t0;
+        addEvent(run, { type: 'call', kind: 'ui', name: 'Kullanıcı durdurdu', ms: run.total, ok: false, response: { sonAşama: current } });
+        bot.classList.add('stopped');
+        bot.textContent = `Durduruldu${current ? ` (${current} aşamasında)` : ''}. Bu soru konuşma geçmişine eklenmedi.`;
+      } else {
+        run.status = 'hata';
+        bot.classList.add('error');
+        bot.textContent = `Bağlantı hatası: ${e.message}`;
+      }
     } finally {
       clearInterval(tick);
+      if (state.ac === ac) state.ac = null;
       renderRun(run);
       setBusy(false);
       scrollDown();
+      if (state.pending) {
+        const next = state.pending;
+        state.pending = null;
+        ask(next);
+      }
     }
   }
 
@@ -8409,6 +8445,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
 - **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
+- **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz ve durdurulan soru konuşma geçmişine yazılmaz. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
@@ -9029,7 +9066,7 @@ export class AdminController {
 <<<<<<<<<< BUNDLE END: src/api/admin.controller.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/api/assistant.controller.ts >>>>>>>>>>
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from '@nestjs/common';
 import { ToolError } from '../core/util/errors';
 import type { Request, Response } from 'express';
 import { QLIK_GATEWAY, QlikGateway } from '../qlik/qlik-gateway';
@@ -9044,6 +9081,7 @@ import { AskEvent, AskRequest, AssistantService } from '../services/assistant.se
  */
 @Controller()
 export class AssistantController {
+  private readonly log = new Logger('AssistantController');
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
@@ -9089,12 +9127,21 @@ export class AssistantController {
       if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`);
     };
     const t0 = Date.now();
+    // İstemci bağlantıyı kapatırsa ("Durdur" ya da sayfa kapandı) akış iptal edilir
+    const ac = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) ac.abort();
+    });
     try {
-      const r = this.parse(body, req);
+      const r = { ...this.parse(body, req), signal: ac.signal };
       const out = await this.assistant.ask(this.identity.resolve(req.headers), r, (e: AskEvent) => send(e));
       send({ type: 'result', at: Date.now() - t0, data: { ok: true, ...out } });
     } catch (e) {
       const te = e as { code?: string; message?: string; hint?: string; details?: unknown };
+      if (ac.signal.aborted) {
+        this.log.log(`İstek istemci tarafından durduruldu (${Date.now() - t0} ms)`);
+        return;
+      }
       send({ type: 'error', at: Date.now() - t0, error: { code: te.code ?? 'INTERNAL', message: te.message ?? String(e), hint: te.hint, details: te.details } });
     } finally {
       res.end();
@@ -9103,9 +9150,13 @@ export class AssistantController {
 
   @Post(['ask', 'tools/ask', 'apps/:appId/ask'])
   @HttpCode(200)
-  async ask(@Body() body: Record<string, unknown>, @Req() req: Request) {
-    const res = await this.assistant.ask(this.identity.resolve(req.headers), this.parse(body, req));
-    return { ok: true, ...res };
+  async ask(@Body() body: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const ac = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) ac.abort();
+    });
+    const out = await this.assistant.ask(this.identity.resolve(req.headers), { ...this.parse(body, req), signal: ac.signal });
+    return { ok: true, ...out };
   }
 
   /** Konuşma geçmişini siler: POST /ask/reset {conversationId} */
@@ -13533,6 +13584,8 @@ export interface ChatOptions {
   maxTokens?: number;
   /** true ise yanıttan JSON nesnesi çıkarılır */
   json?: boolean;
+  /** Kullanıcı isteği durdurursa HTTP çağrısı da kesilir */
+  signal?: AbortSignal;
 }
 
 export interface ChatResult {
@@ -13655,10 +13708,14 @@ export class HttpLlmClient implements LlmClient {
     const body = this.buildBody(messages, opts);
     const attempts = Math.max(1, (this.cfg.retries ?? 0) + 1);
     let lastErr: unknown;
+    const cancelled = () => new ToolError('CANCELLED', `İstek kullanıcı tarafından durduruldu (${opts.step}).`);
     for (let i = 0; i < attempts; i++) {
+      if (opts.signal?.aborted) throw cancelled();
       const t0 = Date.now();
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), this.cfg.timeoutMs);
+      const onCancel = () => ac.abort();
+      opts.signal?.addEventListener('abort', onCancel, { once: true });
       try {
         const res = await this.post(JSON.stringify(body), ac.signal);
         const raw = res.text;
@@ -13691,12 +13748,14 @@ export class HttpLlmClient implements LlmClient {
         this.log.debug(`${opts.step}: ${result.elapsedMs} ms`);
         return result;
       } catch (e) {
+        if (opts.signal?.aborted) throw cancelled();
         lastErr = e;
         const retriable = !(e instanceof ToolError) || e.code === 'LLM_HTTP_ERROR' || e.code === 'LLM_PARSE_ERROR';
         if (!retriable || i === attempts - 1) break;
         this.log.warn(`${opts.step} denemesi başarısız, tekrar deneniyor: ${(e as Error).message}`);
       } finally {
         clearTimeout(timer);
+        opts.signal?.removeEventListener('abort', onCancel);
       }
     }
     if (lastErr instanceof ToolError) throw lastErr;
@@ -14523,6 +14582,11 @@ export interface AskRequest {
   conversationId?: string;
   /** İstemci geçmişi kendisi tutuyorsa: [{role:'user'|'assistant', content}] (servisteki geçmişin yerine geçer) */
   history?: Array<{ role: string; content: string }>;
+  /**
+   * İstemci bağlantıyı kapatınca (chat ekranında "Durdur") tetiklenir: süren LLM çağrısı kesilir,
+   * sonraki adımlar başlamaz, tur konuşma geçmişine yazılmaz. Süren Engine sorgusu bitince akış durur.
+   */
+  signal?: AbortSignal;
 }
 
 /** Canlı ilerleme olayları (POST /ask/stream ve chat ekranı için) */
@@ -14701,7 +14765,13 @@ export class AssistantService {
         /* dinleyici hatası akışı bozmasın */
       }
     };
-    const stage = (name: string, label: string) => emit({ type: 'stage', stage: name, label });
+    const stage = (name: string, label: string) => {
+      checkCancel();
+      emit({ type: 'stage', stage: name, label });
+    };
+    const checkCancel = () => {
+      if (req.signal?.aborted) throw new ToolError('CANCELLED', 'İstek kullanıcı tarafından durduruldu.');
+    };
     /** LLM çağrısı: süre + istek/yanıt olayı */
     const llmCall = async (step: string, messages: ChatMessage[], opts: { json?: boolean }) => {
       const ts = Date.now();
@@ -14711,7 +14781,8 @@ export class AssistantService {
         user: messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n'),
       };
       try {
-        const r = await this.llm.chat(messages, { step, ...opts });
+        checkCancel();
+        const r = await this.llm.chat(messages, { step, ...opts, signal: req.signal });
         emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text });
         return r;
       } catch (e) {
@@ -14722,8 +14793,10 @@ export class AssistantService {
     /** İç servis çağrısı (get_metadata, match_values, compile_and_run): süre + istek/yanıt olayı */
     const svcCall = async <T>(name: string, request: unknown, fn: () => Promise<T>, view: (r: T) => unknown): Promise<T> => {
       const ts = Date.now();
+      checkCancel();
       try {
         const r = await fn();
+        checkCancel();
         emit({ type: 'call', kind: 'endpoint', name, ms: Date.now() - ts, ok: true, request, response: view(r) });
         return r;
       } catch (e) {
@@ -14751,6 +14824,7 @@ export class AssistantService {
     let turnData: ConversationTurn['data'];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
+      if (req.signal?.aborted) return; // durdurulan tur geçmişe yazılmaz
       this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
@@ -16737,8 +16811,37 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
       expect(AssistantService.multiPartReason({ steps: [], condition: { op: '' }, multiPart: false })).toBe('');
     });
   });
-});
 
+  it('istemci durdurunca: süren LLM çağrısı kesilir, sonraki adımlar çalışmaz, tur geçmişe yazılmaz', async () => {
+    const steps: string[] = [];
+    const llm: LlmClient = {
+      chat: (_m, opts) => {
+        steps.push(opts.step);
+        if (opts.step === 'splitter') return Promise.resolve({ text: '', json: { ...SPLIT, multiPart: false }, elapsedMs: 1 });
+        // planlayıcı yanıt vermez; yalnızca iptalle biter
+        return new Promise((_ok, fail) => opts.signal?.addEventListener('abort', () => fail(Object.assign(new Error('durduruldu'), { code: 'CANCELLED' }))));
+      },
+    };
+    const app = await makeApp(llm);
+    const svc = app.get(AssistantService);
+    const ac = new AbortController();
+    const p = svc.ask({ userId: 't' } as any, { appId: 'demo-olay', question: 'nolmit takımının 2026 olay sayısı', conversationId: 'c-stop', signal: ac.signal });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(steps).toEqual(['splitter', 'planner']);
+    ac.abort();
+    await expect(p).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(steps).toEqual(['splitter', 'planner']); // özetleyici çağrılmadı
+    // geçmişe yazılmadığı için yeni soruda soru tamamlayıcı (rewriter) çalışmaz
+    steps.length = 0;
+    const ac2 = new AbortController();
+    const p2 = svc.ask({ userId: 't' } as any, { appId: 'demo-olay', question: 'yeni soru', conversationId: 'c-stop', signal: ac2.signal });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(steps[0]).toBe('splitter');
+    ac2.abort();
+    await expect(p2).rejects.toMatchObject({ code: 'CANCELLED' });
+    await app.close();
+  });
+});
 
 <<<<<<<<<< BUNDLE END: test/assistant.e2e.spec.ts >>>>>>>>>>
 
@@ -17055,6 +17158,21 @@ describe('HttpLlmClient', () => {
     expect(seen[0].headers['x-api-key']).toBe('k1');
     expect(seen[0].body).toMatchObject({ model: 'qwen3nextinstruct', max_tokens: 777, temperature: 0, response_format: { type: 'json_object' } });
     expect(seen[0].body.messages).toHaveLength(2);
+  });
+
+  it('signal iptal edilince süren HTTP çağrısı kesilir ve CANCELLED döner (tekrar denenmez)', async () => {
+    let n = 0;
+    const slow = http.createServer(() => { n++; /* hiç yanıt verme */ });
+    await new Promise<void>((ok) => slow.listen(0, ok));
+    const cfg = { ...base(), url: `http://127.0.0.1:${(slow.address() as AddressInfo).port}/v1/chat`, retries: 2 };
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 100);
+    const t0 = Date.now();
+    await expect(new HttpLlmClient(cfg).chat([{ role: 'user', content: 'U' }], { step: 'planner', signal: ac.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(n).toBe(1);
+    slow.closeAllConnections?.();
+    await new Promise<void>((ok) => slow.close(() => ok()));
   });
 
   it('template biçimi ve özel responsePath', async () => {
