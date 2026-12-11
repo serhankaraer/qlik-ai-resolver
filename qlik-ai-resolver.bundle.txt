@@ -327,6 +327,7 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - Dönemin yalnızca söylenen kısmını yaz: "2026 1. çeyrekte … 2. çeyreğe göre" → "m2: m1'in 2. çeyrekteki değeri" (yıl yazma; sistem 2026'yı m1'den alır).
    - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
    - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
+   - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -8434,7 +8435,7 @@ POST /ask
 - **Sonuç ölçüsü:** Sonuçta yeniden anılan ölçü ("… takımların talep sayıları") ya doğrudan m1'dir ya da aynı alan ve toplamayla yeni bir ölçüdür; ikincisinde kod m1'in filtre ve dönemini aktarır (sonuçta kendi dönemi/filtresi yazılmışsa o alanlar aktarılmaz).
 - **Kıyas sütunları:** Sonuç bir kıyas kümesine (`m1 > m2`) bağlıysa tabloya kıyasın diğer tarafı ve `Fark` da eklenir; kullanıcı neye göre seçildiğini görür.
 - **Kırılım:** Sonuçta kırılım yoksa ve sonuç cümlesi kümenin varlığını anıyorsa ("takımların …") kırılım o kümenin alanı olur.
-- **Mirası bozan ifadeler:** "tüm/bütün/her <alan>", "<alan> fark etmeksizin" o alanın filtresini; "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi aktarmaz.
+- **Mirası bozan ifadeler:** "tüm/bütün/her <alan>", "<alan> fark etmeksizin" o alanın filtresini (yalnızca "tüm"ün hemen ardından alan kelimesi geliyorsa; "tüm mobil kanallar" mirası kesmez, içinde "Mobil" geçen bütün kanallar demektir: `family` → `like '*Mobil*'`); "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi aktarmaz.
 - **Gösterim:** Miras alınan kısımlar "Şöyle anladım"da ilgili satırın altında `↳ m1 ile aynı koşullar: Talep Kanalı: Mobil Uygulama · dönem: …` biçiminde, aktarılmayanlar `↳ m1'den aktarılmadı: …` olarak görünür (`/tools/build_plan` yanıtında da `understood` ve `inherits`). Yanlışsa kullanıcı durdurup düzeltir.
 
 **Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
@@ -12515,6 +12516,8 @@ export interface AppMetadata {
  *   "2025'te" yılı değiştirir, çeyrek/ay kalır.
  * - Mirası bozan ifadeler: "tüm kanallarda", "bütün takımlar", "kanal fark etmeksizin", "her bölgede" o alanın
  *   filtresini; "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi keser.
+ *   "tüm"ün hemen ardından ALAN kelimesi gelmelidir. "tüm mobil kanallar" mirası kesmez: "mobil" bir değerdir, kullanıcı
+ *   içinde "mobil" geçen bütün kanalları kastediyor (yapılandırıcı family=true → match_values suggestedFilter → like '*Mobil*').
  */
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
@@ -18415,7 +18418,7 @@ import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
 import { aggrEstimates, DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
 import { FieldMeta } from '../src/core/metadata/types';
 import { buildPlan, collectTerms, MatchLike, nearFields } from '../src/core/structure/plan-builder';
-import { withInheritance } from '../src/core/structure/context-chain';
+import { contextBreaks, withInheritance } from '../src/core/structure/context-chain';
 import { Decomposition, parseDecomposition, parseStructure, Structure, understoodLines, validate } from '../src/core/structure/structure';
 import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
 import { QueryService } from '../src/services/query.service';
@@ -18806,6 +18809,27 @@ describe('bağlam zinciri (Serhan kuralı 2026-12-11)', () => {
     const b = build(st, "s1'deki takımlar için takım bazında m3");
     expect(b.plan.measures.find((m) => m.id === 'm3')!.filters).toBeUndefined();
     void Q;
+  });
+
+  it('"tüm mobil kanallar" mirası kesmez: aile filtresi (like *Mobil*) olarak uygulanır ve m2\'ye aktarılır', () => {
+    expect(contextBreaks('tüm mobil kanallarda talep sayısı', FIELDS)).toMatchObject({ all: false, time: false });
+    expect([...contextBreaks('tüm mobil kanallarda talep sayısı', FIELDS).fields]).toEqual([]);
+    expect([...contextBreaks('tüm kanallarda talep sayısı', FIELDS).fields]).toEqual(['Talep Kanalı']);
+    const st = ex();
+    st.measures[0].text = '2026 yılının 1. çeyreğinde tüm mobil kanallardan gelen talep sayısı';
+    st.measures[0].values = [{ text: 'mobil', variants: [], fieldWord: 'kanallardan', fieldHint: 'Talep Kanalı', negate: false, family: true }];
+    const { terms, refs } = collectTerms(st);
+    const match: MatchLike[] = terms.map((t) => ({
+      term: t.text, status: 'ambiguous',
+      matches: ['Mobil Bireysel', 'Mobil Kurumsal', 'Mobil Ticari'].map((v) => ({ field: 'Talep Kanalı', value: v, score: 90 })),
+      suggestedFilter: { field: 'Talep Kanalı', op: 'like', values: ['*Mobil*'] },
+    }));
+    const b = buildPlan(st, match, refs, FIELDS, { fuzzyClarifyBelow: 80, texts: texts(st) });
+    if (b.action !== 'run') throw new Error(JSON.stringify(b));
+    const like = [{ field: 'Talep Kanalı', op: 'like', values: ['*Mobil*'] }];
+    expect(b.plan.measures.find((m) => m.id === 'm1')!.filters).toEqual(like);
+    expect(b.plan.measures.find((m) => m.id === 'm2')!.filters).toEqual(like);
+    expect(b.inherits.find((x) => x.id === 'm2')).toMatchObject({ filters: ['Talep Kanalı: içeren *Mobil*'], broken: [] });
   });
 });
 

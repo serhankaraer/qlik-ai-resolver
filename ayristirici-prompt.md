@@ -88,6 +88,7 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - Dönemin yalnızca söylenen kısmını yaz: "2026 1. çeyrekte … 2. çeyreğe göre" → "m2: m1'in 2. çeyrekteki değeri" (yıl yazma; sistem 2026'yı m1'den alır).
    - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
    - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
+   - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
