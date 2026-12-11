@@ -111,6 +111,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - ÇOK KELİMELİ DEĞER: Bitişik kelimeler veride tek bir değer olabilir ("bireysel artıpara" → Ürün: "Bireysel Artıpara"; segment "Bireysel" DEĞİL).
      Mesajın sonunda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeleri BÖLME, kelime ATMA: tek değer olarak yaz (text = sorudaki yazım, fieldHint = satırdaki alan).
      Sorudaki hiçbir değer kelimesini atlama; bir kelimeyi nereye koyacağını bilemiyorsan değerin parçası olarak bırak.
+   - ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır.
    - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
