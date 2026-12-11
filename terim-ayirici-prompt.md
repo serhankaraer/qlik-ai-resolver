@@ -105,6 +105,8 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - variants: Değer fiilden/sıfattan türemiş bir durum kelimesiyse aynı kökün 2-3 farklı çekimini ver:
        "tamamlanmış" → ["tamamlandı","tamamlanan"], "kapatılan" → ["kapatıldı","kapalı"], "iptal edilen" → ["iptal edildi","iptal"],
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
+   - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
+     Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
    - Alan kelimeleri ("ekip", "takım", "durum", "ay", "kanal") ASLA değer değildir. Örn. "ekip" kelimesi Ay alanındaki "Ekim" değerine benzese de values'a girmez.
