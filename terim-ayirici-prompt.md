@@ -107,6 +107,10 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
    - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
      Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
+     "işletim sistemi adında android geçen" → text "adında android geçen", fieldWord "işletim sistemi" (servis Android, Android 14, Android 12'nin tümünü alır).
+   - ÇOK KELİMELİ DEĞER: Bitişik kelimeler veride tek bir değer olabilir ("bireysel artıpara" → Ürün: "Bireysel Artıpara"; segment "Bireysel" DEĞİL).
+     Mesajın sonunda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeleri BÖLME, kelime ATMA: tek değer olarak yaz (text = sorudaki yazım, fieldHint = satırdaki alan).
+     Sorudaki hiçbir değer kelimesini atlama; bir kelimeyi nereye koyacağını bilemiyorsan değerin parçası olarak bırak.
    - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.

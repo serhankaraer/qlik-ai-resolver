@@ -93,6 +93,7 @@ f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 
 f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
 f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
 f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
+f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ ve bitişik taşı; hiçbir kelimeyi atma, yanına kendi tahminin olan alan adı ("segment", "kanal") ekleme. Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeler veride tek değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): "bireysel artıpara talepleri" → "m1: bireysel artıpara talep sayısı" (YANLIŞ: "bireysel segment talep sayısı").
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
