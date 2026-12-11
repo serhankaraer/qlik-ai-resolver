@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 74
+# Dosya sayısı: 76
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -122,6 +122,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "localMaxCardinality": 100000,
     "engineSearchLimit": 200,
     "includeFieldMatches": true,
+    "phraseSpotting": true,
     "fieldMatchMinScore": 80,
     "maxTerms": 20,
     "aliasesFile": "./config/aliases.json"
@@ -332,6 +333,7 @@ f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 
 f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
 f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
 f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
+f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ ve bitişik taşı; hiçbir kelimeyi atma, yanına kendi tahminin olan alan adı ("segment", "kanal") ekleme. Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeler veride tek değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): "bireysel artıpara talepleri" → "m1: bireysel artıpara talep sayısı" (YANLIŞ: "bireysel segment talep sayısı").
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -605,7 +607,8 @@ steps ve filterFrom çok adımlı değilse [].
    - negate = true → op "not_in"
    - SPLIT.values'ta text "boş" / "girilmemiş" / "atanmamış" (MATCH'te yoktur) → {"field": fieldHint, "op": "empty", "values": []}; negate true ise "not_empty". Ölçü bir kayıt sayımı (ör. TalepNo countDistinct) olmalı.
    - MATCH'te "literal" varsa ("tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var) → action = "clarify", question: "'<term>' iki şekilde anlaşılabiliyor: veride '<literal.value>' diye bir kayıt var, içinde '<quantifier.core>' geçen değerler de var. Hangisini kastettiniz?", options = [literal.value, "İçinde '<quantifier.core>' geçenlerin tümü"].
-   - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural).
+   - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural). Birebir "Android" olsa bile "tüm android" / "adında android geçen" için suggestedFilter (like) kullanılır, tek değer DEĞİL.
+   - Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa ("bireysel artıpara" = Ürün: Bireysel Artıpara) ifade tek değerdir: parçasını başka alana filtre yapma.
    - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
    - ambiguous ama aile ifadesi yok → action = "clarify", options = matches[].value (+ suggestedFilter varsa "Tümü").
    - MATCH'te olmayan bir değerle filtre YAZMA.
@@ -887,6 +890,10 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
        "açık olan" → ["açık"], "bekleyen" → ["beklemede"]. Özel isimlerde ve kodlarda variants = [].
    - "tüm", "bütün", "hepsi", "içeren", "içinde … geçen", "ile başlayan" gibi niteleyicileri text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", fieldWord "kanallar".
      Servis hem birebir "Tüm Mobil" kaydını hem de içinde "mobil" geçen değerleri arar; ikisi de varsa kullanıcıya sorulur.
+     "işletim sistemi adında android geçen" → text "adında android geçen", fieldWord "işletim sistemi" (servis Android, Android 14, Android 12'nin tümünü alır).
+   - ÇOK KELİMELİ DEĞER: Bitişik kelimeler veride tek bir değer olabilir ("bireysel artıpara" → Ürün: "Bireysel Artıpara"; segment "Bireysel" DEĞİL).
+     Mesajın sonunda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeleri BÖLME, kelime ATMA: tek değer olarak yaz (text = sorudaki yazım, fieldHint = satırdaki alan).
+     Sorudaki hiçbir değer kelimesini atlama; bir kelimeyi nereye koyacağını bilemiyorsan değerin parçası olarak bırak.
    - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
@@ -1185,6 +1192,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    text = cümledeki kelime ("düşük", "Nolimit", "hastalık izni"); variants = olası yazılışlar; fieldWord = değerin yanındaki alan kelimesi ("öncelikli", "takımı", "kanalından") yoksa "";
    fieldHint = değerin hangi alanda aranacağı (ALANLAR'dan ad). AYNI DEĞER BİRDEN FAZLA ALANDA olabilir (ör. öncelik değerleri hem olay hem talep önceliğinde): fieldHint'i cümlenin ÖLÇÜSÜNE göre seç (talep sayısı → talep önceliği alanı, olay sayısı → olay önceliği alanı).
    negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
+     "adında/içinde android geçen", "android içeren", "tüm android sürümleri" → text kullanıcının yazdığı gibi, family true (servis "Android", "Android 14", "Android 12"nin tümünü like ile alır; yalnızca "Android" DEĞİL).
+   ÇOK KELİMELİ DEĞER: Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifade veride TEK değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): bölme, parçasını başka alana (ör. Segment) yazma, kelimesini atma; text = ifade, fieldHint = satırdaki alan. Cümlede ifade eksik yazılmış olsa bile SORU'daki tam hâlini kullan.
    empty = "takımı boş olan", "kanalı girilmemiş", "atanmamış" → alanın BOŞ (NULL) olduğu kayıtlar: text "boş" (kullanıcının kelimesi), fieldHint = boş olan alan, empty true; "dolu olan" / "boş olmayan" → empty true + negate true. Değer aranmaz.
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
@@ -1756,6 +1765,24 @@ CMD ["node", "dist/main.js"]
               "qComment": "label=Segment; syn=müşteri segmenti; role=dimension",
               "qnTotalDistinctValues": 5,
               "qnRows": 5000
+            },
+            {
+              "qName": "İşletim Sistemi",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=İşletim Sistemi; syn=işletim sistemi,os; role=dimension",
+              "qnTotalDistinctValues": 5,
+              "qnRows": 5000
+            },
+            {
+              "qName": "Ürün",
+              "qTags": [
+                "$text"
+              ],
+              "qComment": "label=Ürün; syn=ürün,paket; role=dimension",
+              "qnTotalDistinctValues": 4,
+              "qnRows": 5000
             }
           ]
         }
@@ -1775,6 +1802,19 @@ CMD ["node", "dist/main.js"]
           "Bireysel",
           "Kamu",
           "Bayi Kurumsal"
+        ],
+        "İşletim Sistemi": [
+          "Android",
+          "Android 14",
+          "Android 12",
+          "iOS 17",
+          "Windows"
+        ],
+        "Ürün": [
+          "Bireysel Artıpara",
+          "Kurumsal Artıpara",
+          "Bireysel Kredi",
+          "Ticari Kredi"
         ]
       }
     }
@@ -8310,6 +8350,15 @@ Yanıttaki anahtarlar:
 - "içeren / içinde … geçen / ile başlayan" açıkça içerme demektir, birebir kayıt aranmaz. Seçenekten birebir yazılan kayıt (`Tüm Mobil`) kaydın kendisi sayılır; böylece netleştirme döngüye girmez.
 - Mock uygulama `demo-kanal` bu durumu içerir (Kanal: Mobil Bireysel/Kurumsal/Ticari + Tüm Mobil; Segment: Kurumsal Altın/Gümüş).
 - **"X ile başlayan" / "X ile biten"** → `like 'X*'` / `like '*X'` (aileden yalnızca baştan/sondan uyanlar).
+- **Birebir değer olsa da aile:** "tüm android", "işletim sistemi adında android geçen", "android içeren" ya da yapılandırıcının `family: true` işaretlediği "android" için servis, çekirdeğin bulunduğu alanın TÜM değerlerini ayrıca tarar (düşük kardinalitede cache'teki tam liste, yüksekte Engine araması `*android*`). Alanda birden fazla değer içeriyorsa (`Android`, `Android 14`, `Android 12`) → `ambiguous` + `suggestedFilter like '*android*'` → plan `like`. (Önceden fuzzy eşleştirici birebir `Android`'i bulunca diğerlerini önermediği için yalnızca `Android` seçiliyordu.) Niceleyici/aile yoksa ("android") birebir değer kullanılır. `match_values` terimi `family` alanını da kabul eder.
+- Mock `demo-kanal`: İşletim Sistemi (Android, Android 14, Android 12, iOS 17, Windows), Ürün (Bireysel Artıpara, Kurumsal Artıpara, Bireysel Kredi, Ticari Kredi).
+
+**Çok kelimeli değer önceliği ("bireysel artıpara").** Bitişik kelimeler veride tek bir değer olabilir: Segment'te `Bireysel`, Ürün'de `Bireysel Artıpara` varken LLM "bireysel"i segment sanıp "artıpara"yı atabiliyordu. Akış:
+1. LLM'den önce servis soruyu tarar (`MatchService.spotPhrases`): düşük kardinaliteli boyut alanlarındaki 2+ kelimeli değerler sorudaki bitişik kelimelerle karşılaştırılır, en uzun eşleşme önce gelir; son kelimede ek olabilir ("artıparanın"). Niceleyiciyle başlayan değerler (`Tüm Mobil`) niceleyici mantığına bırakılır.
+2. Bulunanlar LLM'lere (terim ayırıcı, ayrıştırıcı, yapılandırıcı, planlayıcı) ipucu satırı olarak gider: `ÇOK KELİMELİ DEĞERLER (…): "bireysel artıpara" = Ürün: Bireysel Artıpara`.
+3. LLM yine de bölerse/kelime atarsa kod düzeltir (`applyPhrases`): ifadenin parçası olan değerler ("Bireysel" + Segment, ya da ayrı "artıpara") ifadenin tamamıyla (fieldHint = Ürün) değiştirilir, kalan parçalar silinir, v2 cümlesi de düzeltilir ("bireysel segment talep sayısı" → "bireysel artıpara talep sayısı"). Parça soruda ifadenin dışında da geçiyorsa ("bireysel segmentte bireysel artıpara") ya da `family` ise dokunulmaz. Hiçbir değerde geçmeyen ifade eklenmez (kırılım/alan adı olarak anılmış olabilir).
+4. "Şöyle anladım"a `↳ 'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara` satırı eklenir; yanlışsa kullanıcı durdurup düzeltir. Debug trace: `phrases`, `phraseNotes`.
+- Kapatmak için `matching.phraseSpotting: false`. Yüksek kardinaliteli alanlar (ör. müşteri adı) taranmaz.
 
 **Diğer filtre kalıpları** (bkz. "Bağlam ve filtre kelimeleri" listesi):
 - **Boş (NULL) / dolu:** `filters: [{field, op: "empty"}]` / `"not_empty"`. Qlik'te NULL seçilemediği için boş olanlar kayıt anahtarı üzerinden bulunur: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`; dolu `[Takim]={"*"}`. Anahtar: plandaki ilk anahtar sayımı ölçüsü (ör. TalepNo countDistinct) ya da ölçü tablosunun anahtar alanı; yoksa `NOT_SUPPORTED_YET / EMPTY_NEEDS_KEY`. v2'de değer `empty: true` ("takımı boş olan"), v1'de "boş" terimi aranmaz, planlayıcı `empty` filtresi yazar.
@@ -9343,7 +9392,7 @@ import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-buil
 type Params = Record<string, unknown>;
 
 /**
- * terms: "a, b" | ["a","b"] | [{text, variants?, fieldHint?, negate?}] (dizi ya da JSON string).
+ * terms: "a, b" | ["a","b"] | [{text, variants?, fieldHint?, negate?, family?}] (dizi ya da JSON string).
  * Terim ayırıcı LLM'in çıktısındaki `values` dizisi doğrudan verilebilir.
  */
 function parseTerms(v: unknown): Array<string | TermInput> {
@@ -9361,6 +9410,7 @@ function parseTerms(v: unknown): Array<string | TermInput> {
           fieldHint: x.fieldHint ? toStringArray(x.fieldHint, 'fieldHint') : undefined,
           fieldWord: x.fieldWord ? String(x.fieldWord) : undefined,
           negate: x.negate === true || x.negate === 'true',
+          ...(x.family === true || x.family === 'true' ? { family: true } : {}),
         };
       })
       .filter((x): x is string | TermInput => !!x);
@@ -9712,6 +9762,8 @@ export interface AppConfig {
     localMaxCardinality: number;
     engineSearchLimit: number;
     includeFieldMatches: boolean;
+    /** Soruda bitişik geçen çok kelimeli değerleri ('Bireysel Artıpara') önceden bulup LLM bölmesine karşı korur */
+    phraseSpotting?: boolean;
     fieldMatchMinScore: number;
     maxTerms: number;
     aliasesFile?: string | null;
@@ -12831,6 +12883,126 @@ export function withInheritance(lines: string[], items: Array<{ id: string; kind
 
 <<<<<<<<<< BUNDLE END: src/core/structure/context-chain.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/structure/phrases.ts >>>>>>>>>>
+import { normalize } from '../text/normalize';
+
+/**
+ * Çok kelimeli değer önceliği (Serhan, 2026-12-11): soruda bitişik yazılmış ve veride birebir karşılığı olan
+ * çok kelimeli değer ("bireysel artıpara" → Ürün = "Bireysel Artıpara") LLM'in onu bölmesine ("Bireysel" segment
+ * sanılıp "artıpara" atılması) karşı kodla korunur. En uzun eşleşme önce gelir.
+ */
+export interface PhraseHit {
+  /** Sorudaki yazım */
+  text: string;
+  field: string;
+  value: string;
+  start: number;
+  length: number;
+}
+
+/** Değiştirilen parça: cümle düzeltmesi için ilk yazım, alan kelimesi ve alan ipucu */
+export interface PhrasePart {
+  text: string;
+  fieldWord: string;
+  fieldHint: string;
+}
+
+export interface PhraseValue {
+  text: string;
+  variants?: string[];
+  fieldHint?: string;
+  fieldWord?: string;
+  family?: boolean;
+}
+
+const toks = (s: string) => normalize(s).split(' ').filter(Boolean);
+/** Kelime eşitliği; birinde ek olabilir ("artıparanın" ~ "artıpara") */
+const sameWord = (a: string, b: string) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 6);
+
+/** LLM'e giden ipucu satırı (boşsa '') */
+export function phraseHintText(hits: PhraseHit[], label: (f: string) => string = (f) => f): string {
+  if (!hits.length) return '';
+  return `ÇOK KELİMELİ DEĞERLER (veride birebir var; bölme, kelime atma, tek değer olarak kullan): ${hits.map((h) => `"${h.text}" = ${label(h.field)}: ${h.value}`).join('; ')}`;
+}
+
+/**
+ * groups: sahip başına değer listeleri (ölçüler, kümeler, sonuç). Bir ifadenin parçası olan değerler
+ * ("Bireysel" ya da "artıpara") ifadenin tamamıyla değiştirilir, kalan parçalar silinir. Parça soruda ifadenin
+ * dışında da geçiyorsa (ör. "bireysel segmentte bireysel artıpara") dokunulmaz. Değiştirilen her ifade için bir not döner.
+ * Hiçbir değerde geçmeyen ifade eklenmez (alan adı/kırılım olarak anılmış olabilir).
+ */
+export function applyPhrases<T extends PhraseValue>(
+  groups: T[][],
+  hits: PhraseHit[],
+  question: string,
+  label: (f: string) => string = (f) => f,
+  onChange?: (group: number, parts: PhrasePart[], hit: PhraseHit) => void,
+): string[] {
+  const notes: string[] = [];
+  if (!hits.length) return notes;
+  const qt = question.split(/\s+/).filter(Boolean).map((w) => normalize(w));
+  const inSpan = (i: number) => hits.some((h) => i >= h.start && i < h.start + h.length);
+  /** v'nin kelimeleri soruda bir ifadenin dışında da sırayla geçiyor mu */
+  const outside = (vt: string[]) => {
+    for (let i = 0; i + vt.length <= qt.length; i++) {
+      let ok = true;
+      for (let j = 0; j < vt.length && ok; j++) ok = !inSpan(i + j) && sameWord(qt[i + j], vt[j]);
+      if (ok) return true;
+    }
+    return false;
+  };
+  for (const h of hits) {
+    const pt = toks(h.value);
+    const pn = pt.join(' ');
+    let changed = false;
+    for (const [gi, g] of groups.entries()) {
+      if (g.some((v) => normalize(v.text) === pn)) continue; // zaten tam yazılmış
+      const parts: number[] = [];
+      g.forEach((v, i) => {
+        const vt = toks(v.text);
+        if (!vt.length || v.family || vt.length >= pt.length) return;
+        if (vt.every((w) => pt.some((p) => sameWord(w, p))) && !outside(vt)) parts.push(i);
+      });
+      if (!parts.length) continue;
+      const orig = parts.map((i) => ({ text: g[i].text, fieldWord: g[i].fieldWord ?? '', fieldHint: g[i].fieldHint ?? '' }));
+      const first = g[parts[0]];
+      first.text = h.value;
+      first.variants = [];
+      first.fieldHint = h.field;
+      first.fieldWord = '';
+      for (const i of parts.slice(1).reverse()) g.splice(i, 1);
+      changed = true;
+      onChange?.(gi, orig, h);
+    }
+    if (changed) notes.push(`'${h.text}' tek değer olarak alındı: ${label(h.field)} = ${h.value}`);
+  }
+  return notes;
+}
+
+/**
+ * Cümle metnini düzeltir: ifadenin parçası (ve LLM'in yanlış eklediği alan kelimesi: "bireysel segment") sorudaki
+ * yazımla değiştirilir, diğer parçalar silinir. Hiçbiri cümlede yoksa ifade sona eklenir.
+ */
+export function patchSentence(sentence: string, parts: PhrasePart[], hit: PhraseHit, label: (f: string) => string = (f) => f): string {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (normalize(sentence).includes(normalize(hit.text))) return sentence;
+  let out = sentence;
+  let placed = false;
+  for (const p of parts) {
+    // LLM'in parçaya iliştirdiği alan kelimesi ("bireysel segment") da atılır
+    const words = [p.fieldWord, p.fieldHint ? label(p.fieldHint) : '', p.fieldHint].filter(Boolean).map((w) => `${esc(w)}[^\\s]*`);
+    const fw = words.length ? `(?:\\s+(?:${words.join('|')}))?` : '';
+    const re = new RegExp(`(^|\\s)${esc(p.text)}[^\\s]*${fw}(?=\\s|$)`, 'iu');
+    if (!re.test(out)) continue;
+    out = out.replace(re, placed ? '' : `$1${hit.text}`);
+    placed = true;
+  }
+  if (!placed) out = `${out} (${hit.text})`;
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/phrases.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/structure/plan-builder.ts >>>>>>>>>>
 /**
  * Yapı (yapılandırıcı LLM) + match_values sonuçları → derleyici planı. DETERMİNİSTİK; planlayıcı LLM'in yerine geçer.
@@ -12851,19 +13023,19 @@ export interface TermRef {
 }
 
 /** match_values'a gidecek terimler (aynı terim+ipucu tek kez) ve sahiplerine dönüş haritası */
-export function collectTerms(st: Structure): { terms: Array<{ text: string; variants: string[]; fieldHint?: string; fieldWord?: string; negate: boolean }>; refs: Array<TermRef & { term: number }> } {
-  const terms: Array<{ text: string; variants: string[]; fieldHint?: string; fieldWord?: string; negate: boolean }> = [];
+export function collectTerms(st: Structure): { terms: Array<{ text: string; variants: string[]; fieldHint?: string; fieldWord?: string; negate: boolean; family?: boolean }>; refs: Array<TermRef & { term: number }> } {
+  const terms: Array<{ text: string; variants: string[]; fieldHint?: string; fieldWord?: string; negate: boolean; family?: boolean }> = [];
   const keyIdx = new Map<string, number>();
   const refs: Array<TermRef & { term: number }> = [];
   const push = (owner: string, list: SValue[]) =>
     list.forEach((v, index) => {
       if (v.empty) return; // boş/dolu filtresi: değer aranmaz (buildPlan ekler)
-      const key = `${normalize(v.text)}|${v.fieldHint}|${v.fieldWord}`;
+      const key = `${normalize(v.text)}|${v.fieldHint}|${v.fieldWord}|${v.family ? 'f' : ''}`;
       let k = keyIdx.get(key);
       if (k === undefined) {
         k = terms.length;
         keyIdx.set(key, k);
-        terms.push({ text: v.text, variants: v.variants, ...(v.fieldHint ? { fieldHint: v.fieldHint } : {}), ...(v.fieldWord ? { fieldWord: v.fieldWord } : {}), negate: false });
+        terms.push({ text: v.text, variants: v.variants, ...(v.fieldHint ? { fieldHint: v.fieldHint } : {}), ...(v.fieldWord ? { fieldWord: v.fieldWord } : {}), negate: false, ...(v.family ? { family: true } : {}) });
       }
       refs.push({ owner, index, value: v, term: k });
     });
@@ -15060,6 +15232,7 @@ import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance } from '../core/structure/context-chain';
+import { applyPhrases, patchSentence, PhraseHit, phraseHintText } from '../core/structure/phrases';
 import { isEmptyWord, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
@@ -15241,6 +15414,7 @@ export class AssistantService {
         fieldHint: blank(v.fieldHint) ? undefined : String(v.fieldHint),
         fieldWord: blank(v.fieldWord) ? undefined : String(v.fieldWord),
         negate: v.negate === true || v.negate === 'true',
+        ...(v.family === true || v.family === 'true' ? { family: true } : {}),
       }));
   }
 
@@ -15421,6 +15595,21 @@ export class AssistantService {
     );
     timings.metadataMs = Date.now() - t;
 
+    // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
+    let phrases: PhraseHit[] = [];
+    if (this.cfg.matching.phraseSpotting !== false) {
+      try {
+        phrases = await this.matcher.spotPhrases(ctx, req.appId, question);
+      } catch (e: any) {
+        this.log.warn(`Çok kelimeli değer taraması başarısız: ${e.message}`);
+      }
+      if (phrases.length) trace.phrases = phrases;
+    }
+    const fieldLabel = (f: string) => md.fields.find((x) => x.name === f)?.label ?? f;
+    const phraseHint = phraseHintText(phrases, fieldLabel);
+    const withHint = (text: string) => (phraseHint ? `${text}\n${phraseHint}` : text);
+    let phraseNotes: string[] = [];
+
     /** compile_and_run sonucu → özet → yanıt (v2 kullanır) */
     const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}, note = '') => {
       const cols = ((result.columns ?? []) as Json[]).map((c) => String(c.name));
@@ -15529,7 +15718,7 @@ export class AssistantService {
           'decomposer',
           [
             { role: 'system', content: fill(prompts.decomposer!, sysVars) },
-            { role: 'user', content: `SORU: ${question}\nÖNCEKİ HATA: ${err}` },
+            { role: 'user', content: withHint(`SORU: ${question}\nÖNCEKİ HATA: ${err}`) },
           ],
           { json: true },
         );
@@ -15543,12 +15732,21 @@ export class AssistantService {
           'structurer',
           [
             { role: 'system', content: fill(prompts.structurer!, sysVars) },
-            { role: 'user', content: `SORU: ${question}\nCÜMLELER: ${JSON.stringify(dec.items)}\nÖNCEKİ HATA: ${err}` },
+            { role: 'user', content: withHint(`SORU: ${question}\nCÜMLELER: ${JSON.stringify(dec.items)}\nÖNCEKİ HATA: ${err}`) },
           ],
           { json: true },
         );
         timings[`structurerMs${err ? '_2' : ''}`] = Date.now() - ts;
-        return parseStructure(r.json);
+        const parsed = parseStructure(r.json);
+        const owners = [...parsed.measures.map((m) => m.id), ...parsed.sets.map((x) => x.id), 'result'];
+        phraseNotes = applyPhrases([...parsed.measures.map((m) => m.values), ...parsed.sets.map((x) => x.values), parsed.result.values], phrases, question, fieldLabel, (gi, parts, hit) => {
+          // ayrıştırıcı ifadeyi bölmüş/kısaltmışsa cümle de düzeltilir (değer-cümle bağı doğrulaması ve "Şöyle anladım" için)
+          const it = dec.items.find((x) => (owners[gi] === 'result' ? x.kind === 'result' : x.id === owners[gi]));
+          if (it) it.text = patchSentence(it.text, parts, hit, fieldLabel);
+          const sm = parsed.measures.find((m) => m.id === owners[gi]) ?? parsed.sets.find((x) => x.id === owners[gi]);
+          if (sm) sm.text = patchSentence(sm.text, parts, hit, fieldLabel);
+        });
+        return parsed;
       };
 
       let dec = await decompose('');
@@ -15631,9 +15829,11 @@ export class AssistantService {
         const texts = Object.fromEntries([...dec.items.map((x) => [x.id, x.text]), ...(resultItem ? [['result', resultItem.text]] : [])]);
         const built = buildPlan(st, match as never, refs, md.fields, { fuzzyClarifyBelow: 80, texts });
         trace.build = built;
-        if (built.action === 'run' && built.inherits.length) {
-          // "Şöyle anladım"a miras alınan koşullar eklenir (soru sorulmadan; yanlışsa kullanıcı durdurup düzeltir)
-          understood = withInheritance(understoodLines(dec), dec.items, built.inherits);
+        if (built.action === 'run' && (built.inherits.length || phraseNotes.length)) {
+          // "Şöyle anladım"a miras alınan koşullar ve tek değer sayılan çok kelimeli ifadeler eklenir
+          // (soru sorulmadan; yanlışsa kullanıcı durdurup düzeltir)
+          understood = [...withInheritance(understoodLines(dec), dec.items, built.inherits), ...phraseNotes.map((x) => `↳ ${x}`)];
+          if (phraseNotes.length) trace.phraseNotes = phraseNotes;
           emit({ type: 'understood', lines: understood });
         }
         if (built.action === 'clarify') return done('clarify', { answer: built.question, question: built.question, options: built.options, understood });
@@ -15669,7 +15869,7 @@ export class AssistantService {
       'splitter',
       [
         { role: 'system', content: fill(prompts.splitter, { today: this.today(), 'metadata.fieldsText': fieldsText }) },
-        { role: 'user', content: question },
+        { role: 'user', content: withHint(question) },
       ],
       { json: true },
     );
@@ -15691,6 +15891,10 @@ export class AssistantService {
 
     // 3) match_values (LLM yok; values aynen)
     t = Date.now();
+    if (Array.isArray(split.values)) {
+      phraseNotes = applyPhrases([split.values as Json[] as Array<{ text: string }>], phrases, question, fieldLabel);
+      if (phraseNotes.length) trace.phraseNotes = phraseNotes;
+    }
     const terms = AssistantService.toTerms(split.values);
     let match: Json[] = [];
     if (terms.length) {
@@ -15720,6 +15924,7 @@ export class AssistantService {
         `SPLIT: ${JSON.stringify(split)}`,
         `MATCH: ${JSON.stringify(match)}`,
         `ÖNCEKİ HATA: ${lastError}`,
+        ...(phraseHint ? [phraseHint] : []),
       ].join('\n');
       stage('plan', i ? `Sorgu planı düzeltiliyor (deneme ${i + 1})` : 'Sorgu planı hazırlanıyor');
       const pr = await llmCall(
@@ -15914,6 +16119,28 @@ export interface TermInput {
   fieldWord?: string;
   /** "hariç", "dışındaki" -> plan'da not_in */
   negate?: boolean;
+  /** Kullanıcı bir ailenin tümünü kastediyor ("tüm android" → içinde "android" geçen tüm değerler) */
+  family?: boolean;
+}
+
+/** Soruda bitişik geçen ve veride birebir karşılığı olan çok kelimeli değer ("Bireysel Artıpara") */
+export interface SpottedPhrase {
+  /** Sorudaki yazım */
+  text: string;
+  field: string;
+  value: string;
+  /** Sorudaki ilk kelimenin sırası */
+  start: number;
+  /** Kaç kelime */
+  length: number;
+}
+
+/** Niceleyici kelimeleri: bunlarla başlayan çok kelimeli değerler ("Tüm Mobil") niceleyici mantığına bırakılır */
+const QUANT_WORDS = new Set(['tum', 'butun', 'hepsi', 'tamami']);
+
+/** Değerin normalize kelimelerinde çekirdek (normalize) kelime başında geçiyor mu: "android 14" ⊃ "android" */
+export function containsCore(valueNorm: string, coreNorm: string): boolean {
+  return !!coreNorm && ` ${valueNorm}`.includes(` ${coreNorm}`);
 }
 
 export interface MatchRequest {
@@ -15947,7 +16174,8 @@ export function parseQuantifier(text: string): { word: string; core: string } | 
   const unq = (x: string) => x.replace(/^['"‘’“”]+|['"‘’“”]+$/g, '').trim();
   const pats: Array<[RegExp, number, number]> = [
     [/^(tüm|bütün|hepsi|tamamı)\s+(.+)$/iu, 1, 2],
-    [/^içinde\s+(.+?)\s+(geçen(?:ler(?:in)?)?|olan(?:lar)?)$/iu, 2, 1],
+    // "içinde android geçen", "adında android geçen", "işletim sistemi adında android geçen"
+    [/^(?:.+?\s+)?(?:içinde|adında|isminde|adı içinde|ismi içinde)\s+(.+?)\s+(geçen(?:ler(?:in)?)?|olan(?:lar)?)$/iu, 2, 1],
     [/^(.+?)\s+(tümü|hepsi|içeren(?:ler(?:in)?)?|geçen(?:ler)?|ile başlayan(?:lar(?:ın)?)?|ile biten(?:ler)?)$/iu, 2, 1],
   ];
   for (const [re, w, c] of pats) {
@@ -16021,6 +16249,81 @@ export class MatchService {
     })().finally(() => this.loading.delete(k));
     this.loading.set(k, p);
     return p;
+  }
+
+  /**
+   * Çekirdeği ("android") kelime başında içeren tüm değerler: düşük kardinaliteli alanlarda cache'teki tam listeden,
+   * yüksek kardinalitelilerde Engine araması (*core*) ile. Fuzzy eşleştirici birebir "Android" bulunca diğerlerini
+   * (Android 14, Android 12) önermediği için aile ayrıca toplanır.
+   */
+  private async familyValues(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], core: string, limit = 200): Promise<Array<{ field: string; value: string; matchType: 'normalized'; score: number }>> {
+    const nc = normalize(core);
+    if (!nc) return [];
+    const out: Array<{ field: string; value: string; matchType: 'normalized'; score: number }> = [];
+    const th = this.cfg.matching;
+    for (const f of fields.filter((x) => x.cardinality <= th.localMaxCardinality)) {
+      const fv = await this.localValues(ctx, appId, cacheKey, f);
+      for (const v of fv.values) if (containsCore(v.norm, nc)) out.push({ field: f.name, value: v.value, matchType: 'normalized', score: v.norm === nc ? 100 : 90 });
+    }
+    const high = fields.filter((x) => x.cardinality > th.localMaxCardinality);
+    if (high.length) {
+      try {
+        const found = await this.qlik.searchFieldValues(ctx, appId, high.map((f) => f.name), [`*${core}*`], th.engineSearchLimit);
+        for (const v of found) if (containsCore(normalize(v.value), nc)) out.push({ field: v.field, value: v.value, matchType: 'normalized', score: normalize(v.value) === nc ? 100 : 90 });
+      } catch (e: any) {
+        this.log.warn(`Aile araması başarısız (${appId}, "*${core}*"): ${e.message}`);
+      }
+    }
+    return out.filter((m, i, a) => a.findIndex((x) => x.field === m.field && x.value === m.value) === i).slice(0, limit);
+  }
+
+  /**
+   * Soruda bitişik yazılmış çok kelimeli değerleri bulur ("bireysel artıpara" → Ürün = "Bireysel Artıpara").
+   * En uzun eşleşme önce; son kelimede ek olabilir ("artıparanın"). Yalnız düşük kardinaliteli boyut alanları taranır.
+   * Niceleyiciyle başlayan değerler ("Tüm Mobil") niceleyici mantığına bırakılır.
+   */
+  async spotPhrases(ctx: QlikContext, appId: string, question: string, maxWords = 5): Promise<SpottedPhrase[]> {
+    const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
+    const fields = md.fields.filter((f) => f.role === 'dimension' && f.cardinality <= this.cfg.matching.localMaxCardinality);
+    const raw = question.split(/\s+/).filter(Boolean);
+    const qt = raw.map((w) => normalize(w));
+    // ilk kelime → aday değerler
+    const byFirst = new Map<string, Array<{ field: string; value: string; tokens: string[] }>>();
+    for (const f of fields) {
+      const fv = await this.localValues(ctx, appId, md.cacheKey, f);
+      for (const v of fv.values) {
+        const toks = v.norm.split(' ').filter(Boolean);
+        if (toks.length < 2 || toks.length > maxWords || QUANT_WORDS.has(toks[0])) continue;
+        const list = byFirst.get(toks[0]) ?? [];
+        list.push({ field: f.name, value: v.value, tokens: toks });
+        byFirst.set(toks[0], list);
+      }
+    }
+    const out: SpottedPhrase[] = [];
+    for (let i = 0; i < qt.length; ) {
+      let best: SpottedPhrase | undefined;
+      const seen = new Set<string>();
+      for (const c of byFirst.get(qt[i]) ?? []) {
+        const n = c.tokens.length;
+        if (i + n > qt.length) continue;
+        let ok = true;
+        for (let j = 0; j < n && ok; j++) {
+          const q = qt[i + j];
+          const t = c.tokens[j];
+          ok = j < n - 1 ? q === t : q === t || (q.startsWith(t) && q.length - t.length <= 6);
+        }
+        if (!ok) continue;
+        const key = `${c.field}|${c.value}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!best || n > best.length) best = { text: raw.slice(i, i + n).join(' ').replace(/[.,;:!?]+$/, ''), field: c.field, value: c.value, start: i, length: n };
+      }
+      if (best) {
+        out.push(best);
+        i += best.length;
+      } else i++;
+    }
+    return out;
   }
 
   /** Yüksek kardinaliteli alanlarda Engine araması + yerel yeniden sıralama için aday üretir. */
@@ -16133,7 +16436,9 @@ export class MatchService {
       return best as TermResultOut;
       };
 
-      const q = parseQuantifier(ti.text);
+      const parsed = parseQuantifier(ti.text);
+      // family=true ama niceleyici kelime yok ("android" + family): çekirdek metnin kendisi, birebir kayıt aranmaz
+      const q = parsed ?? (ti.family ? { word: 'tümü', core: ti.text.trim() } : undefined);
       let r: TermResultOut;
       if (!q) {
         r = await search([ti.text, ...(ti.variants ?? [])]);
@@ -16141,14 +16446,19 @@ export class MatchService {
         // niceleyici hem operatör hem veri olabilir: birebir yazım ve çekirdek (aile) ayrı aranır
         const core = q.core;
         // "içeren / içinde geçen / ile başlayan" açıkça içerme demektir: birebir kayıt aranmaz (netleştirme cevabı da bu biçimde gelir)
-        const explicitContains = /içeren|geçen|olan|başlayan|biten/.test(q.word);
+        const explicitContains = /içeren|geçen|olan|başlayan|biten/.test(q.word) || !parsed;
         const lit: TermResultOut = explicitContains
           ? { term: ti.text, status: 'not_found', matches: [], suggestions: [] }
           : await search([ti.text, `${core} tümü`, `${q.word} ${core}`]);
         const fam = await search([core, ...(ti.variants ?? []).filter((v) => normalize(v) !== normalize(ti.text))]);
         const nc = normalize(core);
         const litTop = lit.status === 'matched' && DIRECT_TYPES.includes(lit.matches[0]?.matchType) && normalize(lit.matches[0].value).includes(nc) && normalize(lit.matches[0].value) !== nc ? lit.matches[0] : undefined;
-        const famVals = [...fam.matches, ...(fam.status === 'not_found' ? [] : fam.suggestions)].filter((m, i, a) => normalize(m.value).split(' ').some((w) => w.startsWith(nc.split(' ')[0])) && a.findIndex((x) => x.value === m.value && x.field === m.field) === i);
+        // aile: eşleştiricinin bulduklarına ek olarak, çekirdeğin bulunduğu alan(lar)daki tüm değerler taranır
+        // (birebir "Android" eşleşince "Android 14", "Android 12" öneri listesine girmiyordu)
+        const famFields = new Set<string>([...fam.matches, ...fam.suggestions].filter((m) => containsCore(normalize(m.value), nc)).map((m) => m.field));
+        if (!famFields.size && hintNames?.length) for (const f of this.resolveHints(md.fields, hintNames).filter((x) => x.role !== 'measure')) famFields.add(f.name);
+        const direct = await this.familyValues(ctx, req.appId, md.cacheKey, md.fields.filter((f) => famFields.has(f.name)), core);
+        const famVals = [...fam.matches, ...(fam.status === 'not_found' ? [] : fam.suggestions), ...direct].filter((m, i, a) => normalize(m.value).split(' ').some((w) => w.startsWith(nc.split(' ')[0])) && a.findIndex((x) => x.value === m.value && x.field === m.field) === i);
         const literalIntended = !!litTop && ti.text.trim().replace(/^['"]|['"]$/g, '') === litTop.value; // seçenekten birebir yazılmış: kayıt kastediliyor
         if (litTop && (literalIntended || famVals.filter((m) => m.value !== litTop.value).length === 0)) {
           r = { ...lit, quantifier: q, literal: { field: litTop.field, value: litTop.value, score: litTop.score } };
@@ -16177,8 +16487,23 @@ export class MatchService {
             note: hits.length ? `'${ti.text}': '${core}' ile ${starts ? 'başlayan' : 'biten'} ${hits.length} değer (suggestedFilter, like).` : `'${core}' ile ${starts ? 'başlayan' : 'biten'} değer bulunamadı.`,
           };
         } else {
-          r = { ...fam, quantifier: q, familyCount: famVals.length };
-          if (fam.status === 'ambiguous' && fam.suggestedFilter) r.note = `'${ti.text}': içinde '${core}' geçen değerlerin tümü (suggestedFilter, like) kastediliyor.`;
+          // içinde çekirdek geçen değerler: tek alanda birden fazlaysa → like *core* (birebir eşleşme olsa bile)
+          const topField = fam.matches[0]?.field ?? famVals[0]?.field;
+          const inField = famVals.filter((m) => containsCore(normalize(m.value), nc) && (!topField || m.field === topField));
+          if (inField.length > 1 && topField) {
+            r = {
+              ...fam,
+              status: 'ambiguous',
+              matches: inField,
+              quantifier: q,
+              familyCount: inField.length,
+              suggestedFilter: fam.suggestedFilter?.field === topField ? { ...fam.suggestedFilter, covers: inField.length } : { field: topField, op: 'like', values: [`*${core}*`], covers: inField.length },
+              note: `'${ti.text}': içinde '${core}' geçen ${inField.length} değerin tümü (suggestedFilter, like) kastediliyor.`,
+            };
+          } else {
+            r = { ...fam, quantifier: q, familyCount: famVals.length };
+            if (fam.status === 'ambiguous' && fam.suggestedFilter) r.note = `'${ti.text}': içinde '${core}' geçen değerlerin tümü (suggestedFilter, like) kastediliyor.`;
+          }
         }
       }
       r.term = ti.text;
@@ -16809,6 +17134,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { ToolErrorFilter } from '../src/common/tool-error.filter';
 import { loadConfig } from '../src/config/app-config';
+import { MatchService } from '../src/services/match.service';
 
 describe('API (mock Qlik)', () => {
   let app: INestApplication;
@@ -16897,6 +17223,28 @@ describe('API (mock Qlik)', () => {
     // "ile başlayan" → X*, "ile biten" → *X
     expect(await send('kurumsal ile başlayan', 'Segment')).toMatchObject({ status: 'ambiguous', familyCount: 2, suggestedFilter: { field: 'Segment', op: 'like', values: ['kurumsal*'] } });
     expect(await send('kurumsal ile biten', 'Segment')).toMatchObject({ status: 'ambiguous', familyCount: 1, matches: [{ value: 'Bayi Kurumsal' }], suggestedFilter: { values: ['*kurumsal'] } });
+  });
+
+  it('match_values: birebir değer olsa da aile ("tüm android", "adında android geçen", family=true) → like *android*', async () => {
+    const send = async (term: Record<string, unknown>) =>
+      (await request(app.getHttpServer()).post('/tools/match_values').send({ appId: 'demo-kanal', terms: [term] }).expect(200)).body.results[0];
+    const fam = { status: 'ambiguous', familyCount: 3, suggestedFilter: { field: 'İşletim Sistemi', op: 'like', values: ['*android*'] } };
+    expect(await send({ text: 'tüm android', fieldHint: 'İşletim Sistemi' })).toMatchObject({ ...fam, quantifier: { word: 'tüm', core: 'android' } });
+    expect(await send({ text: 'tüm android' })).toMatchObject(fam); // alan ipucu olmadan da
+    expect(await send({ text: 'işletim sistemi adında android geçen' })).toMatchObject({ ...fam, quantifier: { word: 'geçen', core: 'android' } });
+    expect(await send({ text: 'android', family: true, fieldWord: 'işletim sistemi' })).toMatchObject(fam);
+    // niceleyici/family yoksa birebir değer
+    expect(await send({ text: 'android', fieldWord: 'işletim sistemi' })).toMatchObject({ status: 'matched', matches: [{ value: 'Android' }] });
+  });
+
+  it('çok kelimeli değer: soruda "bireysel artıpara" bitişik → Ürün = Bireysel Artıpara (en uzun eşleşme)', async () => {
+    const m = app.get(MatchService);
+    const ctx = { identityKey: 'test' } as never;
+    const hits = await m.spotPhrases(ctx, 'demo-kanal', '2026 yılında bireysel artıparanın talep sayısı');
+    expect(hits).toEqual([{ text: 'bireysel artıparanın', field: 'Ürün', value: 'Bireysel Artıpara', start: 2, length: 2 }]);
+    // bitişik değilse ifade yok; niceleyiciyle başlayan değer ("Tüm Mobil") niceleyici mantığına kalır
+    expect(await m.spotPhrases(ctx, 'demo-kanal', 'bireysel segmentte artıpara satışları')).toEqual([]);
+    expect(await m.spotPhrases(ctx, 'demo-kanal', 'tüm mobil kanallarda talep')).toEqual([]);
   });
 
   it('compile_and_run: string plan, sonuç tablosu', async () => {
@@ -17058,6 +17406,39 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(exprs).toContain("[Öncelik]={'Yüksek'}");
     expect(llm.calls.map((c) => c.step)).toEqual(['decomposer', 'structurer', 'summarizer']);
     expect(llm.calls[1].messages[1].content).toContain('"m1 > m2 olan takımlar"');
+    await app.close();
+  });
+
+  it('çok kelimeli değer: "Bireysel" segment sanılıp "artıpara" atılsa da Ürün = Bireysel Artıpara kullanılır', async () => {
+    const q = 'bireysel artıpara talep sayısı ile web kanalı talep sayısı';
+    const dec = {
+      intent: 'query', reject: '', rejectWhy: '',
+      items: [
+        { id: 'm1', kind: 'measure', text: 'bireysel segment talep sayısı' },
+        { id: 'm2', kind: 'measure', text: 'web kanalı talep sayısı' },
+        { id: 'r', kind: 'result', text: 'm1 ve m2' },
+      ],
+    };
+    const st = {
+      ...STRUCT,
+      measures: [
+        { id: 'm1', text: dec.items[0].text, field: 'Talep No', agg: 'countDistinct', time: T0, values: [V('Bireysel', 'Segment')] },
+        { id: 'm2', text: dec.items[1].text, field: 'Talep No', agg: 'countDistinct', time: T0, values: [V('web', 'Kanal')] },
+      ],
+      sets: [],
+      result: { ...STRUCT.result, show: ['m1', 'm2'], dimensions: [], from: [] },
+    };
+    const llm = new FakeLlm({ decomposer: [dec], structurer: [st], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-kanal', question: q, debug: true }).expect(200);
+    expect(r.body).toMatchObject({ ok: true, status: 'answered' });
+    // LLM'lere ipucu gider
+    expect(llm.calls[0].messages[1].content).toContain('"bireysel artıpara" = Ürün: Bireysel Artıpara');
+    const exprs = r.body.result.measures.map((m: any) => m.expression).join('\n');
+    expect(exprs).toContain("[Ürün]={'Bireysel Artıpara'}");
+    expect(exprs).not.toContain('[Segment]');
+    expect(r.body.understood).toContain("↳ 'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara");
+    expect(r.body.understood[0]).toBe('m1 (ölçü): bireysel artıpara talep sayısı');
     await app.close();
   });
 
@@ -18003,6 +18384,65 @@ describe('Türkçe normalizasyon', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/normalize.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/phrases.spec.ts >>>>>>>>>>
+import { applyPhrases, PhraseHit, phraseHintText } from '../src/core/structure/phrases';
+
+const hit: PhraseHit = { text: 'bireysel artıpara', field: 'Ürün', value: 'Bireysel Artıpara', start: 2, length: 2 };
+const v = (text: string, fieldHint = '') => ({ text, variants: [] as string[], fieldHint, fieldWord: 'segment' });
+
+describe('çok kelimeli değer önceliği (applyPhrases)', () => {
+  const q = '2026 yılında bireysel artıpara talep sayısı';
+
+  it('"Bireysel" segment sanılıp "artıpara" atılmışsa ifadenin tamamı kullanılır', () => {
+    const g = [v('Bireysel', 'Segment')];
+    const notes = applyPhrases([g], [hit], q);
+    expect(g).toEqual([{ text: 'Bireysel Artıpara', variants: [], fieldHint: 'Ürün', fieldWord: '' }]);
+    expect(notes).toEqual(["'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara"]);
+  });
+
+  it('iki parçaya bölünmüşse tek değerde birleşir', () => {
+    const g = [v('bireysel', 'Segment'), v('artıpara')];
+    applyPhrases([g], [hit], q);
+    expect(g.map((x) => x.text)).toEqual(['Bireysel Artıpara']);
+  });
+
+  it('parça soruda ifadenin dışında da geçiyorsa dokunulmaz; aile (family) değerlerine dokunulmaz', () => {
+    const q2 = 'bireysel segmentte bireysel artıpara talepleri';
+    const g = [v('bireysel', 'Segment')];
+    expect(applyPhrases([g], [{ ...hit, start: 2 }], q2)).toEqual([]);
+    expect(g[0].text).toBe('bireysel');
+    const f = [{ ...v('bireysel'), family: true }];
+    applyPhrases([f], [hit], q);
+    expect(f[0].text).toBe('bireysel');
+  });
+
+  it('ifade zaten tam yazılmışsa ya da hiç değerde yoksa değişiklik yok', () => {
+    const g = [v('bireysel artıpara')];
+    expect(applyPhrases([g], [hit], q)).toEqual([]);
+    const e: Array<ReturnType<typeof v>> = [];
+    expect(applyPhrases([e], [hit], q)).toEqual([]);
+    expect(e).toEqual([]);
+  });
+
+  it('LLM ipucu satırı', () => {
+    expect(phraseHintText([hit])).toContain('"bireysel artıpara" = Ürün: Bireysel Artıpara');
+    expect(phraseHintText([])).toBe('');
+  });
+});
+
+describe('patchSentence', () => {
+  const { patchSentence } = jest.requireActual('../src/core/structure/phrases');
+  const hit = { text: 'bireysel artıpara', field: 'Ürün', value: 'Bireysel Artıpara', start: 0, length: 2 };
+  it('parça + yanlış alan kelimesi ifadeyle değişir, diğer parçalar silinir', () => {
+    expect(patchSentence('bireysel segment talep sayısı', [{ text: 'Bireysel', fieldWord: '', fieldHint: 'Segment' }], hit)).toBe('bireysel artıpara talep sayısı');
+    expect(patchSentence('bireysel müşterilerin artıpara talepleri', [{ text: 'bireysel', fieldWord: 'müşterilerin', fieldHint: '' }, { text: 'artıpara', fieldWord: '', fieldHint: '' }], hit)).toBe('bireysel artıpara talepleri');
+    expect(patchSentence('bireysel artıpara talepleri', [{ text: 'bireysel', fieldWord: '', fieldHint: '' }], hit)).toBe('bireysel artıpara talepleri');
+    expect(patchSentence('talep sayısı', [{ text: 'xyz', fieldWord: '', fieldHint: '' }], hit)).toBe('talep sayısı (bireysel artıpara)');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/phrases.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/plan-compiler.spec.ts >>>>>>>>>>
 import { bracket, PlanCompiler, quoteLiteral, quoteSearch } from '../src/core/compiler/plan-compiler';
