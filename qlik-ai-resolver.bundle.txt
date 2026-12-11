@@ -334,6 +334,7 @@ f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2
 f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
 f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
 f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ ve bitişik taşı; hiçbir kelimeyi atma, yanına kendi tahminin olan alan adı ("segment", "kanal") ekleme. Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeler veride tek değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): "bireysel artıpara talepleri" → "m1: bireysel artıpara talep sayısı" (YANLIŞ: "bireysel segment talep sayısı").
+f9) ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır. Cümleye alan ifadesini aynen yaz ("m1: web kanalı son gün bakiyesi toplamı"), dönem cümlesi kurma.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -608,6 +609,7 @@ steps ve filterFrom çok adımlı değilse [].
    - SPLIT.values'ta text "boş" / "girilmemiş" / "atanmamış" (MATCH'te yoktur) → {"field": fieldHint, "op": "empty", "values": []}; negate true ise "not_empty". Ölçü bir kayıt sayımı (ör. TalepNo countDistinct) olmalı.
    - MATCH'te "literal" varsa ("tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var) → action = "clarify", question: "'<term>' iki şekilde anlaşılabiliyor: veride '<literal.value>' diye bir kayıt var, içinde '<quantifier.core>' geçen değerler de var. Hangisini kastettiniz?", options = [literal.value, "İçinde '<quantifier.core>' geçenlerin tümü"].
    - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural). Birebir "Android" olsa bile "tüm android" / "adında android geçen" için suggestedFilter (like) kullanılır, tek değer DEĞİL.
+   - ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır.
    - Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa ("bireysel artıpara" = Ürün: Bireysel Artıpara) ifade tek değerdir: parçasını başka alana filtre yapma.
    - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
    - ambiguous ama aile ifadesi yok → action = "clarify", options = matches[].value (+ suggestedFilter varsa "Tümü").
@@ -894,6 +896,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - ÇOK KELİMELİ DEĞER: Bitişik kelimeler veride tek bir değer olabilir ("bireysel artıpara" → Ürün: "Bireysel Artıpara"; segment "Bireysel" DEĞİL).
      Mesajın sonunda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeleri BÖLME, kelime ATMA: tek değer olarak yaz (text = sorudaki yazım, fieldHint = satırdaki alan).
      Sorudaki hiçbir değer kelimesini atlama; bir kelimeyi nereye koyacağını bilemiyorsan değerin parçası olarak bırak.
+   - ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır.
    - Boş alan: "takımı boş olan", "kanalı girilmemiş" → text "boş", fieldWord alan kelimesi, fieldHint alan; "dolu olan / boş olmayan" → negate true. Servis bunu değer olarak aramaz.
    - negate: "hariç", "dışındaki", "olmayan", "… değil" ile hariç tutulan değerlerde true, diğerlerinde false.
    - Birden fazla değer ("Nolimit ve Turbo takımları") → her biri ayrı öğe, aynı fieldHint ile.
@@ -1194,6 +1197,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
      "adında/içinde android geçen", "android içeren", "tüm android sürümleri" → text kullanıcının yazdığı gibi, family true (servis "Android", "Android 14", "Android 12"nin tümünü like ile alır; yalnızca "Android" DEĞİL).
    ÇOK KELİMELİ DEĞER: Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifade veride TEK değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): bölme, parçasını başka alana (ör. Segment) yazma, kelimesini atma; text = ifade, fieldHint = satırdaki alan. Cümlede ifade eksik yazılmış olsa bile SORU'daki tam hâlini kullan.
+   ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır.
    empty = "takımı boş olan", "kanalı girilmemiş", "atanmamış" → alanın BOŞ (NULL) olduğu kayıtlar: text "boş" (kullanıcının kelimesi), fieldHint = boş olan alan, empty true; "dolu olan" / "boş olmayan" → empty true + negate true. Değer aranmaz.
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
 4) DÖNEM cümlesinde geçtiği kaydın time alanına yazılır (m → measures[].time, s → sets[].time, r → result.time). Cümlede dönem yoksa ZAMAN boş.
@@ -1782,6 +1786,15 @@ CMD ["node", "dist/main.js"]
               ],
               "qComment": "label=Ürün; syn=ürün,paket; role=dimension",
               "qnTotalDistinctValues": 4,
+              "qnRows": 5000
+            },
+            {
+              "qName": "son_gun_bakiye",
+              "qTags": [
+                "$numeric"
+              ],
+              "qComment": "label=Son Gün Bakiyesi; syn=son gün bakiye,gün sonu bakiyesi; role=measure; agg=sum; desc=Hesabın ilgili günün sonundaki bakiyesi",
+              "qnTotalDistinctValues": 3000,
               "qnRows": 5000
             }
           ]
@@ -8360,6 +8373,12 @@ Yanıttaki anahtarlar:
 4. "Şöyle anladım"a `↳ 'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara` satırı eklenir; yanlışsa kullanıcı durdurup düzeltir. Debug trace: `phrases`, `phraseNotes`.
 - Kapatmak için `matching.phraseSpotting: false`. Yüksek kardinaliteli alanlar (ör. müşteri adı) taranmaz.
 
+**Alan adı ≠ dönem ("son gün bakiyesi").** Zaman kelimesi (son, ilk, gün, ay, yıl, hafta, çeyrek, dönem, bu, geçen…) içeren 2+ kelimeli alan adları (`son_gun_bakiye` → "son gun bakiye"), etiketleri ve eş anlamlıları soruda aranır (`spotFieldPhrases`, ekli yazım dahil: "bakiyesi"). Bulunursa:
+1. LLM'lere `ALAN ADI OLAN İFADELER (dönem/tarih DEĞİL…): "son gün bakiyesi" = son_gun_bakiye (Son Gün Bakiyesi)` satırı gider; promptlarda "alan adı ≠ dönem" kuralı var.
+2. LLM yine de dönem kurarsa (`time.text` = "son gün") kod temizler (`clearFieldPhraseTimes`): dönem metninin tüm kelimeleri alan ifadesinin içindeyse ve soruda dışında geçmiyorsa. Rakamlı dönemlere ("son 3 ay") dokunulmaz. Aynı kurala uyan değerler (text "son gün") de silinir. v1'de splitter `time`, `compare.time`, `steps[].time`, `values`; v2'de ölçü/küme/sonuç dönemleri.
+3. "Şöyle anladım"a `↳ 'son gün bakiyesi' bir alan adı (Son Gün Bakiyesi); dönem olarak alınmadı` eklenir. Debug trace: `fieldPhrases`.
+- Mock `demo-kanal`: `son_gun_bakiye` (label=Son Gün Bakiyesi; syn=son gün bakiye; role=measure; agg=sum).
+
 **Diğer filtre kalıpları** (bkz. "Bağlam ve filtre kelimeleri" listesi):
 - **Boş (NULL) / dolu:** `filters: [{field, op: "empty"}]` / `"not_empty"`. Qlik'te NULL seçilemediği için boş olanlar kayıt anahtarı üzerinden bulunur: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`; dolu `[Takim]={"*"}`. Anahtar: plandaki ilk anahtar sayımı ölçüsü (ör. TalepNo countDistinct) ya da ölçü tablosunun anahtar alanı; yoksa `NOT_SUPPORTED_YET / EMPTY_NEEDS_KEY`. v2'de değer `empty: true` ("takımı boş olan"), v1'de "boş" terimi aranmaz, planlayıcı `empty` filtresi yazar.
 - **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
@@ -13001,6 +13020,109 @@ export function patchSentence(sentence: string, parts: PhrasePart[], hit: Phrase
   return out.replace(/\s{2,}/g, ' ').trim();
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Alan adı olan zaman benzeri ifadeler (Serhan, 2026-12-11): "son gün bakiyesi" (son_gun_bakiye) bir ALANDIR;
+// LLM "son gün"ü dönem (last_n / son gün) sanıp tarih filtresi kuruyordu.
+
+/** Dönem sanılabilecek kelimeler (normalize) */
+const TIME_WORDS = new Set(['son', 'ilk', 'gun', 'ay', 'yil', 'hafta', 'ceyrek', 'donem', 'bu', 'gecen', 'onceki', 'gunluk', 'aylik', 'yillik', 'haftalik', 'bugun', 'dun', 'tarih', 'yilbasi', 'aybasi', 'sonu', 'basi']);
+
+export interface FieldPhraseHit {
+  /** Sorudaki yazım */
+  text: string;
+  field: string;
+  label: string;
+  start: number;
+  length: number;
+}
+
+/**
+ * Soruda geçen ve zaman kelimesi içeren çok kelimeli alan adlarını bulur (ad: "son_gun_bakiye" → "son gun bakiye",
+ * etiket, eş anlamlılar). En uzun eşleşme önce; kelimelerde ek olabilir ("bakiyesi").
+ */
+export function spotFieldPhrases(question: string, fields: Array<{ name: string; label: string; syn: string[] }>): FieldPhraseHit[] {
+  const raw = question.split(/\s+/).filter(Boolean);
+  const qt = raw.map((w) => normalize(w));
+  const cands: Array<{ field: string; label: string; tokens: string[] }> = [];
+  for (const f of fields) {
+    for (const c of [f.name.replace(/[_\-.]+/g, ' '), f.label, ...f.syn]) {
+      const t = toks(c);
+      if (t.length >= 2 && t.some((w) => TIME_WORDS.has(w))) cands.push({ field: f.name, label: f.label, tokens: t });
+    }
+  }
+  const eq = (q: string, t: string) => q === t || (t.length >= 3 && sameWord(q, t));
+  const out: FieldPhraseHit[] = [];
+  for (let i = 0; i < qt.length; ) {
+    let best: FieldPhraseHit | undefined;
+    for (const c of cands) {
+      const n = c.tokens.length;
+      if (i + n > qt.length || (best && n <= best.length)) continue;
+      let ok = true;
+      for (let j = 0; j < n && ok; j++) ok = eq(qt[i + j], c.tokens[j]);
+      if (ok) best = { text: raw.slice(i, i + n).join(' ').replace(/[.,;:!?]+$/, ''), field: c.field, label: c.label, start: i, length: n };
+    }
+    if (best) {
+      out.push(best);
+      i += best.length;
+    } else i++;
+  }
+  return out;
+}
+
+export function fieldPhraseHintText(hits: FieldPhraseHit[]): string {
+  if (!hits.length) return '';
+  return `ALAN ADI OLAN İFADELER (dönem/tarih DEĞİL; zaman filtresi yazma, ölçü/alan olarak kullan): ${hits.map((h) => `"${h.text}" = ${h.field}${h.label && h.label !== h.field ? ` (${h.label})` : ''}`).join('; ')}`;
+}
+
+/**
+ * LLM'in alan adındaki kelimelerden kurduğu dönemi ("son gün" → last_n 1 gün) ve değeri temizler.
+ * Yalnızca dönem/değer metninin tüm kelimeleri bir alan ifadesinin içindeyse ve soruda o ifadenin dışında geçmiyorsa.
+ * Rakam içeren dönemlere ("son 3 gün") dokunulmaz. Temizlenen her öğe için not döner.
+ */
+export function clearFieldPhraseTimes(
+  times: Array<Record<string, unknown> & { text?: unknown }>,
+  values: PhraseValue[][],
+  hits: FieldPhraseHit[],
+  question: string,
+): string[] {
+  const notes: string[] = [];
+  if (!hits.length) return notes;
+  const qt = question.split(/\s+/).filter(Boolean).map((w) => normalize(w));
+  const inSpan = (i: number) => hits.some((h) => i >= h.start && i < h.start + h.length);
+  const outside = (vt: string[]) => {
+    for (let i = 0; i + vt.length <= qt.length; i++) {
+      let ok = true;
+      for (let j = 0; j < vt.length && ok; j++) ok = !inSpan(i + j) && sameWord(qt[i + j], vt[j]);
+      if (ok) return true;
+    }
+    return false;
+  };
+  const owner = (text: string) => {
+    const vt = toks(text);
+    if (!vt.length || /\d/.test(text) || outside(vt)) return undefined;
+    return hits.find((h) => {
+      const ht = qt.slice(h.start, h.start + h.length);
+      return vt.every((w) => ht.some((p) => w === p || sameWord(w, p)));
+    });
+  };
+  for (const t of times) {
+    const text = typeof t?.text === 'string' ? t.text : '';
+    const h = text && owner(text);
+    if (!h) continue;
+    for (const k of Object.keys(t)) t[k] = typeof t[k] === 'number' ? 0 : typeof t[k] === 'string' ? '' : t[k];
+    notes.push(`'${h.text}' bir alan adı (${h.label || h.field}); dönem olarak alınmadı`);
+  }
+  for (const g of values) {
+    for (let i = g.length - 1; i >= 0; i--) {
+      const h = owner(String(g[i]?.text ?? ""));
+      if (!h) continue;
+      g.splice(i, 1);
+      notes.push(`'${h.text}' bir alan adı (${h.label || h.field}); değer olarak aranmadı`);
+    }
+  }
+  return notes.filter((x, i, a) => a.indexOf(x) === i);
+}
+
 <<<<<<<<<< BUNDLE END: src/core/structure/phrases.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/structure/plan-builder.ts >>>>>>>>>>
@@ -15232,7 +15354,7 @@ import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance } from '../core/structure/context-chain';
-import { applyPhrases, patchSentence, PhraseHit, phraseHintText } from '../core/structure/phrases';
+import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { isEmptyWord, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
@@ -15606,7 +15728,10 @@ export class AssistantService {
       if (phrases.length) trace.phrases = phrases;
     }
     const fieldLabel = (f: string) => md.fields.find((x) => x.name === f)?.label ?? f;
-    const phraseHint = phraseHintText(phrases, fieldLabel);
+    // zaman kelimesi içeren alan adları ("son gün bakiyesi" = son_gun_bakiye): dönem sanılmasın
+    const fieldPhrases = this.cfg.matching.phraseSpotting !== false ? spotFieldPhrases(question, md.fields) : [];
+    if (fieldPhrases.length) trace.fieldPhrases = fieldPhrases;
+    const phraseHint = [phraseHintText(phrases, fieldLabel), fieldPhraseHintText(fieldPhrases)].filter(Boolean).join('\n');
     const withHint = (text: string) => (phraseHint ? `${text}\n${phraseHint}` : text);
     let phraseNotes: string[] = [];
 
@@ -15738,6 +15863,12 @@ export class AssistantService {
         );
         timings[`structurerMs${err ? '_2' : ''}`] = Date.now() - ts;
         const parsed = parseStructure(r.json);
+        const fpNotes = clearFieldPhraseTimes(
+          [...parsed.measures.map((m) => m.time), ...parsed.sets.map((x) => x.time), parsed.result.time] as never,
+          [...parsed.measures.map((m) => m.values), ...parsed.sets.map((x) => x.values), parsed.result.values],
+          fieldPhrases,
+          question,
+        );
         const owners = [...parsed.measures.map((m) => m.id), ...parsed.sets.map((x) => x.id), 'result'];
         phraseNotes = applyPhrases([...parsed.measures.map((m) => m.values), ...parsed.sets.map((x) => x.values), parsed.result.values], phrases, question, fieldLabel, (gi, parts, hit) => {
           // ayrıştırıcı ifadeyi bölmüş/kısaltmışsa cümle de düzeltilir (değer-cümle bağı doğrulaması ve "Şöyle anladım" için)
@@ -15746,6 +15877,7 @@ export class AssistantService {
           const sm = parsed.measures.find((m) => m.id === owners[gi]) ?? parsed.sets.find((x) => x.id === owners[gi]);
           if (sm) sm.text = patchSentence(sm.text, parts, hit, fieldLabel);
         });
+        phraseNotes = [...fpNotes, ...phraseNotes];
         return parsed;
       };
 
@@ -15891,8 +16023,12 @@ export class AssistantService {
 
     // 3) match_values (LLM yok; values aynen)
     t = Date.now();
-    if (Array.isArray(split.values)) {
-      phraseNotes = applyPhrases([split.values as Json[] as Array<{ text: string }>], phrases, question, fieldLabel);
+    if (Array.isArray(split.values)) phraseNotes = applyPhrases([split.values as Json[] as Array<{ text: string }>], phrases, question, fieldLabel);
+    {
+      const obj = (x: unknown) => (x && typeof x === 'object' ? (x as Json) : undefined);
+      const times = [obj(split.time), obj(obj(split.compare)?.time), ...(Array.isArray(split.steps) ? split.steps.map((x: Json) => obj(x?.time)) : [])].filter(Boolean) as Json[];
+      const vals = Array.isArray(split.values) ? [split.values as Array<{ text: string }>] : [];
+      phraseNotes = [...clearFieldPhraseTimes(times, vals, fieldPhrases, question), ...phraseNotes];
       if (phraseNotes.length) trace.phraseNotes = phraseNotes;
     }
     const terms = AssistantService.toTerms(split.values);
@@ -17442,6 +17578,25 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     await app.close();
   });
 
+  it('alan adı "son gün bakiyesi" dönem sanılmaz: LLM ipucu + dönem kodla temizlenir', async () => {
+    const q = 'web kanalında son gün bakiyesi toplamı';
+    const dec = { intent: 'query', reject: '', rejectWhy: '', items: [{ id: 'm1', kind: 'measure', text: 'son gün web kanalı bakiye toplamı' }, { id: 'r', kind: 'result', text: 'm1' }] };
+    const st = {
+      ...STRUCT,
+      measures: [{ id: 'm1', text: dec.items[0].text, field: 'son_gun_bakiye', agg: 'sum', time: { ...T0, text: 'son gün', type: 'last_n', n: 1, unit: 'day' }, values: [V('web', 'Kanal')] }],
+      sets: [],
+      result: { ...STRUCT.result, show: ['m1'], dimensions: [], from: [] },
+    };
+    const llm = new FakeLlm({ decomposer: [dec], structurer: [st], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-kanal', question: q, debug: true }).expect(200);
+    expect(r.body).toMatchObject({ ok: true, status: 'answered' });
+    expect(llm.calls[0].messages[1].content).toContain('"son gün bakiyesi" = son_gun_bakiye (Son Gün Bakiyesi)');
+    expect(r.body.result.measures[0].expression).toBe("Sum({1<[Kanal]={'Web'}>} [son_gun_bakiye])");
+    expect(r.body.understood).toContain("↳ 'son gün bakiyesi' bir alan adı (Son Gün Bakiyesi); dönem olarak alınmadı");
+    await app.close();
+  });
+
   it('stream: understood olayı gelir', async () => {
     const llm = new FakeLlm({ decomposer: [DEC], structurer: [STRUCT], summarizer: ['tamam'] });
     const app = await makeApp(llm);
@@ -18439,6 +18594,42 @@ describe('patchSentence', () => {
     expect(patchSentence('bireysel müşterilerin artıpara talepleri', [{ text: 'bireysel', fieldWord: 'müşterilerin', fieldHint: '' }, { text: 'artıpara', fieldWord: '', fieldHint: '' }], hit)).toBe('bireysel artıpara talepleri');
     expect(patchSentence('bireysel artıpara talepleri', [{ text: 'bireysel', fieldWord: '', fieldHint: '' }], hit)).toBe('bireysel artıpara talepleri');
     expect(patchSentence('talep sayısı', [{ text: 'xyz', fieldWord: '', fieldHint: '' }], hit)).toBe('talep sayısı (bireysel artıpara)');
+  });
+});
+
+describe('zaman kelimesi içeren alan adları ("son gün bakiyesi")', () => {
+  const { spotFieldPhrases, clearFieldPhraseTimes, fieldPhraseHintText } = jest.requireActual('../src/core/structure/phrases');
+  const fields = [
+    { name: 'son_gun_bakiye', label: 'Son Gün Bakiyesi', syn: ['son gün bakiye'] },
+    { name: 'Kanal', label: 'Kanal', syn: [] },
+  ];
+  const T = (text: string, type = 'last_n', n = 1, unit = 'day') => ({ text, type, year: 0, month: 0, n, unit, from: '', to: '', field: '' });
+
+  it('alan adı/etiket/eş anlamlı, ekli yazımla bulunur', () => {
+    expect(spotFieldPhrases('web kanalında son gün bakiyesi toplamı', fields)).toEqual([{ text: 'son gün bakiyesi', field: 'son_gun_bakiye', label: 'Son Gün Bakiyesi', start: 2, length: 3 }]);
+    expect(spotFieldPhrases('son_gun_bakiye toplamı', fields)).toEqual([]); // tek kelime: LLM zaten alan sanır
+    expect(spotFieldPhrases('son 3 günde talep sayısı', fields)).toEqual([]);
+    expect(fieldPhraseHintText(spotFieldPhrases('son gün bakiye', fields))).toContain('"son gün bakiye" = son_gun_bakiye (Son Gün Bakiyesi)');
+  });
+
+  it('alan adından kurulan dönem ve değer temizlenir; gerçek dönem kalır', () => {
+    const q = 'son gün bakiyesi son 3 ayda kanal bazında';
+    const hits = spotFieldPhrases(q, fields);
+    const t1 = T('son gün');
+    const t2 = T('son 3 ayda', 'last_n', 3, 'month');
+    const vals = [[{ text: 'son gün' }, { text: 'web' }]];
+    const notes = clearFieldPhraseTimes([t1, t2], vals, hits, q);
+    expect(t1).toEqual({ text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' });
+    expect(t2.type).toBe('last_n');
+    expect(vals[0]).toEqual([{ text: 'web' }]);
+    expect(notes[0]).toBe("'son gün bakiyesi' bir alan adı (Son Gün Bakiyesi); dönem olarak alınmadı");
+  });
+
+  it('ifade soruda alanın dışında da geçiyorsa ("son gün … son gün bakiyesi") dönem kalır', () => {
+    const q = 'son gün son gün bakiyesi';
+    const t = T('son gün');
+    clearFieldPhraseTimes([t], [], spotFieldPhrases(q, fields), q);
+    expect(t.type).toBe('last_n');
   });
 });
 

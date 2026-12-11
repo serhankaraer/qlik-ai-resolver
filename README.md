@@ -235,6 +235,12 @@ Yanıttaki anahtarlar:
 4. "Şöyle anladım"a `↳ 'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara` satırı eklenir; yanlışsa kullanıcı durdurup düzeltir. Debug trace: `phrases`, `phraseNotes`.
 - Kapatmak için `matching.phraseSpotting: false`. Yüksek kardinaliteli alanlar (ör. müşteri adı) taranmaz.
 
+**Alan adı ≠ dönem ("son gün bakiyesi").** Zaman kelimesi (son, ilk, gün, ay, yıl, hafta, çeyrek, dönem, bu, geçen…) içeren 2+ kelimeli alan adları (`son_gun_bakiye` → "son gun bakiye"), etiketleri ve eş anlamlıları soruda aranır (`spotFieldPhrases`, ekli yazım dahil: "bakiyesi"). Bulunursa:
+1. LLM'lere `ALAN ADI OLAN İFADELER (dönem/tarih DEĞİL…): "son gün bakiyesi" = son_gun_bakiye (Son Gün Bakiyesi)` satırı gider; promptlarda "alan adı ≠ dönem" kuralı var.
+2. LLM yine de dönem kurarsa (`time.text` = "son gün") kod temizler (`clearFieldPhraseTimes`): dönem metninin tüm kelimeleri alan ifadesinin içindeyse ve soruda dışında geçmiyorsa. Rakamlı dönemlere ("son 3 ay") dokunulmaz. Aynı kurala uyan değerler (text "son gün") de silinir. v1'de splitter `time`, `compare.time`, `steps[].time`, `values`; v2'de ölçü/küme/sonuç dönemleri.
+3. "Şöyle anladım"a `↳ 'son gün bakiyesi' bir alan adı (Son Gün Bakiyesi); dönem olarak alınmadı` eklenir. Debug trace: `fieldPhrases`.
+- Mock `demo-kanal`: `son_gun_bakiye` (label=Son Gün Bakiyesi; syn=son gün bakiye; role=measure; agg=sum).
+
 **Diğer filtre kalıpları** (bkz. "Bağlam ve filtre kelimeleri" listesi):
 - **Boş (NULL) / dolu:** `filters: [{field, op: "empty"}]` / `"not_empty"`. Qlik'te NULL seçilemediği için boş olanlar kayıt anahtarı üzerinden bulunur: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`; dolu `[Takim]={"*"}`. Anahtar: plandaki ilk anahtar sayımı ölçüsü (ör. TalepNo countDistinct) ya da ölçü tablosunun anahtar alanı; yoksa `NOT_SUPPORTED_YET / EMPTY_NEEDS_KEY`. v2'de değer `empty: true` ("takımı boş olan"), v1'de "boş" terimi aranmaz, planlayıcı `empty` filtresi yazar.
 - **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
