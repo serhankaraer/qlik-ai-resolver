@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 73
+# Dosya sayısı: 74
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -323,6 +323,10 @@ f) Ortalama, toplam gibi bir GRUP DEĞERİYLE kıyasta seviye (boyut) yalnızca 
 f2) KIYASLANAN TARAF: "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi yazılmadıkça A ile aynıdır. B cümlesine yalnızca A'dan FARKLI olanı yaz, A'nın filtrelerini tekrar yazma (sistem kendisi aktarır).
    B'de ölçü tekrar edilmemişse ("2026'da düşük öncelikli talep sayısı 2025'tekinden fazla") B'yi m1'in türevi olarak yaz: "m2: m1'in 2025 yılındaki değeri".
    B ölçüsü açıkça yazılmışsa ("2025'teki yüksek öncelikli talep sayısından") B'yi kendi farklı parçalarıyla yaz: "m2: 2025 yılında yüksek öncelikli talep sayısı".
+f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıkları ölçünün filtresini, dönemini ve kırılımını taşır; sistem bunu kendisi aktarır.
+   - Dönemin yalnızca söylenen kısmını yaz: "2026 1. çeyrekte … 2. çeyreğe göre" → "m2: m1'in 2. çeyrekteki değeri" (yıl yazma; sistem 2026'yı m1'den alır).
+   - Sonuçta daha önce geçen ölçü yeniden anılıyorsa ("… takımların talep sayılarını göster") YENİ ölçü cümlesi açma; r cümlesinde o ölçünün id'sini kullan: "r: s1'deki takımlar için takım bazında m1".
+   - Mirası kullanıcı açıkça bozuyorsa ("tüm kanallarda", "kanal fark etmeksizin", "toplamda", "tüm zamanlarda") bu ifadeyi ilgili cümleye AYNEN yaz; sistem o kısmı aktarmaz.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
@@ -348,6 +352,9 @@ S: "2026'da talep sayısı ortalamanın üzerinde olan çalışanlar"
 
 S: "2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında düşük öncelikli talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2025 yılındaki değeri"},{"id":"s1","kind":"set","text":"m1 > m2 olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanların bölgeleri"}]}
+
+S: "2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2. çeyrekteki değeri"},{"id":"s1","kind":"set","text":"m1 > m2 olan takımlar"},{"id":"r","kind":"result","text":"s1'deki takımlar için takım bazında m1"}]}
 
 S: "2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2025 yılında hastalık izni günü"},{"id":"s1","kind":"set","text":"m1 > 10 olan çalışanlar"},{"id":"m2","kind":"measure","text":"2026 yılında yüksek öncelikli olay sayısı"},{"id":"r","kind":"result","text":"s1'deki çalışanlar için aylara göre m2"}]}
@@ -795,6 +802,7 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 - "Eşleşen değerler: "nolmit" → Takim = Nolimit; …": kullanıcının yazdığı terimin Qlik'teki GERÇEK değeri ve alanı.
 - "Asistan: …" veya "Asistan (soru soruyor): … Seçenekler: …": asistanın cevabı veya sorusu.
 - "Veri (… satır):" ve altında "| kolon | … |" tablosu: o turda kullanıcıya gösterilen sonuç (ilk satırlar).
+- "Asistan: (cevap verilmedi: kullanıcı bu soruyu … DURDURDU)" ve "Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": …": kullanıcı cevabı beklemeden süreci durdurdu. Genelde asistanın soruyu yanlış anladığını görmüştür.
 
 ## KURALLAR
 1) YENİ MESAJ tek başına anlaşılır yeni bir soruysa onu AYNEN döndür, followUp = false.
@@ -816,7 +824,11 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.
-9) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
+9) Durdurulan soru: Son tur DURDURULDU ise ve YENİ MESAJ bir düzeltme gibiyse ("hayır", "öyle değil", "X'i kastettim", "tüm kanallarda", "2025 değil 2026", "takım değil bölge bazında" ya da eksik bir parça), durdurulan soruyu düzeltmeyle birleştirip TAM soruyu yaz: düzeltilen kısmı değiştir, geri kalanı aynen koru, followUp = true.
+   "Şöyle anladım" satırları asistanın yanlış anlayabileceği yeri gösterir; düzeltme o yeri hedefliyorsa soruyu kullanıcının kastettiği biçimde, açık yaz (ör. "mobil kanal filtresi yalnızca 1. çeyrek için" ya da "tüm kanallarda").
+   Durdurulan sorunun cevabı yoktur: ondan değer, sayı ya da tablo aktarma. YENİ MESAJ bambaşka, tek başına anlaşılır bir soruysa durdurulan turu yok say ve mesajı aynen döndür (followUp = false).
+   Önceki: "#3 Kullanıcı: 2026 Ç1'de mobilde işlem sayısı Ç2'den fazla olan takımlar" (DURDURDU) · Yeni: "hayır tüm kanallarda" → "2026 1. çeyrekte tüm kanallarda işlem sayısı 2. çeyrekten fazla olan takımlar"
+10) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
 
 <<<<<<<<<< BUNDLE END: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
 
@@ -1168,6 +1180,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - KIYAS: "m1 > m2" kıyasında m2'nin filtre ve dönemi, aksi yazılmadıkça m1 ile aynıdır; sistem m1'in filtrelerini m2'ye kendisi aktarır. m1'in değerlerini m2'ye KOPYALAMA, yalnızca m2 cümlesinde geçenleri yaz.
+- KADEMELİ DÖNEM: Cümlede yalnızca çeyrek/ay söylenmişse ("2. çeyrekteki") time.text'e kullanıcının kelimesini yaz, from/to'da yıl olarak bugünün yılını kullan; sistem yılı dayanılan ölçüden alır. Yalnızca yıl söylenmişse ("2025 yılındaki") type "year" yaz; sistem çeyrek/ayı dayanılan ölçüden alır.
+- Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
 
 ## sets[]  (s cümleleri)
 {"id","text","field","fieldWord","rule","measure","op","value","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
@@ -1222,6 +1236,9 @@ CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'n
 
 CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
 {"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı", m2 "m1'in 2. çeyrekteki değeri", s1 "m1 > m2 olan takımlar", r "s1'deki takımlar için takım bazında m1"
+{"measures":[{"id":"m1","text":"2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılının 1. çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"values":[{"text":"mobil","variants":["Mobil Uygulama"],"fieldWord":"kanaldan","fieldHint":"Talep Kanalı","negate":false,"family":false}]},{"id":"m2","text":"m1'in 2. çeyrekteki değeri","field":"","agg":"","base":"m1","time":{"text":"2. çeyrekteki","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-04-01","to":"2026-06-30","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > m2 olan takımlar","field":"Takim","fieldWord":"takımlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m1"],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "m1'in 2025 yılındaki değeri", s1 "m1 > m2 olan çalışanlar", r "s1'deki çalışanların bölgeleri"
 {"measures":[{"id":"m1","text":"2026 yılında düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"m1'in 2025 yılındaki değeri","field":"","agg":"","base":"m1","time":{"text":"2025 yılındaki","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > m2 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"compare","measure":"m1","op":">","value":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeleri","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
@@ -7506,6 +7523,8 @@ CMD ["node", "dist/main.js"]
   .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); padding: 8px 12px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
   .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-x: auto; }
   .msg.bot.error { border-color: #f3c3bd; background: var(--err-soft); }
+  .understood li.inh { list-style: none; margin-left: -4px; color: var(--muted, #6b7280); font-size: 12.5px; }
+  .understood li.inh::before { content: '↳ '; }
   .msg.bot.stopped { color: var(--muted, #6b7280); font-style: italic; }
   #stop { display: none; }
   #composer.busy #stop { display: inline-block; }
@@ -7844,6 +7863,8 @@ CMD ["node", "dist/main.js"]
     if (!appId) { showError('Önce bir uygulama seçin.'); return; }
     addMsg('user', esc(question));
     const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
+    // konuşma kimliği istemcide üretilir: ilk soru durdurulsa da düzeltme aynı konuşmaya bağlanır
+    if (!state.conversationId) state.conversationId = (crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const run = newRun(question);
     const ac = new AbortController();
     state.ac = ac;
@@ -7921,7 +7942,7 @@ CMD ["node", "dist/main.js"]
         run.total = performance.now() - t0;
         addEvent(run, { type: 'call', kind: 'ui', name: 'Kullanıcı durdurdu', ms: run.total, ok: false, response: { sonAşama: current } });
         bot.classList.add('stopped');
-        bot.textContent = `Durduruldu${current ? ` (${current} aşamasında)` : ''}. Bu soru konuşma geçmişine eklenmedi.`;
+        bot.textContent = `Durduruldu${current ? ` (${current} aşamasında)` : ''}. Düzeltmeyi yazabilirsiniz (ör. "hayır, tüm kanallarda"); durdurulan soru bağlam olarak kullanılır.`;
       } else {
         run.status = 'hata';
         bot.classList.add('error');
@@ -7942,7 +7963,8 @@ CMD ["node", "dist/main.js"]
   }
 
   function understoodHtml(lines) {
-    return `<b>Şöyle anladım:</b><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+    // "↳ …" satırları miras alınan koşullar: soru değil, bilgi olarak sade gösterilir
+    return `<b>Şöyle anladım:</b><ul>${lines.map((l) => (l.startsWith('↳') ? `<li class="inh">${esc(l.slice(1).trim())}</li>` : `<li>${esc(l)}</li>`)).join('')}</ul>`;
   }
 
   function renderBot(bot, d, question, total) {
@@ -8407,6 +8429,14 @@ POST /ask
 - **Filtre:** "A, B'den fazla" kıyasında B'nin filtreleri ve dönemi, aksi belirtilmedikçe A ile aynıdır. Kod, A'nın filtrelerini B'ye aktarır; B'de açıkça yazılan alan (ör. başka bir öncelik ya da yıl) A'nınkini ezer. B farklı bir fact'in ölçüsüyse A'nın fact'ine özgü filtreler (yalnızca A'nın tablosunda olan alanlar, ör. talep önceliği) aktarılmaz; ortak boyut filtreleri (takım, bölge) aktarılır.
 - **Türev ölçü:** B'de ölçü tekrar edilmemişse ("2025'tekinden fazla") ayrıştırıcı "m2: m1'in 2025 yılındaki değeri" yazar; yapılandırıcı `base: "m1"` verir ve alan, toplama ve filtreler m1'den gelir.
 
+**Bağlam zinciri** (`src/core/structure/context-chain.ts`; kullanıcıya soru sorulmaz): İlişkili parçacıklar, aksi söylenmedikçe dayandıkları ölçünün filtresini, dönemini ve kırılımını alır; parçacık yalnızca kendi söylediğini değiştirir.
+- **Kademeli dönem:** Söylenen dönem yalnızca kendi seviyesini değiştirir. "2026 1. çeyrekte … 2. çeyreğe göre" → m2 = 2026 Ç2 (yıl m1'den). "2025 yılındakinden" → m2 = 2025 Ç1 (çeyrek m1'den).
+- **Sonuç ölçüsü:** Sonuçta yeniden anılan ölçü ("… takımların talep sayıları") ya doğrudan m1'dir ya da aynı alan ve toplamayla yeni bir ölçüdür; ikincisinde kod m1'in filtre ve dönemini aktarır (sonuçta kendi dönemi/filtresi yazılmışsa o alanlar aktarılmaz).
+- **Kıyas sütunları:** Sonuç bir kıyas kümesine (`m1 > m2`) bağlıysa tabloya kıyasın diğer tarafı ve `Fark` da eklenir; kullanıcı neye göre seçildiğini görür.
+- **Kırılım:** Sonuçta kırılım yoksa ve sonuç cümlesi kümenin varlığını anıyorsa ("takımların …") kırılım o kümenin alanı olur.
+- **Mirası bozan ifadeler:** "tüm/bütün/her <alan>", "<alan> fark etmeksizin" o alanın filtresini; "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi aktarmaz.
+- **Gösterim:** Miras alınan kısımlar "Şöyle anladım"da ilgili satırın altında `↳ m1 ile aynı koşullar: Talep Kanalı: Mobil Uygulama · dönem: …` biçiminde, aktarılmayanlar `↳ m1'den aktarılmadı: …` olarak görünür (`/tools/build_plan` yanıtında da `understood` ve `inherits`). Yanlışsa kullanıcı durdurup düzeltir.
+
 **Kodla doğrulama** (`src/core/structure/structure.ts`, LLM'siz):
 
 | Kod | Kontrol |
@@ -8459,7 +8489,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
 - **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
-- **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz ve durdurulan soru konuşma geçmişine yazılmaz. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
+- **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
@@ -9203,6 +9233,7 @@ function parseHistory(v: unknown): Array<{ role: string; content: string }> | un
 
 <<<<<<<<<< BUNDLE FILE: src/api/tools.controller.ts >>>>>>>>>>
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { withInheritance } from '../core/structure/context-chain';
 import type { Request } from 'express';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { FieldRole } from '../core/metadata/types';
@@ -9385,9 +9416,13 @@ export class ToolsController {
     }
     const { terms, refs } = collectTerms(st);
     const match = terms.length ? (await this.matcher.matchValues(this.ctx(req), { appId, terms })).results : [];
-    const built = buildPlan(st, match as never, refs, md.fields);
+    const resultItem = dec.items.find((x) => x.kind === 'result');
+    const texts = Object.fromEntries([...dec.items.map((x) => [x.id, x.text]), ...(resultItem ? [['result', resultItem.text]] : [])]);
+    const built = buildPlan(st, match as never, refs, md.fields, { fuzzyClarifyBelow: 80, texts });
     if (built.action === 'clarify') return { ok: true, action: 'clarify', question: built.question, options: built.options, understood, match };
-    return { ok: true, action: 'run', plan: built.plan, notes: built.notes, understood, match, ...(partial ? { partial } : {}) };
+    // "Şöyle anladım"a miras alınan koşullar ("↳ m1 ile aynı koşullar: …") eklenir
+    const understoodFull = withInheritance(understood, dec.items, built.inherits);
+    return { ok: true, action: 'run', plan: built.plan, notes: built.notes, understood: understoodFull, inherits: built.inherits, match, ...(partial ? { partial } : {}) };
   }
 
   // ---------- log_rejection (iş akışı: compile_and_run NOT_SUPPORTED_YET döndüğünde) ----------
@@ -12471,6 +12506,181 @@ export interface AppMetadata {
 
 <<<<<<<<<< BUNDLE END: src/core/metadata/types.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/structure/context-chain.ts >>>>>>>>>>
+/**
+ * Bağlam zinciri (Serhan kuralı, 2026-12-11): ilişkili soru parçacıkları, aksi söylenmedikçe dayandıkları
+ * parçacığın filtrelerini, dönemini ve kırılımını alır. Parçacık yalnızca kendi söylediğini değiştirir.
+ *
+ * - Kademeli dönem: söylenen dönem yalnızca kendi seviyesini değiştirir. "2. çeyrek" çeyreği değiştirir, yıl kalır;
+ *   "2025'te" yılı değiştirir, çeyrek/ay kalır.
+ * - Mirası bozan ifadeler: "tüm kanallarda", "bütün takımlar", "kanal fark etmeksizin", "her bölgede" o alanın
+ *   filtresini; "toplamda", "genel olarak", "filtresiz" bütün filtreleri; "tüm zamanlar", "dönem fark etmeksizin" dönemi keser.
+ */
+import { FieldMeta } from '../metadata/types';
+import { normalize } from '../text/normalize';
+import { PlanFilter } from '../compiler/plan-types';
+import { STime } from './structure';
+
+/** Bir parçacığın neyi nereden miras aldığı ("Şöyle anladım"da gösterilir) */
+export interface Inheritance {
+  /** Miras alan: ölçü id'si ya da 'result' */
+  id: string;
+  /** Kaynak ölçü id'si */
+  from: string;
+  /** Miras alınan filtreler, okunur biçimde ("Talep Kanalı: Mobil") */
+  filters: string[];
+  /** Miras alınan / kademeli tamamlanan dönem ("2026 1. çeyrek", "2026 (yıl m1'den)") */
+  time: string;
+  /** Eklenen kırılımlar (alan etiketi) */
+  dims: string[];
+  /** Kırılan miras (bilgi için): "Talep Kanalı (tüm kanallarda)" */
+  broken: string[];
+}
+
+export interface ContextBreak {
+  all: boolean;
+  time: boolean;
+  fields: Set<string>;
+  why: string[];
+}
+
+const ALL_RE = /\b(toplamda|toplam olarak|genel olarak|genelde|filtresiz|kosulsuz|hicbir filtre)\b/;
+const TIME_RE = /\b(tum zamanlar\w*|tum donem\w*|butun donem\w*|tum yillar\w*|donem fark etmeksizin|tarih fark etmeksizin|zaman fark etmeksizin|tum tarihler\w*)\b/;
+const FIELD_RES = [/\b(?:tum|butun|her)\s+(\p{L}+)/gu, /\b(\p{L}+)\s+(?:fark etmeksizin|ayrimi yapmadan|ayirt etmeden|gozetmeksizin)\b/gu];
+const NOT_FIELD = new Set(['zaman', 'zamanlar', 'donem', 'donemler', 'yil', 'yillar', 'tarih', 'tarihler', 'veri', 'veriler', 'sey', 'seyler']);
+
+/** Kelime (Türkçe ekli olabilir) alanın etiketine/adına/eş anlamlılarına uyuyor mu */
+function wordMatchesField(word: string, f: FieldMeta): boolean {
+  const w = normalize(word);
+  if (w.length < 3) return false;
+  const stem = w.slice(0, Math.max(4, Math.min(w.length, 5)));
+  const toks = [f.name, f.label, ...(f.syn ?? [])].flatMap((x) => normalize(x).split(' ')).filter((t) => t.length >= 3);
+  return toks.some((t) => t.startsWith(stem) || (t.length >= 4 && w.startsWith(t)));
+}
+
+/** Metindeki mirası bozan ifadeler */
+export function contextBreaks(text: string, fields: FieldMeta[]): ContextBreak {
+  const t = normalize(text);
+  const out: ContextBreak = { all: false, time: false, fields: new Set(), why: [] };
+  const a = t.match(ALL_RE);
+  if (a) {
+    out.all = true;
+    out.why.push(a[0]);
+  }
+  const tm = t.match(TIME_RE);
+  if (tm) {
+    out.time = true;
+    out.why.push(tm[0]);
+  }
+  for (const re of FIELD_RES) {
+    for (const m of t.matchAll(re)) {
+      const w = m[1];
+      if (NOT_FIELD.has(w)) continue;
+      const hit = fields.filter((f) => f.role !== 'measure' && wordMatchesField(w, f));
+      hit.forEach((f) => out.fields.add(f.name));
+      if (hit.length) out.why.push(m[0]);
+    }
+  }
+  return out;
+}
+
+/** Filtre mirası: kendi alanı, bozulan alanlar ve hariç tutulan alanlar dışında kalanlar */
+export function inheritFilters(from: PlanFilter[], own: PlanFilter[], brk: ContextBreak, exclude: (field: string) => boolean = () => false): { kept: PlanFilter[]; broken: PlanFilter[] } {
+  const kept: PlanFilter[] = [];
+  const broken: PlanFilter[] = [];
+  for (const f of from) {
+    if (own.some((o) => o.field === f.field) || exclude(f.field)) continue;
+    if (brk.all || brk.fields.has(f.field)) broken.push(f);
+    else kept.push({ ...f, values: [...f.values] });
+  }
+  return { kept, broken };
+}
+
+const YEAR_RE = /\b(19|20)\d{2}\b/;
+const REL_YEAR_RE = /\b(gecen|onceki|bu|bir onceki|ertesi|sonraki)\s+yil|\bgecen sene|\bbu sene/;
+
+function yearOf(t: STime): number {
+  if (t.year) return t.year;
+  for (const x of [t.from, t.to]) if (/^\d{4}/.test(x)) return Number(x.slice(0, 4));
+  return 0;
+}
+function sameYearRange(t: STime): boolean {
+  return t.type === 'range' && /^\d{4}/.test(t.from) && /^\d{4}/.test(t.to) && t.from.slice(0, 4) === t.to.slice(0, 4);
+}
+function isFullYear(t: STime): boolean {
+  return t.type === 'range' && t.from.slice(5) === '01-01' && t.to.slice(5) === '12-31';
+}
+function setYear(d: string, y: number): string {
+  return /^\d{4}/.test(d) ? `${y}${d.slice(4)}` : d;
+}
+
+/**
+ * Kademeli dönem. `own` kendi söylenen dönem (yoksa type ""), `ownText` parçacık cümlesi, `base` dayanılan dönem.
+ * Döner: kullanılacak dönem + açıklama (miras yoksa note boş).
+ */
+export function cascadeTime(own: STime, ownText: string, base: STime, brk: ContextBreak): { time: STime; note: string } {
+  if (!base.type || brk.time) return { time: own, note: '' };
+  if (!own.type) return { time: base, note: base.text || describeTime(base) };
+  const said = normalize(`${own.text} ${ownText}`);
+  const saysYear = YEAR_RE.test(said) || REL_YEAR_RE.test(said);
+  const by = yearOf(base);
+  // "2. çeyreğe göre" (yıl söylenmedi): yıl dayanılan dönemden
+  if ((own.type === 'range' || own.type === 'month') && !saysYear && by) {
+    const oy = yearOf(own);
+    if (oy && oy !== by) {
+      const shift = (d: string) => (/^\d{4}/.test(d) ? setYear(d, by + Number(d.slice(0, 4)) - oy) : d);
+      const t: STime = own.type === 'month' ? { ...own, year: by } : { ...own, from: shift(own.from), to: shift(own.to) };
+      return { time: t, note: `${own.text || describeTime(own)} (yıl ${by}, dayanılan dönemden)` };
+    }
+    if (!oy && own.type === 'month') return { time: { ...own, year: by }, note: `${own.text} (yıl ${by}, dayanılan dönemden)` };
+    return { time: own, note: '' };
+  }
+  // "2025'te" (yalnızca yıl): çeyrek/ay dayanılan dönemden
+  if (own.type === 'year' && own.year && (base.type === 'month' || (sameYearRange(base) && !isFullYear(base)))) {
+    const t: STime =
+      base.type === 'month'
+        ? { ...base, text: own.text, year: own.year }
+        : { ...base, text: own.text, from: setYear(base.from, own.year), to: setYear(base.to, own.year) };
+    return { time: t, note: `${own.year} yılının aynı dönemi (${base.text || describeTime(base)})` };
+  }
+  return { time: own, note: '' };
+}
+
+export function describeTime(t: STime): string {
+  if (t.text) return t.text;
+  if (t.type === 'year') return String(t.year);
+  if (t.type === 'month') return `${t.year}/${String(t.month).padStart(2, '0')}`;
+  if (t.type === 'range') return `${t.from} – ${t.to}`;
+  if (t.type === 'last_n') return `son ${t.n} ${t.unit}`;
+  return t.type;
+}
+
+/** Filtreyi okunur yazar: "Talep Kanalı: Mobil" / "Takım: hariç Turbo" */
+export function describeFilter(f: PlanFilter, label: (field: string) => string): string {
+  const vals = (f.values ?? []).map(String).join(', ');
+  return `${label(f.field)}: ${f.op === 'not_in' ? 'hariç ' : f.op === 'like' ? 'içeren ' : ''}${vals}`;
+}
+
+/** "Şöyle anladım" satırlarına miras alt satırlarını ekler (satırın altına "↳ …") */
+export function withInheritance(lines: string[], items: Array<{ id: string; kind: string }>, inh: Inheritance[]): string[] {
+  if (!inh.length) return lines;
+  const resultId = items.find((i) => i.kind === 'result')?.id;
+  const out: string[] = [];
+  for (const line of lines) {
+    out.push(line);
+    const id = line.startsWith('Sonuç:') ? 'result' : line.split(' ')[0];
+    for (const x of inh.filter((i) => i.id === id || (id === 'result' && i.id === resultId))) {
+      const parts = [...(x.filters.length ? [x.filters.join(' · ')] : []), ...(x.time ? [`dönem: ${x.time}`] : [])];
+      if (parts.length) out.push(`↳ ${x.from} ile aynı koşullar: ${parts.join(' · ')}`);
+      if (x.dims.length) out.push(`↳ ${x.dims.join(', ')} bazında gösterilir (${x.from} kümesinden)`);
+      if (x.broken.length) out.push(`↳ ${x.from}'den aktarılmadı: ${x.broken.join(' · ')}`);
+    }
+  }
+  return out;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/context-chain.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/structure/plan-builder.ts >>>>>>>>>>
 /**
  * Yapı (yapılandırıcı LLM) + match_values sonuçları → derleyici planı. DETERMİNİSTİK; planlayıcı LLM'in yerine geçer.
@@ -12482,6 +12692,7 @@ import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { PlanCalc, PlanFilter, PlanStep, QueryPlan } from '../compiler/plan-types';
 import { isOp, Structure, SValue, toPlanTime } from './structure';
+import { cascadeTime, contextBreaks, describeFilter, describeTime, Inheritance, inheritFilters } from './context-chain';
 
 export interface TermRef {
   owner: string;
@@ -12520,12 +12731,14 @@ export interface MatchLike {
 }
 
 export type BuildResult =
-  | { action: 'run'; plan: QueryPlan; notes: string[] }
+  | { action: 'run'; plan: QueryPlan; notes: string[]; inherits: Inheritance[] }
   | { action: 'clarify'; question: string; options: string[]; reason: string };
 
 export interface BuildOptions {
   /** fuzzy eşleşmede bu skorun altı netleştirme ister */
   fuzzyClarifyBelow: number;
+  /** Ayrıştırıcı cümleleri (id → metin; sonuç cümlesi 'result' anahtarıyla): mirası bozan ifadeler ve kırılım için */
+  texts?: Record<string, string>;
 }
 
 export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermRef & { term: number }>, fields: FieldMeta[], opts: BuildOptions = { fuzzyClarifyBelow: 80 }): BuildResult {
@@ -12575,16 +12788,25 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
   }
 
   // ---- türev ölçüler (base): alan, toplama, dönem ve filtreler temelden; kendi yazdıkları aynı alanı ezer
+  const textOf = (id: string, own = '') => `${own} ${opts.texts?.[id] ?? ''}`.trim();
+  const inherits: Inheritance[] = [];
+  const record = (id: string, from: string, kept: PlanFilter[], time: string, broken: PlanFilter[], dims: string[] = []) => {
+    if (!kept.length && !time && !broken.length && !dims.length) return;
+    inherits.push({ id, from, filters: kept.map((f) => describeFilter(f, label)), time, dims, broken: broken.map((f) => describeFilter(f, label)) });
+  };
   const resolved = new Map<string, { field: string; agg: string; time: Structure['measures'][number]['time'] }>();
   for (const m of st.measures) {
     const b = m.base ? resolved.get(m.base) : undefined;
-    const r = { field: m.field || b?.field || '', agg: m.agg || (m.field ? '' : b?.agg ?? ''), time: m.time.type ? m.time : b?.time ?? m.time };
+    const brk = contextBreaks(textOf(m.id, m.text), fields);
+    const tc = b ? cascadeTime(m.time, textOf(m.id, m.text), b.time, brk) : { time: m.time, note: '' };
+    const r = { field: m.field || b?.field || '', agg: m.agg || (m.field ? '' : b?.agg ?? ''), time: tc.time };
     resolved.set(m.id, r);
     if (b) {
       const own = filters.get(m.id) ?? [];
-      const inherited = (filters.get(m.base) ?? []).filter((f) => !own.some((o) => o.field === f.field));
-      const merged = [...inherited.map((f) => ({ ...f, values: [...f.values] })), ...own];
+      const { kept, broken } = inheritFilters(filters.get(m.base) ?? [], own, brk);
+      const merged = [...kept, ...own];
       if (merged.length) filters.set(m.id, merged);
+      record(m.id, m.base, kept, tc.note, broken);
     }
   }
 
@@ -12606,12 +12828,44 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
       const t = byName.get(f)?.tables ?? [];
       return L.field !== R.field && t.some((x) => lt.has(x)) && !t.some((x) => rt.has(x));
     };
-    const inherited = (filters.get(l) ?? []).filter((f) => !own.some((o) => o.field === f.field) && !factOnly(f.field));
-    if (inherited.length) {
-      filters.set(r, [...inherited.map((f) => ({ ...f, values: [...f.values] })), ...own]);
-      notes.push(`${r}, ${l} ile aynı filtreleri aldı: ${inherited.map((f) => `${label(f.field)} ${f.values.join(', ')}`).join('; ')}.`);
+    const rm = st.measures.find((x) => x.id === r);
+    const brk = contextBreaks(textOf(r, rm?.text ?? ''), fields);
+    const { kept, broken } = inheritFilters(filters.get(l) ?? [], own, brk, factOnly);
+    if (kept.length) {
+      filters.set(r, [...kept, ...own]);
+      notes.push(`${r}, ${l} ile aynı filtreleri aldı: ${kept.map((f) => describeFilter(f, label)).join('; ')}.`);
     }
-    if (!R.time.type && L.time.type) R.time = L.time;
+    const tc = cascadeTime(R.time, textOf(r, rm?.text ?? ''), L.time, brk);
+    R.time = tc.time;
+    if (!inherits.some((x) => x.id === r)) record(r, l, kept, tc.note, broken);
+  }
+
+  // ---- sonuç ölçüsü: sonuçta yeniden anılan ölçü (aynı alan + toplama, kendi filtresi/dönemi yok) daha önceki
+  // aynı ölçünün bağlamını alır ("… takımların işlem adetleri" → m1'in kanal filtresi ve dönemi). Sonuçta kendi
+  // dönemi/filtresi yazılmışsa o alanlar aktarılmaz.
+  const aggOf = (id: string) => {
+    const r = resolved.get(id);
+    return r ? r.agg || byName.get(r.field)?.agg || 'sum' : '';
+  };
+  const resultFields = new Set((filters.get('result') ?? []).map((f) => f.field));
+  const contextIds = new Set<string>([...st.sets.flatMap((x) => [x.measure, x.right]), ...pairs.flat(), ...st.calcs.flatMap((c) => [c.left, c.right])].filter(Boolean));
+  const resultBase = new Map<string, string>();
+  for (const m of st.measures) {
+    if (!st.result.show.includes(m.id) || m.base || contextIds.has(m.id) || (filters.get(m.id) ?? []).length || m.time.type) continue;
+    const R = resolved.get(m.id)!;
+    const anchor = st.measures.find((a) => a.id !== m.id && contextIds.has(a.id) && resolved.get(a.id)?.field === R.field && aggOf(a.id) === aggOf(m.id) && ((filters.get(a.id) ?? []).length || resolved.get(a.id)?.time.type));
+    if (!anchor) continue;
+    const A = resolved.get(anchor.id)!;
+    const brk = contextBreaks(`${textOf(m.id, m.text)} ${opts.texts?.result ?? ''}`, fields);
+    const { kept, broken } = inheritFilters(filters.get(anchor.id) ?? [], [], brk, (f) => resultFields.has(f));
+    if (kept.length) filters.set(m.id, kept);
+    let tnote = '';
+    if (!st.result.time.type && !brk.time && A.time.type) {
+      R.time = A.time;
+      tnote = describeTime(A.time);
+    }
+    record(m.id, anchor.id, kept, tnote, broken);
+    resultBase.set(m.id, anchor.id);
   }
 
   // ---- boş alanlar → netleştirme
@@ -12632,7 +12886,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         id: m.id,
         field: r.field,
         agg: (r.agg || byName.get(r.field)?.agg || 'sum') as QueryPlan['measures'][number]['agg'],
-        label: cap(m.text) || label(r.field),
+        label: measureLabel(m, r.field, label),
         ...(filters.get(m.id)?.length ? { filters: filters.get(m.id) } : {}),
         ...(toPlanTime(r.time) ? { time: toPlanTime(r.time) } : {}),
       };
@@ -12686,14 +12940,48 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     plan.sort = { by: 'measure', ...(st.result.sort.by ? { ref: st.result.sort.by } : {}), direction: st.result.sort.direction === 'asc' ? 'asc' : 'desc' };
     if (st.result.sort.topN > 0) plan.topN = Math.floor(st.result.sort.topN);
   }
+  // ---- kıyasla seçilen kümenin sonucunda kıyasın iki tarafı ve fark da gösterilir (kullanıcı neye göre seçildiğini görür)
+  const fromIn = st.result.from.filter((f) => f.op !== 'not_in').map((f) => st.sets.find((x) => x.id === f.set)).filter((x): x is Structure['sets'][number] => !!x);
+  for (const x of fromIn.filter((y) => y.rule === 'compare' && y.measure && y.right)) {
+    const left = show.find((id) => id === x.measure || resultBase.get(id) === x.measure);
+    if (!left || show.includes(x.right) || !plan.measures.some((m) => m.id === x.right)) continue;
+    show.splice(show.indexOf(left) + 1, 0, x.right);
+    const id = `${x.id}_fark`;
+    if (!(plan.calcs ?? []).some((c) => c.id === id)) {
+      plan.calcs = [...(plan.calcs ?? []), { id, kind: 'diff', left, right: x.right, label: 'Fark' }];
+      show.splice(show.indexOf(x.right) + 1, 0, id);
+      notes.push(`Kıyas (${x.id}) sonucunda iki taraf ve fark birlikte gösterildi.`);
+    }
+  }
+  // ---- kırılım: sonuç bir kümenin değerlerini sayıyor ve sonuç cümlesi o kümenin varlığını anıyorsa ("takımların …") kırılım o alan
+  if (!plan.dimensions.length && opts.texts?.result) {
+    const rt = normalize(opts.texts.result);
+    for (const x of fromIn) {
+      if (!x.field || !byName.has(x.field)) continue;
+      const words = [x.fieldWord, label(x.field), ...(byName.get(x.field)?.syn ?? [])].map((w) => normalize(w)).filter((w) => w.length >= 3);
+      if (!words.some((w) => w.split(' ').every((t) => rt.includes(t.slice(0, Math.max(4, t.length - 3)))))) continue;
+      plan.dimensions.push({ field: x.field });
+      const ri = inherits.find((i) => i.id === 'result');
+      if (ri) ri.dims.push(label(x.field));
+      else inherits.push({ id: 'result', from: x.id, filters: [], time: '', dims: [label(x.field)], broken: [] });
+      notes.push(`Sonuç ${label(x.field)} bazında gösterildi (${x.id} kümesinden).`);
+      break;
+    }
+  }
   const qt: string[] = [plan.dimensions.length ? 'grouped' : 'kpi'];
   if (plan.topN) qt.push('topN');
   if (calcs.length) qt.push('ratio');
   if (steps.length) qt.push('steps');
   plan.queryType = qt as QueryPlan['queryType'];
-  return { action: 'run', plan, notes };
+  return { action: 'run', plan, notes, inherits };
 }
 
+/** Sütun başlığı. Türev ölçüde ("m1'in 2. çeyrekteki değeri") id yerine alan etiketi: "Talep Sayısı (2. çeyrekteki)" */
+function measureLabel(m: Structure['measures'][number], field: string, label: (f: string) => string): string {
+  const d = m.base ? m.text.match(/^\s*[mc]\d+\s*'?\s*(?:n?[iıuü]n)?\s+(.*?)\s*(?:değeri|karşılığı|sayısı|toplamı)?\s*$/i) : null;
+  if (d && d[1]) return `${label(field)} (${d[1]})`;
+  return cap(m.text) || label(field);
+}
 function cap(t: string): string {
   const x = t.trim();
   return x ? x.charAt(0).toLocaleUpperCase('tr-TR') + x.slice(1) : x;
@@ -13059,7 +13347,8 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
         add('structure', 'VALUE_MISPLACED', `'${v.text}' değeri '${o.id}' cümlesinde geçmiyor${where.length ? `; '${where.join("', '")}' cümlesine ait görünüyor` : ''}.`, o.id);
       }
     }
-    const ty = timeYears(o.time);
+    // kademeli dönem: "2. çeyrekteki" gibi yılsız dönemde from/to yılı yapılandırıcının yer tutucusudur, kod dayanılan ölçüden düzeltir
+    const ty = o.time.text && !years(o.time.text).length && !o.time.year ? [] : timeYears(o.time);
     const textYears = years(txt);
     for (const y of ty) if (txt && !textYears.includes(y)) add('structure', 'TIME_MISPLACED', `${y} dönemi '${o.id}' cümlesinde geçmiyor.`, o.id);
     for (const y of textYears) {
@@ -14579,6 +14868,7 @@ import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
+import { withInheritance } from '../core/structure/context-chain';
 import { issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
@@ -14598,9 +14888,16 @@ export interface AskRequest {
   history?: Array<{ role: string; content: string }>;
   /**
    * İstemci bağlantıyı kapatınca (chat ekranında "Durdur") tetiklenir: süren LLM çağrısı kesilir,
-   * sonraki adımlar başlamaz, tur konuşma geçmişine yazılmaz. Süren Engine sorgusu bitince akış durur.
+   * sonraki adımlar başlamaz, tur geçmişe "stopped" olarak yazılır. Süren Engine sorgusu bitince akış durur.
    */
   signal?: AbortSignal;
+}
+
+/** Akış sürerken son aşama ve gösterilen "Şöyle anladım" (durdurulursa geçmişe yazılır) */
+interface LiveState {
+  stage: string;
+  understood: string[];
+  question: string;
 }
 
 /** Canlı ilerleme olayları (POST /ask/stream ve chat ekranı için) */
@@ -14671,6 +14968,13 @@ export class AssistantService {
   }
 
   /** Geçmişi yeniden yazıcı prompt'u için metne çevirir: soru, eşleşen değerler, cevap özeti ve veri tablosu. */
+  /** Durdurulan tur için geçmiş satırları */
+  private static stoppedLines(t: ConversationTurn): string[] {
+    const lines = [`Asistan: (cevap verilmedi: kullanıcı bu soruyu${t.stoppedAt ? ` "${t.stoppedAt}" aşamasında` : ''} DURDURDU)`];
+    if (t.understood?.length) lines.push(`Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": ${t.understood.join(' · ')}`);
+    return lines;
+  }
+
   static historyText(turns: ConversationTurn[], raw?: Array<{ role: string; content: string }>, maxChars = 500): string {
     const cut = (x: string) => (x.length > maxChars ? `${x.slice(0, maxChars)} …` : x);
     if (raw?.length) {
@@ -14691,7 +14995,9 @@ export class AssistantService {
                 .join('; '),
           );
         }
-        if (t.status === 'clarify') {
+        if (t.status === 'stopped') {
+          lines.push(...AssistantService.stoppedLines(t));
+        } else if (t.status === 'clarify') {
           lines.push(`Asistan (soru soruyor): ${t.answer ?? ''}${t.options?.length ? ` Seçenekler: ${t.options.join(', ')}` : ''}`);
         } else {
           // cevabın sadece ilk paragrafı (tablo zaten Veri olarak ekleniyor)
@@ -14769,9 +15075,37 @@ export class AssistantService {
     return '';
   }
 
+  /**
+   * Soru-cevap akışı. Kullanıcı durdurursa (signal) tur "stopped" olarak geçmişe yazılır: o ana kadar
+   * gösterilen "Şöyle anladım" satırları ve aşama da eklenir. Sonraki mesaj ("hayır, X'i kastettim")
+   * soru tamamlayıcıda (rewriter) durdurulan soruyla birleştirilebilir.
+   */
   async ask(ctx: QlikContext, req: AskRequest, onEvent?: AskEventHandler) {
+    const conversationId = req.conversationId?.trim() || randomUUID();
+    const live: LiveState = { stage: '', understood: [], question: '' };
+    try {
+      return await this.askFlow(ctx, { ...req, conversationId }, onEvent, live);
+    } catch (e) {
+      if (req.signal?.aborted && !req.history) {
+        const message = req.clarification ? `${req.question} (${req.clarification})` : req.question;
+        this.store.append(conversationId, {
+          message,
+          question: live.question || message,
+          status: 'stopped',
+          stoppedAt: live.stage,
+          understood: live.understood.length ? live.understood : undefined,
+          at: Date.now(),
+        });
+      }
+      throw e;
+    }
+  }
+
+  private async askFlow(ctx: QlikContext, req: AskRequest, onEvent: AskEventHandler | undefined, live: LiveState) {
     const t0 = Date.now();
     const emit = (e: Record<string, unknown>) => {
+      if (e.type === 'stage') live.stage = String(e.label ?? '');
+      if (e.type === 'understood' && Array.isArray(e.lines)) live.understood = e.lines as string[];
       if (!onEvent) return;
       try {
         onEvent({ ...e, at: Date.now() - t0 } as AskEvent);
@@ -14829,7 +15163,7 @@ export class AssistantService {
       }
     };
     const prompts = this.getPrompts();
-    const conversationId = req.conversationId?.trim() || randomUUID();
+    const conversationId = req.conversationId as string;
     const timings: Record<string, number> = {};
     const trace: Json = {};
     const message = req.clarification ? `${req.question} (${req.clarification})` : req.question;
@@ -14838,7 +15172,7 @@ export class AssistantService {
     let turnData: ConversationTurn['data'];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
-      if (req.signal?.aborted) return; // durdurulan tur geçmişe yazılmaz
+      if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
       this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
@@ -14868,6 +15202,7 @@ export class AssistantService {
       );
       const q = (rw.json as Json)?.question;
       if (typeof q === 'string' && q.trim()) question = q.trim();
+      live.question = question;
       trace.rewrite = { history, question, followUp: (rw.json as Json)?.followUp === true };
       timings.rewriterMs = Date.now() - tr;
     }
@@ -15101,8 +15436,15 @@ export class AssistantService {
       let compileRetry = 0;
       for (;;) {
         stage('plan', 'Sorgu planı kuruluyor (kod)');
-        const built = buildPlan(st, match as never, refs, md.fields);
+        const resultItem = dec.items.find((x) => x.kind === 'result');
+        const texts = Object.fromEntries([...dec.items.map((x) => [x.id, x.text]), ...(resultItem ? [['result', resultItem.text]] : [])]);
+        const built = buildPlan(st, match as never, refs, md.fields, { fuzzyClarifyBelow: 80, texts });
         trace.build = built;
+        if (built.action === 'run' && built.inherits.length) {
+          // "Şöyle anladım"a miras alınan koşullar eklenir (soru sorulmadan; yanlışsa kullanıcı durdurup düzeltir)
+          understood = withInheritance(understoodLines(dec), dec.items, built.inherits);
+          emit({ type: 'understood', lines: understood });
+        }
         if (built.action === 'clarify') return done('clarify', { answer: built.question, question: built.question, options: built.options, understood });
         try {
           stage('query', "Qlik'te sorgu çalıştırılıyor");
@@ -15312,6 +15654,10 @@ export interface ConversationTurn {
   values?: Array<{ term: string; status: string; field?: string; value?: string; negate?: boolean }>;
   /** Bu turda dönen veri seti (ilk N satır): kullanıcı "bu çalışanlar", "bunlar" diye işaret edebilir */
   data?: { columns: string[]; rows: unknown[][]; totalRows: number };
+  /** status 'stopped': kullanıcının durdurduğu aşama */
+  stoppedAt?: string;
+  /** Kullanıcıya gösterilen "Şöyle anladım" satırları (durdurulan turda rewriter'a iletilir) */
+  understood?: string[];
   at: number;
 }
 
@@ -16826,11 +17172,14 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     });
   });
 
-  it('istemci durdurunca: süren LLM çağrısı kesilir, sonraki adımlar çalışmaz, tur geçmişe yazılmaz', async () => {
+  it('istemci durdurunca: süren LLM çağrısı kesilir, sonraki adımlar çalışmaz, tur "stopped" olarak rewriter\'a gider', async () => {
     const steps: string[] = [];
+    const msgs: Record<string, string> = {};
     const llm: LlmClient = {
-      chat: (_m, opts) => {
+      chat: (m, opts) => {
         steps.push(opts.step);
+        msgs[opts.step] = m.map((x) => x.content).join('\n');
+        if (opts.step === 'rewriter') return Promise.resolve({ text: '', json: { question: 'nolimit takımının 2025 olay sayısı', followUp: true }, elapsedMs: 1 });
         if (opts.step === 'splitter') return Promise.resolve({ text: '', json: { ...SPLIT, multiPart: false }, elapsedMs: 1 });
         // planlayıcı yanıt vermez; yalnızca iptalle biter
         return new Promise((_ok, fail) => opts.signal?.addEventListener('abort', () => fail(Object.assign(new Error('durduruldu'), { code: 'CANCELLED' }))));
@@ -16845,12 +17194,17 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     ac.abort();
     await expect(p).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(steps).toEqual(['splitter', 'planner']); // özetleyici çağrılmadı
-    // geçmişe yazılmadığı için yeni soruda soru tamamlayıcı (rewriter) çalışmaz
+    // durdurulan tur geçmişte: düzeltme mesajında soru tamamlayıcı (rewriter) durdurulan soruyu görür
     steps.length = 0;
     const ac2 = new AbortController();
-    const p2 = svc.ask({ userId: 't' } as any, { appId: 'demo-olay', question: 'yeni soru', conversationId: 'c-stop', signal: ac2.signal });
+    const p2 = svc.ask({ userId: 't' } as any, { appId: 'demo-olay', question: 'hayır 2025', conversationId: 'c-stop', signal: ac2.signal });
     await new Promise((r) => setTimeout(r, 50));
-    expect(steps[0]).toBe('splitter');
+    expect(steps.slice(0, 2)).toEqual(['rewriter', 'splitter']);
+    expect(msgs.rewriter).toContain('#1 Kullanıcı: nolmit takımının 2026 olay sayısı');
+    expect(msgs.rewriter).toContain('DURDURDU');
+    expect(msgs.rewriter).toContain('Sorgu planı hazırlanıyor');
+    expect(msgs.rewriter).toContain('YENİ MESAJ: hayır 2025');
+    expect(msgs.splitter).toContain('nolimit takımının 2025 olay sayısı');
     ac2.abort();
     await expect(p2).rejects.toMatchObject({ code: 'CANCELLED' });
     await app.close();
@@ -18061,6 +18415,7 @@ import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
 import { aggrEstimates, DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
 import { FieldMeta } from '../src/core/metadata/types';
 import { buildPlan, collectTerms, MatchLike, nearFields } from '../src/core/structure/plan-builder';
+import { withInheritance } from '../src/core/structure/context-chain';
 import { Decomposition, parseDecomposition, parseStructure, Structure, understoodLines, validate } from '../src/core/structure/structure';
 import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
 import { QueryService } from '../src/services/query.service';
@@ -18080,6 +18435,7 @@ const FIELDS: FieldMeta[] = [
   f('Oncelik', 'dimension', { label: 'Olay Önceliği' }),
   f('TalepOnceligi', 'dimension', { label: 'Talep Önceliği' }),
   f('IzinTuru', 'dimension', { label: 'İzin Türü' }),
+  f('Talep Kanalı', 'dimension', { label: 'Talep Kanalı', syn: ['kanal', 'başvuru kanalı'] }),
   f('YilAy', 'dimension', { label: 'Yıl-Ay' }),
   f('Tarih', 'date', { label: 'Tarih', priority: 1 }),
   f('HedefDeger', 'measure', { label: 'Hedef', agg: 'sum', pivot: ['HedefTipi', 'Senaryo'] }),
@@ -18373,6 +18729,85 @@ describe('v2 prompt örnekleri: ayrıştırıcı + yapılandırıcı → kodla d
   });
 });
 
+describe('bağlam zinciri (Serhan kuralı 2026-12-11)', () => {
+  const Q = 'mobil kanaldan gelen talep sayısı';
+  const ex = () => JSON.parse(JSON.stringify(STRUCT.find((x) => x.measures[0]?.text.startsWith('2026 yılının 1. çeyreğinde mobil'))!)) as Structure;
+  const texts = (st: Structure, r = "s1'deki takımlar için takım bazında m1") => ({ ...Object.fromEntries(st.measures.map((m) => [m.id, m.text])), result: r });
+  const build = (st: Structure, r?: string) => {
+    const { terms, refs } = collectTerms(st);
+    const b = buildPlan(st, fakeMatch(terms), refs, FIELDS, { fuzzyClarifyBelow: 80, texts: texts(st, r) });
+    if (b.action !== 'run') throw new Error(`run bekleniyordu: ${JSON.stringify(b)}`);
+    return b;
+  };
+
+  it('örnek soru: m2 kanal filtresini ve 2026 yılını m1\'den alır; sonuçta Ç1, Ç2 ve fark', async () => {
+    const st = ex();
+    const b = build(st);
+    const m2 = b.plan.measures.find((m) => m.id === 'm2')!;
+    expect(m2.filters).toEqual([{ field: 'Talep Kanalı', op: 'in', values: ['Mobil Uygulama'] }]);
+    expect(m2.time).toMatchObject({ type: 'range', from: '2026-04-01', to: '2026-06-30' });
+    expect(b.plan.show).toEqual(['m1', 'm2', 's1_fark']);
+    expect(b.plan.calcs).toEqual([{ id: 's1_fark', kind: 'diff', left: 'm1', right: 'm2', label: 'Fark' }]);
+    expect(b.plan.dimensions).toEqual([{ field: 'Takim' }]);
+    const { d } = pair(st);
+    expect(withInheritance(understoodLines(d), d.items, b.inherits)).toEqual([
+      'm1 (ölçü): 2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı',
+      "m2 (ölçü): m1'in 2. çeyrekteki değeri",
+      '↳ m1 ile aynı koşullar: Talep Kanalı: Mobil Uygulama',
+      's1 (küme): m1 > m2 olan takımlar',
+      "Sonuç: s1'deki takımlar için takım bazında m1",
+    ]);
+    const { svc } = service();
+    const res: any = await svc.compileAndRun({} as any, 'app', b.plan);
+    expect(res.columns.map((c: any) => c.name)).toEqual(['Takım', '2026 yılının 1. çeyreğinde mobil kanaldan gelen talep sayısı', 'Talep Sayısı (2. çeyrekteki)', 'Fark']);
+  });
+
+  it('kademeli dönem: yapılandırıcı yılsız "2. çeyrek"e başka yıl yazsa da yıl m1\'den gelir', () => {
+    const st = ex();
+    st.measures[0].time = { ...st.measures[0].time, text: '2025 yılının 1. çeyreğinde', from: '2025-01-01', to: '2025-03-31' };
+    const b = build(st);
+    expect(b.plan.measures.find((m) => m.id === 'm2')!.time).toMatchObject({ from: '2025-04-01', to: '2025-06-30' });
+    expect(b.inherits.find((x) => x.id === 'm2')!.time).toContain('yıl 2025');
+  });
+
+  it('kademeli dönem: yalnızca yıl söylenirse ("2025 yılındaki") çeyrek m1\'den gelir', () => {
+    const st = ex();
+    st.measures[1] = { ...st.measures[1], text: "m1'in 2025 yılındaki değeri", time: { text: '2025 yılındaki', type: 'year', year: 2025, month: 0, n: 0, unit: '', from: '', to: '', field: '' } };
+    const b = build(st);
+    expect(b.plan.measures.find((m) => m.id === 'm2')!.time).toMatchObject({ type: 'range', from: '2025-01-01', to: '2025-03-31' });
+  });
+
+  it('mirası bozan ifade: "tüm kanallarda" kanal filtresini aktarmaz, "Aktarılmadı" satırı yazılır', () => {
+    const st = ex();
+    st.measures[1].text = "m1'in tüm kanallarda 2. çeyrekteki değeri";
+    const b = build(st);
+    expect(b.plan.measures.find((m) => m.id === 'm2')!.filters).toBeUndefined();
+    expect(b.inherits.find((x) => x.id === 'm2')!.broken).toEqual(['Talep Kanalı: Mobil Uygulama']);
+  });
+
+  it('sonuçta yeni ölçü olarak yeniden anılan ölçü m1\'in bağlamını alır; kırılım kümeden', () => {
+    const st = ex();
+    st.measures.push({ id: 'm3', text: 'talep sayısı', field: 'TalepNo', agg: 'countDistinct', base: '', time: { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' }, values: [] });
+    st.result.show = ['m3'];
+    st.result.dimensions = [];
+    const b = build(st, "s1'deki takımların m3");
+    const m3 = b.plan.measures.find((m) => m.id === 'm3')!;
+    expect(m3.filters).toEqual([{ field: 'Talep Kanalı', op: 'in', values: ['Mobil Uygulama'] }]);
+    expect(m3.time).toMatchObject({ type: 'range', from: '2026-01-01', to: '2026-03-31' });
+    expect(b.plan.dimensions).toEqual([{ field: 'Takim' }]);
+    expect(b.plan.show).toEqual(['m3', 'm2', 's1_fark']);
+    expect(b.inherits.map((x) => [x.id, x.from])).toEqual([['m2', 'm1'], ['m3', 'm1'], ['result', 's1']]);
+  });
+
+  it('sonuçta "toplamda" denirse sonuç ölçüsü filtre almaz', () => {
+    const st = ex();
+    st.measures.push({ id: 'm3', text: 'toplamda talep sayısı', field: 'TalepNo', agg: 'countDistinct', base: '', time: { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' }, values: [] });
+    st.result.show = ['m3'];
+    const b = build(st, "s1'deki takımlar için takım bazında m3");
+    expect(b.plan.measures.find((m) => m.id === 'm3')!.filters).toBeUndefined();
+    void Q;
+  });
+});
 
 <<<<<<<<<< BUNDLE END: test/v2-structure.spec.ts >>>>>>>>>>
 
