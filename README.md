@@ -224,6 +224,13 @@ Yanıttaki anahtarlar:
 - Yalnızca birebir kayıt varsa onu, yalnızca aile varsa `like` filtresini kullanır (yapılandırıcı `family` işaretlemese de).
 - "içeren / içinde … geçen / ile başlayan" açıkça içerme demektir, birebir kayıt aranmaz. Seçenekten birebir yazılan kayıt (`Tüm Mobil`) kaydın kendisi sayılır; böylece netleştirme döngüye girmez.
 - Mock uygulama `demo-kanal` bu durumu içerir (Kanal: Mobil Bireysel/Kurumsal/Ticari + Tüm Mobil; Segment: Kurumsal Altın/Gümüş).
+- **"X ile başlayan" / "X ile biten"** → `like 'X*'` / `like '*X'` (aileden yalnızca baştan/sondan uyanlar).
+
+**Diğer filtre kalıpları** (bkz. "Bağlam ve filtre kelimeleri" listesi):
+- **Boş (NULL) / dolu:** `filters: [{field, op: "empty"}]` / `"not_empty"`. Qlik'te NULL seçilemediği için boş olanlar kayıt anahtarı üzerinden bulunur: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`; dolu `[Takim]={"*"}`. Anahtar: plandaki ilk anahtar sayımı ölçüsü (ör. TalepNo countDistinct) ya da ölçü tablosunun anahtar alanı; yoksa `NOT_SUPPORTED_YET / EMPTY_NEEDS_KEY`. v2'de değer `empty: true` ("takımı boş olan"), v1'de "boş" terimi aranmaz, planlayıcı `empty` filtresi yazar.
+- **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
+- **Açık uçlu dönem:** `time: {type: "range", from}` ("-den beri") ya da `{type: "range", to}` ("-e kadar"); "-den önce/sonra" bir gün kaydırılır.
+- **Hiç … olmayan:** v2'de "s1: … olan takımlar" + "r: s1'de olmayan takımlar" → `[Takim]-=P({…} [Takim])` (E() karşılığı).
 
 `status` alanının değerleri:
 

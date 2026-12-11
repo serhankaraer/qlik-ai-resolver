@@ -379,3 +379,12 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 - **S47. S46'yı "tüm kanallarda" ile sorma** ("… 2026 1. çeyrekte talep sayısı tüm kanallarda 2. çeyreğe göre …"): kanal filtresi yok → Nolimit 24/21, Faturalama 22/19, İş Zekâsı 23/21.
 - **S48. "2025 yılındaki" ile kıyas** ("2026 1. çeyrekte mobil talep sayısı 2025 yılındakinden fazla olan takımlar"): m2 dönemi 2025-01-01…2025-03-31 olur (çeyrek m1'den, yıl kendisi).
 - **Durdur + düzelt.** S46'yı sorup "Şöyle anladım" göründükten sonra **Durdur**'a basın, ardından "hayır, tüm kanallarda" yazın. Soru tamamlayıcı durdurulan soruyla birleştirir ("Anlaşılan soru: … tüm kanallarda …") ve S47 sonucu gelir.
+
+## 7) Niceleyiciler, aralık, açık uçlu dönem, boş değer, "hiç … olmayan"
+
+- **S49. "Ocak 2026'da hiç kritik olayı olmayan çalışanlar"** → s1 "Ocak 2026'da kritik öncelikli olayı olan çalışanlar", r "s1'de olmayan çalışanlar" (`[CalisanNo]-=P(…)`, Qlik E() karşılığı) → **13 çalışan**: Mehmet Kaya, Elif Şahin, Emre Aydın, Burak Arslan, Selin Özdemir, Oğuz Kılıç, Serkan Polat, Büşra Korkmaz, Uğur Şimşek, Esra Tekin, Nur Acar, Gökçe Ateş, Barış Kara.
+- **S50. "2026'da talep sayısı 15 ile 17 arasında olan çalışanlar"** → koşul `between` (sınırlar dahil) → **9 çalışan**: Zeynep Demir, Emre Aydın, Burak Arslan, Hakan Aslan, Merve Çetin, Ebru Erdoğan, Nur Acar, Gökçe Ateş, Barış Kara.
+- **S51. "Mart 2026'dan beri gelen talep sayısı"** → dönem yalnızca `from` (`>=01.03.2026`) → **458**.
+- **S52. "2026'da Haziran sonuna kadar gelen talep sayısı"** → `from 2026-01-01`, `to 2026-06-30` → **306**.
+- **S53. "Takımı boş olan talep sayısı"** → filtre `empty`: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`. Test uygulamasında takımı boş talep yok, beklenen **0** (sorgu hatasız dönmeli). "Takımı dolu olan" → `[Takim]={"*"}`.
+- **"ile başlayan / ile biten"**: mock uygulama `demo-kanal`, Segment alanı: "kurumsal ile başlayan" → `Kurumsal*` (Kurumsal Altın, Kurumsal Gümüş), "kurumsal ile biten" → `*Kurumsal` (Bayi Kurumsal).

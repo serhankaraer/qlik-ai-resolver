@@ -127,6 +127,7 @@ steps ve filterFrom çok adımlı değilse [].
    - matched / fuzzy → {"field": matches[0].field, "op": "in", "values": [matches[0].value]}
    - aynı alanda birden fazla terim → tek filtrede birleştir: "values": ["Nolimit","Faturalama"]
    - negate = true → op "not_in"
+   - SPLIT.values'ta text "boş" / "girilmemiş" / "atanmamış" (MATCH'te yoktur) → {"field": fieldHint, "op": "empty", "values": []}; negate true ise "not_empty". Ölçü bir kayıt sayımı (ör. TalepNo countDistinct) olmalı.
    - MATCH'te "literal" varsa ("tüm mobil": veride hem birebir "Tüm Mobil" kaydı hem de içinde "mobil" geçen değerler var) → action = "clarify", question: "'<term>' iki şekilde anlaşılabiliyor: veride '<literal.value>' diye bir kayıt var, içinde '<quantifier.core>' geçen değerler de var. Hangisini kastettiniz?", options = [literal.value, "İçinde '<quantifier.core>' geçenlerin tümü"].
    - "quantifier" var ama "literal" yok ve suggestedFilter var → aile ifadesi sayılır (aşağıdaki kural).
    - ambiguous + suggestedFilter var + kullanıcı çoğul/aile ifadesi kullanmış ("nolimit tarifeleri", "tüm nolimit paketleri", "nolimit ile başlayan") → suggestedFilter'ı aynen filtre yap: {"field": suggestedFilter.field, "op": "like", "values": suggestedFilter.values}
