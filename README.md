@@ -83,7 +83,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU, değer başına ~1,1 KB) |
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
-| `metadata.includeSamples` | Boyut alanları için örnek değer (varsayılan 5 adet) |
+| `metadata.includeSamples` | Boyut alanları için örnek değer okunur mu. Adedi `metadata.samplesPerField` (varsayılan 5); LLM'e giden metinde de bu kadarı yazılır |
 | `matching.*` | Eşikler (aşağıya bakın), `localMaxCardinality` (varsayılan 50000), `aliasesFile` |
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
@@ -181,6 +181,26 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 ```
 
 `format=compact` verilirse `fieldsText` adında satır başına bir alan içeren kısa bir metin döner. Bu, LLM bağlamını küçük tutmak için önerilir.
+
+Yanıttaki anahtarlar:
+
+| Anahtar | Anlamı |
+|---|---|
+| `appId`, `appTitle` | Uygulamanın kimliği ve adı |
+| `lastReloadTime` | Son reload zamanı. Cache anahtarının parçasıdır: reload sonrası metadata yeniden okunur |
+| `fieldCount` | Beyaz/kara liste ve gizli alan elemesinden sonra kalan alan sayısı |
+| `fields[].name` | Modeldeki gerçek alan adı. Plan ve ifadeler yalnızca bunu kullanır |
+| `fields[].label` | Yorumdaki `label=`; yoksa alan adı. Kullanıcıya gösterilen ad |
+| `fields[].role` | `measure` (sayısal ölçü), `dimension` (kırılım/filtre), `date` (tarih), `key` (ilişki anahtarı: birden çok tabloda geçen, `%`/`_` önekli ya da `$key` etiketli alan; sayım için `countDistinct`). Yorumdaki `role=` ya da etiket/kardinaliteye göre tahmin |
+| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`); yorumdaki `agg=` |
+| `fields[].syn` | Eş anlamlılar (`syn=` + aliases.json + merkezi sözlük). LLM alan seçerken bunlara bakar |
+| `fields[].desc` | Serbest açıklama (`desc=`) |
+| `fields[].cardinality` | Farklı değer sayısı (`qnTotalDistinctValues`) |
+| `fields[].samples` | Boyut/tarih alanlarından yükleme sırasıyla ilk `metadata.samplesPerField` değer. LLM'in bir değerin hangi alana ait olduğunu tahmin etmesine yardım eder. `sampleMaxCardinality` üstündeki alanlarda okunmaz |
+| `fields[].priority` | Yorumdaki `priority=` (1 en önemli, varsayılan 5); belirsizlikte önce gelen alan tercih edilir |
+| `fields[].pivot` | Crosstable sabit kolonları (tablo ya da alan yorumundaki `pivot=`) |
+
+`/ask` içinde: terim ayırıcı ve ayrıştırıcı alanları `fieldsText` (compact satırlar, örnek değerler dahil) olarak alır. Planlayıcı ise `assistant.plannerFieldKeys` listesindeki anahtarlarla süzülmüş JSON alır (varsayılan: name, label, role, agg, syn, desc, priority). Debug ekranındaki `get_metadata` yanıtı LLM'e giden compact satırların aynısını gösterir.
 
 ### match_values yanıtı (kısaltılmış)
 

@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 72
+# Dosya sayısı: 73
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -8017,7 +8017,7 @@ Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json`
 | `cache.maxCachedValues` | Bellekte tutulacak toplam tekil değer sayısı (LRU, değer başına ~1,1 KB) |
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
-| `metadata.includeSamples` | Boyut alanları için örnek değer (varsayılan 5 adet) |
+| `metadata.includeSamples` | Boyut alanları için örnek değer okunur mu. Adedi `metadata.samplesPerField` (varsayılan 5); LLM'e giden metinde de bu kadarı yazılır |
 | `matching.*` | Eşikler (aşağıya bakın), `localMaxCardinality` (varsayılan 50000), `aliasesFile` |
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
@@ -8115,6 +8115,26 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 ```
 
 `format=compact` verilirse `fieldsText` adında satır başına bir alan içeren kısa bir metin döner. Bu, LLM bağlamını küçük tutmak için önerilir.
+
+Yanıttaki anahtarlar:
+
+| Anahtar | Anlamı |
+|---|---|
+| `appId`, `appTitle` | Uygulamanın kimliği ve adı |
+| `lastReloadTime` | Son reload zamanı. Cache anahtarının parçasıdır: reload sonrası metadata yeniden okunur |
+| `fieldCount` | Beyaz/kara liste ve gizli alan elemesinden sonra kalan alan sayısı |
+| `fields[].name` | Modeldeki gerçek alan adı. Plan ve ifadeler yalnızca bunu kullanır |
+| `fields[].label` | Yorumdaki `label=`; yoksa alan adı. Kullanıcıya gösterilen ad |
+| `fields[].role` | `measure` (sayısal ölçü), `dimension` (kırılım/filtre), `date` (tarih), `key` (ilişki anahtarı: birden çok tabloda geçen, `%`/`_` önekli ya da `$key` etiketli alan; sayım için `countDistinct`). Yorumdaki `role=` ya da etiket/kardinaliteye göre tahmin |
+| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`); yorumdaki `agg=` |
+| `fields[].syn` | Eş anlamlılar (`syn=` + aliases.json + merkezi sözlük). LLM alan seçerken bunlara bakar |
+| `fields[].desc` | Serbest açıklama (`desc=`) |
+| `fields[].cardinality` | Farklı değer sayısı (`qnTotalDistinctValues`) |
+| `fields[].samples` | Boyut/tarih alanlarından yükleme sırasıyla ilk `metadata.samplesPerField` değer. LLM'in bir değerin hangi alana ait olduğunu tahmin etmesine yardım eder. `sampleMaxCardinality` üstündeki alanlarda okunmaz |
+| `fields[].priority` | Yorumdaki `priority=` (1 en önemli, varsayılan 5); belirsizlikte önce gelen alan tercih edilir |
+| `fields[].pivot` | Crosstable sabit kolonları (tablo ya da alan yorumundaki `pivot=`) |
+
+`/ask` içinde: terim ayırıcı ve ayrıştırıcı alanları `fieldsText` (compact satırlar, örnek değerler dahil) olarak alır. Planlayıcı ise `assistant.plannerFieldKeys` listesindeki anahtarlarla süzülmüş JSON alır (varsayılan: name, label, role, agg, syn, desc, priority). Debug ekranındaki `get_metadata` yanıtı LLM'e giden compact satırların aynısını gösterir.
 
 ### match_values yanıtı (kısaltılmış)
 
@@ -12305,7 +12325,8 @@ export function compactLine(f: FieldMeta): string {
   if (f.agg) parts.push(`agg=${f.agg}`);
   if (f.syn.length) parts.push(`syn=${f.syn.join(',')}`);
   parts.push(`card=${f.cardinality}`);
-  if (f.samples?.length) parts.push(`ör=${f.samples.slice(0, 3).join(' / ')}`);
+  // örnek sayısı metadata.samplesPerField ile belirlenir; burada ayrıca kesilmez
+  if (f.samples?.length) parts.push(`ör=${f.samples.join(' / ')}`);
   if (f.desc) parts.push(`desc=${f.desc}`);
   if (f.pivot?.length) parts.push(`pivot=${f.pivot.join(',')}`);
   return parts.join(' | ');
@@ -13950,16 +13971,18 @@ export class EnigmaGateway implements QlikGateway {
         },
         async (obj) => {
           const layout = await obj.getLayout();
-          const total = Math.min(layout.qListObject?.qSize?.qcy ?? 0, max);
+          // Boş/'-' hücreler atlandığında eksik kalmasın diye `max` dolana kadar sayfa okunur.
+          const size = layout.qListObject?.qSize?.qcy ?? 0;
           const out: string[] = [];
-          for (let top = 0; top < total; top += MAX_CELLS) {
-            const pages = await obj.getListObjectData('/qListObjectDef', [
-              { qTop: top, qLeft: 0, qWidth: 1, qHeight: Math.min(MAX_CELLS, total - top) },
-            ]);
+          for (let top = 0; top < size && out.length < max; ) {
+            const h = Math.min(MAX_CELLS, size - top, Math.max(max - out.length + 2, 10));
+            const pages = await obj.getListObjectData('/qListObjectDef', [{ qTop: top, qLeft: 0, qWidth: 1, qHeight: h }]);
             for (const row of pages?.[0]?.qMatrix ?? []) {
               const cell = row[0];
-              if (cell && !cell.qIsNull && cell.qText !== undefined && cell.qText !== '-') out.push(cell.qText);
+              if (cell && !cell.qIsNull && cell.qText !== undefined && cell.qText !== '' && cell.qText !== '-') out.push(cell.qText);
+              if (out.length >= max) break;
             }
+            top += h;
           }
           return out;
         },
@@ -14768,7 +14791,14 @@ export class AssistantService {
       'get_metadata',
       { appId: req.appId },
       () => this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples }),
-      (m) => ({ appTitle: m.appTitle, lastReloadTime: m.lastReloadTime, fieldCount: m.fields.length, fields: m.fields.map((f) => `${f.name} (${f.role})`) }),
+      (m) => ({
+        appTitle: m.appTitle,
+        lastReloadTime: m.lastReloadTime,
+        fieldCount: m.fields.length,
+        samplesPerField: this.cfg.metadata.samplesPerField,
+        // LLM'e giden metnin aynısı (terim ayırıcı / ayrıştırıcı {{metadata.fieldsText}})
+        fields: m.fields.map(compactLine),
+      }),
     );
     const keys = this.cfg.assistant.plannerFieldKeys;
     const fieldsText = md.fields.map(compactLine).join('\n');
@@ -17118,6 +17148,22 @@ d('HttpLlmClient + self-signed HTTPS', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/llm-tls.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/metadata-format.spec.ts >>>>>>>>>>
+import { compactLine } from '../src/core/metadata/format';
+import { FieldMeta } from '../src/core/metadata/types';
+
+describe('metadata compact satırı', () => {
+  it('samplesPerField kadar örneğin hepsini yazar (ayrıca kesmez)', () => {
+    const f = {
+      name: 'Bolge', label: 'Bölge', role: 'dimension', syn: [], desc: '', cardinality: 7, priority: 5,
+      samples: ['Marmara', 'Ege', 'İç Anadolu', 'Akdeniz', 'Karadeniz'],
+    } as unknown as FieldMeta;
+    expect(compactLine(f)).toContain('ör=Marmara / Ege / İç Anadolu / Akdeniz / Karadeniz');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/metadata-format.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/normalize.spec.ts >>>>>>>>>>
 import { foldTurkish, isShortCode, normalize, stem, stemToken, turkishLower, variants } from '../src/core/text/normalize';
