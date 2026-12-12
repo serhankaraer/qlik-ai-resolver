@@ -9541,7 +9541,7 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 ### Sadece boyut (ölçüsüz) sorgular
 
-"Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT [ilk boyut])`. Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
+"Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT Hash256([ilk boyut]))` (Hash256: alan değeri null veya 0 olan kayıtlar da sayılsın diye). Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
 
 | `time.type` | Anlamı | Ek alanlar |
 |---|---|---|
@@ -11481,7 +11481,8 @@ export class PlanCompiler {
     if (!measures.length && dimensions.length) {
       measures.push({
         label: '__yardimci',
-        expression: `Count(${set} DISTINCT ${bracket(dimensions[0].field)})`,
+        // Hash256: alan değeri null veya 0 olan kayıtlar da sayılsın (Serhan önerisi)
+        expression: `Count(${set} DISTINCT Hash256(${bracket(dimensions[0].field)}))`,
         role: 'value',
         hidden: true,
       });
@@ -20817,7 +20818,7 @@ describe('9) sadece boyut (ölçüsüz) + filtre: gizli yardımcı ölçü', () 
     const c = compile({ dimensions: ['Takim', 'Ay'], filters: [{ field: 'IzinGun', op: '>', values: ['2'] }], time: { type: 'year', year: 2026 } });
     expect(c.measures).toHaveLength(1);
     expect(c.measures[0]).toMatchObject({ hidden: true });
-    expect(c.measures[0].expression).toBe(`Count({1<[IzinGun]={">2"}, ${Y2026}>} DISTINCT [Takim])`);
+    expect(c.measures[0].expression).toBe(`Count({1<[IzinGun]={">2"}, ${Y2026}>} DISTINCT Hash256([Takim]))`);
     expect(c.sort).toEqual({ by: 'dimension', index: 0, direction: 'asc' });
     expect(c.queryTypes).toEqual(['grouped']);
   });
