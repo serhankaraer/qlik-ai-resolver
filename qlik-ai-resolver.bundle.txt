@@ -451,6 +451,17 @@ GİRDİ
   "xName": "",         // x ekseni adı
   "yName": "",         // y ekseni adı
   "colors": [],        // renkler, yalnızca #RRGGBB biçiminde (ör. "kırmızı" → "#e15759")
+  "palette": "",       // hazır palet: "varsayilan" | "pastel" | "kontrast" | "gri" | "tek" | "tema" | ""
+  "legendPos": "",     // lejant konumu: "top" | "bottom" | "right" | ""
+  "labelPos": "",      // etiket konumu: "inside" | "outside" | "auto" | ""
+  "decimals": "",      // ondalık basamak: "0" | "1" | "2" | "3" | "auto" | ""
+  "abbreviate": "",    // büyük sayıları kısalt (B, Mn, Mr): "on" | "off" | ""
+  "prefix": "",        // sayı öneki (ör. "₺"), en çok 8 karakter
+  "suffix": "",        // sayı soneki (ör. " saat"), en çok 8 karakter
+  "smooth": "",        // yumuşak çizgi: "on" | "off" | ""
+  "logScale": "",      // logaritmik eksen: "on" | "off" | ""
+  "gridLines": "",     // ızgara çizgileri: "on" | "off" | ""
+  "maxItems": 0,       // yalnızca ilk N kalemi göster (0 = değiştirme)
   "note": ""           // istek bu alanlarla yapılamıyorsa kullanıcıya kısa Türkçe açıklama; yapılabiliyorsa ""
 }
 
@@ -463,14 +474,17 @@ KURALLAR
 
 ÖRNEKLER
 İSTEK: çubukların üstünde değerler görünsün, başlık "Takım performansı" olsun
-{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"note":""}
+{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: pasta grafik yap ve lejantı kaldır
 (kullanılabilir türler: hbar, bar, pie)
-{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","xName":"","yName":"","colors":[],"note":""}
+{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+
+İSTEK: sayıları bin/milyon olarak kısalt, lejantı alta al, ilk 5 takımı göster
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"bottom","labelPos":"","decimals":"","abbreviate":"on","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":5,"note":""}
 
 İSTEK: sadece 2025 verisini göster
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
 
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-duzenleyici.txt >>>>>>>>>>
 
@@ -8569,7 +8583,13 @@ CMD ["node", "dist/main.js"]
 
   /** Kullanıcı ayarları (düğmeler ve yazarak düzenleme aynı nesneyi değiştirir) */
   function defaultState() {
-    return { type: '', title: '', subtitle: '', labels: false, horizontal: null, sort: 'none', legend: true, xName: '', yName: '', colors: [] };
+    return {
+      type: '', title: '', subtitle: '', titleAlign: 'center', labels: false, labelPos: 'auto', horizontal: null, sort: 'none', maxItems: 0,
+      legend: true, legendPos: 'top', xName: '', yName: '', rotate: 'auto', gridLines: true, zeroBase: true, logScale: false,
+      smooth: false, area: false, showSymbols: true, barWidth: 36,
+      decimals: 'auto', abbreviate: false, prefix: '', suffix: '',
+      palette: 'varsayilan', singleColor: '#2f6fdb', colors: [], seriesColors: {}, height: 340,
+    };
   }
 
   function sortedRows(p, st) {
@@ -8577,7 +8597,7 @@ CMD ["node", "dist/main.js"]
     const m = (p.values[0] || p.meas[0]).label;
     if (st.sort === 'desc') rows.sort((a, b) => (num(b[m]) ?? -Infinity) - (num(a[m]) ?? -Infinity));
     if (st.sort === 'asc') rows.sort((a, b) => (num(a[m]) ?? Infinity) - (num(b[m]) ?? Infinity));
-    return rows;
+    return st.maxItems > 0 ? rows.slice(0, st.maxItems) : rows;
   }
 
   function fmtFor(m) {
@@ -8585,8 +8605,11 @@ CMD ["node", "dist/main.js"]
   }
 
   /** ECharts option: (profil, tür, ayarlar). KPI ECharts değil, HTML kart (null döner). */
-  function buildOption(p, type, st, opts) {
+  function buildRaw(p, type, st, opts) {
     st = { ...defaultState(), ...(st || {}) };
+    const N = makeNum(st);
+    const P = makePct(st);
+    const F = (m) => (m && m.pct ? P : N);
     const themed = !!(opts && opts.themed);
     const base = {
       ...(themed ? {} : { color: st.colors.length ? st.colors : PALETTE }),
@@ -8617,18 +8640,18 @@ CMD ["node", "dist/main.js"]
         if (!d0) cat = [p.prev.label.replace(/^.* – /, ''), 'Bu dönem'];
         series = d0
           ? [
-              { name: p.prev.label, type: 'bar', data: rows.map((x) => num(x[p.prev.label])), itemStyle: { color: '#b8c4d6' }, label: lbl(trNum) },
-              { name: cur.label, type: 'bar', data: rows.map((x) => num(x[cur.label])), label: lbl(trNum) },
+              { name: p.prev.label, type: 'bar', data: rows.map((x) => num(x[p.prev.label])), itemStyle: { color: '#b8c4d6' }, label: lbl(N) },
+              { name: cur.label, type: 'bar', data: rows.map((x) => num(x[cur.label])), label: lbl(N) },
             ]
-          : [{ name: cur.label, type: 'bar', data: [num(rows[0][p.prev.label]), num(rows[0][cur.label])], label: lbl(trNum) }];
+          : [{ name: cur.label, type: 'bar', data: [num(rows[0][p.prev.label]), num(rows[0][cur.label])], label: lbl(N) }];
       } else if (type === 'diverging' && p.diff) {
         series = [{ name: p.diff.label, type: 'bar', data: rows.map((x) => {
           const val = num(x[p.diff.label]);
           return { value: val, itemStyle: { color: val != null && val < 0 ? '#cf222e' : '#1a7f37' } };
-        }), label: lbl(trNum) }];
+        }), label: lbl(N) }];
       } else if (!d0) {
         cat = v.map((m) => m.label);
-        series = [{ name: '', type: 'bar', data: v.map((m) => num(rows[0][m.label])), label: lbl(trNum) }];
+        series = [{ name: '', type: 'bar', data: v.map((m) => num(rows[0][m.label])), label: lbl(N) }];
       } else {
         const ms = v.filter((m) => m.role !== 'diff' && m.role !== 'pct');
         // ölçekler çok farklıysa ikinci eksen
@@ -8643,16 +8666,16 @@ CMD ["node", "dist/main.js"]
             ...(type === 'line' ? { symbolSize: 6 } : {}),
             axis2: second,
             data: rows.map((x) => num(x[m.label])),
-            label: lbl(fmtFor(m), horizontal ? 'right' : 'top'),
+            label: lbl(F(m), horizontal ? 'right' : 'top'),
           };
         });
-        if (p.prev && (type === 'line' || type === 'area')) series.push({ name: p.prev.label, type: 'line', lineStyle: { type: 'dashed' }, data: rows.map((x) => num(x[p.prev.label])), label: lbl(trNum) });
+        if (p.prev && (type === 'line' || type === 'area')) series.push({ name: p.prev.label, type: 'line', lineStyle: { type: 'dashed' }, data: rows.map((x) => num(x[p.prev.label])), label: lbl(N) });
       }
       const pctAxis = series.some((s) => s.axis2);
       const catAxis = { type: 'category', name: st.xName || undefined, data: horizontal ? [...cat].reverse() : cat, axisLabel: { interval: 0, rotate: !horizontal && cat.length > 6 ? 30 : 0, width: 130, overflow: 'truncate' } };
       const pctM = v.find((m) => m.pct);
-      const valAxis = [{ type: 'value', name: st.yName || undefined, axisLabel: { formatter: trNum } }];
-      if (pctAxis) valAxis.push({ type: 'value', axisLabel: { formatter: pctM ? trPct : trNum }, splitLine: { show: false } });
+      const valAxis = [{ type: 'value', name: st.yName || undefined, axisLabel: { formatter: N } }];
+      if (pctAxis) valAxis.push({ type: 'value', axisLabel: { formatter: pctM ? P : N }, splitLine: { show: false } });
       return {
         ...base,
         legend: legend(series.length > 1),
@@ -8673,11 +8696,11 @@ CMD ["node", "dist/main.js"]
       const m = v[0];
       return {
         ...base,
-        tooltip: { trigger: 'item', valueFormatter: trNum },
+        tooltip: { trigger: 'item', valueFormatter: N },
         legend: st.legend ? { bottom: 0, type: 'scroll' } : undefined,
         series: [{
           type: 'pie', radius: ['38%', '66%'], center: ['50%', st.title ? '52%' : '46%'],
-          label: { formatter: (x) => (st.labels ? `${x.name}\n${trNum(x.value)} (%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})` : `${x.name}\n%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`) },
+          label: { formatter: (x) => (st.labels ? `${x.name}\n${N(x.value)} (%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})` : `${x.name}\n%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`) },
           data: rows.map((x) => ({ name: str(x[d0.name]), value: num(x[m.label]) })),
         }],
       };
@@ -8699,9 +8722,9 @@ CMD ["node", "dist/main.js"]
         ...base,
         legend: legend(groups.length > 1),
         grid: { left: 40, right: 28, top: topFor(groups.length > 1), bottom: 12, containLabel: true },
-        tooltip: { trigger: 'item', formatter: (x) => `${x.value[2]}${d1 ? ` · ${x.seriesName}` : ''}<br>${mx.label}: ${fmtFor(mx)(x.value[0])}<br>${my.label}: ${fmtFor(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${ms.label}: ${fmtFor(ms)(x.value[3])}` : ''}` },
-        xAxis: { type: 'value', name: st.xName || mx.label, nameLocation: 'middle', nameGap: 28, scale: true, axisLabel: { formatter: fmtFor(mx) } },
-        yAxis: { type: 'value', name: st.yName || my.label, scale: true, axisLabel: { formatter: fmtFor(my) } },
+        tooltip: { trigger: 'item', formatter: (x) => `${x.value[2]}${d1 ? ` · ${x.seriesName}` : ''}<br>${mx.label}: ${F(mx)(x.value[0])}<br>${my.label}: ${F(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${ms.label}: ${F(ms)(x.value[3])}` : ''}` },
+        xAxis: { type: 'value', name: st.xName || mx.label, nameLocation: 'middle', nameGap: 28, scale: true, axisLabel: { formatter: F(mx) } },
+        yAxis: { type: 'value', name: st.yName || my.label, scale: true, axisLabel: { formatter: F(my) } },
         series,
       };
     }
@@ -8718,12 +8741,12 @@ CMD ["node", "dist/main.js"]
         const vals = data.map((x) => x[2]).filter((x) => x !== null);
         return {
           ...base,
-          tooltip: { position: 'top', formatter: (x) => `${xs[x.value[0]]} · ${ss[x.value[1]]}<br>${m.label}: ${fmtFor(m)(x.value[2])}` },
+          tooltip: { position: 'top', formatter: (x) => `${xs[x.value[0]]} · ${ss[x.value[1]]}<br>${m.label}: ${F(m)(x.value[2])}` },
           grid: { left: 40, right: 28, top: st.title ? 48 : 12, bottom: 56, containLabel: true },
           xAxis: { type: 'category', data: xs, name: st.xName || undefined, splitArea: { show: true }, axisLabel: { rotate: xs.length > 6 ? 30 : 0 } },
           yAxis: { type: 'category', data: ss, name: st.yName || undefined, splitArea: { show: true } },
-          visualMap: { min: Math.min(...vals), max: Math.max(...vals), calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, formatter: (x) => fmtFor(m)(x) },
-          series: [{ name: m.label, type: 'heatmap', data, label: { show: st.labels || xs.length * ss.length <= 40, formatter: (x) => fmtFor(m)(x.value[2]), fontSize: 10 } }],
+          visualMap: { min: Math.min(...vals), max: Math.max(...vals), calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, formatter: (x) => F(m)(x) },
+          series: [{ name: m.label, type: 'heatmap', data, label: { show: st.labels || xs.length * ss.length <= 40, formatter: (x) => F(m)(x.value[2]), fontSize: 10 } }],
         };
       }
       if (type === 'multiline') {
@@ -8733,9 +8756,9 @@ CMD ["node", "dist/main.js"]
           grid: { left: 40, right: 28, top: topFor(true), bottom: xs.length > 18 ? 48 : 12, containLabel: true },
           tooltip: { trigger: 'axis' },
           xAxis: { type: 'category', data: xs, name: st.xName || undefined },
-          yAxis: { type: 'value', name: st.yName || undefined, axisLabel: { formatter: fmtFor(m) } },
+          yAxis: { type: 'value', name: st.yName || undefined, axisLabel: { formatter: F(m) } },
           dataZoom: xs.length > 18 ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
-          series: ss.map((b) => ({ name: b, type: 'line', symbolSize: 5, data: xs.map((a) => cell(a, b)), label: lbl(fmtFor(m)) })),
+          series: ss.map((b) => ({ name: b, type: 'line', symbolSize: 5, data: xs.map((a) => cell(a, b)), label: lbl(F(m)) })),
         };
       }
       // stacked / stacked100 / grouped
@@ -8751,21 +8774,107 @@ CMD ["node", "dist/main.js"]
           const c = cell(a, b) || 0;
           return pct100 ? (totals[i] ? c / totals[i] : 0) : c;
         }),
-        label: st.labels ? { show: true, formatter: (x) => (pct100 ? trPct(x.value) : trNum(x.value)), fontSize: 10 } : undefined,
+        label: st.labels ? { show: true, formatter: (x) => (pct100 ? P(x.value) : N(x.value)), fontSize: 10 } : undefined,
       }));
       const cat = { type: 'category', data: horizontal ? [...xs].reverse() : xs, name: st.xName || undefined, axisLabel: { interval: 0, rotate: !horizontal && xs.length > 6 ? 30 : 0, width: 130, overflow: 'truncate' } };
-      const val = { type: 'value', name: st.yName || undefined, max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? trPct : fmtFor(m) } };
+      const val = { type: 'value', name: st.yName || undefined, max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? P : F(m) } };
       return {
         ...base,
         legend: legend(true),
         grid: { left: 40, right: 28, top: topFor(true), bottom: 12, containLabel: true },
-        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: pct100 ? trPct : fmtFor(m) },
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: pct100 ? P : F(m) },
         xAxis: horizontal ? val : cat,
         yAxis: horizontal ? cat : val,
         series: series.map((s) => (horizontal ? { ...s, data: [...s.data].reverse() } : s)),
       };
     }
     return null;
+  }
+
+  /** Option + görünüm ayarları (lejant konumu, eksenler, renkler, çizgi, etiket konumu) */
+  function buildOption(p, type, st, opts) {
+    st = { ...defaultState(), ...(st || {}) };
+    const o = buildRaw(p, type, st, opts);
+    if (!o) return o;
+    return applyStyle(o, type, st);
+  }
+
+  const PALETTES = {
+    varsayilan: PALETTE,
+    pastel: ['#8fb3f0', '#f7b87f', '#9ccf93', '#f2a0a1', '#a9d6d2', '#f3dc8e', '#cfb0c9', '#c9ad9b'],
+    kontrast: ['#003f87', '#e4002b', '#00a651', '#ff8c00', '#6a0dad', '#00b5e2', '#222222', '#b8860b'],
+    gri: ['#24292f', '#57606a', '#8c959f', '#afb8c1', '#d0d7de'],
+    tek: ['#2f6fdb'],
+  };
+
+  function applyStyle(o, type, st) {
+    const arr = (x) => (Array.isArray(x) ? x : x ? [x] : []);
+    // palet ve seri renkleri
+    if (st.palette && st.palette !== 'tema' && PALETTES[st.palette] && !(st.colors && st.colors.length)) o.color = PALETTES[st.palette];
+    if (st.palette === 'tek') o.color = [st.singleColor || '#2f6fdb'];
+    const sc = st.seriesColors || {};
+    (o.series || []).forEach((s) => {
+      const c = sc[s.name];
+      if (c && /^#[0-9a-f]{6}$/i.test(c)) {
+        s.itemStyle = { ...(s.itemStyle || {}), color: c };
+        if (s.type === 'line') s.lineStyle = { ...(s.lineStyle || {}), color: c };
+      }
+      if (s.type === 'line') {
+        s.smooth = !!st.smooth;
+        if (st.area && !s.areaStyle) s.areaStyle = { opacity: 0.18 };
+        if (st.showSymbols === false) s.showSymbol = false;
+      }
+      if (s.label && s.label.show && st.labelPos && st.labelPos !== 'auto' && s.type === 'bar') s.label.position = st.labelPos === 'inside' ? 'inside' : s.label.position;
+      if (s.type === 'bar' && st.barWidth) s.barMaxWidth = st.barWidth;
+    });
+    // lejant konumu
+    if (o.legend) {
+      const pos = st.legendPos || 'top';
+      if (pos === 'bottom') o.legend = { ...o.legend, top: undefined, bottom: 0 };
+      if (pos === 'right') o.legend = { ...o.legend, top: 'middle', right: 0, orient: 'vertical' };
+      if (pos !== 'top' && o.grid) {
+        const g = { ...o.grid };
+        if (pos === 'bottom') { g.top = st.title ? 44 : 8; g.bottom = (g.bottom || 12) + 28; }
+        if (pos === 'right') { g.top = st.title ? 44 : 8; g.right = 120; }
+        o.grid = g;
+      }
+    }
+    // eksenler
+    const value = [...arr(o.xAxis), ...arr(o.yAxis)].filter((a) => a.type === 'value');
+    const cat = [...arr(o.xAxis), ...arr(o.yAxis)].filter((a) => a.type === 'category');
+    value.forEach((a) => {
+      if (st.gridLines === false) a.splitLine = { show: false };
+      if (st.zeroBase === false && ['line', 'multiline', 'scatter', 'bubble', 'area'].includes(type)) a.scale = true;
+      if (st.logScale && type !== 'stacked100') { a.type = 'log'; a.logBase = 10; }
+    });
+    cat.forEach((a) => {
+      if (st.rotate !== undefined && st.rotate !== 'auto' && a.axisLabel) a.axisLabel = { ...a.axisLabel, rotate: Number(st.rotate) };
+    });
+    if (st.titleAlign && o.title) o.title = { ...o.title, left: st.titleAlign };
+    return o;
+  }
+
+  /** Sayı biçimi: ondalık, kısaltma (B / Mn / Mr), önek/sonek */
+  function makeNum(st) {
+    return (v) => {
+      if (typeof v !== 'number') return v == null ? '–' : String(v);
+      let x = v;
+      let unit = '';
+      if (st.abbreviate) {
+        const a = Math.abs(v);
+        if (a >= 1e9) { x = v / 1e9; unit = ' Mr'; } else if (a >= 1e6) { x = v / 1e6; unit = ' Mn'; } else if (a >= 1e3) { x = v / 1e3; unit = ' B'; }
+      }
+      const d = st.decimals === 'auto' || st.decimals === undefined ? (unit ? 1 : 1) : Number(st.decimals);
+      const txt = x.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: st.decimals === 'auto' || st.decimals === undefined ? 0 : d });
+      return `${st.prefix || ''}${txt}${unit}${st.suffix || ''}`;
+    };
+  }
+  function makePct(st) {
+    return (v) => {
+      if (typeof v !== 'number') return v == null ? '–' : String(v);
+      const d = st.decimals === 'auto' || st.decimals === undefined ? 1 : Number(st.decimals);
+      return '%' + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: d });
+    };
   }
 
   /** KPI kartları için değerler */
@@ -8797,6 +8906,17 @@ CMD ["node", "dist/main.js"]
       if (v === 'off' || v === 'false') out[k] = false;
     }
     if (['none', 'asc', 'desc'].includes(p.sort)) out.sort = p.sort;
+    for (const k of ['abbreviate', 'smooth', 'logScale', 'gridLines', 'area']) {
+      const v = String(p[k] ?? '').toLowerCase();
+      if (v === 'on' || v === 'true') out[k] = true;
+      if (v === 'off' || v === 'false') out[k] = false;
+    }
+    if (['top', 'bottom', 'right'].includes(p.legendPos)) out.legendPos = p.legendPos;
+    if (['auto', 'inside', 'outside'].includes(p.labelPos)) out.labelPos = p.labelPos;
+    if (['auto', '0', '1', '2', '3'].includes(String(p.decimals ?? ''))) out.decimals = String(p.decimals) === 'auto' ? 'auto' : Number(p.decimals);
+    for (const k of ['prefix', 'suffix']) if (typeof p[k] === 'string' && p[k].trim()) out[k] = s(p[k], 8);
+    if (typeof p.palette === 'string' && ['varsayilan', 'pastel', 'kontrast', 'gri', 'tek', 'tema'].includes(p.palette)) out.palette = p.palette;
+    if (Number.isInteger(p.maxItems) && p.maxItems > 0 && p.maxItems <= 100) out.maxItems = p.maxItems;
     if (Array.isArray(p.colors)) {
       const c = p.colors.filter((x) => typeof x === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(x.trim())).map((x) => x.trim()).slice(0, 10);
       if (c.length) out.colors = c;
@@ -8885,15 +9005,35 @@ CMD ["node", "dist/main.js"]
   .kpi .d { font-size: 12px; margin-top: 2px; }
   .kpi .d.up { color: #1a7f37; } .kpi .d.down { color: #cf222e; }
   .chart-btn.on, .chart-box button.on { background: #eef3fc; border-color: #2f6fdb; color: #1d4fa8; }
-  .ct-types, .ct-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .ct-types { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
   .ct-types button { font-size: 12px; padding: 2px 10px; border-radius: 12px; }
-  .ct-opts button { font-size: 12px; padding: 2px 8px; }
-  .ct-opts input { font-size: 12px; padding: 2px 6px; width: 200px; }
-  .ct-opts .sp, .ct-dlg-bar .sp { flex: 1; }
+  .ct-dlg-bar .sp { flex: 1; }
   .ct-edit { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
   .ct-edit input { flex: 1; min-width: 240px; font-size: 12px; padding: 3px 8px; }
   .ct-edit button { font-size: 12px; padding: 2px 10px; }
   .ct-note { font-size: 12px; color: var(--muted); width: 100%; }
+  .ct-types .sp { flex: 1; }
+  .ct-types .ico { font-size: 14px; width: 30px; height: 26px; padding: 0; border-radius: 6px; }
+  .chart-box.editing { outline: 2px solid #2f6fdb; outline-offset: 2px; }
+  .ct-panel { position: fixed; z-index: 40; width: 330px; max-height: calc(100vh - 40px); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.18); font-size: 12.5px; }
+  .ct-panel[hidden] { display: none; }
+  .ct-ph { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); cursor: move; user-select: none; background: #f6f8fa; border-radius: 10px 10px 0 0; }
+  .ct-ph .sub { color: var(--muted); }
+  .ct-ph .sp { flex: 1; }
+  .ct-ph button { font-size: 12px; padding: 1px 7px; }
+  .ct-pb { overflow: auto; padding: 4px 10px 10px; }
+  .ct-pb details { border-bottom: 1px solid #eef0f3; padding: 6px 0; }
+  .ct-pb summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  .ct-pb .grp { padding: 6px 0 2px; display: flex; flex-direction: column; gap: 6px; }
+  .ct-pb .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; color: var(--muted); }
+  .ct-pb .row > span { flex: 1; }
+  .ct-pb .row input[type=text], .ct-pb .row select, .ct-pb .row input[type=number] { width: 150px; font-size: 12px; padding: 2px 6px; }
+  .ct-pb .row input[type=range] { width: 120px; }
+  .ct-pb .row output { width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+  .ct-pb .row.chk { justify-content: flex-start; }
+  .ct-pb .row.chk span { color: var(--text); }
+  .ct-pb .lbl { color: var(--muted); margin-top: 4px; }
+  .ct-pb .ct-edit input { min-width: 0; }
   .ct-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 50; }
   .ct-dlg { background: #fff; border-radius: 10px; padding: 12px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
   .ct-dlg-bar { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
@@ -9419,17 +9559,12 @@ CMD ["node", "dist/main.js"]
   function chartToolbar(c) {
     const st = c.st;
     const types = c.cands.map((x) => `<button type="button" data-ct="${x.id}" class="${x.id === st.type ? 'on' : ''}" title="${esc(x.why)}">${esc(x.label)}</button>`).join('');
-    const isBar = ['bar', 'hbar', 'compare', 'diverging', 'stacked', 'stacked100', 'grouped'].includes(st.type);
-    const opt = st.type === 'kpi' ? '' :
-      `<button type="button" data-co="labels" class="${st.labels ? 'on' : ''}">Etiketler</button>` +
-      (isBar ? `<button type="button" data-co="horizontal" title="Yatay / dikey">⇄ Yön</button>` : '') +
-      (['bar', 'hbar', 'compare', 'pie'].includes(st.type) ? `<button type="button" data-co="sort" title="Sıralama">${{ none: 'Sıra: sorgu', desc: 'Sıra: ↓', asc: 'Sıra: ↑' }[st.sort]}</button>` : '') +
-      `<button type="button" data-co="legend" class="${st.legend ? 'on' : ''}">Lejant</button>` +
-      `<input type="text" data-co="title" placeholder="Başlık" value="${esc(st.title)}">` +
-      `<span class="sp"></span><button type="button" data-co="zoom">⤢ Büyüt</button><button type="button" data-co="png">PNG</button>`;
-    return `<div class="ct-types">${types}</div><div class="ct-opts">${opt}</div>` +
-      (st.type === 'kpi' ? '' : `<form class="ct-edit"><input type="text" placeholder="Yazarak düzenle: ör. çubuklara etiket ekle, başlık 'Takım performansı' olsun"><button type="submit">Uygula</button><span class="ct-note"></span></form>`);
+    const tools = st.type === 'kpi' ? '' :
+      `<span class="sp"></span><button type="button" class="ico" data-co="settings" title="Grafik ayarları">⚙</button>` +
+      `<button type="button" class="ico" data-co="zoom" title="Büyüt">⤢</button><button type="button" class="ico" data-co="png" title="PNG indir">⇩</button>`;
+    return `<div class="ct-types">${types}${tools}</div>`;
   }
+  /** Tür değişince araç çubuğu ve grafik baştan; ayar değişince yalnızca grafik güncellenir (canlı) */
   async function drawChart(box) {
     const c = box._c;
     box.querySelector('.ct-bar').innerHTML = chartToolbar(c);
@@ -9438,11 +9573,197 @@ CMD ["node", "dist/main.js"]
     if (c.st.type === 'kpi') { holder.innerHTML = kpiHtml(QaCharts.kpiItems(c.p)); return; }
     holder.innerHTML = '<div class="ec"></div>';
     const ec = await loadECharts();
-    const option = QaCharts.buildOption(c.p, c.st.type, c.st, { themed: !!themeName() });
-    c.option = option;
     c.chart = ec.init(holder.firstChild, themeName(), { renderer: 'canvas' });
-    c.chart.setOption(option);
     new ResizeObserver(() => c.chart && c.chart.resize()).observe(holder.firstChild);
+    updateChart(box);
+    if (panel && panel._box === box) fillPanel(box);
+  }
+  function updateChart(box) {
+    const c = box._c;
+    if (!c.chart) return;
+    const st = { ...c.st, colors: c.st.palette === 'tema' ? [] : c.st.colors };
+    c.option = QaCharts.buildOption(c.p, c.st.type, st, { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan') });
+    c.chart.getDom().style.height = (c.st.height || 340) + 'px';
+    c.chart.resize();
+    c.chart.setOption(c.option, true);
+    if (c.zoomChart) c.zoomChart.setOption(c.option, true);
+  }
+
+  // ---------- grafik ayarları paneli (taşınabilir, canlı) ----------
+  let panel;
+  const SETTINGS = [
+    { g: 'Yazarak düzenle', open: true, items: [{ k: '_nl' }] },
+    { g: 'Başlık', items: [
+      { k: 'title', l: 'Başlık', t: 'text' }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
+      { k: 'titleAlign', l: 'Hizalama', t: 'select', o: [['left', 'Sol'], ['center', 'Orta'], ['right', 'Sağ']] } ] },
+    { g: 'Veri', items: [
+      { k: 'sort', l: 'Sıralama', t: 'select', o: [['none', 'Sorgu sırası'], ['desc', 'Büyükten küçüğe'], ['asc', 'Küçükten büyüğe']] },
+      { k: 'maxItems', l: 'En fazla kalem', t: 'number', min: 0, max: 100, hint: '0 = tümü' },
+      { k: 'horizontal', l: 'Çubuk yönü', t: 'select', o: [['', 'Otomatik'], ['false', 'Dikey'], ['true', 'Yatay']] } ] },
+    { g: 'Etiketler ve lejant', items: [
+      { k: 'labels', l: 'Veri etiketleri', t: 'check' },
+      { k: 'labelPos', l: 'Etiket konumu', t: 'select', o: [['auto', 'Otomatik'], ['inside', 'Çubuğun içinde'], ['outside', 'Dışında']] },
+      { k: 'legend', l: 'Lejant', t: 'check' },
+      { k: 'legendPos', l: 'Lejant konumu', t: 'select', o: [['top', 'Üstte'], ['bottom', 'Altta'], ['right', 'Sağda']] } ] },
+    { g: 'Eksenler', items: [
+      { k: 'xName', l: 'X ekseni adı', t: 'text' }, { k: 'yName', l: 'Y ekseni adı', t: 'text' },
+      { k: 'rotate', l: 'Etiket açısı', t: 'select', o: [['auto', 'Otomatik'], ['0', '0°'], ['30', '30°'], ['45', '45°'], ['90', '90°']] },
+      { k: 'gridLines', l: 'Izgara çizgileri', t: 'check' },
+      { k: 'zeroBase', l: 'Eksen 0\'dan başlasın (çizgi, dağılım)', t: 'check' },
+      { k: 'logScale', l: 'Logaritmik eksen', t: 'check' } ] },
+    { g: 'Sayı biçimi', items: [
+      { k: 'decimals', l: 'Ondalık', t: 'select', o: [['auto', 'Otomatik'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']] },
+      { k: 'abbreviate', l: 'Kısalt (B, Mn, Mr)', t: 'check' },
+      { k: 'prefix', l: 'Önek', t: 'text', max: 8 }, { k: 'suffix', l: 'Sonek', t: 'text', max: 8 } ] },
+    { g: 'Renkler', items: [
+      { k: 'palette', l: 'Palet', t: 'select', o: () => [['varsayilan', 'Varsayılan'], ...(themeName() ? [['tema', 'Kurum teması']] : []), ['pastel', 'Pastel'], ['kontrast', 'Yüksek kontrast'], ['gri', 'Gri tonları'], ['tek', 'Tek renk']] },
+      { k: 'singleColor', l: 'Tek renk', t: 'color' },
+      { k: '_series' } ] },
+    { g: 'Çizgi ve çubuk', items: [
+      { k: 'smooth', l: 'Yumuşak çizgi', t: 'check' }, { k: 'area', l: 'Alan dolgusu', t: 'check' },
+      { k: 'showSymbols', l: 'Noktaları göster', t: 'check' },
+      { k: 'barWidth', l: 'Çubuk genişliği', t: 'range', min: 8, max: 80 } ] },
+    { g: 'Boyut', items: [{ k: 'height', l: 'Yükseklik (px)', t: 'range', min: 200, max: 800, step: 20 }] },
+  ];
+  function fieldHtml(it, st, c) {
+    if (it.k === '_nl') return `<form class="ct-edit"><input type="text" placeholder="ör. çubuklara etiket ekle, başlık 'Takım performansı' olsun"><button type="submit">Uygula</button><span class="ct-note"></span></form>`;
+    if (it.k === '_series') {
+      const names = ((c.option && c.option.series) || []).flatMap((x) => (x.type === 'pie' ? (x.data || []).map((d) => d.name) : [x.name])).filter(Boolean).slice(0, 12);
+      if (!names.length || c.st.type === 'pie' || c.st.type === 'heatmap') return '';
+      // seçici, serinin o anki rengiyle açılır (palet / tema / tek renk)
+      const pal = (c.option && c.option.color) || (chartCfg && chartCfg.theme && chartCfg.theme.color) || ['#2f6fdb', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#9c755f'];
+      const hex = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '#2f6fdb');
+      return '<div class="lbl">Seri renkleri</div>' + names.map((n, i) => `<label class="row"><span>${esc(n)}</span><input type="color" data-sc="${esc(n)}" value="${hex((st.seriesColors || {})[n] || pal[i % pal.length])}"></label>`).join('');
+    }
+    const v = st[it.k];
+    if (it.t === 'check') return `<label class="row chk"><input type="checkbox" data-k="${it.k}" ${v ? 'checked' : ''}><span>${esc(it.l)}</span></label>`;
+    if (it.t === 'select') {
+      const opts = typeof it.o === 'function' ? it.o() : it.o;
+      const cur = v === null || v === undefined ? '' : String(v);
+      return `<label class="row"><span>${esc(it.l)}</span><select data-k="${it.k}">${opts.map(([a, b]) => `<option value="${a}"${a === cur ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
+    }
+    if (it.t === 'range') return `<label class="row"><span>${esc(it.l)}</span><input type="range" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step || 1}" value="${v}"><output>${v}</output></label>`;
+    if (it.t === 'number') return `<label class="row"><span>${esc(it.l)}</span><input type="number" data-k="${it.k}" min="${it.min}" max="${it.max}" value="${v}" title="${esc(it.hint || '')}"></label>`;
+    if (it.t === 'color') return `<label class="row"><span>${esc(it.l)}</span><input type="color" data-k="${it.k}" value="${v}"></label>`;
+    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" ${it.max ? `maxlength="${it.max}"` : ''}></label>`;
+  }
+  function ensurePanel() {
+    if (panel) return panel;
+    panel = document.createElement('div');
+    panel.className = 'ct-panel';
+    panel.innerHTML = '<div class="ct-ph"><b>Grafik ayarları</b><span class="sub"></span><span class="sp"></span><button type="button" data-p="reset" title="Varsayılana dön">↺</button><button type="button" data-p="close" title="Kapat">✕</button></div><div class="ct-pb"></div>';
+    document.body.appendChild(panel);
+    const pos = JSON.parse(localStorage.getItem('qa.chartPanelPos') || 'null');
+    panel.style.left = (pos ? Math.min(pos.x, window.innerWidth - 120) : window.innerWidth - 380) + 'px';
+    panel.style.top = (pos ? Math.min(pos.y, window.innerHeight - 60) : 90) + 'px';
+    // sürükleyerek taşıma (başlık çubuğundan)
+    const head = panel.querySelector('.ct-ph');
+    head.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('button')) return;
+      const sx = ev.clientX - panel.offsetLeft, sy = ev.clientY - panel.offsetTop;
+      head.setPointerCapture(ev.pointerId);
+      const move = (e) => {
+        panel.style.left = Math.max(0, Math.min(window.innerWidth - 80, e.clientX - sx)) + 'px';
+        panel.style.top = Math.max(0, Math.min(window.innerHeight - 40, e.clientY - sy)) + 'px';
+      };
+      const up = () => {
+        fitPanel();
+        head.removeEventListener('pointermove', move);
+        localStorage.setItem('qa.chartPanelPos', JSON.stringify({ x: panel.offsetLeft, y: panel.offsetTop }));
+      };
+      head.addEventListener('pointermove', move);
+      head.addEventListener('pointerup', up, { once: true });
+    });
+    panel.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-p]');
+      if (!b) return;
+      if (b.dataset.p === 'close') closePanel();
+      if (b.dataset.p === 'reset' && panel._box) {
+        const c = panel._box._c;
+        c.st = { ...QaCharts.defaultState(), type: c.st.type };
+        updateChart(panel._box);
+        fillPanel(panel._box);
+      }
+    });
+    // canlı: her değişiklik yanıttaki grafiğe hemen uygulanır
+    panel.addEventListener('input', (ev) => {
+      const box = panel._box;
+      if (!box) return;
+      const c = box._c;
+      const el = ev.target;
+      if (el.dataset.sc) { c.st.seriesColors = { ...(c.st.seriesColors || {}), [el.dataset.sc]: el.value }; return updateChart(box); }
+      const k = el.dataset.k;
+      if (!k) return;
+      let v = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.type === 'range' || el.type === 'number') v = Number(v) || 0;
+      if (k === 'horizontal') v = v === '' ? null : v === 'true';
+      if (k === 'decimals') v = v === 'auto' ? 'auto' : Number(v);
+      if (k === 'singleColor') c.st.palette = 'tek';
+      c.st[k] = v;
+      if (el.nextElementSibling && el.nextElementSibling.tagName === 'OUTPUT') el.nextElementSibling.textContent = v;
+      updateChart(box);
+      if (k === 'singleColor') panel.querySelector('[data-k=palette]').value = 'tek';
+      if (k === 'palette' || k === 'singleColor') fillPanel(box); // seri renk seçicileri yeni paletle
+    });
+    panel.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const box = panel._box;
+      if (!box) return;
+      const c = box._c;
+      const input = panel.querySelector('.ct-edit input');
+      const note = panel.querySelector('.ct-note');
+      const request = input.value.trim();
+      if (!request) return;
+      note.textContent = 'düzenleniyor…';
+      try {
+        const series = ((c.option && c.option.series) || []).map((x) => x.name).filter(Boolean);
+        const r = await fetch('chart/edit', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ request, chart: { type: c.st.type, types: c.cands.map((x) => ({ id: x.id, label: x.label })), state: c.st, series, columns: c.columns } }) }).then((x) => x.json());
+        if (!r.ok) throw new Error(r.error?.message || 'hata');
+        const patch = r.patch || {};
+        const typeChanged = patch.type && patch.type !== c.st.type;
+        Object.assign(c.st, patch);
+        if (typeChanged) { localStorage.setItem('qa.chartType', patch.type); await drawChart(box); } else { updateChart(box); fillPanel(box); }
+        panel.querySelector('.ct-edit input').value = request;
+        panel.querySelector('.ct-note').textContent = r.note || (Object.keys(patch).length ? 'Uygulandı.' : 'Değişiklik yok.');
+      } catch (e) {
+        note.textContent = 'Düzenlenemedi: ' + e.message;
+      }
+    });
+    return panel;
+  }
+  /** Panel ekrana sığsın: konuma göre en fazla yükseklik */
+  function fitPanel() {
+    const top = Math.max(0, Math.min(panel.offsetTop, window.innerHeight - 120));
+    panel.style.top = top + 'px';
+    panel.style.maxHeight = window.innerHeight - top - 12 + 'px';
+  }
+  function fillPanel(box) {
+    const c = box._c;
+    const open = new Set([...panel.querySelectorAll('details[open]')].map((d) => d.dataset.g));
+    const first = !panel.querySelector('details');
+    panel.querySelector('.sub').textContent = (c.cands.find((x) => x.id === c.st.type) || {}).label || '';
+    panel.querySelector('.ct-pb').innerHTML = SETTINGS.map((g) => {
+      const body = g.items.map((it) => fieldHtml(it, c.st, c)).join('');
+      if (!body) return '';
+      const isOpen = first ? g.open : open.has(g.g);
+      return `<details data-g="${esc(g.g)}"${isOpen ? ' open' : ''}><summary>${esc(g.g)}</summary><div class="grp">${body}</div></details>`;
+    }).join('');
+  }
+  function openPanel(box) {
+    ensurePanel();
+    document.querySelectorAll('.chart-box.editing').forEach((x) => x.classList.remove('editing'));
+    box.classList.add('editing');
+    panel._box = box;
+    panel.hidden = false;
+    fillPanel(box);
+    fitPanel();
+  }
+  function closePanel() {
+    if (!panel) return;
+    panel.hidden = true;
+    if (panel._box) panel._box.classList.remove('editing');
+    panel._box = null;
   }
   function openZoom(c) {
     const ov = document.createElement('div');
@@ -9459,6 +9780,7 @@ CMD ["node", "dist/main.js"]
     frame.style.height = Math.min(620, window.innerHeight - 200) + 'px';
     const chart = echarts.init(el, themeName(), { renderer: 'canvas' });
     chart.setOption(c.option);
+    c.zoomChart = chart;
     const sync = () => { w.value = Math.round(frame.clientWidth); h.value = Math.round(frame.clientHeight); chart.resize(); };
     const ro = new ResizeObserver(sync); ro.observe(frame);
     const set = () => { frame.style.width = (+w.value || 800) + 'px'; frame.style.height = (+h.value || 500) + 'px'; };
@@ -9466,7 +9788,7 @@ CMD ["node", "dist/main.js"]
     ov.addEventListener('click', (ev) => {
       const z = ev.target.dataset && ev.target.dataset.z;
       if (z === 'png') savePng(chart, c.st.title);
-      if (z === 'close' || ev.target === ov) { ro.disconnect(); chart.dispose(); ov.remove(); }
+      if (z === 'close' || ev.target === ov) { ro.disconnect(); c.zoomChart = null; chart.dispose(); ov.remove(); }
     });
   }
   function savePng(chart, title) {
@@ -9505,44 +9827,9 @@ CMD ["node", "dist/main.js"]
     const o = ev.target.closest('button[data-co]');
     if (!o) return;
     const k = o.dataset.co;
-    if (k === 'labels' || k === 'legend') c.st[k] = !c.st[k];
-    if (k === 'horizontal') c.st.horizontal = !(c.option && c.option.yAxis && c.option.yAxis.type === 'category');
-    if (k === 'sort') c.st.sort = { none: 'desc', desc: 'asc', asc: 'none' }[c.st.sort];
+    if (k === 'settings') return panel && !panel.hidden && panel._box === box ? closePanel() : openPanel(box);
     if (k === 'zoom') return openZoom(c);
     if (k === 'png') return c.chart && savePng(c.chart, c.st.title);
-    await drawChart(box);
-  });
-  $('messages').addEventListener('change', async (ev) => {
-    const i = ev.target.closest('.chart-box input[data-co=title]');
-    if (!i) return;
-    const box = i.closest('.chart-box');
-    box._c.st.title = i.value.trim();
-    await drawChart(box);
-  });
-  $('messages').addEventListener('submit', async (ev) => {
-    const f = ev.target.closest('.chart-box .ct-edit');
-    if (!f) return;
-    ev.preventDefault();
-    const box = f.closest('.chart-box');
-    const c = box._c;
-    const input = f.querySelector('input');
-    const note = f.querySelector('.ct-note');
-    const request = input.value.trim();
-    if (!request) return;
-    note.textContent = 'düzenleniyor…';
-    try {
-      const series = (c.option && c.option.series || []).map((s) => s.name).filter(Boolean);
-      const r = await fetch('chart/edit', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ request, chart: { type: c.st.type, types: c.cands.map((x) => ({ id: x.id, label: x.label })), state: c.st, series, columns: c.columns } }) }).then((x) => x.json());
-      if (!r.ok) throw new Error(r.error?.message || 'hata');
-      Object.assign(c.st, r.patch || {});
-      if (r.patch && r.patch.type) localStorage.setItem('qa.chartType', r.patch.type);
-      await drawChart(box);
-      const n2 = box.querySelector('.ct-note');
-      n2.textContent = r.note || (Object.keys(r.patch || {}).length ? 'Uygulandı.' : 'Değişiklik yok.');
-    } catch (e) {
-      note.textContent = 'Düzenlenemedi: ' + e.message;
-    }
   });
 
   function renderBot(bot, d, question, total) {
@@ -10147,8 +10434,19 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
-- **Ayarlar:** Etiketler, yön, sıralama, lejant, başlık. Seçilen tür tarayıcıda hatırlanır.
-- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket, lejant, yön, sıralama, eksen adları ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
+- **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
+  - Yazarak düzenle
+  - Başlık: başlık, alt başlık, hizalama
+  - Veri: sıralama, en fazla kalem, çubuk yönü
+  - Etiketler ve lejant: göster/gizle, konum
+  - Eksenler: eksen adları, etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Sayı biçimi: ondalık, B/Mn/Mr kısaltması, önek/sonek
+  - Renkler: palet (varsayılan, kurum teması, pastel, yüksek kontrast, gri, tek renk) ve seri renkleri
+  - Çizgi ve çubuk: yumuşak çizgi, alan, noktalar, çubuk genişliği
+  - Boyut: yükseklik
+
+  ↺ düğmesi ayarları varsayılana döndürür. Seçilen grafik türü tarayıcıda hatırlanır.
+- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket ve konumu, lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
 - **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
 - **Büyüt:** Grafik büyük pencerede açılır. Boyut köşeden sürükleyerek ya da genişlik/yükseklik yazarak ayarlanır. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
@@ -20514,6 +20812,23 @@ describe('grafik: yazarak düzenleme yaması (izinli alanlar)', () => {
     expect(C.sanitizePatch({ type: 'radar' }, ['bar'])).toEqual({});
   });
 });
+
+describe('grafik: görünüm ayarları', () => {
+  const r = res(['Takım'], [SUM('A'), SUM('B')], teams.map((t, i) => ({ Takım: t, A: 1500 * (i + 1), B: 900 * (i + 1) })));
+  const p = C.profile(r);
+  it('lejant altta, kısaltma ve sonek, ilk N kalem, seri rengi, log eksen', () => {
+    const o = C.buildOption(p, 'bar', { ...C.defaultState(), legendPos: 'bottom', abbreviate: true, suffix: ' ₺', maxItems: 3, seriesColors: { A: '#123456' }, logScale: true });
+    expect(o.legend.bottom).toBe(0);
+    expect(o.xAxis.data).toHaveLength(3);
+    expect(o.yAxis[0].axisLabel.formatter(2500)).toBe('2,5 B ₺');
+    expect(o.series[0].itemStyle.color).toBe('#123456');
+    expect(o.yAxis[0].type).toBe('log');
+  });
+  it('yazarak düzenleme yeni alanları da kabul eder', () => {
+    expect(C.sanitizePatch({ legendPos: 'bottom', abbreviate: 'on', decimals: '2', suffix: ' saat', maxItems: 5, palette: 'pastel', smooth: 'on' }, [])).toEqual({ legendPos: 'bottom', abbreviate: true, decimals: 2, suffix: 'saat', maxItems: 5, palette: 'pastel', smooth: true });
+  });
+});
+
 
 <<<<<<<<<< BUNDLE END: test/charts.spec.ts >>>>>>>>>>
 
