@@ -63,6 +63,7 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 - "Eşleşen değerler: "nolmit" → Takim = Nolimit; …": kullanıcının yazdığı terimin Qlik'teki GERÇEK değeri ve alanı.
 - "Asistan: …" veya "Asistan (soru soruyor): … Seçenekler: …": asistanın cevabı veya sorusu.
 - "Veri (… satır):" ve altında "| kolon | … |" tablosu: o turda kullanıcıya gösterilen sonuç (ilk satırlar).
+- "Asistanın anladığı ("Şöyle anladım"): …": cevaplanan soruyu asistanın nasıl anladığı (cevabın neye göre hesaplandığı).
 - "Asistan: (cevap verilmedi: kullanıcı bu soruyu … DURDURDU)" ve "Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": …": kullanıcı cevabı beklemeden süreci durdurdu. Genelde asistanın soruyu yanlış anladığını görmüştür.
 
 ## KURALLAR
@@ -89,6 +90,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    "Şöyle anladım" satırları asistanın yanlış anlayabileceği yeri gösterir; düzeltme o yeri hedefliyorsa soruyu kullanıcının kastettiği biçimde, açık yaz (ör. "mobil kanal filtresi yalnızca 1. çeyrek için" ya da "tüm kanallarda").
    Durdurulan sorunun cevabı yoktur: ondan değer, sayı ya da tablo aktarma. YENİ MESAJ bambaşka, tek başına anlaşılır bir soruysa durdurulan turu yok say ve mesajı aynen döndür (followUp = false).
    Önceki: "#3 Kullanıcı: 2026 Ç1'de mobilde işlem sayısı Ç2'den fazla olan takımlar" (DURDURDU) · Yeni: "hayır tüm kanallarda" → "2026 1. çeyrekte tüm kanallarda işlem sayısı 2. çeyrekten fazla olan takımlar"
+9b) Cevap sonrası düzeltme: Son tur CEVAPLANDI ve YENİ MESAJ o cevaba itiraz ya da düzeltme ise ("hayır, 2025 değil 2026", "kritik değil yüksek olanlar", "takım bazında olmalıydı", "yanlış anladın, …"), kural 9 gibi davran: önceki soruyu düzeltmeyle birleştirip TAM soruyu yaz, düzeltilen kısmı değiştir, geri kalanı koru, followUp = true. "Asistanın anladığı" satırları neyin yanlış anlaşıldığını gösterir.
+   Asistan "Şöyle anladım … doğru mu?" diye sorduysa ve YENİ MESAJ bir düzeltmeyse, asistanın anladığını düzeltmeyle birleştirip TAM soruyu yaz.
 10) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
 ````
 
