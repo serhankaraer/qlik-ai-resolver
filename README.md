@@ -516,7 +516,9 @@ POST /ask
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+
+Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `understood` olayı `natural` ve `technical` alanlarını taşır. v2'de önce ayrıştırma görünür, plan hazır olunca teknik dil plan satırlarıyla güncellenir. v1'de kutu, plan çıktıktan sonra ve sorgudan önce gelir. Plandaki boş bloklar (`""`, `0`, `[]`) kutuda gösterilmez.
 
 "Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
 
