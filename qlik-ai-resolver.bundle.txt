@@ -159,7 +159,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "defaultRows": 100,
     "maxRows": 1000,
     "suppressZero": true,
-    "suppressMissing": true
+    "suppressMissing": true,
+    "zeroRows": { "enabled": true, "maxRows": 200, "maxCombinations": 100000 }
   },
   "llm": {
     "url": "",
@@ -470,7 +471,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 ## ÖZEL DURUMLAR
 - rows boş veya tüm ölçüler null: tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
 - 0 geçerli bir değerdir, null ile karıştırma: 0 olan ölçüyü "–" yazma, satırı atlama. Boyutsuz sonuçta ölçü 0 ise cevabı sayıyla ver ("2026'da Nolimit takımının kritik olay sayısı 0.") ve filtre değerlerini say.
-- Gruplu sonuçlarda tüm ölçüleri 0 olan satırlar sorguda gösterilmez. Kullanıcı "en az", "en düşük", "hiç olmayan" gibi bir şey sorduysa notta belirt: "> Değeri 0 olan kayıtlar listede yer almaz."
+- Gruplu sonuçlarda tüm ölçüleri 0 olan satırlar tabloya gelmez; zeroRowCount bu satırların sayısıdır. Bunlar için not yazma, listelemeye çalışma (not ve liste otomatik eklenir). "En az / en düşük" cevabını yalnızca gelen satırlardan ver.
 - ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
 - mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
 
@@ -8571,6 +8572,15 @@ CMD ["node", "dist/main.js"]
     return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
+  /** Gruplu sonuçta tüm ölçüleri 0 olduğu için ana tabloda gösterilmeyen kayıtlar (açılır bölüm) */
+  function zeroRowsHtml(z) {
+    if (!z || !(z.count > 0) || !z.columns) return '';
+    const head = z.columns.map((c) => `<th>${esc(c)}</th>`).join('');
+    const body = (z.rows || []).map((r) => '<tr>' + r.map((v) => `<td>${esc(v ?? '(boş)')}</td>`).join('') + '</tr>').join('');
+    const more = z.truncated ? `<div class="muted">İlk ${(z.rows || []).length} kayıt gösteriliyor (toplam ${z.count}).</div>` : '';
+    return `<details><summary>Değeri 0 olan kayıtlar (${z.count})</summary><div class="tbl"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}</details>`;
+  }
+
   // ---------- debug paneli ----------
   const runs = [];
   function newRun(title) {
@@ -8912,6 +8922,7 @@ CMD ["node", "dist/main.js"]
       const exprs = [stepTxt, ...(d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`)].filter(Boolean).join('\n\n');
       html += `<div class="meta"><span>Toplam ${fmtMs(total)}</span>${llmMs != null ? `<span>LLM ${fmtMs(llmMs)}</span>` : ''}` +
         `${d.trace?.timings?.queryMs != null ? `<span>Qlik ${fmtMs(d.trace.timings.queryMs)}</span>` : ''}` +
+        zeroRowsHtml(d.result?.zeroRows) +
         (exprs ? `<details><summary>Kullanılan ifadeler ve plan</summary><pre>${esc(exprs)}\n\n${esc(pretty(d.plan))}</pre></details>` : '') + '</div>';
     } else if (d.status === 'clarify') {
       // liste kutuda gösteriliyorsa soru metninin kısa hali (prompt) yazılır
@@ -9548,7 +9559,7 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 ### Sıfır değerli satırlar
 
 - **Boyutsuz sorgu** (KPI, dönem veya ölçü kıyası): sıfır bastırılmaz. Sonuç 0 ise tek satır 0 olarak döner ve "0" cevabı verilir.
-- **Gruplu sorgu:** `query.suppressZero` (varsayılan `true`) geçerlidir. Tüm ölçüleri 0 olan satırlar gösterilmez. Özetleyici "en az / hiç olmayan" sorularında bunu notta belirtir.
+- **Gruplu sorgu:** `query.suppressZero` (varsayılan `true`) geçerlidir. Tüm ölçüleri 0 olan satırlar ana tabloda gösterilmez. `query.zeroRows` açıksa (varsayılan) bu satırlar ayrı bir sorguyla bulunur. Sorgu aynı boyutları ve `If(RangeMax(Fabs(ölçüler)) = 0, 1, 0)` ölçüsünü kullanır. Sonuç `result.zeroRows` içinde döner: `count`, `columns`, `rows` (en çok `maxRows`, varsayılan 200) ve `truncated`. Cevabın sonuna kod şu notu ekler: "Değeri 0 olan N kayıt tabloda gösterilmedi". Chat ekranında liste "Değeri 0 olan kayıtlar (N)" başlıklı açılır bölümde görünür. Özetleyiciye yalnızca `zeroRowCount` gider. Null ölçüler 0 sayılmaz. Bu ek sorgu üç durumda çalışmaz: zaman kırılımlı (ifadeli veya tarih) boyutlarda, boyut kombinasyonu `maxCombinations` (100.000) üstündeyse ve gizli yardımcı ölçülü (ölçüsüz) sorgularda. Atlanma nedeni `zeroRows.skipped` alanında görünür.
 - **Adım sorguları ve yardımcı ölçü:** sıfır bastırma her zaman açıktır, çünkü filtre bu şekilde uygulanır.
 - `query.suppressMissing` boş (null) boyut değerli satırları da gizler.
 
@@ -10620,7 +10631,14 @@ export interface AppConfig {
   compiler: CompilerOptions;
   /** Çok adımlı planların sınırları ve karmaşıklık puanı */
   steps: StepLimits;
-  query: { defaultRows: number; maxRows: number; suppressZero: boolean; suppressMissing: boolean };
+  query: {
+    defaultRows: number;
+    maxRows: number;
+    suppressZero: boolean;
+    suppressMissing: boolean;
+    /** Gruplu sorguda tüm ölçüleri 0 olan satırlar ana tabloda gizlenir; ayrı sorguyla sayılıp listelenir */
+    zeroRows?: { enabled: boolean; maxRows: number; maxCombinations: number };
+  };
   llm: {
     url: string;
     headers: Record<string, string>;
@@ -16242,6 +16260,11 @@ export class MockGateway implements QlikGateway {
       const vals = (a.values[d.field] ?? ['(boş)']).slice(0, 10);
       combos = combos.flatMap((c) => vals.map((v) => [...c, v]));
     }
+    // sıfır satır sorgusu (__sifir): sabit bir alt küme "0 olan" sayılır (sadece test/demo)
+    if (req.measures.length === 1 && req.measures[0].label === '__sifir') {
+      const z = combos.filter((c) => c.length && hashNum(c.join('|') + '0') % 5 === 0).map((c) => [...c, 1]);
+      return { columns: [], rows: z.slice(0, req.maxRows), formatted: [], totalRows: z.length, truncated: z.length > req.maxRows };
+    }
     let rows: Array<Array<string | number | null>> = combos.map((c) => [
       ...c,
       ...req.measures.map((m) => hashNum(c.join('|') + m.expression)),
@@ -16420,6 +16443,7 @@ import { QlikContext } from '../qlik/qlik-gateway';
 import { MatchService, parseFieldOption, TermInput } from './match.service';
 import { normalize } from '../core/text/normalize';
 import { naturalLines, planNaturalLines, technicalLines } from '../core/structure/explain';
+import { parsePlan } from '../core/compiler/plan-parser';
 import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
@@ -16628,11 +16652,12 @@ export class AssistantService {
 
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
-    const { setExpression, periods, steps, ...rest } = res;
+    const { setExpression, periods, steps, zeroRows, ...rest } = res;
     void setExpression;
     void periods;
     return {
       ...rest,
+      ...(zeroRows?.count ? { zeroRowCount: zeroRows.count } : {}),
       ...(steps ? { steps: (steps.items ?? []).map((x: Json) => ({ id: x.id, field: x.field, valueCount: x.valueCount })) } : {}),
       measures: (res.measures ?? []).map(({ expression, ...m }: Json) => (void expression, m)) };
   }
@@ -16764,12 +16789,24 @@ export class AssistantService {
       // "Şöyle anladım" iki görünüm: iş dili (natural) ve teknik (technical)
       if ((status === 'answered' || status === 'clarify' || status === 'rejected') && (body.plan || (Array.isArray(body.understood) && body.understood.length))) {
         const und = Array.isArray(body.understood) ? (body.understood as string[]) : [];
-        const natural = und.length ? naturalLines(und) : planNaturalLines(body.plan as Json, labelOf);
+        // boş bloklar ("" / 0 / []) yok sayılsın diye plan, derleyicinin okuduğu biçime çevrilir
+        let viewPlan = body.plan as Json;
+        try {
+          if (viewPlan) viewPlan = parsePlan(viewPlan) as unknown as Json;
+        } catch {
+          /* ham plan kullanılır */
+        }
+        const natural = und.length ? naturalLines(und) : planNaturalLines(viewPlan, labelOf);
         if (natural.length) {
           const route = (trace.route as Json | undefined)?.pipeline ?? (und.length ? 'v2' : 'v1');
           const res = (body.result ?? {}) as Json;
-          body = { ...body, explain: { natural, technical: technicalLines({ pipeline: String(route), understood: und, plan: body.plan as Json, measures: res.measures, steps: res.steps?.items }) } };
+          body = { ...body, explain: { natural, technical: technicalLines({ pipeline: String(route), understood: und, plan: viewPlan, measures: res.measures, steps: res.steps?.items }) } };
         }
+      }
+      // gruplu sonuçta 0 olan satırlar tabloda gösterilmez; cevapta kodla belirtilir (liste ayrı bölümde)
+      const zr = (body.result as Json | undefined)?.zeroRows as Json | undefined;
+      if (status === 'answered' && zr && zr.count > 0 && typeof body.answer === 'string' && body.answer) {
+        body = { ...body, answer: `${body.answer}\n\n> Değeri 0 olan ${zr.count} kayıt tabloda gösterilmedi. Listesi "Değeri 0 olan kayıtlar" bölümünde.` };
       }
       remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
       return {
@@ -16884,6 +16921,7 @@ export class AssistantService {
           warnings: result.warnings,
           ...(result.verdict ? { verdict: result.verdict } : {}),
           ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
+          ...(result.zeroRows ? { zeroRows: result.zeroRows } : {}),
           ...(result.steps ? { steps: result.steps } : {}),
           measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
           ...(result.mock ? { mock: true } : {}),
@@ -17284,6 +17322,7 @@ export class AssistantService {
             warnings: result.warnings,
             ...(result.verdict ? { verdict: result.verdict } : {}),
             ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
+            ...(result.zeroRows ? { zeroRows: result.zeroRows } : {}),
             ...(result.steps ? { steps: result.steps } : {}),
             measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
             ...(result.mock ? { mock: true } : {}),
@@ -18395,6 +18434,47 @@ export class QueryService {
     }
   }
 
+  /**
+   * Gruplu sorguda tüm ölçüleri 0 olan satırlar (sıfır bastırma ile ana tablodan düşenler).
+   * Ayrı bir hiperküp: aynı boyutlar + If(RangeMax(Fabs(ölçüler))=0, 1, 0); sıfır bastırmayla yalnızca 0 satırlar kalır.
+   * null ölçüler 0 sayılmaz. Zaman kırılımlı (ifadeli/tarih) boyutlarda ve kombinasyon sayısı sınırı aşınca çalışmaz.
+   */
+  private async zeroRows(ctx: QlikContext, appId: string, compiled: CompiledPlan, main: HyperCubeRequest, timed: boolean): Promise<Record<string, unknown> | undefined> {
+    const zc = this.cfg.query.zeroRows;
+    if (!zc?.enabled || !compiled.dimensions.length || !compiled.measures.length) return undefined;
+    if (compiled.measures.some((m) => m.hidden) || !main.suppressZero) return undefined;
+    if (compiled.dimensions.some((d) => d.expression)) return { skipped: 'time_dimension' };
+    const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
+    const card = new Map(md.fields.map((f) => [f.name, f]));
+    if (compiled.dimensions.some((d) => card.get(d.field)?.role === 'date')) return { skipped: 'time_dimension' };
+    const combos = compiled.dimensions.reduce((n, d) => n * Math.max(1, card.get(d.field)?.cardinality ?? 1), 1);
+    if (combos > zc.maxCombinations) return { skipped: 'too_many_combinations', combinations: combos };
+    const expr = `If(RangeMax(${compiled.measures.map((m) => `Fabs(${m.expression})`).join(', ')}) = 0, 1, 0)`;
+    const req: HyperCubeRequest = {
+      dimensions: main.dimensions.map((d) => ({ ...d, sortAscending: true })),
+      measures: [{ expression: expr, label: '__sifir', sort: null }],
+      interColumnSortOrder: [...main.dimensions.map((_, i) => i), main.dimensions.length],
+      maxRows: zc.maxRows,
+      suppressZero: true,
+      suppressMissing: main.suppressMissing,
+    };
+    try {
+      const t0 = Date.now();
+      const run = this.qlik.runHyperCube(ctx, appId, req);
+      const res = timed ? await this.withTimeout(run, 'Sıfır satır sorgusu') : await run;
+      const nd = main.dimensions.length;
+      return {
+        count: res.totalRows,
+        columns: main.dimensions.map((d) => d.label),
+        rows: res.rows.slice(0, zc.maxRows).map((r) => r.slice(0, nd)),
+        truncated: res.totalRows > Math.min(res.rows.length, zc.maxRows),
+        ms: Date.now() - t0,
+      };
+    } catch (e) {
+      return { skipped: 'error', error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   /** Engine çağrısını süre sınırıyla çalıştırır; aşılırsa NOT_SUPPORTED_YET/ENGINE_TIMEOUT */
   private withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
     const ms = this.cfg.steps.engineTimeoutMs;
@@ -18538,9 +18618,11 @@ export class QueryService {
         : undefined;
 
     const verdict = computeVerdict(compiled, columns, rows);
+    const zeroRows = await this.zeroRows(ctx, appId, compiled, req, steps ? true : false);
     return {
       ...base,
       ...(verdict ? { verdict } : {}),
+      ...(zeroRows ? { zeroRows } : {}),
       columns,
       rows,
       rowCount: rows.length,
@@ -19228,6 +19310,27 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     expect(llm.calls[1].messages[1].content).toContain('MATCH: [{"term":"nolmit"');
     expect(llm.calls[2].messages[1].content).toContain('SONUÇ: {"ok":true');
     expect(llm.calls[2].messages[1].content).not.toContain('setExpression');
+    await app.close();
+  });
+
+  it('gruplu sonuç: 0 olan satırlar ayrı listelenir, cevaba kodla not eklenir, özetleyiciye sadece sayı gider', async () => {
+    const llm = new FakeLlm({
+      splitter: [SPLIT],
+      planner: [{ action: 'run', question: '', options: [], plan: { ...blankPlan, queryType: ['grouped'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], dimensions: [{ field: 'Takım', timeGrain: '' }], time: { ...T0, type: 'year', year: 2026 } } }],
+      summarizer: ['Takımlara göre olay sayıları.'],
+    });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'takım bazında 2026 olay sayısı' }).expect(200);
+    expect(r.body.status).toBe('answered');
+    const z = r.body.result.zeroRows;
+    expect(z.count).toBeGreaterThan(0);
+    expect(z.columns).toEqual(['Takım']);
+    expect(r.body.answer).toContain(`Değeri 0 olan ${z.count} kayıt tabloda gösterilmedi`);
+    expect(llm.calls[2].messages[1].content).toContain(`"zeroRowCount":${z.count}`);
+    expect(llm.calls[2].messages[1].content).not.toContain('zeroRows');
+    // boş plan blokları (compare/ratio/nested/check) "Şöyle anladım"da görünmez
+    expect(r.body.explain.natural).toEqual(['Ölçü: Olay Sayısı', 'Dönem: 2026 yılı', 'Kırılım: Takım']);
+    expect(r.body.explain.technical.join('\n')).not.toMatch(/Compare|Ratio|Nested|Check/);
     await app.close();
   });
 
@@ -20880,12 +20983,12 @@ const PLAN3 = {
   filterFrom: [{ step: 's2', op: 'in' }],
 };
 
-function service(opts: { limits?: Partial<StepLimits>; cube?: (req: HyperCubeRequest) => HyperCubeResult | Promise<HyperCubeResult> } = {}) {
+function service(opts: { limits?: Partial<StepLimits>; query?: Record<string, unknown>; cube?: (req: HyperCubeRequest) => HyperCubeResult | Promise<HyperCubeResult> } = {}) {
   const calls: HyperCubeRequest[] = [];
   const cfg: any = {
     compiler: DEFAULT_COMPILER_OPTIONS,
     steps: { ...DEFAULT_STEP_LIMITS, ...opts.limits },
-    query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true },
+    query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true, ...opts.query },
   };
   const gw: any = {
     kind: 'enigma',
@@ -21082,6 +21185,49 @@ describe('steps: yürütme', () => {
     expect(r.steps.items[0].expression).toBe(`({\`=(${L} >= 10 and ${L} <= 20)\`}*P({1<${Y2026}>} [Takim]))`);
     expect(() => parsePlan({ ...plan, steps: [{ ...plan.steps[0], condition: { op: 'between', value: 20, value2: 10 } }] })).toThrow('value ≤ value2');
   });
+
+describe('sıfır değerli satırlar', () => {
+  const grouped = { measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [{ field: 'Takim' }], filters: [], time: { type: 'year', year: 2026 } };
+  const zq = { zeroRows: { enabled: true, maxRows: 2, maxCombinations: 100000 } };
+
+  it('gruplu sorguda 0 satırlar ayrı sorguyla sayılır ve listelenir', async () => {
+    const { svc, calls } = service({
+      query: zq,
+      cube: (req) =>
+        req.measures[0].label === '__sifir'
+          ? { columns: [], rows: [['Alfa', 1], ['Beta', 1]], formatted: [], totalRows: 3, truncated: true }
+          : { columns: [{ name: 'Takim', kind: 'dimension' }, { name: req.measures[0].label, kind: 'measure' }], rows: [['Nolimit', 5]], formatted: [], totalRows: 1, truncated: false },
+    });
+    const r: any = await svc.compileAndRun(ctx, 'app', grouped);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].suppressZero).toBe(true);
+    expect(calls[1].measures[0].expression).toBe(`If(RangeMax(Fabs(${r.measures[0].expression})) = 0, 1, 0)`);
+    expect(calls[1].suppressZero).toBe(true);
+    expect(r.zeroRows).toMatchObject({ count: 3, columns: ['Takım'], rows: [['Alfa'], ['Beta']], truncated: true });
+  });
+
+  it('boyutsuz, ölçüsüz ve kapalıyken ek sorgu yok', async () => {
+    for (const plan of [
+      { ...grouped, dimensions: [] },
+      { ...grouped, measures: [] },
+    ]) {
+      const { svc, calls } = service({ query: zq });
+      const r: any = await svc.compileAndRun(ctx, 'app', plan);
+      expect(calls).toHaveLength(1);
+      expect(r.zeroRows).toBeUndefined();
+    }
+    const { svc, calls } = service();
+    await svc.compileAndRun(ctx, 'app', grouped);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('kombinasyon sınırı aşılınca atlanır', async () => {
+    const { svc, calls } = service({ query: { zeroRows: { enabled: true, maxRows: 2, maxCombinations: 1 } } });
+    const r: any = await svc.compileAndRun(ctx, 'app', grouped);
+    expect(calls).toHaveLength(1);
+    expect(r.zeroRows.skipped).toBe('too_many_combinations');
+  });
+});
 });
 
 <<<<<<<<<< BUNDLE END: test/steps.spec.ts >>>>>>>>>>
