@@ -819,6 +819,7 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 - "Eşleşen değerler: "nolmit" → Takim = Nolimit; …": kullanıcının yazdığı terimin Qlik'teki GERÇEK değeri ve alanı.
 - "Asistan: …" veya "Asistan (soru soruyor): … Seçenekler: …": asistanın cevabı veya sorusu.
 - "Veri (… satır):" ve altında "| kolon | … |" tablosu: o turda kullanıcıya gösterilen sonuç (ilk satırlar).
+- "Asistanın anladığı ("Şöyle anladım"): …": cevaplanan soruyu asistanın nasıl anladığı (cevabın neye göre hesaplandığı).
 - "Asistan: (cevap verilmedi: kullanıcı bu soruyu … DURDURDU)" ve "Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": …": kullanıcı cevabı beklemeden süreci durdurdu. Genelde asistanın soruyu yanlış anladığını görmüştür.
 
 ## KURALLAR
@@ -845,6 +846,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    "Şöyle anladım" satırları asistanın yanlış anlayabileceği yeri gösterir; düzeltme o yeri hedefliyorsa soruyu kullanıcının kastettiği biçimde, açık yaz (ör. "mobil kanal filtresi yalnızca 1. çeyrek için" ya da "tüm kanallarda").
    Durdurulan sorunun cevabı yoktur: ondan değer, sayı ya da tablo aktarma. YENİ MESAJ bambaşka, tek başına anlaşılır bir soruysa durdurulan turu yok say ve mesajı aynen döndür (followUp = false).
    Önceki: "#3 Kullanıcı: 2026 Ç1'de mobilde işlem sayısı Ç2'den fazla olan takımlar" (DURDURDU) · Yeni: "hayır tüm kanallarda" → "2026 1. çeyrekte tüm kanallarda işlem sayısı 2. çeyrekten fazla olan takımlar"
+9b) Cevap sonrası düzeltme: Son tur CEVAPLANDI ve YENİ MESAJ o cevaba itiraz ya da düzeltme ise ("hayır, 2025 değil 2026", "kritik değil yüksek olanlar", "takım bazında olmalıydı", "yanlış anladın, …"), kural 9 gibi davran: önceki soruyu düzeltmeyle birleştirip TAM soruyu yaz, düzeltilen kısmı değiştir, geri kalanı koru, followUp = true. "Asistanın anladığı" satırları neyin yanlış anlaşıldığını gösterir.
+   Asistan "Şöyle anladım … doğru mu?" diye sorduysa ve YENİ MESAJ bir düzeltmeyse, asistanın anladığını düzeltmeyle birleştirip TAM soruyu yaz.
 10) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
 
 <<<<<<<<<< BUNDLE END: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
@@ -9304,7 +9307,10 @@ POST /ask
   ├─ olay: understood ("Şöyle anladım" satırları; chat'te ve debug'da görünür)
   ├─ LLM 2: yapılandırıcı    (config/prompts/yapilandirici.txt) → her cümlenin alanı, değerleri, dönemi, ilişkisi
   ├─ KOD: doğrulama  ── sorun varsa ilgili LLM'e "ÖNCEKİ HATA" ile bir kez geri (assistant.maxStructureRetries)
-  │                  └─ yine sorun varsa: "Sorunuzu şöyle anladım: … yeniden yazar mısınız?" (clarify)
+  │                  ├─ yalnız yumuşak uyarı kaldıysa (cümle başka kelimeyle yazılmış vb.) → soru sorulmaz, devam
+  │                  ├─ ayrıştırma hatası (sonuç cümlesi yok, tanımsız başvuru, yıl kayboldu) → "Şöyle anladım, doğru mu?"
+  │                  │     (clarify, seçenek "Evet, doğru anladın"; onay gelirse aynı ayrıştırmayla devam, LLM'ler tekrar çalışmaz)
+  │                  └─ yapı hatası (yanlış bağlama, bilinmeyen alan…) → rejected NOT_SUPPORTED_YET/STRUCTURE_FAILED
   ├─ match_values (değerler cümle sahibiyle birlikte)
   ├─ KOD: plan kurucu  ── belirsiz değer / ortalama seviyesi / boş alan → clarify
   ├─ compile_and_run   ── PIVOT_SELECTION_REQUIRED → clarify · sınır aşımı → rejected · diğer hata → yapılandırıcıya bir kez geri
@@ -10572,6 +10578,10 @@ export interface AppConfig {
     pipeline?: 'auto' | 'v1' | 'v2';
     /** v2: doğrulama veya derleme hatasında yapılandırıcıya kaç kez geri dönülsün */
     maxStructureRetries?: number;
+    /** "Şöyle anladım, doğru mu?" sorusundaki onay seçeneği */
+    confirmOption?: string;
+    /** Ayrıştırma doğru ama yapıya çevrilemediğinde kullanıcıya gösterilen mesaj */
+    structureFailedAnswer?: string;
     /** v2: reddedilen soru türleri için kullanıcı mesajları (why, forecast, scenario, sequence, unsupported, no_data) */
     rejectAnswers?: Record<string, string>;
     /** v2: sorunun bir kısmı reddedildiğinde cevabın sonuna eklenen not ({answer} = rejectAnswers[tür]) */
@@ -14578,13 +14588,20 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
       valueOwners.set(key, [...(valueOwners.get(key) ?? []), o.id]);
       if (txt && !contains(txt, v.text)) {
         const where = d.items.filter((i) => contains(i.text, v.text)).map((i) => i.id);
-        add('structure', 'VALUE_MISPLACED', `'${v.text}' değeri '${o.id}' cümlesinde geçmiyor${where.length ? `; '${where.join("', '")}' cümlesine ait görünüyor` : ''}.`, o.id);
+        // başka cümlede geçiyorsa yanlış bağlanmış (sert); hiçbir cümlede yoksa yalnız ifade farkı olabilir (yumuşak)
+        if (where.length) add('structure', 'VALUE_MISPLACED', `'${v.text}' değeri '${o.id}' cümlesinde geçmiyor; '${where.join("', '")}' cümlesine ait görünüyor.`, o.id);
+        else add('structure', 'VALUE_NOT_IN_TEXT', `'${v.text}' değeri '${o.id}' cümlesinde geçmiyor.`, o.id);
       }
     }
     // kademeli dönem: "2. çeyrekteki" gibi yılsız dönemde from/to yılı yapılandırıcının yer tutucusudur, kod dayanılan ölçüden düzeltir
     const ty = o.time.text && !years(o.time.text).length && !o.time.year ? [] : timeYears(o.time);
     const textYears = years(txt);
-    for (const y of ty) if (txt && !textYears.includes(y)) add('structure', 'TIME_MISPLACED', `${y} dönemi '${o.id}' cümlesinde geçmiyor.`, o.id);
+    for (const y of ty) {
+      if (!txt || textYears.includes(y)) continue;
+      const where = d.items.filter((i) => i.id !== o.id && years(i.text).includes(y)).map((i) => i.id);
+      if (where.length) add('structure', 'TIME_MISPLACED', `${y} dönemi '${o.id}' cümlesinde geçmiyor; '${where.join("', '")}' cümlesine ait görünüyor.`, o.id);
+      else add('structure', 'TIME_NOT_IN_TEXT', `${y} dönemi '${o.id}' cümlesinde geçmiyor.`, o.id);
+    }
     for (const y of textYears) {
       // cümledeki yıl o cümlenin döneminde olmalı (başka cümleye kaymamalı)
       if (!ty.includes(y) && !(o.time.type === 'range' && o.time.from)) add('structure', 'TIME_MISSING', `'${o.id}' cümlesindeki ${y} yılı o cümlenin dönemine (time) yazılmamış.`, o.id);
@@ -14637,6 +14654,28 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
   });
   st.result.dimensions.forEach((dd, i) => chk(dd.field, `result.dimensions[${i}]`));
   return out;
+}
+
+/**
+ * Planı kurulamaz ya da yanlış yapan (sert) doğrulama hataları. Diğerleri metin tutarlılığı sezgileridir (cümle başka
+ * kelimelerle yazılmış olabilir): yeniden deneme için LLM'e verilir ama düzelmezse soru sorulmaz, devam edilir.
+ */
+export const HARD_ISSUES = new Set([
+  // ayrıştırma: sonuç cümlesi yok, tanımsız başvuru, sorudaki yıl kayboldu
+  'NO_RESULT', 'UNKNOWN_REF', 'YEAR_LOST',
+  // yapı: eksik/fazla/yanlış bağlı parçalar, geçersiz işlem, bilinmeyen alan
+  'ITEM_MISSING', 'ITEM_EXTRA', 'BAD_REF', 'SET_FIELD', 'BAD_OP', 'TOP_N', 'COMBINE_EMPTY', 'BAD_CALC', 'EMPTY_RESULT', 'UNKNOWN_FIELD',
+  // yanlış bağlama: değer/dönem başka cümleye ait, yön ya da sayı ters, cümledeki yıl dönemde yok, değer iki yerde
+  'DIRECTION', 'NUMBER_MISMATCH', 'VALUE_MISPLACED', 'TIME_MISPLACED', 'TIME_MISSING', 'VALUE_TWICE',
+]);
+// yumuşak: NUMBER_LOST ("2. çeyrek" → "ikinci çeyrek"), VALUE_NOT_IN_TEXT, TIME_NOT_IN_TEXT (cümle başka kelimeyle yazılmış), UNUSED
+export const isHardIssue = (i: ValidationIssue) => HARD_ISSUES.has(i.code);
+
+/** "evet", "doğru", "evet doğru anladın", "devam" gibi onay cevabı (olumsuzluk içermeyen kısa mesaj) */
+export function isAffirmative(message: string): boolean {
+  const n = normalize(message).replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!n || n.length > 40 || /\b(hayir|degil|yanlis|ama|fakat|ancak|olmaz)\b/.test(n)) return false;
+  return /^(evet|e|aynen|dogru|tamam|tamamdir|olur|onay|onayliyorum|onayla|devam|devam et|evet devam( et)?)( .*)?$/.test(n) && n.split(' ').length <= 6;
 }
 
 /** Doğrulama hatalarını LLM'e geri verilecek metne çevirir */
@@ -16106,7 +16145,7 @@ import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance } from '../core/structure/context-chain';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
-import { isEmptyWord, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
+import { isAffirmative, isEmptyWord, isHardIssue, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
 export interface AskRequest {
@@ -16240,6 +16279,8 @@ export class AssistantService {
           // cevabın sadece ilk paragrafı (tablo zaten Veri olarak ekleniyor)
           const first = (t.answer ?? '(cevap verildi)').split(/\n\s*\n|\n\|/)[0];
           lines.push(`Asistan: ${cut(first)}`);
+          // cevaptan sonra gelen düzeltmeler ("hayır, 2025 değil 2026") neyin düzeltildiğini görsün
+          if (t.understood?.length) lines.push(`Asistanın anladığı ("Şöyle anladım"): ${t.understood.join(' · ')}`);
         }
         if (t.data?.columns.length && t.data.rows.length) {
           const shown = t.data.rows.length;
@@ -16422,13 +16463,18 @@ export class AssistantService {
     let turnValues: ConversationTurn['values'];
     /** Kullanıcının netleştirmede seçtiği alanlar ("Açık (Statü)"): match_values'a kesin ipucu olarak gider */
     let pins: Array<{ value: string; field: string }> = [];
+    /** Kullanıcıya gösterilen "Şöyle anladım" (geçmişe yazılır: cevap sonrası düzeltmelerde rewriter görür) */
+    let turnUnderstood: string[] | undefined;
+    /** Bu tur onay bekleyen bir ayrıştırmayla bitiyorsa */
+    let pendingConfirm: ConversationTurn['pending'];
     let turnData: ConversationTurn['data'];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), at: Date.now() });
+      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
+      if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
       remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
       return {
         status,
@@ -16442,7 +16488,13 @@ export class AssistantService {
     // 0) konuşma bağlamı: LLM stateless olduğu için önceki turlar prompt'a eklenir ve soru tek başına anlaşılır hale getirilir
     const turns = req.history ? [] : this.store.get(conversationId);
     const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
-    if (history) {
+    // "Şöyle anladım, doğru mu?" sorusuna onay: aynı ayrıştırma yeniden üretilmeden kullanılır (rewriter ve ayrıştırıcı atlanır)
+    const lastTurn = turns[turns.length - 1];
+    const confirmed = lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
+    if (confirmed) {
+      question = confirmed.question;
+      trace.confirmed = true;
+    } else if (history) {
       const tr = Date.now();
       stage('rewrite', 'Soru önceki konuşmayla tamamlanıyor');
       const rw = await llmCall(
@@ -16659,7 +16711,8 @@ export class AssistantService {
         return parsed;
       };
 
-      let dec = await decompose('');
+      // onaylanan ayrıştırma yeniden üretilmez (kullanıcı "doğru" dedi)
+      let dec = confirmed ? (JSON.parse(JSON.stringify(confirmed.dec)) as Awaited<ReturnType<typeof decompose>>) : await decompose('');
       trace.decomposition = dec;
       if (dec.intent === 'smalltalk') return done('smalltalk', { answer: a.smalltalkAnswer });
       if (dec.intent === 'out_of_scope') return done('out_of_scope', { answer: a.outOfScopeAnswer });
@@ -16693,11 +16746,13 @@ export class AssistantService {
       emit({ type: 'understood', lines: understood });
 
       let st = await structure(dec, '');
-      let issues: ValidationIssue[] = validate(question, dec, st, md.fields);
+      // kullanıcı ayrıştırmayı onayladıysa ayrıştırma (decompose) hataları yok sayılır
+      const check = () => validate(question, dec, st, md.fields).filter((x) => !(confirmed && x.stage === 'decompose'));
+      let issues: ValidationIssue[] = check();
       const validations: Json[] = [{ issues }];
       for (let i = 0; i < Math.max(0, a.maxStructureRetries ?? 1) && issues.length; i++) {
         const err = issuesText(issues);
-        if (issues.some((x) => x.stage === 'decompose')) {
+        if (!confirmed && issues.some((x) => x.stage === 'decompose')) {
           dec = await decompose(err);
           understood = understoodLines(dec);
           emit({ type: 'understood', lines: understood });
@@ -16705,14 +16760,25 @@ export class AssistantService {
         } else {
           st = await structure(dec, err);
         }
-        issues = validate(question, dec, st, md.fields);
+        issues = check();
         validations.push({ issues });
       }
       trace.structure = st;
       trace.validation = validations;
-      if (issues.length) {
-        const q = `Sorunuzu tam olarak ayıramadım. Şöyle anladım:\n${understood.map((x) => `- ${x}`).join('\n')}\n\nYanlış anladığım kısmı belirterek ya da soruyu daha kısa cümlelerle yeniden yazar mısınız?`;
-        return done('clarify', { answer: q, question: q, options: [], understood, validation: issues });
+      // yalnız sert hatalar durdurur; metin tutarlılığı sezgileri (değer/dönem hangi cümlede vb.) düzelmediyse
+      // soru sorulmaz, "Şöyle anladım" gösterilir ve devam edilir (yanlışsa kullanıcı durdurup düzeltir)
+      const hard = issues.filter(isHardIssue);
+      if (issues.length && !hard.length) trace.validationSoft = issues;
+      if (hard.some((x) => x.stage === 'decompose')) {
+        // ayrıştırma eksik görünüyor: kullanıcıya onaylatılır; "Evet" gelirse aynı ayrıştırmayla devam edilir
+        pendingConfirm = { kind: 'confirm_understood', question, dec };
+        const confirmOpt = a.confirmOption ?? 'Evet, doğru anladın';
+        const q = `Sorunuzu şöyle anladım:\n${understood.map((x) => `- ${x}`).join('\n')}\n\nDoğruysa "${confirmOpt}" deyin; yanlış anladığım kısım varsa onu yazın.`;
+        return done('clarify', { answer: q, question: q, options: [confirmOpt], understood, validation: hard });
+      }
+      if (hard.length) {
+        // ayrıştırma doğru (ya da onaylandı) ama yapıya çevrilemedi: kullanıcıya soracak bir şey yok, kayıt + açık mesaj
+        return reject('NOT_SUPPORTED_YET', 'STRUCTURE_FAILED', issuesText(hard), a.structureFailedAnswer ?? 'Sorunuzu anladım ama sorguya çeviremedim. Bu durum kayda alındı. Soruyu parçalara bölerek (ör. önce ölçüyü, sonra koşulu) sorarsanız yardımcı olabilirim.', { understood });
       }
 
       // değerler → match_values (LLM yok)
@@ -16769,6 +16835,10 @@ export class AssistantService {
       }
     };
     const pipeline = this.cfg.assistant.pipeline ?? 'auto';
+    if (confirmed && canV2) {
+      trace.route = { pipeline: 'v2', reason: 'kullanıcı ayrıştırmayı onayladı' };
+      return runV2();
+    }
     if (pipeline === 'v2' && canV2) {
       trace.route = { pipeline: 'v2', reason: 'config' };
       return runV2();
@@ -16987,6 +17057,8 @@ export interface ConversationTurn {
   understood?: string[];
   /** Kullanıcının netleştirmede seçtiği alan ("Açık (Statü)" → Statu = Açık); sonraki turlarda da geçerli */
   pins?: Array<{ value: string; field: string }>;
+  /** Kullanıcı onayı bekleyen ayrıştırma ("Şöyle anladım, doğru mu?"): onaylanırsa aynı ayrıştırma yeniden üretilmeden kullanılır */
+  pending?: { kind: 'confirm_understood'; question: string; dec: unknown };
   at: number;
 }
 
@@ -18645,14 +18717,61 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     await app.close();
   });
 
-  it('düzeltilemezse "Şöyle anladım" ile yeniden yazma istenir', async () => {
+  it('ayrıştırma doğru ama yapı düzeltilemezse soru sorulmaz: açık mesaj + kayıt (STRUCTURE_FAILED)', async () => {
     const llm = new FakeLlm({ decomposer: [DEC], structurer: [SWAPPED] });
     const app = await makeApp(llm);
     const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: Q }).expect(200);
-    expect(r.body.status).toBe('clarify');
-    expect(r.body.question).toContain('Şöyle anladım');
-    expect(r.body.question).toContain('m1 > m2 olan takımlar');
-    expect(r.body.validation.length).toBeGreaterThan(0);
+    expect(r.body.status).toBe('rejected');
+    expect(r.body.rejection).toMatchObject({ code: 'NOT_SUPPORTED_YET', reason: 'STRUCTURE_FAILED' });
+    expect(r.body.answer).toContain('anladım ama sorguya çeviremedim');
+    expect(r.body.understood).toContain('s1 (küme): m1 > m2 olan takımlar');
+    await app.close();
+  });
+
+  it('yalnız metin tutarlılığı uyarısı kalırsa soru sorulmaz, devam edilir', async () => {
+    // m1 cümlesi "kritik" demiyor ("acil olay sayısı"): değer hiçbir cümlede yok → yumuşak uyarı
+    const dec = JSON.parse(JSON.stringify(DEC));
+    dec.items[0].text = '2026 yılında acil olay sayısı';
+    const st = JSON.parse(JSON.stringify(STRUCT));
+    st.measures[0].text = dec.items[0].text;
+    const llm = new FakeLlm({ decomposer: [dec], structurer: [st], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: Q, debug: true }).expect(200);
+    expect(r.body.status).toBe('answered');
+    expect(r.body.trace.validationSoft.map((x: any) => x.code)).toContain('VALUE_NOT_IN_TEXT');
+    await app.close();
+  });
+
+  it('ayrıştırma eksik görünürse onay sorulur; "Evet" gelince aynı ayrıştırmayla devam edilir (döngü yok)', async () => {
+    // sonuç cümlesi tanımsız m9'a başvuruyor (UNKNOWN_REF, ayrıştırma hatası) ve iki denemede de düzelmiyor
+    const dec = JSON.parse(JSON.stringify(DEC));
+    dec.items[3].text = "s1'deki takımlar için m1 ve m2 (m9 hariç)";
+    const llm = new FakeLlm({ decomposer: [dec], structurer: [STRUCT], summarizer: ['tamam'], rewriter: [{ question: 'yanlış: rewriter çağrılmamalı', followUp: true }] });
+    const app = await makeApp(llm);
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: Q }).expect(200);
+    expect(a.body.status).toBe('clarify');
+    expect(a.body.question).toContain('Sorunuzu şöyle anladım');
+    expect(a.body.options).toEqual(['Evet, doğru anladın']);
+    const before = llm.calls.length;
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: a.body.options[0], conversationId: a.body.conversationId, debug: true }).expect(200);
+    expect(b.body.status).toBe('answered');
+    expect(b.body.resolvedQuestion).toBe(Q);
+    expect(b.body.trace.route).toMatchObject({ pipeline: 'v2' });
+    // onaydan sonra: rewriter, terim ayırıcı ve ayrıştırıcı yeniden çağrılmaz
+    expect(llm.calls.slice(before).map((c) => c.step)).toEqual(['structurer', 'summarizer']);
+    await app.close();
+  });
+
+  it('onay yerine düzeltme yazılırsa normal akış (rewriter) çalışır', async () => {
+    const dec = JSON.parse(JSON.stringify(DEC));
+    dec.items[3].text = "s1'deki takımlar için m1 ve m2 (m9 hariç)";
+    const llm = new FakeLlm({ decomposer: [dec, dec, dec, DEC], structurer: [STRUCT], summarizer: ['tamam'], rewriter: [{ question: Q, followUp: true }] });
+    const app = await makeApp(llm);
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: Q }).expect(200);
+    expect(a.body.status).toBe('clarify');
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'hayır, m9 yok; sadece m1 ve m2', conversationId: a.body.conversationId, debug: true }).expect(200);
+    expect(llm.calls.map((c) => c.step)).toContain('rewriter');
+    expect(b.body.trace.confirmed).toBeUndefined();
     await app.close();
   });
 
@@ -21034,6 +21153,21 @@ describe('bağlam zinciri (Serhan kuralı 2026-12-11)', () => {
     expect(b.plan.filters).toEqual([{ field: 'Takim', op: 'empty', values: [] }]);
     const bad = { ...st, sets: [{ ...st.sets[0], value: 20, value2: 10 }] };
     expect(validate('x', d, bad, FIELDS).map((x) => x.code)).toContain('BAD_OP');
+  });
+});
+
+describe('geri bildirim: onay ve cevap sonrası düzeltme', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { isAffirmative } = require('../src/core/structure/structure');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { AssistantService } = require('../src/services/assistant.service');
+  it('onay cevapları tanınır, düzeltmeler onay sayılmaz', () => {
+    for (const x of ['Evet', 'evet, doğru anladın', 'Evet, doğru anladın', 'doğru', 'aynen', 'tamam devam', 'onaylıyorum']) expect(isAffirmative(x)).toBe(true);
+    for (const x of ['hayır', 'evet ama 2025 değil', 'doğru değil', 'yanlış anladın', 'evet sadece kritik olanları ve takım bazında göster lütfen ayrıca']) expect(isAffirmative(x)).toBe(false);
+  });
+  it('cevaplanan turun "Şöyle anladım" satırları geçmişe (rewriter) gider', () => {
+    const h = AssistantService.historyText([{ message: 'q', question: 'q', status: 'answered', answer: 'Sonuç 5.', understood: ['m1 (ölçü): 2026 kritik olay sayısı'], at: 0 }]);
+    expect(h).toContain('Asistanın anladığı ("Şöyle anladım"): m1 (ölçü): 2026 kritik olay sayısı');
   });
 });
 

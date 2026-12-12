@@ -427,7 +427,10 @@ POST /ask
   ├─ olay: understood ("Şöyle anladım" satırları; chat'te ve debug'da görünür)
   ├─ LLM 2: yapılandırıcı    (config/prompts/yapilandirici.txt) → her cümlenin alanı, değerleri, dönemi, ilişkisi
   ├─ KOD: doğrulama  ── sorun varsa ilgili LLM'e "ÖNCEKİ HATA" ile bir kez geri (assistant.maxStructureRetries)
-  │                  └─ yine sorun varsa: "Sorunuzu şöyle anladım: … yeniden yazar mısınız?" (clarify)
+  │                  ├─ yalnız yumuşak uyarı kaldıysa (cümle başka kelimeyle yazılmış vb.) → soru sorulmaz, devam
+  │                  ├─ ayrıştırma hatası (sonuç cümlesi yok, tanımsız başvuru, yıl kayboldu) → "Şöyle anladım, doğru mu?"
+  │                  │     (clarify, seçenek "Evet, doğru anladın"; onay gelirse aynı ayrıştırmayla devam, LLM'ler tekrar çalışmaz)
+  │                  └─ yapı hatası (yanlış bağlama, bilinmeyen alan…) → rejected NOT_SUPPORTED_YET/STRUCTURE_FAILED
   ├─ match_values (değerler cümle sahibiyle birlikte)
   ├─ KOD: plan kurucu  ── belirsiz değer / ortalama seviyesi / boş alan → clarify
   ├─ compile_and_run   ── PIVOT_SELECTION_REQUIRED → clarify · sınır aşımı → rejected · diğer hata → yapılandırıcıya bir kez geri
