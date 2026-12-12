@@ -511,7 +511,7 @@ POST /ask
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik:** akış (v1/v2), kimlikli ayrıştırma, plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
+- **Teknik:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
 
 "Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
 
