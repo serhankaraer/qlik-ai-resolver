@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 78
+# Dosya sayısı: 77
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -2577,11 +2577,6 @@ CMD ["node", "dist/main.js"]
 }
 
 <<<<<<<<<< BUNDLE END: fixtures/mock-app.json >>>>>>>>>>
-
-<<<<<<<<<< BUNDLE FILE: logs/rejections.jsonl >>>>>>>>>>
-{"at":"2026-12-12T13:11:23.077Z","appId":"demo-satis","conversationId":"d926bb9a-6e21-4c5c-a494-36e21a7bad1b","message":"2026 yılında kritik olay sayısı 2025 yılındaki yüksek olay sayısından fazla olan takımlar","question":"2026 yılında kritik olay sayısı 2025 yılındaki yüksek olay sayısından fazla olan takımlar","code":"NOT_SUPPORTED_YET","reason":"STRUCTURE_FAILED","detail":"- [UNKNOWN_FIELD] m1.field: 'Olay No' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] m2.field: 'Olay No' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] s1.field: 'Takım' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] result.dimensions[0]: 'Takım' alanı uygulamada yok; ALANLAR'daki name'i kullanın.","pipeline":"v2","understood":["m1 (ölçü): 2026 yılında kritik olay sayısı","m2 (ölçü): 2025 yılında yüksek olay sayısı","s1 (küme): m1 > m2 olan takımlar","Sonuç: s1'deki takımlar için m1 ve m2"],"decomposition":{"intent":"query","items":[{"id":"m1","kind":"measure","text":"2026 yılında kritik olay sayısı"},{"id":"m2","kind":"measure","text":"2025 yılında yüksek olay sayısı"},{"id":"s1","kind":"set","text":"m1 > m2 olan takımlar"},{"id":"r","kind":"result","text":"s1'deki takımlar için m1 ve m2"}]},"structure":{"measures":[{"id":"m1","text":"2026 yılında kritik olay sayısı","field":"Olay No","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"","fieldHint":"Öncelik","negate":false,"family":false,"empty":false}]},{"id":"m2","text":"2025 yılında yüksek olay sayısı","field":"Olay No","agg":"countDistinct","base":"","time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"","fieldHint":"Öncelik","negate":false,"family":false,"empty":false}]}],"sets":[{"id":"s1","text":"m1 > m2 olan takımlar","field":"Takım","fieldWord":"takımlar","rule":"compare","measure":"m1","op":">","value":0,"value2":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[{"text":"takımlar","field":"Takım","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}}
-
-<<<<<<<<<< BUNDLE END: logs/rejections.jsonl >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: package-lock.json >>>>>>>>>>
 {
