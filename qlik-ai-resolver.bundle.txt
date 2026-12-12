@@ -8594,7 +8594,7 @@ CMD ["node", "dist/main.js"]
   }
   function eventHtml(e, i) {
     if (e.type === 'understood') {
-      return `<div class="ev stage"><div class="ev-row"><span class="badge und">ANLADIM</span><span class="ev-name">${e.lines.map((l) => `<span title="${esc(l)}">${esc(l)}</span>`).join('')}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
+      return `<div class="ev stage"><div class="ev-row"><span class="badge und">ANLADIM</span><span class="ev-name">${(e.lines.length ? e.lines : e.natural || []).map((l) => `<span title="${esc(l)}">${esc(l)}</span>`).join('')}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
     }
     if (e.type === 'rejection') {
       return `<div class="ev stage"><div class="ev-row"><span class="badge rej">RET</span><span class="ev-name"><span>${esc(e.code)} / ${esc(e.reason)}</span><span title="${esc(e.detail || '')}">${esc(e.detail || '')}</span><span>${e.logged ? 'JSONL kaydına yazıldı' : 'kayıt yazılmadı'}</span></span><span class="ev-ms"></span></div></div>`;
@@ -8826,7 +8826,7 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
             const box = bot.querySelector('.understood') || bot.querySelector('.loading').insertAdjacentElement('beforebegin', document.createElement('div'));
             box.className = 'understood';
-            box.innerHTML = understoodHtml(ev.natural || ev.lines);
+            box.innerHTML = ev.natural?.length ? explainHtml({ natural: ev.natural, technical: ev.technical || [] }) : understoodHtml(ev.lines);
           } else {
             final = ev;
           }
@@ -8876,11 +8876,11 @@ CMD ["node", "dist/main.js"]
     }
   }
 
-  /** İki sekmeli "Şöyle anladım": İş dili (varsayılan) ve Teknik. Seçilen sekme hatırlanır. */
+  /** İki sekmeli "Şöyle anladım": İş dili (varsayılan) ve Teknik dil. Seçilen sekme hatırlanır. */
   function explainHtml(ex) {
     const tech = localStorage.getItem('qa.explainTab') === 'tech';
     const list = (lines) => `<ul>${lines.map((l) => (l.startsWith('↳') ? `<li class="inh">${esc(l.slice(1).trim())}</li>` : `<li>${esc(l)}</li>`)).join('')}</ul>`;
-    return `<div class="tabs"><b>Şöyle anladım</b><button type="button" data-tab="nat" class="${tech ? '' : 'on'}">İş dili</button><button type="button" data-tab="tech" class="${tech ? 'on' : ''}">Teknik</button></div>` +
+    return `<div class="tabs"><b>Şöyle anladım</b><button type="button" data-tab="nat" class="${tech ? '' : 'on'}">İş dili</button><button type="button" data-tab="tech" class="${tech ? 'on' : ''}">Teknik dil</button></div>` +
       `<div data-pane="nat"${tech ? ' hidden' : ''}>${list(ex.natural || [])}</div>` +
       `<pre class="tech" data-pane="tech"${tech ? '' : ' hidden'}>${esc((ex.technical || []).join('\n'))}</pre>`;
   }
@@ -9456,7 +9456,9 @@ POST /ask
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+
+Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `understood` olayı `natural` ve `technical` alanlarını taşır. v2'de önce ayrıştırma görünür, plan hazır olunca teknik dil plan satırlarıyla güncellenir. v1'de kutu, plan çıktıktan sonra ve sorgudan önce gelir. Plandaki boş bloklar (`""`, `0`, `[]`) kutuda gösterilmez.
 
 "Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
 
@@ -16459,6 +16461,17 @@ import { QlikContext } from '../qlik/qlik-gateway';
 import { MatchService, parseFieldOption, TermInput } from './match.service';
 import { normalize } from '../core/text/normalize';
 import { naturalLines, planNaturalLines, technicalLines } from '../core/structure/explain';
+import { parsePlan } from '../core/compiler/plan-parser';
+
+/** Gösterim için plan: boş bloklar ("" / 0 / []) derleyicinin okuduğu biçimde atılır */
+function viewPlan(plan: unknown): Record<string, any> | undefined {
+  if (!plan || typeof plan !== 'object') return undefined;
+  try {
+    return parsePlan(plan) as unknown as Record<string, any>;
+  } catch {
+    return plan as Record<string, any>;
+  }
+}
 import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
@@ -16511,7 +16524,7 @@ export type AskEvent =
       at: number;
     }
   /** v2: ayrıştırıcının kısa cümleleri ("Şöyle anladım") */
-  | { type: 'understood'; lines: string[]; at: number };
+  | { type: 'understood'; lines: string[]; plan?: unknown; natural?: string[]; technical?: string[]; at: number };
 
 export type AskEventHandler = (e: AskEvent) => void;
 
@@ -16715,11 +16728,18 @@ export class AssistantService {
 
   private async askFlow(ctx: QlikContext, req: AskRequest, onEvent: AskEventHandler | undefined, live: LiveState) {
     const t0 = Date.now();
+    let labelOf: (f: string) => string = (f) => f;
     const emit = (e: Record<string, unknown>) => {
       if (e.type === 'stage') live.stage = String(e.label ?? '');
       if (e.type === 'understood' && Array.isArray(e.lines)) {
-        live.understood = e.lines as string[];
-        e = { ...e, natural: naturalLines(e.lines as string[]) };
+        // akış sırasında da iki görünüm: iş dili ve teknik dil (bitişteki explain ile aynı üretim)
+        const lines = e.lines as string[];
+        if (lines.length) live.understood = lines;
+        const vp = viewPlan(e.plan);
+        const { plan, ...rest } = e;
+        void plan;
+        const natural = lines.length ? naturalLines(lines) : vp ? planNaturalLines(vp, labelOf) : [];
+        e = { ...rest, natural, technical: technicalLines({ pipeline: lines.length ? 'v2' : 'v1', understood: lines, plan: vp }) };
       }
       if (!onEvent) return;
       try {
@@ -16787,7 +16807,6 @@ export class AssistantService {
     /** Kullanıcının netleştirmede seçtiği alanlar ("Açık (Statü)"): match_values'a kesin ipucu olarak gider */
     let pins: Array<{ value: string; field: string }> = [];
     /** Alan adı → etiket (metadata okunduktan sonra dolar) */
-    let labelOf: (f: string) => string = (f) => f;
     /** Kullanıcıya gösterilen "Şöyle anladım" (geçmişe yazılır: cevap sonrası düzeltmelerde rewriter görür) */
     let turnUnderstood: string[] | undefined;
     /** Bu tur onay bekleyen bir ayrıştırmayla bitiyorsa */
@@ -16803,11 +16822,12 @@ export class AssistantService {
       // "Şöyle anladım" iki görünüm: iş dili (natural) ve teknik (technical)
       if ((status === 'answered' || status === 'clarify' || status === 'rejected') && (body.plan || (Array.isArray(body.understood) && body.understood.length))) {
         const und = Array.isArray(body.understood) ? (body.understood as string[]) : [];
-        const natural = und.length ? naturalLines(und) : planNaturalLines(body.plan as Json, labelOf);
+        const vp = viewPlan(body.plan);
+        const natural = und.length ? naturalLines(und) : vp ? planNaturalLines(vp, labelOf) : [];
         if (natural.length) {
           const route = (trace.route as Json | undefined)?.pipeline ?? (und.length ? 'v2' : 'v1');
           const res = (body.result ?? {}) as Json;
-          body = { ...body, explain: { natural, technical: technicalLines({ pipeline: String(route), understood: und, plan: body.plan as Json, measures: res.measures, steps: res.steps?.items }) } };
+          body = { ...body, explain: { natural, technical: technicalLines({ pipeline: String(route), understood: und, plan: vp, measures: res.measures, steps: res.steps?.items }) } };
         }
       }
       remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
@@ -17150,8 +17170,9 @@ export class AssistantService {
           // (soru sorulmadan; yanlışsa kullanıcı durdurup düzeltir)
           understood = [...withInheritance(understoodLines(dec), dec.items, built.inherits), ...phraseNotes.map((x) => `↳ ${x}`)];
           if (phraseNotes.length) trace.phraseNotes = phraseNotes;
-          emit({ type: 'understood', lines: understood });
         }
+        // plan hazır: teknik dil sekmesi plan satırlarıyla güncellenir
+        if (built.action === 'run') emit({ type: 'understood', lines: understood, plan: built.plan });
         if (built.action === 'clarify') return done('clarify', { answer: built.question, question: built.question, options: built.options, understood });
         try {
           stage('query', "Qlik'te sorgu çalıştırılıyor");
@@ -17292,7 +17313,8 @@ export class AssistantService {
         continue;
       }
 
-      // 5) compile_and_run
+      // 5) compile_and_run (v1'de "Şöyle anladım" plandan, sorgudan önce gösterilir)
+      emit({ type: 'understood', lines: [], plan: planner.plan });
       t = Date.now();
       try {
         stage('query', "Qlik'te sorgu çalıştırılıyor");
@@ -19048,6 +19070,12 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     const r = await request(app.getHttpServer()).post('/ask/stream').send({ appId: 'demo-olay', question: Q }).expect(200);
     const events = r.text.split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
     expect(events.find((e) => e.type === 'understood')?.lines).toHaveLength(4);
+    // akış sırasında da iki görünüm; plan hazır olunca teknik dil plan satırlarını içerir
+    const und = events.filter((e) => e.type === 'understood');
+    expect(und[0].natural).toContain("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar");
+    expect(und[0].technical[0]).toBe('Akış: v2');
+    expect(und.at(-1).technical.join('\n')).toContain('Measure m1:');
+    expect(und.at(-1).plan).toBeUndefined();
     await app.close();
   });
 
@@ -19257,6 +19285,9 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'nolmit takımının 2026 olay sayısı', debug: true }).expect(200);
     expect(r.body).toMatchObject({ ok: true, status: 'answered' });
     expect(r.body.answer).toContain('| Olay Sayısı |');
+    // boş plan blokları (compare/ratio/nested/check) "Şöyle anladım"da görünmez
+    expect(r.body.explain.natural.join('\n')).not.toMatch(/Karşılaştırma|Oran|Koşul|Evet\/hayır/);
+    expect(r.body.explain.technical.join('\n')).not.toMatch(/Compare|Ratio|Nested|Check/);
     expect(r.body.result.columns[0].name).toBe('Olay Sayısı');
     expect(r.body.result.measures[0].expression).toContain("[Takım]={'Nolimit'}");
     expect(r.body.trace.match[0]).toMatchObject({ term: 'nolmit', matches: [{ field: 'Takım', value: 'Nolimit' }] });
