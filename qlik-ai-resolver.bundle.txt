@@ -8389,7 +8389,7 @@ CMD ["node", "dist/main.js"]
   main { flex: 1; display: flex; min-height: 0; }
   #chatCol { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   /* Mesaj listesi düz blok akışında (flex sütun değil): kaydırma sırasında yeniden çizim/üst üste binme sorunlarını önler */
-  #messages { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 20px 24px; display: block; }
+  #messages { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; padding: 20px 24px; display: block; }
   .empty { margin: 12vh auto 0; text-align: center; color: var(--muted); max-width: 460px; }
   .empty h2 { color: var(--text); font-size: 18px; margin-bottom: 6px; }
   .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
@@ -8694,9 +8694,17 @@ CMD ["node", "dist/main.js"]
 
   // ---------- sohbet ----------
   /** Alta kaydırır. force değilse yalnız kullanıcı zaten alttaysa (yukarıda okurken yanıt gelince yerinden oynatılmaz) */
+  // stick: kullanıcı en alttaysa yeni içerik geldikçe alta kayılır; yukarı kaydırdıysa yerinde bırakılır.
+  // Durum kullanıcının kendi kaydırmasında güncellenir (içerik büyüdükten sonra ölçmek yanlış "yukarıda" sonucu veriyordu).
+  let stick = true;
+  $('messages').addEventListener('scroll', () => {
+    const m = $('messages');
+    stick = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
+  }, { passive: true });
   function scrollDown(force = false) {
     const m = $('messages');
-    if (force || m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
+    if (force) stick = true;
+    if (stick) m.scrollTop = m.scrollHeight;
   }
   /** Tabloları yatay kaydırma kutusuna sarar */
   const wrapTables = (html) => html.replace(/<table/g, '<div class="tbl"><table').replace(/<\/table>/g, '</table></div>');
@@ -8715,10 +8723,9 @@ CMD ["node", "dist/main.js"]
     if (empty) empty.remove();
     const d = document.createElement('div');
     d.className = `msg ${cls}`;
-    const stick = cls === 'user' || $('messages').scrollHeight - $('messages').scrollTop - $('messages').clientHeight < 160;
     d.innerHTML = html;
     $('messages').append(d);
-    scrollDown(stick);
+    scrollDown(cls === 'user');
     return d;
   }
   function showError(text) { addMsg('bot error', esc(text)); }
@@ -8816,6 +8823,7 @@ CMD ["node", "dist/main.js"]
           } else {
             final = ev;
           }
+          scrollDown(); // aşama/anladım satırları balonu büyütür: kullanıcı alttaysa takip edilir
         }
       }
       const total = performance.now() - t0;
