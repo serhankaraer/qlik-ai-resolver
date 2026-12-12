@@ -132,7 +132,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "defaultAnchor": "max",
     "allowRawExpression": true,
     "maxMeasures": 10,
-    "maxDimensions": 5
+    "maxDimensions": 5,
+    "hashNullCounts": true
   },
   "steps": {
     "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir). maxAggrRows: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini ara tablo satırı) bu sınırı aşarsa soru NOT_SUPPORTED_YET/AGGR_TOO_LARGE ile reddedilir (0 = kontrol yok)",
@@ -9054,6 +9055,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
 | `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
+| `nulls` | `count` veya `skip` | Sayma fonksiyonlarında null davranışını belirler (aşağıya bakın). Yazılmazsa Engine'den otomatik belirlenir |
 | `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
@@ -9065,6 +9067,10 @@ COMMENT TABLE Hedefler WITH 'Takım hedefleri (crosstable) - fact; pivot=HedefTi
 ```
 
 Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile okur. Yorum serbest metin içerebilir; yalnızca `pivot=` (eş: `sabit=`, `fixed=`) parçası kullanılır. Tablodaki her ölçü alanına (`role=measure`) bu pivot atanır; pivot alanlarının kendisi ve anahtarlar etkilenmez. Bir ölçünün kendi yorumunda `pivot=` varsa o geçerlidir. Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar.
+
+**Null değerli alanlarda sayma:** `GetTablesAndKeys` her alan için tablo bazında `qnRows` ve `qnNonNulls` döndürür. Servis aradaki farkı null satır sayısı olarak toplar (`FieldMeta.nulls`). Alanda null varsa, o alan üzerindeki `count` ve `countDistinct` ölçüleri `Count(… Hash256([Alan]))` olarak yazılır. Böylece alan değeri null olan kayıtlar da sayılır. Bu davranış `compiler.hashNullCounts` ile tamamen kapatılabilir. Alan bazında `nulls=skip` ile kapatılır, `nulls=count` ile zorlanır.
+
+> Dikkat: `countDistinct`'te null tek bir değer olarak +1 sayılır. Birleştirilmiş (concatenate) fact tablolarında alan diğer kayıt tiplerinde null'dır. Bu durumda Hash256 diğer tiplerin satırlarını da sayar. Böyle alanlara `nulls=skip` yazın.
 
 **Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
 
@@ -10876,6 +10882,8 @@ export interface CompilerOptions {
   /** Plan'da en fazla kaç ölçü/boyut */
   maxMeasures: number;
   maxDimensions: number;
+  /** Alanda null varsa (FieldMeta.hashCount) Count/Count DISTINCT'te Hash256([alan]) kullan */
+  hashNullCounts?: boolean;
 }
 
 export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
@@ -10883,6 +10891,7 @@ export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
   allowRawExpression: true,
   maxMeasures: 10,
   maxDimensions: 5,
+  hashNullCounts: true,
 };
 
 export class PlanCompiler {
@@ -11170,7 +11179,10 @@ export class PlanCompiler {
     const setPart = set ? `${set} ` : '';
     const distinct = agg === 'countDistinct' ? 'DISTINCT ' : '';
     const tot = total ? 'TOTAL ' : '';
-    return `${fn}(${setPart}${distinct}${tot}${bracket(field.name)})`;
+    // null değerli kayıtlar da sayılsın: Hash256(null) de bir değer döndürür
+    const isCount = agg === 'count' || agg === 'countDistinct';
+    const target = isCount && field.hashCount && this.opts.hashNullCounts !== false ? `Hash256(${bracket(field.name)})` : bracket(field.name);
+    return `${fn}(${setPart}${distinct}${tot}${target})`;
   }
 
   /** Ana filtreler + kendi filtreleri; aynı alandaki ana filtre düşer */
@@ -13358,8 +13370,24 @@ export function buildFieldMeta(
     desc: parsed.desc,
     ...(pivotOf(parsed.extra) ? { pivot: pivotOf(parsed.extra) } : {}),
     ...(fmtOf(parsed.extra) ? { fmt: fmtOf(parsed.extra) } : {}),
+    ...(f.nulls ? { nulls: f.nulls } : {}),
+    // sayma fonksiyonlarında Hash256: alanda null varsa (COMMENT nulls=skip kapatır, nulls=count zorlar)
+    ...(hashCountOf(f.nulls ?? 0, parsed.extra) ? { hashCount: true } : {}),
     source,
   };
+}
+
+function hashCountOf(nulls: number, extra: Record<string, string>): boolean {
+  const v = (extra.nulls ?? '').trim().toLowerCase();
+  if (v === 'skip') return false;
+  if (v === 'count') return true;
+  return nulls > 0;
+}
+
+/** Bir tablodaki null satır sayısı (qnRows - qnNonNulls); bilgi yoksa 0 */
+function nullsOf(fld: { qnRows?: number; qnNonNulls?: number }): number {
+  if (fld.qnRows == null || fld.qnNonNulls == null) return 0;
+  return Math.max(0, fld.qnRows - fld.qnNonNulls);
 }
 
 /** GetTablesAndKeys çıktısını (qtr) alan bazında birleştirir. */
@@ -13373,6 +13401,7 @@ export function mergeTableFields(
       qComment?: string;
       qnTotalDistinctValues?: number;
       qnRows?: number;
+      qnNonNulls?: number;
       qKeyType?: string;
       qIsSynthetic?: boolean;
     }>;
@@ -13385,6 +13414,7 @@ export function mergeTableFields(
       if (existing) {
         existing.tables.push(t.qName);
         existing.rows = Math.max(existing.rows, fld.qnRows ?? 0);
+        existing.nulls = (existing.nulls ?? 0) + nullsOf(fld);
         existing.cardinality = Math.max(existing.cardinality, fld.qnTotalDistinctValues ?? 0);
         if (!existing.comment && fld.qComment) existing.comment = fld.qComment;
         for (const tag of fld.qTags ?? []) if (!existing.tags.includes(tag)) existing.tags.push(tag);
@@ -13399,6 +13429,7 @@ export function mergeTableFields(
         rows: fld.qnRows ?? t.qNoOfRows ?? 0,
         keyType: fld.qKeyType,
         isSynthetic: fld.qIsSynthetic,
+        nulls: nullsOf(fld),
       });
     }
   }
@@ -13500,6 +13531,8 @@ export interface RawFieldInfo {
   rows: number; // en büyük tablodaki qnRows
   keyType?: string; // NOT_KEY | ANY_KEY | PRIMARY_KEY | PERFECT_KEY
   isSynthetic?: boolean;
+  /** Alanın bulunduğu tablolardaki toplam null satır sayısı (qnRows - qnNonNulls) */
+  nulls?: number;
 }
 
 /** Yorumdan ayrıştırılmış yapı. */
@@ -13542,6 +13575,10 @@ export interface FieldMeta {
   fmt?: string;
   /** role/agg yorumdan mı geldi, sezgisel mi? */
   source: 'comment' | 'dictionary' | 'heuristic';
+  /** Alanın tablolarındaki null satır sayısı (0 ise yok) */
+  nulls?: number;
+  /** Count / Count DISTINCT bu alanda Hash256([alan]) ile yazılır (null satırlar da sayılır) */
+  hashCount?: boolean;
 }
 
 export interface AppMetadata {
@@ -16339,6 +16376,8 @@ export interface TableRecord {
     qComment?: string;
     qnTotalDistinctValues?: number;
     qnRows?: number;
+    /** Tablodaki null olmayan değer sayısı; qnRows'tan küçükse alanda null var */
+    qnNonNulls?: number;
     qKeyType?: string;
     qIsSynthetic?: boolean;
   }>;
@@ -19604,6 +19643,23 @@ describe('crosstable tablo yorumu (pivot)', () => {
       ['IzinGun', undefined],
     ]);
   });
+
+describe('null değerli alanlar (qnNonNulls)', () => {
+  it('qnRows - qnNonNulls tablolar boyunca toplanır; hashCount açılır, COMMENT nulls=skip kapatır', () => {
+    const merged = mergeTableFields([
+      { qName: 'A', qFields: [{ qName: 'X', qnRows: 10, qnNonNulls: 8 }, { qName: 'Y', qnRows: 10, qnNonNulls: 10 }, { qName: 'Z', qnRows: 5 }] },
+      { qName: 'B', qFields: [{ qName: 'X', qnRows: 4, qnNonNulls: 3 }] },
+    ]);
+    const by = Object.fromEntries(merged.map((m) => [m.name, m]));
+    expect(by.X.nulls).toBe(3);
+    expect(by.Y.nulls).toBe(0);
+    expect(by.Z.nulls).toBe(0);
+    expect(buildFieldMeta(by.X, undefined)).toMatchObject({ nulls: 3, hashCount: true });
+    expect(buildFieldMeta(by.Y, undefined)?.hashCount).toBeUndefined();
+    expect(buildFieldMeta({ ...by.X, comment: 'label=X; nulls=skip' }, undefined)?.hashCount).toBeUndefined();
+    expect(buildFieldMeta({ ...by.Y, comment: 'label=Y; nulls=count' }, undefined)?.hashCount).toBe(true);
+  });
+});
 });
 
 <<<<<<<<<< BUNDLE END: test/comment-parser.spec.ts >>>>>>>>>>
@@ -20835,6 +20891,20 @@ describe('9) sadece boyut (ölçüsüz) + filtre: gizli yardımcı ölçü', () 
   });
   it('ölçü varsa yardımcı ölçü eklenmez', () => {
     expect(compile({ measures: ['IzinGun'], dimensions: ['Takim'] }).measures.some((m) => m.hidden)).toBe(false);
+  });
+});
+
+describe('sayma fonksiyonlarında null değerli alan: Hash256', () => {
+  const NF = FIELDS.map((x) => (x.name === 'TalepNo' ? { ...x, nulls: 3, hashCount: true } : x));
+  const comp = (plan: unknown, opts = {}) => new PlanCompiler(NF, { defaultAnchor: 'max', allowRawExpression: true, maxMeasures: 10, maxDimensions: 5, ...opts }).compile(parsePlan(plan));
+  it('count distinct ve count Hash256([alan]) ile yazılır; sum etkilenmez', () => {
+    expect(comp({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }] }).measures[0].expression).toBe('Count({1} DISTINCT Hash256([TalepNo]))');
+    expect(comp({ measures: [{ field: 'TalepNo', agg: 'count' }] }).measures[0].expression).toBe('Count({1} Hash256([TalepNo]))');
+    expect(comp({ measures: [{ field: 'CalisanNo', agg: 'countDistinct' }] }).measures[0].expression).toBe('Count({1} DISTINCT [CalisanNo])');
+    expect(comp({ measures: [{ field: 'IzinGun', agg: 'sum' }] }).measures[0].expression).toBe('Sum({1} [IzinGun])');
+  });
+  it('compiler.hashNullCounts=false kapatır', () => {
+    expect(comp({ measures: [{ field: 'TalepNo', agg: 'countDistinct' }] }, { hashNullCounts: false }).measures[0].expression).toBe('Count({1} DISTINCT [TalepNo])');
   });
 });
 
