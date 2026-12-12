@@ -600,6 +600,11 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 `answer`: `yes` / `no` / `partial` / `unknown` (`reason` ile). `check.kind: ""` ise karar üretilmez.
 
+### Boş ve sıfır değerli satırlar
+
+- **Ölçülü sorgularda** tüm ölçüleri 0 olan satırlar gösterilmez (`query.suppressZero`). Boyut değeri boş (null) olup ölçüsü 0'dan büyük satırlar ise gösterilir. Özetleyici bunları "(boş)" olarak yazar.
+- **Ölçüsüz sorgularda** boş boyut değerleri gizlenir (`query.suppressMissing`).
+
 ### Sadece boyut (ölçüsüz) sorgular
 
 "Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT Hash256([ilk boyut]))` (Hash256: alan değeri null veya 0 olan kayıtlar da sayılsın diye). Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.

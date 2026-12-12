@@ -9539,6 +9539,11 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 `answer`: `yes` / `no` / `partial` / `unknown` (`reason` ile). `check.kind: ""` ise karar üretilmez.
 
+### Boş ve sıfır değerli satırlar
+
+- **Ölçülü sorgularda** tüm ölçüleri 0 olan satırlar gösterilmez (`query.suppressZero`). Boyut değeri boş (null) olup ölçüsü 0'dan büyük satırlar ise gösterilir. Özetleyici bunları "(boş)" olarak yazar.
+- **Ölçüsüz sorgularda** boş boyut değerleri gizlenir (`query.suppressMissing`).
+
 ### Sadece boyut (ölçüsüz) sorgular
 
 "Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT Hash256([ilk boyut]))` (Hash256: alan değeri null veya 0 olan kayıtlar da sayılsın diye). Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
@@ -15964,7 +15969,7 @@ export class EnigmaGateway implements QlikGateway {
                 : { qSortByNumeric: d.sortAscending ? 1 : -1, qSortByAscii: d.sortAscending ? 1 : -1 },
             ],
           },
-          qNullSuppression: req.suppressMissing,
+          qNullSuppression: req.suppressNullDimensions ?? req.suppressMissing,
         })),
         qMeasures: req.measures.map((m) => ({
           qDef: {
@@ -16354,7 +16359,10 @@ export interface HyperCubeRequest {
   interColumnSortOrder: number[];
   maxRows: number;
   suppressZero: boolean;
+  /** qSuppressMissing: tüm ölçüleri null (eksik) olan satırları gizler */
   suppressMissing: boolean;
+  /** qNullSuppression (boyut başına): boyut değeri null olan satırları gizler. Verilmezse suppressMissing kullanılır. */
+  suppressNullDimensions?: boolean;
 }
 
 export interface HyperCubeResult {
@@ -18510,6 +18518,9 @@ export class QueryService {
       // gizli yardımcı ölçü varsa sıfır satırların atılması zorunlu (filtre bu şekilde uygulanır)
       suppressZero: compiled.measures.some((m) => m.hidden) ? true : q.suppressZero,
       suppressMissing: q.suppressMissing,
+      // Ölçülü sorguda boyutu boş (null) ama ölçüsü 0'dan büyük satırlar "(boş)" olarak gösterilir (Serhan).
+      // Ölçüsüz (yardımcı ölçülü) sorguda eski davranış: null boyutlar gizli.
+      suppressNullDimensions: compiled.measures.some((m) => m.hidden) ? q.suppressMissing : false,
     };
 
     const t0 = Date.now();
@@ -20972,6 +20983,9 @@ describe('steps: yürütme', () => {
     expect(calls.map((c) => c.maxRows)).toEqual([1, 2, 1, 100]);
     expect(calls[0].measures[0].expression).toBe(`If(Count({1<${Y2026}>} DISTINCT [OlayNo]) > 10, 1, 0)`);
     expect(calls[0].suppressZero).toBe(true);
+    // ana sorgu (ölçülü): boyutu null olan satırlar gizlenmez; 0 satırlar gizli
+    expect(calls[3].suppressNullDimensions).toBe(false);
+    expect(calls[3].suppressZero).toBe(true);
     expect(calls[2].measures[0].expression).toBe(`Count({1<${Y2026}, [Takim]={'Nolimit', 'Turbo'}>} DISTINCT [Musteri])`);
     expect(r.measures[0].expression).toBe(`Sum({1<${Y2026}, [Musteri]={'Ege A''Ş'}>} [Ciro])`);
     expect(r.steps.items.map((x: any) => [x.mode, x.valueCount])).toEqual([['values', 2], ['values', 1]]);
