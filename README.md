@@ -604,6 +604,13 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 "Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT [ilk boyut])`. Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
 
+### Sıfır değerli satırlar
+
+- **Boyutsuz sorgu** (KPI, dönem veya ölçü kıyası): sıfır bastırılmaz. Sonuç 0 ise tek satır 0 olarak döner ve "0" cevabı verilir.
+- **Gruplu sorgu:** `query.suppressZero` (varsayılan `true`) geçerlidir. Tüm ölçüleri 0 olan satırlar gösterilmez. Özetleyici "en az / hiç olmayan" sorularında bunu notta belirtir.
+- **Adım sorguları ve yardımcı ölçü:** sıfır bastırma her zaman açıktır, çünkü filtre bu şekilde uygulanır.
+- `query.suppressMissing` boş (null) boyut değerli satırları da gizler.
+
 | `time.type` | Anlamı | Ek alanlar |
 |---|---|---|
 | `YTD`, `QTD`, `MTD` | Yıl, çeyrek veya ay başından anchor gününe kadar | |
