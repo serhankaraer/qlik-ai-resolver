@@ -9070,7 +9070,15 @@ Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile oku
 
 **Null değerli alanlarda sayma:** `GetTablesAndKeys` her alan için tablo bazında `qnRows` ve `qnNonNulls` döndürür. Servis aradaki farkı null satır sayısı olarak toplar (`FieldMeta.nulls`). Alanda null varsa, o alan üzerindeki `count` ve `countDistinct` ölçüleri `Count(… Hash256([Alan]))` olarak yazılır. Böylece alan değeri null olan kayıtlar da sayılır. Bu davranış `compiler.hashNullCounts` ile tamamen kapatılabilir. Alan bazında `nulls=skip` ile kapatılır, `nulls=count` ile zorlanır.
 
-> Dikkat: `countDistinct`'te null tek bir değer olarak +1 sayılır. Birleştirilmiş (concatenate) fact tablolarında alan diğer kayıt tiplerinde null'dır. Bu durumda Hash256 diğer tiplerin satırlarını da sayar. Böyle alanlara `nulls=skip` yazın.
+> Dikkat: `countDistinct`'te null tek bir değer olarak +1 sayılır.
+
+**Tablo yorumu: birleştirilmiş (concatenate) fact.** Birleştirilmiş fact tablolarında bir alan, diğer kayıt tiplerinde null'dır. Örneğin olay ve talep aynı tablodaysa `OlayNo` talep satırlarında boştur. Böyle tablolar tablo yorumunda işaretlenir:
+
+```
+COMMENT TABLE Fact WITH 'Olay ve talepler; fact=concatenated';
+```
+
+Anahtar eşleri `tip`, `tür` ve `type`'tır. Değer eşleri `concat` ve `birleşik`'tir. Bu tablodaki alanlarda Hash256 ile sayma **hiçbir koşulda** kullanılmaz, alan yorumunda `nulls=count` olsa bile (`FieldMeta.concatenated`).
 
 **Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
 
@@ -13461,6 +13469,30 @@ export function tablePivot(comment: string | undefined): string[] | undefined {
 }
 
 /**
+ * Tablo yorumunda birleştirilmiş (concatenate) fact işareti: fact=concatenated
+ * (anahtar eşleri: tip, tür, type; değer eşleri: concat, birleşik, birlesik)
+ */
+export function tableConcatenated(comment: string | undefined): boolean {
+  const m = /(?:^|[;|])\s*(?:fact|type|tip|tür|tur)\s*=\s*([^;|]+)/i.exec(comment ?? '');
+  if (!m) return false;
+  return /^(concatenated|concat|birleşik|birlesik)$/i.test(m[1].trim());
+}
+
+/**
+ * Birleştirilmiş fact tablolarındaki alanlarda null, başka kayıt tiplerinden gelir: sayma fonksiyonlarında
+ * Hash256 hiçbir koşulda kullanılmaz (alanın kendi yorumunda nulls=count olsa bile).
+ */
+export function applyTableConcatenated(fields: FieldMeta[], tables: Array<{ qName: string; qComment?: string }>): void {
+  const concat = new Set((tables ?? []).filter((t) => tableConcatenated(t.qComment)).map((t) => t.qName));
+  if (!concat.size) return;
+  for (const f of fields) {
+    if (!f.tables.some((t) => concat.has(t))) continue;
+    f.concatenated = true;
+    delete f.hashCount;
+  }
+}
+
+/**
  * Crosstable (dikey) tablolar: tablo yorumunda pivot=A,B varsa o tablodaki ölçü alanlarına (role=measure)
  * pivot atanır. Alanın kendi yorumunda pivot varsa o geçerlidir. Pivot alanlarının kendisi ve anahtarlar atlanır.
  */
@@ -13581,6 +13613,8 @@ export interface FieldMeta {
   nulls?: number;
   /** Count / Count DISTINCT bu alanda Hash256([alan]) ile yazılır (null satırlar da sayılır) */
   hashCount?: boolean;
+  /** Alan, tablo yorumunda fact=concatenated olan bir tabloda: Hash256 ile sayma kapalı */
+  concatenated?: boolean;
 }
 
 export interface AppMetadata {
@@ -18149,7 +18183,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { LruCache } from '../core/cache/lru-cache';
-import { applyTablePivots, buildFieldMeta, mergeTableFields } from '../core/metadata/field-classifier';
+import { applyTableConcatenated, applyTablePivots, buildFieldMeta, mergeTableFields } from '../core/metadata/field-classifier';
 import { AppMetadata, FieldMeta } from '../core/metadata/types';
 import { AppInfo, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 
@@ -18252,6 +18286,7 @@ export class MetadataService {
       if (m) fields.push(m);
     }
     applyTablePivots(fields, tables);
+    applyTableConcatenated(fields, tables);
     fields.sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'tr'));
 
     if (withSamples) {
@@ -19568,7 +19603,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
 
 <<<<<<<<<< BUNDLE FILE: test/comment-parser.spec.ts >>>>>>>>>>
 import { parseFieldComment } from '../src/core/metadata/comment-parser';
-import { applyTablePivots, buildFieldMeta, heuristicRole, mergeTableFields, tablePivot } from '../src/core/metadata/field-classifier';
+import { applyTableConcatenated, applyTablePivots, buildFieldMeta, heuristicRole, mergeTableFields, tableConcatenated, tablePivot } from '../src/core/metadata/field-classifier';
 import { FieldMeta, RawFieldInfo } from '../src/core/metadata/types';
 
 describe('alan yorumu ayrıştırıcı', () => {
@@ -19689,6 +19724,24 @@ describe('null değerli alanlar (qnNonNulls)', () => {
     expect(buildFieldMeta(by.Y, undefined)?.hashCount).toBeUndefined();
     expect(buildFieldMeta({ ...by.X, comment: 'label=X; nulls=skip' }, undefined)?.hashCount).toBeUndefined();
     expect(buildFieldMeta({ ...by.Y, comment: 'label=Y; nulls=count' }, undefined)?.hashCount).toBe(true);
+  });
+});
+
+describe('concatenated fact tablosu (tablo yorumu fact=concatenated)', () => {
+  it('işaret okunur; tablodaki alanlarda Hash256 hiçbir koşulda açılmaz', () => {
+    expect(tableConcatenated('Olay ve talepler; fact=concatenated')).toBe(true);
+    expect(tableConcatenated('tip=birleşik')).toBe(true);
+    expect(tableConcatenated('fact=normal; pivot=A')).toBe(false);
+    expect(tableConcatenated(undefined)).toBe(false);
+    const base = { syn: [], role: 'key' as const, priority: 3, cardinality: 10, tags: [], source: 'comment' as const };
+    const fields: FieldMeta[] = [
+      { ...base, name: 'OlayNo', label: 'Olay', tables: ['Fact'], nulls: 5, hashCount: true },
+      { ...base, name: 'CalisanNo', label: 'Çalışan', tables: ['Calisan'], nulls: 2, hashCount: true },
+    ];
+    applyTableConcatenated(fields, [{ qName: 'Fact', qComment: 'fact=concatenated' }, { qName: 'Calisan', qComment: 'boyut' }]);
+    expect(fields[0]).toMatchObject({ concatenated: true });
+    expect(fields[0].hashCount).toBeUndefined();
+    expect(fields[1].hashCount).toBe(true);
   });
 });
 });

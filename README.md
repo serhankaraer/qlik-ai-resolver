@@ -130,7 +130,15 @@ Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile oku
 
 **Null değerli alanlarda sayma:** `GetTablesAndKeys` her alan için tablo bazında `qnRows` ve `qnNonNulls` döndürür. Servis aradaki farkı null satır sayısı olarak toplar (`FieldMeta.nulls`). Alanda null varsa, o alan üzerindeki `count` ve `countDistinct` ölçüleri `Count(… Hash256([Alan]))` olarak yazılır. Böylece alan değeri null olan kayıtlar da sayılır. Bu davranış `compiler.hashNullCounts` ile tamamen kapatılabilir. Alan bazında `nulls=skip` ile kapatılır, `nulls=count` ile zorlanır.
 
-> Dikkat: `countDistinct`'te null tek bir değer olarak +1 sayılır. Birleştirilmiş (concatenate) fact tablolarında alan diğer kayıt tiplerinde null'dır. Bu durumda Hash256 diğer tiplerin satırlarını da sayar. Böyle alanlara `nulls=skip` yazın.
+> Dikkat: `countDistinct`'te null tek bir değer olarak +1 sayılır.
+
+**Tablo yorumu: birleştirilmiş (concatenate) fact.** Birleştirilmiş fact tablolarında bir alan, diğer kayıt tiplerinde null'dır. Örneğin olay ve talep aynı tablodaysa `OlayNo` talep satırlarında boştur. Böyle tablolar tablo yorumunda işaretlenir:
+
+```
+COMMENT TABLE Fact WITH 'Olay ve talepler; fact=concatenated';
+```
+
+Anahtar eşleri `tip`, `tür` ve `type`'tır. Değer eşleri `concat` ve `birleşik`'tir. Bu tablodaki alanlarda Hash256 ile sayma **hiçbir koşulda** kullanılmaz, alan yorumunda `nulls=count` olsa bile (`FieldMeta.concatenated`).
 
 **Rol tahmini (yorum yoksa):** `%` veya `_` ile başlayan, `$key` etiketli ya da birden fazla tabloda geçen alanlar `key` olur. `$date` veya `$timestamp` etiketli alanlar `date` olur. `$numeric` olup tamsayı olmayan alanlar `measure` olur. Tamsayı alanlar ise kardinalite 1000'in üzerindeyse ve adı kod/ID/yıl gibi değilse `measure` sayılır. Diğer her şey `dimension` olur. `$` ile başlayan ve `$hidden`/`$system` etiketli alanlar listeye alınmaz.
 
