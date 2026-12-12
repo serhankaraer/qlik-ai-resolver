@@ -509,6 +509,12 @@ POST /ask
 
 ## Chat ekranı (/ui)
 
+**"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
+- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
+- **Teknik:** akış (v1/v2), kimlikli ayrıştırma, plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
+
+"Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
+
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.

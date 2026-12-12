@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 77
+# Dosya sayısı: 79
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -8422,6 +8422,12 @@ CMD ["node", "dist/main.js"]
   .understood { font-size: 12px; color: var(--muted); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; }
   .understood b { color: var(--text); font-weight: 600; }
   .understood ul { margin: 4px 0 0; padding-left: 18px; }
+  .understood .tabs { display: flex; align-items: center; gap: 4px; }
+  .understood .tabs b { margin-right: 6px; }
+  .understood .tabs button { font-size: 11.5px; padding: 1px 8px; border-radius: 10px; border-color: transparent; background: transparent; color: var(--muted); }
+  .understood .tabs button.on { background: #fff; border-color: var(--border); color: var(--text); font-weight: 600; }
+  .understood .tech { font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; color: var(--text); max-height: 320px; overflow: auto; }
+  .understood [hidden] { display: none; }
   .badge.und { color: #5b4b00; background: #fff4c2; }
   .badge.rej { color: var(--err); background: var(--err-soft); }
   .badge.val { color: #6b3fa0; background: #f1e9fb; }
@@ -8819,7 +8825,7 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
             const box = bot.querySelector('.understood') || bot.querySelector('.loading').insertAdjacentElement('beforebegin', document.createElement('div'));
             box.className = 'understood';
-            box.innerHTML = understoodHtml(ev.lines);
+            box.innerHTML = understoodHtml(ev.natural || ev.lines);
           } else {
             final = ev;
           }
@@ -8869,6 +8875,24 @@ CMD ["node", "dist/main.js"]
     }
   }
 
+  /** İki sekmeli "Şöyle anladım": İş dili (varsayılan) ve Teknik. Seçilen sekme hatırlanır. */
+  function explainHtml(ex) {
+    const tech = localStorage.getItem('qa.explainTab') === 'tech';
+    const list = (lines) => `<ul>${lines.map((l) => (l.startsWith('↳') ? `<li class="inh">${esc(l.slice(1).trim())}</li>` : `<li>${esc(l)}</li>`)).join('')}</ul>`;
+    return `<div class="tabs"><b>Şöyle anladım</b><button type="button" data-tab="nat" class="${tech ? '' : 'on'}">İş dili</button><button type="button" data-tab="tech" class="${tech ? 'on' : ''}">Teknik</button></div>` +
+      `<div data-pane="nat"${tech ? ' hidden' : ''}>${list(ex.natural || [])}</div>` +
+      `<pre class="tech" data-pane="tech"${tech ? '' : ' hidden'}>${esc((ex.technical || []).join('\n'))}</pre>`;
+  }
+  $('messages').addEventListener('click', (ev) => {
+    const b = ev.target.closest('.understood .tabs button');
+    if (!b) return;
+    const box = b.closest('.understood');
+    const tab = b.dataset.tab;
+    localStorage.setItem('qa.explainTab', tab);
+    box.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    box.querySelectorAll('[data-pane]').forEach((x) => (x.hidden = x.dataset.pane !== tab));
+  });
+
   function understoodHtml(lines) {
     // "↳ …" satırları miras alınan koşullar: soru değil, bilgi olarak sade gösterilir
     return `<b>Şöyle anladım:</b><ul>${lines.map((l) => (l.startsWith('↳') ? `<li class="inh">${esc(l.slice(1).trim())}</li>` : `<li>${esc(l)}</li>`)).join('')}</ul>`;
@@ -8878,7 +8902,8 @@ CMD ["node", "dist/main.js"]
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
     if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
-    if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
+    if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
+    else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     if (d.status === 'answered') {
       html += d.answer ? md(d.answer) : tableFromResult(d.result);
       const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
@@ -8887,7 +8912,8 @@ CMD ["node", "dist/main.js"]
         `${d.trace?.timings?.queryMs != null ? `<span>Qlik ${fmtMs(d.trace.timings.queryMs)}</span>` : ''}` +
         (exprs ? `<details><summary>Kullanılan ifadeler ve plan</summary><pre>${esc(exprs)}\n\n${esc(pretty(d.plan))}</pre></details>` : '') + '</div>';
     } else if (d.status === 'clarify') {
-      html += md(d.question || d.answer || '');
+      // liste kutuda gösteriliyorsa soru metninin kısa hali (prompt) yazılır
+      html += md((d.explain?.natural?.length && d.prompt) || d.question || d.answer || '');
       if (d.options?.length) html += '<div class="options">' + d.options.map((o) => `<button type="button">${esc(o)}</button>`).join('') + '</div>';
     } else {
       html += md(d.answer || '');
@@ -9421,6 +9447,12 @@ POST /ask
 ---
 
 ## Chat ekranı (/ui)
+
+**"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
+- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
+- **Teknik:** akış (v1/v2), kimlikli ayrıştırma, plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
+
+"Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
 
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
@@ -13695,6 +13727,195 @@ export function withInheritance(lines: string[], items: Array<{ id: string; kind
 
 <<<<<<<<<< BUNDLE END: src/core/structure/context-chain.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/structure/explain.ts >>>>>>>>>>
+/**
+ * "Şöyle anladım" iki görünüm:
+ *  - natural (iş dili): ayrıştırma cümleleri kimliksiz (m1 → Ölçü 1, s1 → Grup 1), işlemler sözle; v1'de plandan üretilir.
+ *  - technical: akış, ayrıştırma cümleleri (kimlikli), plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
+ * Tamamı kodla üretilir (LLM yok).
+ */
+type J = Record<string, any>;
+type Label = (field: string) => string;
+
+const KIND_NAME: Record<string, string> = { m: 'Ölçü', s: 'Grup', c: 'Hesap', k: 'Soru' };
+
+/** Türkçe ayrılma eki (-den/-dan/-ten/-tan) sayı ya da "Ölçü 2" gibi adlar için */
+export function ablative(word: string): string {
+  const w = word.trim();
+  const last = w.split(' ').pop() ?? w;
+  if (/^\d+([.,]\d+)?$/.test(last)) {
+    const n = last.replace(/[.,]\d+$/, '');
+    const d = n.slice(-1);
+    // sayının okunuşunun son hecesi: 1 bir, 2 iki, 3 üç, 4 dört, 5 beş, 6 altı, 7 yedi, 8 sekiz, 9 dokuz, 0 → on/yüz/bin…
+    const tail = n.length > 1 && d === '0' ? (n.endsWith('000') ? 'bin' : n.endsWith('00') ? 'yüz' : { '1': 'on', '2': 'yirmi', '3': 'otuz', '4': 'kırk', '5': 'elli', '6': 'altmış', '7': 'yetmiş', '8': 'seksen', '9': 'doksan' }[n.slice(-2, -1)] ?? 'on') : (['sıfır', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'][Number(d)] ?? 'bir');
+    return `${w}'${suffix(tail, 'den')}`;
+  }
+  return `${w}'${suffix(last, 'den')}`;
+}
+function suffix(word: string, base: 'den'): string {
+  const vowels = [...word.toLocaleLowerCase('tr-TR')].filter((c) => 'aeıioöuü'.includes(c));
+  const v = vowels[vowels.length - 1] ?? 'e';
+  const back = 'aıou'.includes(v);
+  const hard = /[çfhkpsşt]$/i.test(word);
+  void base;
+  return `${hard ? 't' : 'd'}${back ? 'a' : 'e'}n`;
+}
+
+/** m1, s2, c1 → "Ölçü 1", "Grup 2", "Hesap 1" */
+function friendly(text: string): string {
+  return text.replace(/\b([msck])(\d+)\b/g, (_, k: string, n: string) => `${KIND_NAME[k]} ${n}`);
+}
+
+/** "Ölçü 1 > Ölçü 2" → "Ölçü 1, Ölçü 2'den fazla" */
+function opWords(text: string): string {
+  const A = '((?:Ölçü|Hesap) \\d+)';
+  const B = "((?:Ölçü|Hesap) \\d+|-?\\d+(?:[.,]\\d+)?)";
+  return text
+    .replace(new RegExp(`${A}\\s*>=\\s*${B}`, 'g'), (_, a, b) => `${a} en az ${b}`)
+    .replace(new RegExp(`${A}\\s*<=\\s*${B}`, 'g'), (_, a, b) => `${a} en fazla ${b}`)
+    .replace(new RegExp(`${A}\\s*!=\\s*${B}`, 'g'), (_, a, b) => `${a}, ${ablative(b)} farklı`)
+    .replace(new RegExp(`${A}\\s*>\\s*${B}`, 'g'), (_, a, b) => `${a}, ${ablative(b)} fazla`)
+    .replace(new RegExp(`${A}\\s*<\\s*${B}`, 'g'), (_, a, b) => `${a}, ${ablative(b)} az`)
+    .replace(new RegExp(`${A}\\s*=\\s*${B}`, 'g'), (_, a, b) => `${a} = ${b}`);
+}
+
+/** Ayrıştırma satırlarını ("m1 (ölçü): …", "Sonuç: …", "↳ …") iş diline çevirir */
+export function naturalLines(understood: string[]): string[] {
+  return understood.map((line) => {
+    if (line.startsWith('↳')) return `↳ ${opWords(friendly(line.slice(1).trim()))}`;
+    const m = line.match(/^([msck])(\d+) \([^)]*\): (.*)$/);
+    if (m) return `${KIND_NAME[m[1]]} ${m[2]}: ${opWords(friendly(m[3]))}`;
+    const r = line.match(/^Sonuç: (.*)$/);
+    if (r) return `Gösterilecek: ${opWords(friendly(r[1]))}`;
+    return opWords(friendly(line));
+  });
+}
+
+const AGG_WORD: Record<string, string> = { sum: 'toplamı', avg: 'ortalaması', min: 'en düşük değeri', max: 'en yüksek değeri', count: 'sayısı', countDistinct: 'sayısı' };
+function measureName(m: J, label: Label): string {
+  const base = m.label || label(m.field);
+  if (m.label) return base;
+  if ((m.agg === 'count' || m.agg === 'countDistinct') && /say[ıi]/i.test(base)) return base;
+  return `${base} ${AGG_WORD[m.agg] ?? m.agg}`;
+}
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const dmy = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d);
+export function timeWords(t: J | undefined): string {
+  if (!t || !t.type) return '';
+  const unit: Record<string, string> = { day: 'gün', week: 'hafta', month: 'ay', year: 'yıl' };
+  switch (t.type) {
+    case 'year': return `${t.year} yılı`;
+    case 'month': return `${MONTHS[(t.month ?? 1) - 1]} ${t.year}`;
+    case 'range': return t.from && t.to ? `${dmy(t.from)} – ${dmy(t.to)}` : t.from ? `${dmy(t.from)} ve sonrası` : `${dmy(t.to)} ve öncesi`;
+    case 'last_n': return `son ${t.n} ${unit[t.unit] ?? t.unit}`;
+    case 'YTD': return 'yılbaşından bugüne';
+    case 'QTD': return 'çeyrek başından bugüne';
+    case 'MTD': return 'ay başından bugüne';
+    case 'CY': return 'bu yıl';
+    case 'PY': return 'geçen yıl';
+    case 'PYTD': return 'geçen yılın aynı dönemi (yılbaşından)';
+    case 'PM': return 'geçen ay';
+    case 'R12': return 'son 12 ay';
+    default: return String(t.type);
+  }
+}
+function filterWords(f: J, label: Label): string {
+  const vals = (f.values ?? []).map(String);
+  const L = label(f.field);
+  switch (f.op) {
+    case 'empty': return `${L} boş olanlar`;
+    case 'not_empty': return `${L} dolu olanlar`;
+    case 'not_in': return `${L}: ${vals.join(', ')} hariç`;
+    case 'like': {
+      const v = vals[0] ?? '';
+      const core = v.replace(/^\*|\*$/g, '');
+      return v.startsWith('*') && v.endsWith('*') ? `${L}: içinde '${core}' geçenler` : v.endsWith('*') ? `${L}: '${core}' ile başlayanlar` : `${L}: '${core}' ile bitenler`;
+    }
+    case 'between': return `${L}: ${vals[0]} ile ${vals[1]} arası`;
+    case '>': case '>=': case '<': case '<=': return `${L} ${f.op} ${vals[0]}`;
+    default: return `${L}: ${vals.join(', ')}`;
+  }
+}
+const GRAIN: Record<string, string> = { year: 'yıllık', quarter: 'çeyreklik', month: 'aylık', week: 'haftalık', day: 'günlük' };
+
+function condWords(what: string, op: string, rhs: string): string {
+  if (op === '>') return `${what}, ${ablative(rhs)} fazla`;
+  if (op === '<') return `${what}, ${ablative(rhs)} az`;
+  if (op === '>=') return `${what} en az ${rhs}`;
+  if (op === '<=') return `${what} en fazla ${rhs}`;
+  if (op === '!=') return `${what}, ${ablative(rhs)} farklı`;
+  return `${what} = ${rhs}`;
+}
+
+/** Plandan iş dili satırları (v1; v2'de ayrıştırma cümleleri kullanılır) */
+export function planNaturalLines(plan: J, label: Label): string[] {
+  if (!plan || typeof plan !== 'object') return [];
+  const out: string[] = [];
+  const ms: J[] = Array.isArray(plan.measures) ? plan.measures : [];
+  for (const s of (plan.steps ?? []) as J[]) {
+    const c = s.condition;
+    const what = s.measure ? measureName(s.measure, label) : s.measureRef ? `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}` : '';
+    const rhs = c?.right ? friendly(String(c.right)) : String(c?.value ?? '');
+    const cond = c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : '';
+    const fl = (s.filters ?? []).map((f: J) => filterWords(f, label));
+    out.push(`Önce: ${label(s.field)} değerleri bulunur${cond ? ` (${cond})` : ''}${fl.length ? `, ${fl.join(' · ')}` : ''}${s.time ? `, ${timeWords(s.time)}` : ''}`);
+  }
+  ms.forEach((m, i) => {
+    const extra = [...(m.filters ?? []).map((f: J) => filterWords(f, label)), ...(m.time ? [timeWords(m.time)] : [])];
+    out.push(`${ms.length > 1 ? `Ölçü ${i + 1}` : 'Ölçü'}: ${measureName(m, label)}${extra.length ? ` (${extra.join(' · ')})` : ''}`);
+  });
+  if (plan.filters?.length) out.push(`Filtre: ${(plan.filters as J[]).map((f) => filterWords(f, label)).join(' · ')}`);
+  if (plan.time?.type) out.push(`Dönem: ${timeWords(plan.time)}`);
+  if (plan.dimensions?.length) out.push(`Kırılım: ${(plan.dimensions as J[]).map((d) => `${d.label || label(d.field)}${d.timeGrain ? ` (${GRAIN[d.timeGrain] ?? d.timeGrain})` : ''}`).join(', ')}`);
+  if (plan.compare) out.push(`Karşılaştırma: ${plan.compare.time ? timeWords(plan.compare.time) : plan.compare.shift ? `önceki ${plan.compare.shift.unit === 'month' ? 'ay' : 'yıl'}` : 'önceki dönem'}`);
+  if (plan.ratio) out.push(`Oran: ${plan.ratio.kind === 'share' ? 'toplam içindeki pay' : 'iki ölçünün oranı'}`);
+  if (plan.nested) {
+    const n = plan.nested;
+    const what = `${measureName({ field: n.inner?.field, agg: n.inner?.agg }, label)}${n.inner?.by?.length ? ` (${n.inner.by.map(label).join(', ')} başına)` : ''}`;
+    out.push(`Koşul: ${condWords(what, n.condition?.op ?? '>', String(n.condition?.value ?? ''))} olanlar`);
+  }
+  if (plan.topN) out.push(`Sıralama: en ${plan.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} ${plan.topN}`);
+  else if (plan.sort?.direction) out.push(`Sıralama: ${plan.sort.direction === 'asc' ? 'artan' : 'azalan'}`);
+  if (plan.check) out.push('Evet/hayır sorusu: sonuç kodla karşılaştırılır');
+  return out;
+}
+
+const fmtF = (f: J) => (f.op === 'empty' || f.op === 'not_empty' ? `[${f.field}] ${f.op}` : `[${f.field}] ${f.op} {${(f.values ?? []).map((v: unknown) => (typeof v === 'number' ? v : `'${v}'`)).join(', ')}}`);
+const fmtT = (t: J) => Object.entries(t).filter(([, v]) => v !== '' && v !== 0 && v !== undefined).map(([k, v]) => `${k}=${v}`).join(' ');
+
+/** Teknik görünüm: akış, kimlikli ayrıştırma, plan parçaları ve Qlik ifadeleri */
+export function technicalLines(opts: { pipeline?: string; understood?: string[]; plan?: J; measures?: J[]; steps?: J[] }): string[] {
+  const out: string[] = [];
+  if (opts.pipeline) out.push(`Akış: ${opts.pipeline === 'v2' ? 'v2 (ayrıştırıcı → yapılandırıcı → kodla plan)' : 'v1 (terim ayırıcı → match_values → planlayıcı)'}`);
+  if (opts.understood?.length) {
+    out.push('Ayrıştırma:');
+    for (const l of opts.understood) out.push(`  ${l}`);
+  }
+  const p = opts.plan;
+  if (p && typeof p === 'object') {
+    if (p.queryType) out.push(`queryType: ${[].concat(p.queryType).join(', ')}`);
+    for (const s of (p.steps ?? []) as J[]) {
+      const c = s.condition;
+      out.push(`step ${s.id}: alan [${s.field}]${s.measure ? ` ölçü ${s.measure.agg}([${s.measure.field}])` : s.measureRef ? ` ölçü ${s.measureRef}` : ''}${c ? ` koşul ${c.op} ${c.right ?? c.value}${c.value2 != null && c.op === 'between' ? `..${c.value2}` : ''}` : ''}${s.topN ? ` top ${s.topN} ${s.direction ?? ''}` : ''}${s.filters?.length ? ` filtre ${s.filters.map(fmtF).join(', ')}` : ''}${s.time ? ` dönem ${fmtT(s.time)}` : ''}${s.filterFrom?.length ? ` from ${s.filterFrom.map((x: J) => `${x.op} ${x.step}`).join(', ')}` : ''}`);
+    }
+    ((p.measures ?? []) as J[]).forEach((m, i) => {
+      out.push(`measure ${m.id ?? i + 1}: ${m.agg}([${m.field}])${m.filters?.length ? ` filtre ${m.filters.map(fmtF).join(', ')}` : ''}${m.time ? ` dönem ${fmtT(m.time)}` : ''}`);
+    });
+    if (p.filters?.length) out.push(`filters: ${(p.filters as J[]).map(fmtF).join(' AND ')}`);
+    if (p.filterFrom?.length) out.push(`filterFrom: ${(p.filterFrom as J[]).map((x) => `${x.op} ${x.step}`).join(', ')}`);
+    if (p.time?.type) out.push(`time: ${fmtT(p.time)}`);
+    if (p.dimensions?.length) out.push(`dimensions: ${(p.dimensions as J[]).map((d) => `[${d.field}]${d.timeGrain ? `/${d.timeGrain}` : ''}`).join(', ')}`);
+    for (const k of ['calcs', 'compare', 'ratio', 'nested', 'check', 'sort'] as const) if (p[k] && (!Array.isArray(p[k]) || p[k].length)) out.push(`${k}: ${JSON.stringify(p[k])}`);
+    if (p.topN) out.push(`topN: ${p.topN}`);
+  }
+  if (opts.steps?.length || opts.measures?.length) out.push('Qlik ifadeleri:');
+  for (const s of opts.steps ?? []) if (s.expression) out.push(`  adım ${s.id} [${s.field}]: ${s.expression}`);
+  for (const m of opts.measures ?? []) if (m.expression) out.push(`  ${m.label}: ${m.expression}`);
+  return out;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/explain.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/structure/phrases.ts >>>>>>>>>>
 import { normalize } from '../text/normalize';
 
@@ -16172,6 +16393,7 @@ import { ChatMessage, LLM_CLIENT, LlmClient } from '../llm/llm-client';
 import { QlikContext } from '../qlik/qlik-gateway';
 import { MatchService, parseFieldOption, TermInput } from './match.service';
 import { normalize } from '../core/text/normalize';
+import { naturalLines, planNaturalLines, technicalLines } from '../core/structure/explain';
 import { MetadataService } from './metadata.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
@@ -16430,7 +16652,10 @@ export class AssistantService {
     const t0 = Date.now();
     const emit = (e: Record<string, unknown>) => {
       if (e.type === 'stage') live.stage = String(e.label ?? '');
-      if (e.type === 'understood' && Array.isArray(e.lines)) live.understood = e.lines as string[];
+      if (e.type === 'understood' && Array.isArray(e.lines)) {
+        live.understood = e.lines as string[];
+        e = { ...e, natural: naturalLines(e.lines as string[]) };
+      }
       if (!onEvent) return;
       try {
         onEvent({ ...e, at: Date.now() - t0 } as AskEvent);
@@ -16496,6 +16721,8 @@ export class AssistantService {
     let turnValues: ConversationTurn['values'];
     /** Kullanıcının netleştirmede seçtiği alanlar ("Açık (Statü)"): match_values'a kesin ipucu olarak gider */
     let pins: Array<{ value: string; field: string }> = [];
+    /** Alan adı → etiket (metadata okunduktan sonra dolar) */
+    let labelOf: (f: string) => string = (f) => f;
     /** Kullanıcıya gösterilen "Şöyle anladım" (geçmişe yazılır: cevap sonrası düzeltmelerde rewriter görür) */
     let turnUnderstood: string[] | undefined;
     /** Bu tur onay bekleyen bir ayrıştırmayla bitiyorsa */
@@ -16508,6 +16735,16 @@ export class AssistantService {
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
+      // "Şöyle anladım" iki görünüm: iş dili (natural) ve teknik (technical)
+      if ((status === 'answered' || status === 'clarify' || status === 'rejected') && (body.plan || (Array.isArray(body.understood) && body.understood.length))) {
+        const und = Array.isArray(body.understood) ? (body.understood as string[]) : [];
+        const natural = und.length ? naturalLines(und) : planNaturalLines(body.plan as Json, labelOf);
+        if (natural.length) {
+          const route = (trace.route as Json | undefined)?.pipeline ?? (und.length ? 'v2' : 'v1');
+          const res = (body.result ?? {}) as Json;
+          body = { ...body, explain: { natural, technical: technicalLines({ pipeline: String(route), understood: und, plan: body.plan as Json, measures: res.measures, steps: res.steps?.items }) } };
+        }
+      }
       remember(status, body.answer ?? (status === 'answered' ? '(tablo döndü)' : undefined), body.options);
       return {
         status,
@@ -16591,6 +16828,7 @@ export class AssistantService {
       if (phrases.length) trace.phrases = phrases;
     }
     const fieldLabel = (f: string) => md.fields.find((x) => x.name === f)?.label ?? f;
+    labelOf = fieldLabel;
     // zaman kelimesi içeren alan adları ("son gün bakiyesi" = son_gun_bakiye): dönem sanılmasın
     const fieldPhrases = this.cfg.matching.phraseSpotting !== false ? spotFieldPhrases(question, md.fields) : [];
     if (fieldPhrases.length) trace.fieldPhrases = fieldPhrases;
@@ -16806,8 +17044,10 @@ export class AssistantService {
         // ayrıştırma eksik görünüyor: kullanıcıya onaylatılır; "Evet" gelirse aynı ayrıştırmayla devam edilir
         pendingConfirm = { kind: 'confirm_understood', question, dec };
         const confirmOpt = a.confirmOption ?? 'Evet, doğru anladın';
-        const q = `Sorunuzu şöyle anladım:\n${understood.map((x) => `- ${x}`).join('\n')}\n\nDoğruysa "${confirmOpt}" deyin; yanlış anladığım kısım varsa onu yazın.`;
-        return done('clarify', { answer: q, question: q, options: [confirmOpt], understood, validation: hard });
+        const ask = `Doğruysa "${confirmOpt}" deyin; yanlış anladığım kısım varsa onu yazın.`;
+        const q = `Sorunuzu şöyle anladım:\n${naturalLines(understood).map((x) => `- ${x}`).join('\n')}\n\n${ask}`;
+        // prompt: liste olmadan kısa soru (chat ekranı listeyi iki sekmeli kutuda gösterir)
+        return done('clarify', { answer: q, question: q, prompt: ask, options: [confirmOpt], understood, validation: hard });
       }
       if (hard.length) {
         // ayrıştırma doğru (ya da onaylandı) ama yapıya çevrilemedi: kullanıcıya soracak bir şey yok, kayıt + açık mesaj
@@ -18674,6 +18914,10 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(exprs).toContain("[Öncelik]={'Yüksek'}");
     expect(llm.calls.map((c) => c.step)).toEqual(['decomposer', 'structurer', 'summarizer']);
     expect(llm.calls[1].messages[1].content).toContain('"m1 > m2 olan takımlar"');
+    // iki sekmeli "Şöyle anladım": iş dili kimliksiz, teknik ifadeleri içerir
+    expect(r.body.explain.natural).toContain("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar");
+    expect(r.body.explain.technical[0]).toContain('Akış: v2');
+    expect(r.body.explain.technical.join('\n')).toContain("[Öncelik]={'Kritik'}");
     await app.close();
   });
 
@@ -18785,6 +19029,9 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(a.body.status).toBe('clarify');
     expect(a.body.question).toContain('Sorunuzu şöyle anladım');
     expect(a.body.options).toEqual(['Evet, doğru anladın']);
+    expect(a.body.prompt).toMatch(/^Doğruysa/);
+    expect(a.body.question).toContain('Ölçü 1: 2026 yılında kritik olay sayısı');
+    expect(a.body.explain.natural.length).toBeGreaterThan(0);
     const before = llm.calls.length;
     const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: a.body.options[0], conversationId: a.body.conversationId, debug: true }).expect(200);
     expect(b.body.status).toBe('answered');
@@ -19517,6 +19764,72 @@ describe('netleştirmede seçilen alan sonraki turda korunur', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/cross-field.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/explain.spec.ts >>>>>>>>>>
+import { ablative, naturalLines, planNaturalLines, technicalLines } from '../src/core/structure/explain';
+
+const label = (f: string) => ({ OlayNo: 'Olay Sayısı', Takim: 'Takım', Oncelik: 'Olay Önceliği', 'Çözüm Süresi (saat)': 'Çözüm Süresi', Tarih: 'Tarih' })[f] ?? f;
+
+describe('Şöyle anladım: iş dili / teknik', () => {
+  it('ayrılma eki', () => {
+    expect(['Ölçü 1', 'Ölçü 2', 'Ölçü 3', 'Ölçü 6', '10', '40', '100', '5'].map(ablative)).toEqual(["Ölçü 1'den", "Ölçü 2'den", "Ölçü 3'ten", "Ölçü 6'dan", "10'dan", "40'tan", "100'den", "5'ten"]);
+  });
+
+  it('ayrıştırma cümleleri kimliksiz ve işlemler sözle', () => {
+    const n = naturalLines([
+      'm1 (ölçü): 2026 yılında kritik olay sayısı',
+      'm2 (ölçü): 2025 yılında yüksek olay sayısı',
+      's1 (küme): m1 > m2 olan takımlar',
+      "Sonuç: s1'deki takımlar için m1 ve m2",
+      '↳ m1 ile aynı koşullar: Takım: Nolimit',
+    ]);
+    expect(n).toEqual([
+      'Ölçü 1: 2026 yılında kritik olay sayısı',
+      'Ölçü 2: 2025 yılında yüksek olay sayısı',
+      "Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar",
+      "Gösterilecek: Grup 1'deki takımlar için Ölçü 1 ve Ölçü 2",
+      '↳ Ölçü 1 ile aynı koşullar: Takım: Nolimit',
+    ]);
+  });
+
+  it('v1 planından iş dili', () => {
+    const plan = {
+      measures: [{ field: 'Çözüm Süresi (saat)', agg: 'avg' }],
+      dimensions: [{ field: 'Tarih', timeGrain: 'month' }],
+      filters: [{ field: 'Takim', op: 'not_in', values: ['Nolimit'] }, { field: 'Oncelik', op: 'like', values: ['*kri*'] }],
+      time: { type: 'range', from: '2026-04-01', to: '2026-06-30' },
+      sort: { by: 'measure', direction: 'desc' },
+      topN: 5,
+    };
+    expect(planNaturalLines(plan, label)).toEqual([
+      'Ölçü: Çözüm Süresi ortalaması',
+      "Filtre: Takım: Nolimit hariç · Olay Önceliği: içinde 'kri' geçenler",
+      'Dönem: 01.04.2026 – 30.06.2026',
+      'Kırılım: Tarih (aylık)',
+      'Sıralama: en yüksek 5',
+    ]);
+    expect(planNaturalLines({ measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [], filters: [], time: { type: 'PM' } }, label)).toEqual(['Ölçü: Olay Sayısı', 'Dönem: geçen ay']);
+  });
+
+  it('teknik görünüm: akış, plan parçaları ve Qlik ifadeleri', () => {
+    const t = technicalLines({
+      pipeline: 'v1',
+      plan: { measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [{ field: 'Takim' }], filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }], time: { type: 'year', year: 2026 } },
+      measures: [{ label: 'Olay Sayısı', expression: "Count({<[Oncelik]={'Kritik'}>} DISTINCT [OlayNo])" }],
+    });
+    expect(t).toEqual([
+      'Akış: v1 (terim ayırıcı → match_values → planlayıcı)',
+      'measure 1: countDistinct([OlayNo])',
+      "filters: [Oncelik] in {'Kritik'}",
+      'time: type=year year=2026',
+      'dimensions: [Takim]',
+      'Qlik ifadeleri:',
+      "  Olay Sayısı: Count({<[Oncelik]={'Kritik'}>} DISTINCT [OlayNo])",
+    ]);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/explain.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/fuzzy.spec.ts >>>>>>>>>>
 import { combinedScore, jaroWinkler, partialRatio, ratio, tokenSetRatio, tokenSortRatio, trigramSimilarity, trigrams } from '../src/core/text/fuzzy';
