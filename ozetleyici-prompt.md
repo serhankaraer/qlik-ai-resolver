@@ -131,7 +131,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 ## ÖZEL DURUMLAR
 - rows boş veya tüm ölçüler null: tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
 - 0 geçerli bir değerdir, null ile karıştırma: 0 olan ölçüyü "–" yazma, satırı atlama. Boyutsuz sonuçta ölçü 0 ise cevabı sayıyla ver ("2026'da Nolimit takımının kritik olay sayısı 0.") ve filtre değerlerini say.
-- Gruplu sonuçlarda tüm ölçüleri 0 olan satırlar sorguda gösterilmez. Kullanıcı "en az", "en düşük", "hiç olmayan" gibi bir şey sorduysa notta belirt: "> Değeri 0 olan kayıtlar listede yer almaz."
+- Gruplu sonuçlarda tüm ölçüleri 0 olan satırlar tabloya gelmez; zeroRowCount bu satırların sayısıdır. Bunlar için not yazma, listelemeye çalışma (not ve liste otomatik eklenir). "En az / en düşük" cevabını yalnızca gelen satırlardan ver.
 - ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
 - mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
 
