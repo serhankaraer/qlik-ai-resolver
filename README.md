@@ -544,6 +544,38 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
   
   Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
 
+### Grafik (prototip, `feature/echarts`)
+
+Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu yapılmaz.
+
+- **Uygun grafikler:** Grafik türünü LLM değil kod seçer (`public/charts.js`). Önce verinin profili çıkarılır:
+  - Boyut zaman mı (sıralı) yoksa nominal mi (ayrık), kaç farklı değeri var, etiketleri uzun mu?
+  - Ölçü toplanabilir mi (Sum/Count; Avg/Min/Max ve yüzdeler toplanamaz)? Negatif değer var mı? Yüzde mi?
+  - Sonuç bütünü gösteriyor mu, yoksa ilk N ya da kesilmiş satırlar mı?
+
+  Uygun türler bu profile göre puanlanır. İlki varsayılandır, diğerleri düğme olarak sunulur; düğmenin üzerinde gerekçe görünür. Bazı kurallar:
+  - Halka yalnızca bütünün parçalarında kullanılır: toplanabilir ölçü, en çok 8 dilim, negatif değer yok; topN ve dönem kıyasında kullanılmaz.
+  - Yığma yalnızca toplanabilir ölçüde kullanılır.
+  - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
+  - Zaman × nominal için çoklu çizgi kullanılır.
+  - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
+- **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
+  - Yazarak düzenle
+  - Başlık: başlık, alt başlık, hizalama
+  - Veri: sıralama, en fazla kalem, çubuk yönü
+  - Etiketler ve lejant: göster/gizle, konum
+  - Eksenler: eksen adları, etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Sayı biçimi: ondalık, B/Mn/Mr kısaltması, önek/sonek
+  - Renkler: palet (varsayılan, kurum teması, pastel, yüksek kontrast, gri, tek renk) ve seri renkleri
+  - Çizgi ve çubuk: yumuşak çizgi, alan, noktalar, çubuk genişliği
+  - Boyut: yükseklik
+
+  ↺ düğmesi ayarları varsayılana döndürür. Seçilen grafik türü tarayıcıda hatırlanır.
+- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket ve konumu, lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
+- **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
+- **Büyüt:** Grafik büyük pencerede açılır. Boyut köşeden sürükleyerek ya da genişlik/yükseklik yazarak ayarlanır. PNG indirme vardır.
+- **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
+
 ### /ask/stream olay biçimi
 
 Yanıt `text/event-stream`'dir. Her olay `data: {json}` satırıdır:
