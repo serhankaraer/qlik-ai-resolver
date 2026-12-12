@@ -505,6 +505,9 @@ Sen bir grafik etiketleyicisin. Kullanıcının sorusundan grafik başlığı, g
 GİRDİ
 - EN ÇOK: bir seri adının en fazla karakter sayısı ({{MAX}})
 - SORU: kullanıcının sorusu (boş olabilir)
+- ANLAŞILAN (iş dili) / ANLAŞILAN (teknik): sistemin soruyu nasıl anladığı (ölçüler, filtreler, dönem, kırılım, kıyas)
+- KOLONLAR: sonuç tablosunun kolonları (boyut / ölçü)
+- ALANLAR (metadata): kullanılan alanların iş etiketi, rolü, eş anlamlıları ve açıklaması
 - SERİLER: grafikteki ölçü serilerinin adları (JSON dizi)
 - DEĞERLER: çok uzun kategori değerleri (takım, ürün, bölge adı gibi; JSON dizi, boş olabilir)
 
@@ -515,14 +518,20 @@ GİRDİ
 }
 
 BAŞLIK KURALLARI
-1. Soruyu soru cümlesi olmaktan çıkar, grafiğin neyi gösterdiğini anlatan kısa bir başlığa dönüştür (en çok 8-10 kelime).
-2. Soru ekleri ve hitaplar atılır: "nedir", "ne kadar", "kaç", "göster", "listele", "verir misin", "?" gibi.
-3. Ölçü, kırılım, dönem ve filtre korunur; sıra: ölçü, kırılım, dönem / koşul.
-   "takım bazında 2026 olay sayısı nedir" → "Takımlara Göre 2026 Olay Sayısı"
-   "en çok olayı olan 5 takım hangileri?" → "En Çok Olayı Olan 5 Takım"
-   "2026 aylık talep sayısı geçen yıla göre nasıl" → "2026 Aylık Talep Sayısı: Geçen Yılla Kıyas"
-4. Büyük/küçük harfe uğraşma; kod her kelimenin ilk harfini büyütür.
-5. Soruda olmayan bir şey ekleme.
+1. Başlık sorunun yeniden yazılmış hali DEĞİLDİR. Grafiğin ne gösterdiğini bir rapor başlığı gibi, isim tamlamasıyla söyler (en çok 8-10 kelime).
+2. Sorunun yanında ANLAŞILAN satırlarını, KOLONLAR'ı ve ALANLAR'ı kullan. Ölçü ve boyut için alanın teknik adını (Takim, IzinGun) değil, metadata'daki iş etiketini ya da açıklamasındaki iş adını kullan (ör. IzinGun açıklaması "yıllık izin günü" ise "Yıllık İzinler").
+3. Kalıplar (sorgu türüne göre):
+   - Tek ölçü, tek kırılım: "<dönem> <ölçü>nın <boyut> Dağılımı" → "2026 Olay Sayısının Takım Dağılımı"
+   - Dönem kıyası: "<boyut çoğul, -ların> <önceki dönem>/<dönem> <ölçü> Kıyaslaması" → "Takımların 2025/2026 Olay Sayısı Kıyaslaması"
+   - Birden çok ölçü: "<boyut çoğul, -ların> <ölçü 1> ve <ölçü 2>" → "Takımların Yıllık İzinleri ve Çalışma Süreleri"
+   - İlk N: "<ölçü>na Göre İlk <N> <boyut>" → "Olay Sayısına Göre İlk 5 Takım"
+   - Zaman kırılımı: "<dönem> Aylık <ölçü> Eğilimi" → "2026 Aylık Olay Sayısı Eğilimi"
+   - Pay / oran: "<dönem> <ölçü>nın <boyut> Payları" → "2026 Talep Sayısının Kanal Payları"
+   - İki kırılım: "<dönem> <ölçü>nın <boyut 1> ve <boyut 2> Dağılımı"
+   - Boyutsuz tek değer: "<dönem> <filtre> <ölçü>" → "2026 Kritik Olay Sayısı"
+4. Önemli filtreler (ör. Öncelik = Kritik) başlıkta kısaca yer alır; tüm teknik ayrıntı yazılmaz. Qlik ifadesi, alan teknik adı, "m1", "s1" gibi kimlikler başlığa yazılmaz.
+5. Soru ekleri ve hitaplar yok ("nedir", "kaç", "göster", "?"). Soruda ya da ANLAŞILAN satırlarında olmayan bir şey ekleme.
+6. Büyük/küçük harfe uğraşma; kod her kelimenin ilk harfini büyütür.
 
 SERİ ADI KURALLARI
 1. Seri adları birbirinden AYIRT EDİCİ olmalı. Tüm serilerde tekrar eden kısım (ör. aynı ölçü adı, aynı dönem, aynı filtre) seri adına yazılmaz; yalnızca seriyi diğerlerinden ayıran kısım kalır.
@@ -534,7 +543,22 @@ SERİ ADI KURALLARI
 4. Ölçünün türü (sayı, toplam, ortalama, oran) serileri ayırıyorsa korunur.
 5. DEĞERLER'deki adlar kayıt değeridir: anlamı ve özel adı değiştirme, tekrar atma kuralı uygulanmaz; yalnızca en çok {{MAX}} karaktere kısalt (yaygın kısaltma ya da sondan kısaltma).
 
-ÖRNEK
+ÖRNEKLER
+SORU: takım bazında 2026 olay sayısı geçen yıla göre
+ANLAŞILAN (iş dili):
+- Ölçü: Olay sayısı (2026), önceki yılla kıyas
+- Kırılım: Takım
+KOLONLAR:
+- Takım (boyut)
+- Olay Sayısı – 1 yıl önce (ölçü)
+- Olay Sayısı (ölçü)
+ALANLAR (metadata):
+- Takim: etiket "Takım"; rol dimension
+- OlayNo: etiket "Olay No"; rol key; açıklama olay kaydı numarası
+SERİLER: ["Olay Sayısı – 1 yıl önce", "Olay Sayısı"]
+DEĞERLER: []
+{"title":"Takımların 2025/2026 Olay Sayısı Kıyaslaması","names":[{"from":"Olay Sayısı – 1 yıl önce","to":"2025"},{"from":"Olay Sayısı","to":"2026"}]}
+
 SORU: bölge bazında kritik ve yüksek öncelikli olay sayıları nedir?
 SERİLER: ["Olay Sayısı (Öncelik = Kritik, 2026)", "Olay Sayısı (Öncelik = Yüksek, 2026)"]
 DEĞERLER: []
@@ -9811,7 +9835,8 @@ CMD ["node", "dist/main.js"]
     const list = QaCharts.seriesOf(c.option);
     const names = [...new Set(list.filter((x) => meas.has(x.orig)).map((x) => base(x.orig)))];
     const values = [...new Set(list.filter((x) => !meas.has(x.orig)).map((x) => base(x.orig)).filter((n) => n.length > limit))];
-    const body = { question: c.autoTitle || '', names, values };
+    // başlık için bağlam: Şöyle anladım (iş + teknik), plan (alan metadata'sı sunucuda eklenir), kolonlar; veri satırı gönderilmez
+    const body = { question: c.autoTitle || '', names, values, appId: c.appId, explain: c.explain, plan: c.plan, columns: c.cols };
     const key = JSON.stringify(body);
     if (!labelCache.has(key)) {
       labelCache.set(key, fetch('chart/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: key })
@@ -10095,7 +10120,9 @@ CMD ["node", "dist/main.js"]
       box.className = 'chart-box';
       box.innerHTML = '<div class="ct-bar"></div><div class="ct-body"></div>';
       box._c = { p, cands, st, columns: (d.result.columns || []).map((x) => x.name),
-        autoTitle: d.resolvedQuestion || bot._question || '', tableNames: QaCharts.tableNames(d.answer, d.result), shortNames: {} };
+        autoTitle: d.resolvedQuestion || bot._question || '', appId: bot._appId, plan: d.plan || null,
+        explain: d.explain || { natural: d.understood || [], technical: [] },
+        cols: (d.result.columns || []).map((x) => ({ name: x.name, kind: x.kind })), tableNames: QaCharts.tableNames(d.answer, d.result), shortNames: {} };
       b.closest('.meta').insertAdjacentElement('afterend', box);
       b.classList.add('on');
       await drawChart(box);
@@ -10118,6 +10145,7 @@ CMD ["node", "dist/main.js"]
   function renderBot(bot, d, question, total) {
     bot._data = d;
     bot._question = question;
+    bot._appId = $('app').value;
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
     if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
@@ -10718,8 +10746,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
-- **Varsayılanlar:** Başlık, LLM'in sorudan (anlaşılan soru varsa ondan) ürettiği grafik başlığıdır; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
-- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. LLM'e yalnızca soru ve adlar gider, veri gitmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
@@ -11479,11 +11507,14 @@ function parseHistory(v: unknown): Array<{ role: string; content: string }> | un
 <<<<<<<<<< BUNDLE END: src/api/assistant.controller.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/api/chart.controller.ts >>>>>>>>>>
-import { Body, Controller, Get, HttpCode, Inject, Logger, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import * as fs from 'fs';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { LLM_CLIENT, LlmClient } from '../llm/llm-client';
 import { loadPrompt } from '../services/assistant.service';
+import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
+import { MetadataService } from '../services/metadata.service';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: (raw: unknown, allowed: string[]) => Record<string, unknown> };
 
@@ -11505,7 +11536,54 @@ export class ChartController {
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(LLM_CLIENT) private readonly llm: LlmClient,
+    private readonly metadata: MetadataService,
+    @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
   ) {}
+
+  /**
+   * Başlık için bağlam: "Şöyle anladım" (iş dili + teknik dil), sonuç kolonları ve plandaki alanların metadata'sı
+   * (etiket, açıklama, rol). Veri satırı gönderilmez.
+   */
+  private async context(body: Record<string, any>, req: Request): Promise<string> {
+    const strs = (a: unknown, n: number) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').map((x: string) => x.slice(0, 300)).slice(0, n) : []) as string[];
+    const out: string[] = [];
+    const nat = strs(body?.explain?.natural, 15);
+    const tech = strs(body?.explain?.technical, 25);
+    if (nat.length) out.push('ANLAŞILAN (iş dili):\n' + nat.map((l) => '- ' + l).join('\n'));
+    if (tech.length) out.push('ANLAŞILAN (teknik):\n' + tech.map((l) => '- ' + l).join('\n'));
+    const cols = (Array.isArray(body?.columns) ? body.columns : []).slice(0, 20)
+      .filter((c: any) => c && typeof c.name === 'string')
+      .map((c: any) => `- ${String(c.name).slice(0, 200)} (${c.kind === 'measure' ? 'ölçü' : 'boyut'})`);
+    if (cols.length) out.push('KOLONLAR:\n' + cols.join('\n'));
+    // plandaki alan adları (field / alan anahtarları, iç içe)
+    const fields = new Set<string>();
+    const walk = (x: unknown, depth: number) => {
+      if (!x || depth > 8) return;
+      if (Array.isArray(x)) return x.forEach((y) => walk(y, depth + 1));
+      if (typeof x === 'object') {
+        for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+          if ((k === 'field' || k === 'fieldName') && typeof v === 'string') fields.add(v);
+          else walk(v, depth + 1);
+        }
+      }
+    };
+    walk(body?.plan, 0);
+    const appId = typeof body?.appId === 'string' ? body.appId : '';
+    if (appId && fields.size) {
+      try {
+        const md = await this.metadata.getMetadata(this.identity.resolve(req.headers as any), appId, { includeSamples: false });
+        const lines = [...fields].slice(0, 15).map((f) => {
+          const m = md.fields.find((x) => x.name === f);
+          if (!m) return `- ${f}`;
+          return `- ${f}: etiket "${m.label}"; rol ${m.role}${m.agg ? `; toplama ${m.agg}` : ''}${m.syn?.length ? `; eş anlamlılar ${m.syn.slice(0, 4).join(', ')}` : ''}${m.desc ? `; açıklama ${m.desc.slice(0, 200)}` : ''}`;
+        });
+        out.push('ALANLAR (metadata):\n' + lines.join('\n'));
+      } catch (e) {
+        this.log.warn(`Başlık için metadata alınamadı: ${(e as Error).message}`);
+      }
+    }
+    return out.join('\n');
+  }
 
   @Get('ui/chart-config')
   config() {
@@ -11522,16 +11600,16 @@ export class ChartController {
   }
 
   /**
-   * POST /chart/names {question?, names: string[], values?: string[]} → { ok, title, names: {ad: kısa ad} }
+   * POST /chart/names {question?, names: string[], values?: string[], appId?, explain?{natural,technical}, plan?, columns?} → { ok, title, names: {ad: kısa ad} }
    * Tek LLM çağrısı:
-   * - title: kullanıcının sorusundan grafik başlığı (soru cümlesi değil, başlık; büyük harf düzeni kodda)
+   * - title: soru + Şöyle anladım (iş/teknik) + kolonlar + plandaki alanların metadata'sından grafik başlığı (büyük harf düzeni kodda)
    * - names: ölçü serilerinin ayırt edici kısa adları (seriler arasında tekrar eden kısım atılır), en çok shortNameLength
    * - values: sınırı aşan kategori değerleri (takım, bölge adı …) yalnızca kısaltılır, anlamı değiştirilmez
-   * LLM'e yalnızca soru ve adlar gider, veri gitmez. Geçersiz yanıt kullanılmaz (grafik soruyu / tablodaki adı gösterir).
+   * LLM'e soru, anlama satırları, kolon/alan adları ve alan açıklamaları gider; veri satırı gitmez. Geçersiz yanıt kullanılmaz (grafik soruyu / tablodaki adı gösterir).
    */
   @Post('chart/names')
   @HttpCode(200)
-  async names(@Body() body: Record<string, any>) {
+  async names(@Body() body: Record<string, any>, @Req() req: Request) {
     const limit = this.cfg.charts?.shortNameLength ?? 30;
     const clean = (a: unknown, n: number) =>
       (Array.isArray(a) ? a : [])
@@ -11543,7 +11621,8 @@ export class ChartController {
     const values = [...new Set(clean(body?.values, 30))].filter((v) => v.length > limit);
     // tek ve kısa seri adı, soru da yoksa LLM'e gerek yok
     if (!question && !values.length && !(names.length >= 2 || names.some((n) => n.length > limit))) return { ok: true, title: '', names: {} };
-    const key = JSON.stringify([question, names, values, limit]);
+    const ctx = question ? await this.context(body, req) : '';
+    const key = JSON.stringify([question, names, values, limit, ctx]);
     const hit = this.labelCache.get(key);
     if (hit) return { ok: true, ...hit, cached: true };
     this.namesPrompt ??= loadPrompt(this.cfg.charts?.namesPrompt as string);
@@ -11553,7 +11632,7 @@ export class ChartController {
       const r = await this.llm.chat(
         [
           { role: 'system', content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
-          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
+          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}${ctx ? '\n' + ctx : ''}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
         ],
         { step: 'chartNames', json: true, temperature: 0 },
       );
@@ -21091,6 +21170,24 @@ describe('grafik uçları', () => {
     expect(llm.calls[0].messages[0].content).toContain('Sen bir grafik etiketleyicisin');
     expect(llm.calls[0].messages[0].content).toContain('en çok 30 karakter;');
     expect(llm.calls[0].messages[1].content).not.toContain('Ege');
+    // bağlam: Şöyle anladım + kolonlar + plandaki alanların metadata'sı
+    const ctxLlm = new FakeLlm({ chartNames: [{ title: 'x', names: [] }] });
+    const app2 = await makeApp(ctxLlm);
+    const apps = await request(app2.getHttpServer()).get('/apps').expect(200);
+    const appId = (apps.body.apps ?? apps.body)[0]?.id ?? 'demo-satis';
+    const md = await request(app2.getHttpServer()).post('/tools/get_metadata').send({ appId }).expect(200);
+    const f0 = (md.body.fields ?? md.body.metadata?.fields ?? [])[0];
+    await request(app2.getHttpServer()).post('/chart/names').send({
+      question: 'takım bazında satış', names: ['Satış'], appId,
+      explain: { natural: ['Ölçü: Satış toplamı'], technical: ['Measure m1: sum(Satis)'] },
+      plan: { measures: [{ field: f0?.name ?? 'X', agg: 'sum' }] }, columns: [{ name: 'Takım', kind: 'dimension' }, { name: 'Satış', kind: 'measure' }],
+    }).expect(200);
+    const u = ctxLlm.calls[0].messages[1].content;
+    expect(u).toContain('ANLAŞILAN (iş dili):\n- Ölçü: Satış toplamı');
+    expect(u).toContain('ANLAŞILAN (teknik):\n- Measure m1: sum(Satis)');
+    expect(u).toContain('- Takım (boyut)');
+    if (f0) expect(u).toContain(`- ${f0.name}: etiket "${f0.label}"`);
+    await app2.close();
     const again = await request(app.getHttpServer()).post('/chart/names').send(body).expect(200);
     expect(again.body.cached).toBe(true);
     expect(llm.calls).toHaveLength(1);
@@ -23567,7 +23664,15 @@ http.createServer((req, res) => {
       const cut = (n) => { let to = ''; for (const w of n.split(/\s+/)) { if ((to + ' ' + w).trim().length > max) break; to = (to + ' ' + w).trim(); } return to; };
       const words = ser.map((n) => n.replace(/[()]/g, '').split(/\s+/));
       const common = ser.length > 1 ? words[0].filter((w) => words.every((x) => x.includes(w))) : [];
-      const title = q.replace(/\s*(nedir|ne kadar|nasıl|hangileri|göster)\s*\??\s*$/i, '').replace(/\bbazında\b/, 'göre');
+      // başlık: bağlamdan (kolonlar + metadata etiketleri) kalıp
+      const dimsT = [...user.matchAll(/^- (.+) \(boyut\)$/gm)].map((m) => m[1]);
+      const measT = [...user.matchAll(/^- (.+) \(ölçü\)$/gm)].map((m) => m[1].replace(/\s*\(.*\)$/, ''));
+      const yr = (/\b(20\d\d)\b/.exec(q) || [])[1] || '';
+      const pl = (w) => w + (/[aıou][^aeıioöuü]*$/i.test(w) ? 'ların' : 'lerin');
+      let title = q.replace(/\s*(nedir|ne kadar|nasıl|hangileri|göster)\s*\??\s*$/i, '');
+      if (dimsT.length === 1 && measT.some((m) => / – /.test(m))) title = `${pl(dimsT[0])} ${yr - 1}/${yr} ${measT.find((m) => !/ – /.test(m))} Kıyaslaması`;
+      else if (dimsT.length === 1 && measT.length >= 2) title = `${pl(dimsT[0])} ${measT.slice(0, 2).join(' ve ')}`;
+      else if (dimsT.length === 1 && measT.length === 1) title = `${yr} ${measT[0]}nın ${dimsT[0]} Dağılımı`.trim();
       out = { title, names: [...ser.map((n, k) => ({ from: n, to: cut(words[k].filter((w) => !common.includes(w)).join(' ')) })), ...vals.map((n) => ({ from: n, to: cut(n) }))] };
     }
     else if (sys.startsWith('Sen bir Qlik Sense soru ayrıştırıcı')) out = { intent: 'query', queryType: find(user).plan.queryType, measures: [], dimensions: [], values: [], time: T0, steps: [] };
