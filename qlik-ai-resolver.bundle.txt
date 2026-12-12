@@ -218,8 +218,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "themeFile": null,
     "editPrompt": "./config/prompts/grafik-duzenleyici.txt",
     "namesPrompt": "./config/prompts/grafik-seri-adlari.txt",
-    "shortNameLength": 18,
-    "_aciklama": "Grafik teması: theme'e ECharts tema nesnesi (color, backgroundColor, textStyle, ...) ya da themeFile'a JSON dosya yolu (ECharts tema oluşturucusundan dışa aktarılan dosya olabilir; ör. ./config/chart-theme.example.json). Boşsa varsayılan palet. Ortam değişkeni: CHART_THEME_FILE. shortNameLength: bu uzunluğu aşan seri adları için namesPrompt ile LLM kısa ad üretir (lejant ve etiketlerde kullanılır; kullanıcı ayar panelinden yeniden adlandırabilir)."
+    "shortNameLength": 30,
+    "_aciklama": "Grafik teması: theme'e ECharts tema nesnesi (color, backgroundColor, textStyle, ...) ya da themeFile'a JSON dosya yolu (ECharts tema oluşturucusundan dışa aktarılan dosya olabilir; ör. ./config/chart-theme.example.json). Boşsa varsayılan palet. Ortam değişkeni: CHART_THEME_FILE. namesPrompt: tek LLM çağrısıyla sorudan grafik başlığı ve ayırt edici kısa seri adları (seriler arasında tekrar eden kısım atılır). shortNameLength: seri adı en çok bu kadar karakter (varsayılan 30); bu uzunluğu aşan kategori değerleri de kısaltılır. Kullanıcı ayar panelinden başlığı ve seri adlarını değiştirebilir."
   },
   "rejections": {
     "enabled": true,
@@ -500,27 +500,45 @@ KURALLAR
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-duzenleyici.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
-Sen bir grafik seri adı kısaltıcısısın. Grafikteki uzun seri adlarına (ölçü adları, kategori değerleri) lejantta ve etiketlerde taşmayacak kısa Türkçe adlar ver. Sadece JSON döndür.
+Sen bir grafik etiketleyicisin. Kullanıcının sorusundan grafik başlığı, grafikteki serilere de kısa ve ayırt edici adlar üretirsin. Sadece JSON döndür.
 
 GİRDİ
-- EN ÇOK: kısa adın en fazla karakter sayısı ({{MAX}})
-- ADLAR: kısaltılacak adlar (JSON dizi)
+- EN ÇOK: bir seri adının en fazla karakter sayısı ({{MAX}})
+- SORU: kullanıcının sorusu (boş olabilir)
+- SERİLER: grafikteki ölçü serilerinin adları (JSON dizi)
+- DEĞERLER: çok uzun kategori değerleri (takım, ürün, bölge adı gibi; JSON dizi, boş olabilir)
 
-ÇIKTI
+ÇIKTI (tüm alanlar her zaman var)
 {
-  "names": [ { "from": "", "to": "" } ]   // her ad için bir öğe; "from" girdideki adın AYNISI, "to" kısa ad
+  "title": "",                              // grafik başlığı; SORU boşsa ""
+  "names": [ { "from": "", "to": "" } ]     // SERİLER ve DEĞERLER'deki her ad için bir öğe; "from" girdideki adın AYNISI
 }
 
-KURALLAR
-1. Anlamı koru: ölçünün ne olduğu (sayı, toplam, ortalama, oran) ve ayırt edici kısım (dönem, filtre değeri) kalsın; tekrar eden genel sözcükler atılsın.
-2. "to" en fazla {{MAX}} karakter. Uydurma kısaltma yapma; yaygın kısaltmalar kullanılabilir (Ort., Top., ör. "Ortalama" → "Ort.").
-3. Birden çok ad aynı kısa ada düşmesin; farkı gösteren kısım (ör. yıl, değer) korunsun.
-4. Özel ad, kod ve kayıt değerlerini (takım adı, ürün kodu) değiştirme; gerekirse sondan kısalt.
-5. Kısaltılamıyorsa "to" boş bırakılır.
+BAŞLIK KURALLARI
+1. Soruyu soru cümlesi olmaktan çıkar, grafiğin neyi gösterdiğini anlatan kısa bir başlığa dönüştür (en çok 8-10 kelime).
+2. Soru ekleri ve hitaplar atılır: "nedir", "ne kadar", "kaç", "göster", "listele", "verir misin", "?" gibi.
+3. Ölçü, kırılım, dönem ve filtre korunur; sıra: ölçü, kırılım, dönem / koşul.
+   "takım bazında 2026 olay sayısı nedir" → "Takımlara Göre 2026 Olay Sayısı"
+   "en çok olayı olan 5 takım hangileri?" → "En Çok Olayı Olan 5 Takım"
+   "2026 aylık talep sayısı geçen yıla göre nasıl" → "2026 Aylık Talep Sayısı: Geçen Yılla Kıyas"
+4. Büyük/küçük harfe uğraşma; kod her kelimenin ilk harfini büyütür.
+5. Soruda olmayan bir şey ekleme.
+
+SERİ ADI KURALLARI
+1. Seri adları birbirinden AYIRT EDİCİ olmalı. Tüm serilerde tekrar eden kısım (ör. aynı ölçü adı, aynı dönem, aynı filtre) seri adına yazılmaz; yalnızca seriyi diğerlerinden ayıran kısım kalır.
+   ["Olay Sayısı (Öncelik = Kritik, 2026)", "Olay Sayısı (Öncelik = Yüksek, 2026)"] → "Kritik", "Yüksek"
+   ["Olay Sayısı – 2026", "Olay Sayısı – 2025"] → "2026", "2025"
+   ["Kullanılan toplam yıllık izin günü sayısı (2026)", "Toplam fiili çalışma süresi saat cinsinden (2026)"] → "İzin günü", "Çalışma süresi (saat)"
+2. Tek seri varsa tekrar yoktur: adı anlamını koruyarak en çok {{MAX}} karaktere kısalt (zaten kısaysa aynen yaz).
+3. Her "to" en çok {{MAX}} karakter; iki seri aynı ada düşemez.
+4. Ölçünün türü (sayı, toplam, ortalama, oran) serileri ayırıyorsa korunur.
+5. DEĞERLER'deki adlar kayıt değeridir: anlamı ve özel adı değiştirme, tekrar atma kuralı uygulanmaz; yalnızca en çok {{MAX}} karaktere kısalt (yaygın kısaltma ya da sondan kısaltma).
 
 ÖRNEK
-ADLAR: ["Olay No sayısı (Öncelik = Kritik, 2026)", "Olay No sayısı (Öncelik = Kritik, 2025)", "Ortalama Çözüm Süresi (saat)"]
-{"names":[{"from":"Olay No sayısı (Öncelik = Kritik, 2026)","to":"Kritik olay 2026"},{"from":"Olay No sayısı (Öncelik = Kritik, 2025)","to":"Kritik olay 2025"},{"from":"Ortalama Çözüm Süresi (saat)","to":"Ort. çözüm (saat)"}]}
+SORU: bölge bazında kritik ve yüksek öncelikli olay sayıları nedir?
+SERİLER: ["Olay Sayısı (Öncelik = Kritik, 2026)", "Olay Sayısı (Öncelik = Yüksek, 2026)"]
+DEĞERLER: []
+{"title":"Bölgelere Göre Kritik ve Yüksek Öncelikli Olay Sayısı","names":[{"from":"Olay Sayısı (Öncelik = Kritik, 2026)","to":"Kritik"},{"from":"Olay Sayısı (Öncelik = Yüksek, 2026)","to":"Yüksek"}]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
 
@@ -8851,7 +8869,8 @@ CMD ["node", "dist/main.js"]
     st = { ...defaultState(), ...(st || {}) };
     // başlık varsayılan olarak soru (kullanıcı yazdıysa o; kapattıysa yok)
     if (st.showTitle === false) st = { ...st, title: '', subtitle: '' };
-    else if (!st.title && opts && opts.autoTitle) st = { ...st, title: String(opts.autoTitle) };
+    else if (!st.title && opts && opts.autoTitle) st = { ...st, title: String(opts.autoTitle).replace(/\s*\?+\s*$/, '') };
+    if (st.title) st = { ...st, title: titleCase(st.title) };
     const o = buildRaw(p, type, st, opts);
     if (!o) return o;
     return applyStyle(o, type, st, displayName(st, opts));
@@ -8862,6 +8881,23 @@ CMD ["node", "dist/main.js"]
     const h = opts.height || 340;
     const r = (0.58 * Math.min(opts.width, h)) / 2;
     return Math.max(56, Math.floor(opts.width / 2 - r - 30));
+  }
+
+  /**
+   * Başlık düzeni: her kelimenin ilk harfi büyük (Türkçe: i → İ). Kelimenin geri kalanına dokunulmaz (KPI, SLA kalır).
+   * Bağlaçlar (ve, ile, veya, ya, da, de, ki) ilk kelime değilse küçük kalır.
+   */
+  const SMALL = new Set(['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'ya da']);
+  function titleCase(t) {
+    let first = true;
+    return String(t || '').replace(/[^\s\-–:/(]+/g, (w) => {
+      const keep = !first && SMALL.has(w);
+      first = false;
+      if (keep) return w;
+      // ilk harf ya da rakam; rakamla başlayan kelime (2026'da) olduğu gibi kalır
+      const i = w.search(/[\p{L}\p{N}]/u);
+      return i < 0 || !/\p{L}/u.test(w.charAt(i)) ? w : w.slice(0, i) + w.charAt(i).toLocaleUpperCase('tr-TR') + w.slice(i + 1);
+    });
   }
 
   /** Lejantta uzun seri adı taşmasın: kısaltılır, üzerine gelince tam ad görünür */
@@ -9091,7 +9127,7 @@ CMD ["node", "dist/main.js"]
 
   const LABEL_POS = ['auto', 'outside', 'inside', 'insideEnd', 'insideBase', 'below'];
 
-  return { profile, candidates, buildOption, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
+  return { profile, candidates, buildOption, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
 });
 
 <<<<<<<<<< BUNDLE END: public/charts.js >>>>>>>>>>
@@ -9749,7 +9785,7 @@ CMD ["node", "dist/main.js"]
     }).observe(holder.firstChild);
     updateChart(box);
     if (panel && panel._box === box) fillPanel(box);
-    shortenNames(box);
+    labelChart(box);
   }
   function updateChart(box) {
     const c = box._c;
@@ -9763,29 +9799,34 @@ CMD ["node", "dist/main.js"]
   }
   /** Otomatik başlık (soru), seri adları (yanıt tablosundan, uzunsa kısa ad) ve tema */
   function chartOpts(c, width) {
-    return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.autoTitle, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
+    return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.llmTitle || c.autoTitle, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
   }
-  // uzun seri adları için LLM'den kısa ad (bir kez sorulur, sayfa boyunca saklanır)
-  const shortCache = new Map();
-  async function shortenNames(box) {
+  // LLM: sorudan grafik başlığı + ayırt edici kısa seri adları (tek çağrı; aynı soru ve adlar için sayfa boyunca saklanır)
+  const labelCache = new Map();
+  async function labelChart(box) {
     const c = box._c;
-    const limit = (chartCfg && chartCfg.shortNameLength) || 18;
-    const list = QaCharts.seriesOf(c.option).filter((x) => !(c.st.seriesNames || {})[x.orig]);
-    const long = [...new Set(list.map((x) => x.name).filter((n) => n.length > limit))];
-    const ask = long.filter((n) => !shortCache.has(n));
-    if (ask.length) {
-      try {
-        const r = await fetch('chart/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names: ask, maxLength: limit }) }).then((x) => x.json());
-        ask.forEach((n) => shortCache.set(n, (r.ok && r.names && r.names[n]) || ''));
-      } catch { ask.forEach((n) => shortCache.set(n, '')); }
+    const limit = (chartCfg && chartCfg.shortNameLength) || 30;
+    const meas = new Set(c.p.meas.map((m) => m.label));
+    const base = (o) => c.tableNames[o] || o; // tablodaki ad (kısa addan önce)
+    const list = QaCharts.seriesOf(c.option);
+    const names = [...new Set(list.filter((x) => meas.has(x.orig)).map((x) => base(x.orig)))];
+    const values = [...new Set(list.filter((x) => !meas.has(x.orig)).map((x) => base(x.orig)).filter((n) => n.length > limit))];
+    const body = { question: c.autoTitle || '', names, values };
+    const key = JSON.stringify(body);
+    if (!labelCache.has(key)) {
+      labelCache.set(key, fetch('chart/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: key })
+        .then((x) => x.json()).then((r) => (r.ok ? r : {})).catch(() => ({})));
     }
+    const r = await labelCache.get(key);
     let changed = false;
+    if (r.title && r.title !== c.llmTitle) { c.llmTitle = r.title; changed = true; }
     list.forEach((x) => {
-      const sh = shortCache.get(x.name);
-      if (sh && sh !== x.name) { c.shortNames[x.orig] = sh; changed = true; }
+      const sh = r.names && r.names[base(x.orig)];
+      if (sh && c.shortNames[x.orig] !== sh) { c.shortNames[x.orig] = sh; changed = true; }
     });
     if (changed) { updateChart(box); if (panel && panel._box === box) fillPanel(box); }
   }
+
 
   // ---------- grafik ayarları paneli (taşınabilir, canlı) ----------
   let panel;
@@ -9793,7 +9834,7 @@ CMD ["node", "dist/main.js"]
     { g: 'Yazarak düzenle', open: true, items: [{ k: '_nl' }] },
     { g: 'Başlık', items: [
       { k: 'showTitle', l: 'Başlığı göster', t: 'check' },
-      { k: 'title', l: 'Başlık', t: 'text', ph: (c) => c.autoTitle || '' }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
+      { k: 'title', l: 'Başlık', t: 'text', ph: (c) => QaCharts.titleCase(c.llmTitle || c.autoTitle || '') }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
       { k: 'titleAlign', l: 'Hizalama', t: 'select', o: [['left', 'Sol'], ['center', 'Orta'], ['right', 'Sağ']] } ] },
     { g: 'Veri', items: [
       { k: 'sort', l: 'Sıralama', t: 'select', o: [['none', 'Sorgu sırası'], ['desc', 'Büyükten küçüğe'], ['asc', 'Küçükten büyüğe']] },
@@ -10677,8 +10718,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
-- **Varsayılanlar:** Başlık soru metnidir (anlaşılan soru varsa o). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
-- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Ad `charts.shortNameLength` (varsayılan 18) karakterden uzunsa `POST /chart/names` ile LLM kısa ad üretir (`config/prompts/grafik-seri-adlari.txt`). LLM'e yalnızca adlar gider, veri gitmez. Kısa adlar sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Varsayılanlar:** Başlık, LLM'in sorudan (anlaşılan soru varsa ondan) ürettiği grafik başlığıdır; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. LLM'e yalnızca soru ve adlar gider, veri gitmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
@@ -11449,7 +11490,7 @@ const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: 
 /**
  * Yanıt grafikleri:
  * - GET /ui/chart-config → { theme } (default.json charts.theme / charts.themeFile)
- * - POST /chart/names {names} → { ok, names: {uzun: kısa} } (uzun seri adları için LLM kısa adı)
+ * - POST /chart/names {question, names, values} → { ok, title, names } (LLM: sorudan grafik başlığı, ayırt edici kısa seri adları)
  * - POST /chart/edit {request, chart:{type, types:[{id,label}], state, series, columns}} → { ok, patch, note }
  *   LLM isteği yalnızca izinli alanlara (tür, başlık, etiket, lejant, yön, sıralama, eksen adları, renkler) çevirir;
  *   kod alanları tekrar doğrular, JavaScript / serbest ECharts option kabul edilmez.
@@ -11459,8 +11500,8 @@ export class ChartController {
   private readonly log = new Logger('ChartController');
   private prompt?: string;
   private namesPrompt?: string;
-  /** Kısa ad önbelleği (aynı uzun ad için LLM bir kez çağrılır) */
-  private readonly shortCache = new Map<string, string>();
+  /** Başlık / seri adı önbelleği (aynı soru ve adlar için LLM bir kez çağrılır) */
+  private readonly labelCache = new Map<string, { title: string; names: Record<string, string> }>();
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(LLM_CLIENT) private readonly llm: LlmClient,
@@ -11477,58 +11518,68 @@ export class ChartController {
         this.log.warn(`Grafik teması okunamadı (${c.themeFile}): ${(e as Error).message}`);
       }
     }
-    return { ok: true, theme, shortNameLength: c.shortNameLength ?? 18 };
+    return { ok: true, theme, shortNameLength: c.shortNameLength ?? 30 };
   }
 
   /**
-   * POST /chart/names {names: string[]} → { ok, names: {uzun: kısa} }
-   * Grafikte taşan uzun seri adları için LLM kısa ad üretir. Yalnızca ad metni gönderilir (veri gönderilmez).
-   * Geçersiz / eşik üstü yanıt kullanılmaz (grafik uzun adı kısaltarak gösterir).
+   * POST /chart/names {question?, names: string[], values?: string[]} → { ok, title, names: {ad: kısa ad} }
+   * Tek LLM çağrısı:
+   * - title: kullanıcının sorusundan grafik başlığı (soru cümlesi değil, başlık; büyük harf düzeni kodda)
+   * - names: ölçü serilerinin ayırt edici kısa adları (seriler arasında tekrar eden kısım atılır), en çok shortNameLength
+   * - values: sınırı aşan kategori değerleri (takım, bölge adı …) yalnızca kısaltılır, anlamı değiştirilmez
+   * LLM'e yalnızca soru ve adlar gider, veri gitmez. Geçersiz yanıt kullanılmaz (grafik soruyu / tablodaki adı gösterir).
    */
   @Post('chart/names')
   @HttpCode(200)
   async names(@Body() body: Record<string, any>) {
-    const limit = this.cfg.charts?.shortNameLength ?? 18;
-    const list: string[] = (Array.isArray(body?.names) ? body.names : [])
-      .filter((x: unknown) => typeof x === 'string' && x.trim())
-      .map((x: string) => x.trim().slice(0, 200))
-      .slice(0, 30);
-    const out: Record<string, string> = {};
-    const ask = list.filter((n) => {
-      if (n.length <= limit) return false;
-      const hit = this.shortCache.get(n);
-      if (hit !== undefined) {
-        if (hit) out[n] = hit;
-        return false;
-      }
-      return true;
-    });
-    if (!ask.length) return { ok: true, names: out };
+    const limit = this.cfg.charts?.shortNameLength ?? 30;
+    const clean = (a: unknown, n: number) =>
+      (Array.isArray(a) ? a : [])
+        .filter((x: unknown) => typeof x === 'string' && x.trim())
+        .map((x: string) => x.trim().slice(0, 200))
+        .slice(0, n) as string[];
+    const question = typeof body?.question === 'string' ? body.question.replace(/[<>]/g, '').trim().slice(0, 400) : '';
+    const names = [...new Set(clean(body?.names, 20))];
+    const values = [...new Set(clean(body?.values, 30))].filter((v) => v.length > limit);
+    // tek ve kısa seri adı, soru da yoksa LLM'e gerek yok
+    if (!question && !values.length && !(names.length >= 2 || names.some((n) => n.length > limit))) return { ok: true, title: '', names: {} };
+    const key = JSON.stringify([question, names, values, limit]);
+    const hit = this.labelCache.get(key);
+    if (hit) return { ok: true, ...hit, cached: true };
     this.namesPrompt ??= loadPrompt(this.cfg.charts?.namesPrompt as string);
     const t0 = Date.now();
+    let raw: { title?: unknown; names?: Array<{ from?: unknown; to?: unknown }> } = {};
     try {
       const r = await this.llm.chat(
         [
           { role: 'system', content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
-          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nADLAR: ${JSON.stringify(ask)}` },
+          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
         ],
         { step: 'chartNames', json: true, temperature: 0 },
       );
-      const raw = (r.json ?? {}) as { names?: Array<{ from?: unknown; to?: unknown }> };
-      const items = Array.isArray(raw.names) ? raw.names : [];
-      for (const n of ask) {
-        const hit = items.find((x) => typeof x?.from === 'string' && x.from.trim() === n);
-        const to = typeof hit?.to === 'string' ? hit.to.replace(/[<>]/g, '').trim() : '';
-        // eşiği biraz aşan kısa ad kabul edilir; aşırı uzun ya da aynı ad kullanılmaz
-        const ok = to && to !== n && to.length <= limit + 6;
-        this.shortCache.set(n, ok ? to : '');
-        if (ok) out[n] = to;
-      }
+      raw = (r.json ?? {}) as typeof raw;
     } catch (e) {
-      this.log.warn(`Kısa seri adı üretilemedi: ${(e as Error).message}`);
-      return { ok: true, names: out, warning: 'LLM_FAILED' };
+      this.log.warn(`Grafik başlığı / seri adları üretilemedi: ${(e as Error).message}`);
+      return { ok: true, title: '', names: {}, warning: 'LLM_FAILED' };
     }
-    return { ok: true, names: out, elapsedMs: Date.now() - t0 };
+    const title = typeof raw.title === 'string' ? raw.title.replace(/[<>]/g, '').replace(/[?？]+\s*$/, '').trim().slice(0, 100) : '';
+    const items = Array.isArray(raw.names) ? raw.names : [];
+    const pick = (list: string[]) => {
+      const m: Record<string, string> = {};
+      for (const n of list) {
+        const it = items.find((x) => typeof x?.from === 'string' && x.from.trim() === n);
+        const to = typeof it?.to === 'string' ? it.to.replace(/[<>]/g, '').trim() : '';
+        if (to && to.length <= limit) m[n] = to;
+      }
+      return m;
+    };
+    let seriesNames = pick(names);
+    // ayırt edici olmalı: iki seri aynı ada düşerse ya da bir seri adsız kalırsa seri adları kullanılmaz
+    const outs = Object.values(seriesNames);
+    if (new Set(outs).size !== outs.length || (names.length >= 2 && outs.length !== names.length)) seriesNames = {};
+    const res = { title, names: { ...pick(values), ...seriesNames } };
+    this.labelCache.set(key, res);
+    return { ok: true, ...res, elapsedMs: Date.now() - t0 };
   }
 
   @Post('chart/edit')
@@ -12026,7 +12077,7 @@ export interface AppConfig {
     editPrompt?: string;
     /** Uzun seri adlarına kısa ad üreten LLM istemi */
     namesPrompt?: string;
-    /** Bu uzunluğu aşan seri adı için kısa ad istenir (varsayılan 18) */
+    /** Bu uzunluğu aşan seri adı için kısa ad istenir (varsayılan 30) */
     shortNameLength?: number;
   };
   assistant: {
@@ -12142,7 +12193,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
     themeFile: null,
     editPrompt: './config/prompts/grafik-duzenleyici.txt',
     namesPrompt: './config/prompts/grafik-seri-adlari.txt',
-    shortNameLength: 18,
+    shortNameLength: 30,
     ...(cfg.charts ?? {}),
   };
   if (env.CHART_THEME_FILE !== undefined) cfg.charts.themeFile = env.CHART_THEME_FILE || null;
@@ -21024,23 +21075,32 @@ describe('grafik uçları', () => {
     await app.close();
   });
 
-  it('POST /chart/names: uzun seri adlarına LLM kısa adı; kısa ad ve eşik altı ad LLM\'e gitmez; önbellek', async () => {
-    const long = 'Kullanılan toplam yıllık izin günü sayısı (2026)';
-    const long2 = 'Toplam fiili çalışma süresi saat cinsinden (2026)';
-    const llm = new FakeLlm({ chartNames: [{ names: [{ from: long, to: 'İzin günü 2026' }, { from: long2, to: 'Bu çok uzun bir kısa ad olmuş gerçekten de' }] }] });
+  it('POST /chart/names: sorudan başlık + ayırt edici seri adları tek çağrıda; aynı ada düşen seri adı kullanılmaz; önbellek', async () => {
+    const a = 'Olay Sayısı (Öncelik = Kritik, 2026)';
+    const b = 'Olay Sayısı (Öncelik = Yüksek, 2026)';
+    const v = 'Kurumsal ve Ticari Müşteri Destek Hizmetleri Merkezi';
+    const llm = new FakeLlm({ chartNames: [
+      { title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı?', names: [{ from: a, to: 'Kritik' }, { from: b, to: 'Yüksek' }, { from: v, to: 'Kurumsal Destek Merkezi' }] },
+      { title: '', names: [{ from: a, to: 'Olay' }, { from: b, to: 'Olay' }] },
+    ] });
     const app = await makeApp(llm);
-    const r = await request(app.getHttpServer()).post('/chart/names').send({ names: [long, long2, 'Kısa ad'] }).expect(200);
-    expect(r.body).toMatchObject({ ok: true, names: { [long]: 'İzin günü 2026' } });
-    expect(r.body.names[long2]).toBeUndefined();
-    expect(llm.calls).toHaveLength(1);
+    const body = { question: 'bölge bazında kritik ve yüksek olay sayısı nedir?', names: [a, b], values: [v, 'Ege'] };
+    const r = await request(app.getHttpServer()).post('/chart/names').send(body).expect(200);
+    expect(r.body).toMatchObject({ ok: true, title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı', names: { [a]: 'Kritik', [b]: 'Yüksek', [v]: 'Kurumsal Destek Merkezi' } });
     expect(llm.calls[0].step).toBe('chartNames');
-    expect(llm.calls[0].messages[0].content).toContain('Sen bir grafik seri adı kısaltıcısı');
-    expect(llm.calls[0].messages[1].content).not.toContain('Kısa ad');
-    const again = await request(app.getHttpServer()).post('/chart/names').send({ names: [long] }).expect(200);
-    expect(again.body.names[long]).toBe('İzin günü 2026');
+    expect(llm.calls[0].messages[0].content).toContain('Sen bir grafik etiketleyicisin');
+    expect(llm.calls[0].messages[0].content).toContain('en çok 30 karakter;');
+    expect(llm.calls[0].messages[1].content).not.toContain('Ege');
+    const again = await request(app.getHttpServer()).post('/chart/names').send(body).expect(200);
+    expect(again.body.cached).toBe(true);
     expect(llm.calls).toHaveLength(1);
+    const dup = await request(app.getHttpServer()).post('/chart/names').send({ names: [a, b] }).expect(200);
+    expect(dup.body.names).toEqual({});
+    const none = await request(app.getHttpServer()).post('/chart/names').send({ names: ['Olay Sayısı'] }).expect(200);
+    expect(none.body).toMatchObject({ ok: true, title: '', names: {} });
+    expect(llm.calls).toHaveLength(2);
     const cfg = await request(app.getHttpServer()).get('/ui/chart-config').expect(200);
-    expect(cfg.body.shortNameLength).toBe(18);
+    expect(cfg.body.shortNameLength).toBe(30);
     await app.close();
   });
 });
@@ -21170,7 +21230,8 @@ describe('grafik: varsayılanlar, seri adları, etiket yerleşimi, eksen etiketl
   const p = C.profile(r);
   it('varsayılan: başlık (soru), eksen adları, lejant (tek seride de), veri etiketleri; çakışan etiket gizlenir', () => {
     const o = C.buildOption(p, 'bar', C.defaultState(), { autoTitle: 'Takım bazında izin' });
-    expect(o.title.text).toBe('Takım bazında izin');
+    expect(o.title.text).toBe('Takım Bazında İzin');
+    expect(C.buildOption(p, 'bar', C.defaultState(), { autoTitle: "2026'da ilçe ve bölge KPI'ları?" }).title.text).toBe("2026'da İlçe ve Bölge KPI'ları");
     expect(o.title.textStyle.overflow).toBe('truncate');
     expect(o.xAxis.name).toBe('Takım');
     expect(o.xAxis.nameTextStyle.fontWeight).toBe('bold');
@@ -23497,15 +23558,17 @@ http.createServer((req, res) => {
         labels: q.includes('etiket') ? 'on' : '', legend: q.includes('lejant') && q.includes('kaldır') ? 'off' : '', horizontal: '', sort: q.includes('büyükten') ? 'desc' : '',
         xName: '', yName: '', colors: q.includes('lacivert') ? ['#00205b'] : [], note: '' };
     }
-    else if (sys.startsWith('Sen bir grafik seri adı kısaltıcısı')) {
-      // demo: sözcük sözcük kısaltma (gerçekte LLM)
+    else if (sys.startsWith('Sen bir grafik etiketleyicisin')) {
+      // demo (gerçekte LLM): soru eklerini at; serilerde ortak kelimeleri at, sonra sözcük sözcük kısalt
       const max = Number(/EN ÇOK (\d+)/.exec(user)[1]);
-      const names = JSON.parse(user.split('ADLAR: ')[1]);
-      out = { names: names.map((n) => {
-        let to = '';
-        for (const w of n.replace(/[()]/g, '').split(/\s+/)) { if ((to + ' ' + w).trim().length > max) break; to = (to + ' ' + w).trim(); }
-        return { from: n, to };
-      }) };
+      const q = (/SORU: (.*)/.exec(user) || [])[1] || '';
+      const ser = JSON.parse(/SERİLER: (.*)/.exec(user)[1]);
+      const vals = JSON.parse(/DEĞERLER: (.*)/.exec(user)[1]);
+      const cut = (n) => { let to = ''; for (const w of n.split(/\s+/)) { if ((to + ' ' + w).trim().length > max) break; to = (to + ' ' + w).trim(); } return to; };
+      const words = ser.map((n) => n.replace(/[()]/g, '').split(/\s+/));
+      const common = ser.length > 1 ? words[0].filter((w) => words.every((x) => x.includes(w))) : [];
+      const title = q.replace(/\s*(nedir|ne kadar|nasıl|hangileri|göster)\s*\??\s*$/i, '').replace(/\bbazında\b/, 'göre');
+      out = { title, names: [...ser.map((n, k) => ({ from: n, to: cut(words[k].filter((w) => !common.includes(w)).join(' ')) })), ...vals.map((n) => ({ from: n, to: cut(n) }))] };
     }
     else if (sys.startsWith('Sen bir Qlik Sense soru ayrıştırıcı')) out = { intent: 'query', queryType: find(user).plan.queryType, measures: [], dimensions: [], values: [], time: T0, steps: [] };
     else if (sys.startsWith('Sen bir Qlik Sense sorgu planlayıcı')) out = { action: 'run', question: '', options: [], plan: find(user).plan };
