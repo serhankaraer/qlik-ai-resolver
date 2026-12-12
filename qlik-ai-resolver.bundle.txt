@@ -468,7 +468,9 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 - Trend (boyut "(Ay)", "(Hafta)", "(Çeyrek)", "(Yıl)", "(Gün)" ile bitiyorsa): satırları kronolojik sırada (geldiği gibi) bırak; cevap cümlesinde ilk ve son dönemi karşılaştır.
 
 ## ÖZEL DURUMLAR
-- rows boş veya tüm ölçüler 0/null: tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
+- rows boş veya tüm ölçüler null: tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
+- 0 geçerli bir değerdir, null ile karıştırma: 0 olan ölçüyü "–" yazma, satırı atlama. Boyutsuz sonuçta ölçü 0 ise cevabı sayıyla ver ("2026'da Nolimit takımının kritik olay sayısı 0.") ve filtre değerlerini say.
+- Gruplu sonuçlarda tüm ölçüleri 0 olan satırlar sorguda gösterilmez. Kullanıcı "en az", "en düşük", "hiç olmayan" gibi bir şey sorduysa notta belirt: "> Değeri 0 olan kayıtlar listede yer almaz."
 - ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
 - mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
 
@@ -9543,6 +9545,13 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 "Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT [ilk boyut])`. Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
 
+### Sıfır değerli satırlar
+
+- **Boyutsuz sorgu** (KPI, dönem veya ölçü kıyası): sıfır bastırılmaz. Sonuç 0 ise tek satır 0 olarak döner ve "0" cevabı verilir.
+- **Gruplu sorgu:** `query.suppressZero` (varsayılan `true`) geçerlidir. Tüm ölçüleri 0 olan satırlar gösterilmez. Özetleyici "en az / hiç olmayan" sorularında bunu notta belirtir.
+- **Adım sorguları ve yardımcı ölçü:** sıfır bastırma her zaman açıktır, çünkü filtre bu şekilde uygulanır.
+- `query.suppressMissing` boş (null) boyut değerli satırları da gizler.
+
 | `time.type` | Anlamı | Ek alanlar |
 |---|---|---|
 | `YTD`, `QTD`, `MTD` | Yıl, çeyrek veya ay başından anchor gününe kadar | |
@@ -18506,8 +18515,10 @@ export class QueryService {
       })),
       interColumnSortOrder: order,
       maxRows,
-      // gizli yardımcı ölçü varsa sıfır satırların atılması zorunlu (filtre bu şekilde uygulanır)
-      suppressZero: compiled.measures.some((m) => m.hidden) ? true : q.suppressZero,
+      // gizli yardımcı ölçü varsa sıfır satırların atılması zorunlu (filtre bu şekilde uygulanır).
+      // Boyutsuz sorguda (KPI, dönem/ölçü kıyası) sıfır bastırılmaz: tek satır 0 ise de dönmeli,
+      // yoksa "0" cevabı "sonuç boş"a dönüşür.
+      suppressZero: compiled.measures.some((m) => m.hidden) ? true : nd === 0 ? false : q.suppressZero,
       suppressMissing: q.suppressMissing,
     };
 
@@ -20971,6 +20982,9 @@ describe('steps: yürütme', () => {
     expect(calls.map((c) => c.maxRows)).toEqual([1, 2, 1, 100]);
     expect(calls[0].measures[0].expression).toBe(`If(Count({1<${Y2026}>} DISTINCT [OlayNo]) > 10, 1, 0)`);
     expect(calls[0].suppressZero).toBe(true);
+    // boyutsuz ana sorgu: sıfır bastırılmaz (KPI 0 da döner)
+    expect(calls[3].dimensions).toHaveLength(0);
+    expect(calls[3].suppressZero).toBe(false);
     expect(calls[2].measures[0].expression).toBe(`Count({1<${Y2026}, [Takim]={'Nolimit', 'Turbo'}>} DISTINCT [Musteri])`);
     expect(r.measures[0].expression).toBe(`Sum({1<${Y2026}, [Musteri]={'Ege A''Ş'}>} [Ciro])`);
     expect(r.steps.items.map((x: any) => [x.mode, x.valueCount])).toEqual([['values', 2], ['values', 1]]);
