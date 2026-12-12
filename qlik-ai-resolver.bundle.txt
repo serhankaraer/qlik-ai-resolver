@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 77
+# Dosya sayısı: 78
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -2577,6 +2577,11 @@ CMD ["node", "dist/main.js"]
 }
 
 <<<<<<<<<< BUNDLE END: fixtures/mock-app.json >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: logs/rejections.jsonl >>>>>>>>>>
+{"at":"2026-12-12T13:11:23.077Z","appId":"demo-satis","conversationId":"d926bb9a-6e21-4c5c-a494-36e21a7bad1b","message":"2026 yılında kritik olay sayısı 2025 yılındaki yüksek olay sayısından fazla olan takımlar","question":"2026 yılında kritik olay sayısı 2025 yılındaki yüksek olay sayısından fazla olan takımlar","code":"NOT_SUPPORTED_YET","reason":"STRUCTURE_FAILED","detail":"- [UNKNOWN_FIELD] m1.field: 'Olay No' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] m2.field: 'Olay No' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] s1.field: 'Takım' alanı uygulamada yok; ALANLAR'daki name'i kullanın.\n- [UNKNOWN_FIELD] result.dimensions[0]: 'Takım' alanı uygulamada yok; ALANLAR'daki name'i kullanın.","pipeline":"v2","understood":["m1 (ölçü): 2026 yılında kritik olay sayısı","m2 (ölçü): 2025 yılında yüksek olay sayısı","s1 (küme): m1 > m2 olan takımlar","Sonuç: s1'deki takımlar için m1 ve m2"],"decomposition":{"intent":"query","items":[{"id":"m1","kind":"measure","text":"2026 yılında kritik olay sayısı"},{"id":"m2","kind":"measure","text":"2025 yılında yüksek olay sayısı"},{"id":"s1","kind":"set","text":"m1 > m2 olan takımlar"},{"id":"r","kind":"result","text":"s1'deki takımlar için m1 ve m2"}]},"structure":{"measures":[{"id":"m1","text":"2026 yılında kritik olay sayısı","field":"Olay No","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"","fieldHint":"Öncelik","negate":false,"family":false,"empty":false}]},{"id":"m2","text":"2025 yılında yüksek olay sayısı","field":"Olay No","agg":"countDistinct","base":"","time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"","fieldHint":"Öncelik","negate":false,"family":false,"empty":false}]}],"sets":[{"id":"s1","text":"m1 > m2 olan takımlar","field":"Takım","fieldWord":"takımlar","rule":"compare","measure":"m1","op":">","value":0,"value2":0,"right":"m2","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[{"text":"takımlar","field":"Takım","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}}
+
+<<<<<<<<<< BUNDLE END: logs/rejections.jsonl >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: package-lock.json >>>>>>>>>>
 {
@@ -8420,6 +8425,8 @@ CMD ["node", "dist/main.js"]
   .understood ul { margin: 4px 0 0; padding-left: 18px; }
   .badge.und { color: #5b4b00; background: #fff4c2; }
   .badge.rej { color: var(--err); background: var(--err-soft); }
+  .badge.val { color: #6b3fa0; background: #f1e9fb; }
+  .badge.val.bad { color: var(--err); background: var(--err-soft); }
   .options { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .options button { border-color: var(--accent); color: var(--accent); }
   .loading { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); }
@@ -8585,6 +8592,17 @@ CMD ["node", "dist/main.js"]
     }
     if (e.type === 'rejection') {
       return `<div class="ev stage"><div class="ev-row"><span class="badge rej">RET</span><span class="ev-name"><span>${esc(e.code)} / ${esc(e.reason)}</span><span title="${esc(e.detail || '')}">${esc(e.detail || '')}</span><span>${e.logged ? 'JSONL kaydına yazıldı' : 'kayıt yazılmadı'}</span></span><span class="ev-ms"></span></div></div>`;
+    }
+    if (e.type === 'validation') {
+      // kod doğrulaması (v2): her denemenin uyarıları; yumuşak uyarılar soru sordurmaz
+      const tries = e.attempts.map((a, k) => `deneme ${k + 1}: ${a.issues.length ? a.issues.map((x) => x.code).join(', ') : 'temiz'}`);
+      const parts = e.attempts.map((a, k) => `<h4>Deneme ${k + 1}</h4><pre>${esc(a.issues.length ? a.issues.map((x) => `[${x.stage}] ${x.code}: ${x.message}`).join('\n') : 'uyarı yok')}</pre>`);
+      if (e.soft?.length) parts.push(`<h4>Yumuşak (soru sordurmadı, devam edildi)</h4><pre>${esc(e.soft.map((x) => `${x.code}: ${x.message}`).join('\n'))}</pre>`);
+      if (e.asked?.length) parts.push(`<h4>Kullanıcıya sorduran</h4><pre>${esc(e.asked.map((x) => `${x.code}: ${x.message}`).join('\n'))}</pre>`);
+      return `<div class="ev" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
+        `<span class="badge val${e.asked?.length ? ' bad' : ''}">KONTROL</span>` +
+        `<span class="ev-name">${tries.map((t) => `<span title="${esc(t)}">${esc(t)}</span>`).join('')}${e.soft?.length ? `<span>yumuşak: ${esc(e.soft.map((x) => x.code).join(', '))}</span>` : ''}</span>` +
+        `<span class="ev-ms"></span></div><div class="ev-detail">${parts.join('')}</div></div>`;
     }
     if (e.type === 'stage') {
       return `<div class="ev stage"><div class="ev-row"><span class="badge stage">AŞAMA</span><span class="ev-name"><span>${esc(e.label)}</span></span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
@@ -8808,6 +8826,7 @@ CMD ["node", "dist/main.js"]
       const d = final.data;
       state.conversationId = d.conversationId || state.conversationId;
       run.status = d.status === 'rejected' && d.rejection ? `reddedildi (${d.rejection.code})` : d.status;
+      if (Array.isArray(d.trace?.validation) && d.trace.validation.length) addEvent(run, { type: 'validation', attempts: d.trace.validation, soft: d.trace.validationSoft, asked: d.status === 'clarify' ? d.validation : undefined });
       if (d.rejection) addEvent(run, { type: 'rejection', code: d.rejection.code, reason: d.rejection.reason, logged: d.rejection.logged, detail: d.error?.message });
       renderBot(bot, d, question, total);
     } catch (e) {
@@ -8845,7 +8864,7 @@ CMD ["node", "dist/main.js"]
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
     if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
-    if (d.understood?.length && !(d.status === 'clarify' && /Şöyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
+    if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     if (d.status === 'answered') {
       html += d.answer ? md(d.answer) : tableFromResult(d.result);
       const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
