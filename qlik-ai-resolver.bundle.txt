@@ -8387,15 +8387,19 @@ CMD ["node", "dist/main.js"]
   .spacer { flex: 1; }
   #appMeta { color: var(--muted); font-size: 12px; }
   main { flex: 1; display: flex; min-height: 0; }
-  #chatCol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  #messages { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 460px; }
+  #chatCol { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  /* Mesaj listesi düz blok akışında (flex sütun değil): kaydırma sırasında yeniden çizim/üst üste binme sorunlarını önler */
+  #messages { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 20px 24px; display: block; }
+  .empty { margin: 12vh auto 0; text-align: center; color: var(--muted); max-width: 460px; }
   .empty h2 { color: var(--text); font-size: 18px; margin-bottom: 6px; }
   .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
   .examples button { text-align: left; }
-  .msg { max-width: 860px; flex-shrink: 0; }
-  .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); padding: 8px 12px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
-  .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-x: auto; }
+  .msg { max-width: min(860px, 100%); width: fit-content; margin: 0 0 14px; }
+  .msg.user { margin-left: auto; background: var(--user); color: var(--user-text); padding: 8px 12px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap; }
+  .msg.bot { margin-right: auto; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-wrap: anywhere; }
+  /* geniş tablolar yalnız kendi kutusunda yatay kayar (balonun tamamı kaydırma kabı olmaz) */
+  .msg.bot .tbl { max-width: 100%; overflow-x: auto; }
+  .msg.bot .tbl table { overflow-wrap: normal; }
   .msg.bot.error { border-color: #f3c3bd; background: var(--err-soft); }
   .understood li.inh { list-style: none; margin-left: -4px; color: var(--muted, #6b7280); font-size: 12.5px; }
   .understood li.inh::before { content: '↳ '; }
@@ -8689,7 +8693,13 @@ CMD ["node", "dist/main.js"]
   $('app').onchange = onAppChange;
 
   // ---------- sohbet ----------
-  function scrollDown() { const m = $('messages'); m.scrollTop = m.scrollHeight; }
+  /** Alta kaydırır. force değilse yalnız kullanıcı zaten alttaysa (yukarıda okurken yanıt gelince yerinden oynatılmaz) */
+  function scrollDown(force = false) {
+    const m = $('messages');
+    if (force || m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
+  }
+  /** Tabloları yatay kaydırma kutusuna sarar */
+  const wrapTables = (html) => html.replace(/<table/g, '<div class="tbl"><table').replace(/<\/table>/g, '</table></div>');
   function showEmpty() {
     $('messages').innerHTML = `<div class="empty"><h2>Uygulamadaki verilere soru sorun</h2>
       <div>Yukarıdan stream ve uygulama seçin, sonra sorunuzu yazın.</div>
@@ -8705,9 +8715,10 @@ CMD ["node", "dist/main.js"]
     if (empty) empty.remove();
     const d = document.createElement('div');
     d.className = `msg ${cls}`;
+    const stick = cls === 'user' || $('messages').scrollHeight - $('messages').scrollTop - $('messages').clientHeight < 160;
     d.innerHTML = html;
     $('messages').append(d);
-    scrollDown();
+    scrollDown(stick);
     return d;
   }
   function showError(text) { addMsg('bot error', esc(text)); }
@@ -8873,7 +8884,7 @@ CMD ["node", "dist/main.js"]
     } else {
       html += md(d.answer || '');
     }
-    bot.innerHTML = html;
+    bot.innerHTML = wrapTables(html);
     bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => ask(b.textContent)));
   }
 
