@@ -604,13 +604,6 @@ Evet/hayır ve kıyaslama soruları ayrı bir sorgu tipi değildir. Veri normal 
 
 "Nolimit takımındaki çalışanlar kimler?" gibi sorularda ölçü yoktur. Qlik'te filtreler set ifadesiyle yalnızca ölçü içinde uygulanabildiği için derleyici gizli bir yardımcı ölçü ekler: `Count({<filtreler, zaman>} DISTINCT [ilk boyut])`. Sıfır olan satırlar bastırıldığı için yalnızca filtreye uyan boyut değerleri (ve kombinasyonları) kalır. Yardımcı ölçü sonuçtaki `columns`/`rows` içinde yer almaz, ifadesi `helperMeasure` alanında görülür. Varsayılan sıralama boyuta göre alfabetiktir.
 
-### Sıfır değerli satırlar
-
-- **Boyutsuz sorgu** (KPI, dönem veya ölçü kıyası): sıfır bastırılmaz. Sonuç 0 ise tek satır 0 olarak döner ve "0" cevabı verilir.
-- **Gruplu sorgu:** `query.suppressZero` (varsayılan `true`) geçerlidir. Tüm ölçüleri 0 olan satırlar ana tabloda gösterilmez. `query.zeroRows` açıksa (varsayılan) bu satırlar ayrı bir sorguyla bulunur. Sorgu aynı boyutları ve `If(RangeMax(Fabs(ölçüler)) = 0, 1, 0)` ölçüsünü kullanır. Sonuç `result.zeroRows` içinde döner: `count`, `columns`, `rows` (en çok `maxRows`, varsayılan 200) ve `truncated`. Cevabın sonuna kod şu notu ekler: "Değeri 0 olan N kayıt tabloda gösterilmedi". Chat ekranında liste "Değeri 0 olan kayıtlar (N)" başlıklı açılır bölümde görünür. Özetleyiciye yalnızca `zeroRowCount` gider. Null ölçüler 0 sayılmaz. Bu ek sorgu üç durumda çalışmaz: zaman kırılımlı (ifadeli veya tarih) boyutlarda, boyut kombinasyonu `maxCombinations` (100.000) üstündeyse ve gizli yardımcı ölçülü (ölçüsüz) sorgularda. Atlanma nedeni `zeroRows.skipped` alanında görünür.
-- **Adım sorguları ve yardımcı ölçü:** sıfır bastırma her zaman açıktır, çünkü filtre bu şekilde uygulanır.
-- `query.suppressMissing` boş (null) boyut değerli satırları da gizler.
-
 | `time.type` | Anlamı | Ek alanlar |
 |---|---|---|
 | `YTD`, `QTD`, `MTD` | Yıl, çeyrek veya ay başından anchor gününe kadar | |
