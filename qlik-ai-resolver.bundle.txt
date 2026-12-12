@@ -9450,7 +9450,7 @@ POST /ask
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik:** akış (v1/v2), kimlikli ayrıştırma, plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
+- **Teknik:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
 
 "Şöyle anladım, doğru mu?" netleştirmesinde `prompt` alanı listesiz kısa soruyu taşır.
 
@@ -13880,37 +13880,54 @@ export function planNaturalLines(plan: J, label: Label): string[] {
   return out;
 }
 
-const fmtF = (f: J) => (f.op === 'empty' || f.op === 'not_empty' ? `[${f.field}] ${f.op}` : `[${f.field}] ${f.op} {${(f.values ?? []).map((v: unknown) => (typeof v === 'number' ? v : `'${v}'`)).join(', ')}}`);
-const fmtT = (t: J) => Object.entries(t).filter(([, v]) => v !== '' && v !== 0 && v !== undefined).map(([k, v]) => `${k}=${v}`).join(' ');
+const fmtF = (f: J) => {
+  if (f.op === 'empty') return `${f.field} boş`;
+  if (f.op === 'not_empty') return `${f.field} dolu`;
+  const vals = (f.values ?? []).map(String);
+  const shown = vals.length > 3 ? `${vals.slice(0, 3).join(', ')} (+${vals.length - 3})` : vals.join(', ');
+  const op = f.op === 'in' || f.op === '=' ? '=' : f.op === 'not_in' || f.op === 'notIn' ? '≠' : f.op;
+  return `${f.field} ${op} ${shown}`;
+};
+const fmtT = (t: J) => Object.entries(t).filter(([k, v]) => k !== 'field' && v !== '' && v !== 0 && v !== undefined && typeof v !== 'object').map(([, v]) => v).join(' ');
+const agg = (a: string, f: string) => `${a}(${f})`;
 
-/** Teknik görünüm: akış, kimlikli ayrıştırma, plan parçaları ve Qlik ifadeleri */
+/** Teknik görünüm (üst seviye): akış, kimlikli ayrıştırma, adımlar, ölçüler, filtre, dönem, kırılım. Qlik ifadeleri gösterilmez. */
 export function technicalLines(opts: { pipeline?: string; understood?: string[]; plan?: J; measures?: J[]; steps?: J[] }): string[] {
   const out: string[] = [];
-  if (opts.pipeline) out.push(`Akış: ${opts.pipeline === 'v2' ? 'v2 (ayrıştırıcı → yapılandırıcı → kodla plan)' : 'v1 (terim ayırıcı → match_values → planlayıcı)'}`);
-  if (opts.understood?.length) {
-    out.push('Ayrıştırma:');
-    for (const l of opts.understood) out.push(`  ${l}`);
-  }
+  if (opts.pipeline) out.push(`Akış: ${opts.pipeline === 'v2' ? 'v2' : 'v1'}`);
+  if (opts.understood?.length) for (const l of opts.understood) out.push(l);
   const p = opts.plan;
-  if (p && typeof p === 'object') {
-    if (p.queryType) out.push(`queryType: ${[].concat(p.queryType).join(', ')}`);
-    for (const s of (p.steps ?? []) as J[]) {
-      const c = s.condition;
-      out.push(`step ${s.id}: alan [${s.field}]${s.measure ? ` ölçü ${s.measure.agg}([${s.measure.field}])` : s.measureRef ? ` ölçü ${s.measureRef}` : ''}${c ? ` koşul ${c.op} ${c.right ?? c.value}${c.value2 != null && c.op === 'between' ? `..${c.value2}` : ''}` : ''}${s.topN ? ` top ${s.topN} ${s.direction ?? ''}` : ''}${s.filters?.length ? ` filtre ${s.filters.map(fmtF).join(', ')}` : ''}${s.time ? ` dönem ${fmtT(s.time)}` : ''}${s.filterFrom?.length ? ` from ${s.filterFrom.map((x: J) => `${x.op} ${x.step}`).join(', ')}` : ''}`);
-    }
-    ((p.measures ?? []) as J[]).forEach((m, i) => {
-      out.push(`measure ${m.id ?? i + 1}: ${m.agg}([${m.field}])${m.filters?.length ? ` filtre ${m.filters.map(fmtF).join(', ')}` : ''}${m.time ? ` dönem ${fmtT(m.time)}` : ''}`);
-    });
-    if (p.filters?.length) out.push(`filters: ${(p.filters as J[]).map(fmtF).join(' AND ')}`);
-    if (p.filterFrom?.length) out.push(`filterFrom: ${(p.filterFrom as J[]).map((x) => `${x.op} ${x.step}`).join(', ')}`);
-    if (p.time?.type) out.push(`time: ${fmtT(p.time)}`);
-    if (p.dimensions?.length) out.push(`dimensions: ${(p.dimensions as J[]).map((d) => `[${d.field}]${d.timeGrain ? `/${d.timeGrain}` : ''}`).join(', ')}`);
-    for (const k of ['calcs', 'compare', 'ratio', 'nested', 'check', 'sort'] as const) if (p[k] && (!Array.isArray(p[k]) || p[k].length)) out.push(`${k}: ${JSON.stringify(p[k])}`);
-    if (p.topN) out.push(`topN: ${p.topN}`);
+  if (!p || typeof p !== 'object') return out;
+  if (p.queryType) out.push(`Tür: ${[].concat(p.queryType).join(', ')}`);
+  for (const s of (p.steps ?? []) as J[]) {
+    const parts = [`alan ${s.field}`];
+    if (s.measure) parts.push(agg(s.measure.agg, s.measure.field));
+    else if (s.measureRef) parts.push(s.measureRef);
+    const c = s.condition;
+    if (c) parts.push(`${c.op} ${c.right ?? c.value}${c.op === 'between' && c.value2 != null ? `..${c.value2}` : ''}`);
+    if (s.topN) parts.push(`top ${s.topN}`);
+    if (s.filters?.length) parts.push(`filtre ${s.filters.map(fmtF).join('; ')}`);
+    if (s.time) parts.push(`dönem ${fmtT(s.time)}`);
+    if (s.filterFrom?.length) parts.push(`${s.filterFrom.map((x: J) => `${x.op} ${x.step}`).join(', ')}`);
+    out.push(`Step ${s.id}: ${parts.join(' · ')}`);
   }
-  if (opts.steps?.length || opts.measures?.length) out.push('Qlik ifadeleri:');
-  for (const s of opts.steps ?? []) if (s.expression) out.push(`  adım ${s.id} [${s.field}]: ${s.expression}`);
-  for (const m of opts.measures ?? []) if (m.expression) out.push(`  ${m.label}: ${m.expression}`);
+  ((p.measures ?? []) as J[]).forEach((m, i) => {
+    const parts = [agg(m.agg, m.field)];
+    if (m.filters?.length) parts.push(`filtre ${m.filters.map(fmtF).join('; ')}`);
+    if (m.time) parts.push(`dönem ${fmtT(m.time)}`);
+    out.push(`Measure ${m.id ?? i + 1}: ${parts.join(' · ')}`);
+  });
+  if (p.filters?.length) out.push(`Filter: ${(p.filters as J[]).map(fmtF).join('; ')}`);
+  if (p.filterFrom?.length) out.push(`Filter from: ${(p.filterFrom as J[]).map((x) => `${x.op} ${x.step}`).join(', ')}`);
+  if (p.time?.type) out.push(`Time: ${fmtT(p.time)}`);
+  if (p.dimensions?.length) out.push(`Dimension: ${(p.dimensions as J[]).map((d) => `${d.field}${d.timeGrain ? ` (${d.timeGrain})` : ''}`).join(', ')}`);
+  if (p.calcs?.length) out.push(`Calc: ${(p.calcs as J[]).map((c) => `${c.id} ${c.kind}(${[c.left, c.right].filter(Boolean).join(', ')})`).join('; ')}`);
+  if (p.compare) out.push(`Compare: ${p.compare.shift ? `${p.compare.shift.n} ${p.compare.shift.unit} önce` : p.compare.time ? fmtT(p.compare.time) : 'önceki dönem'}`);
+  if (p.ratio) out.push(`Ratio: ${p.ratio.kind}`);
+  if (p.nested) out.push(`Nested: ${agg(p.nested.inner.agg, p.nested.inner.field)} by ${p.nested.inner.by.join(', ')} ${p.nested.condition.op} ${p.nested.condition.value}`);
+  if (p.check) out.push(`Check: ${p.check.kind}${p.check.op ? ` ${p.check.op}` : ''}${p.check.value != null ? ` ${p.check.value}` : ''}`);
+  if (p.sort) out.push(`Sort: ${p.sort.ref ?? p.sort.field ?? p.sort.by} ${p.sort.direction ?? ''}`.trim());
+  if (p.topN) out.push(`TopN: ${p.topN}`);
   return out;
 }
 
@@ -18914,10 +18931,11 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(exprs).toContain("[Öncelik]={'Yüksek'}");
     expect(llm.calls.map((c) => c.step)).toEqual(['decomposer', 'structurer', 'summarizer']);
     expect(llm.calls[1].messages[1].content).toContain('"m1 > m2 olan takımlar"');
-    // iki sekmeli "Şöyle anladım": iş dili kimliksiz, teknik ifadeleri içerir
+    // iki sekmeli "Şöyle anladım": iş dili kimliksiz, teknik üst seviye, ifade yok
     expect(r.body.explain.natural).toContain("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar");
     expect(r.body.explain.technical[0]).toContain('Akış: v2');
-    expect(r.body.explain.technical.join('\n')).toContain("[Öncelik]={'Kritik'}");
+    expect(r.body.explain.technical.join('\n')).toContain('Kritik');
+    expect(r.body.explain.technical.join('\n')).not.toContain('{<');
     await app.close();
   });
 
@@ -19811,20 +19829,30 @@ describe('Şöyle anladım: iş dili / teknik', () => {
     expect(planNaturalLines({ measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [], filters: [], time: { type: 'PM' } }, label)).toEqual(['Ölçü: Olay Sayısı', 'Dönem: geçen ay']);
   });
 
-  it('teknik görünüm: akış, plan parçaları ve Qlik ifadeleri', () => {
+  it('teknik görünüm: üst seviye, Qlik ifadesi yok', () => {
     const t = technicalLines({
       pipeline: 'v1',
       plan: { measures: [{ field: 'OlayNo', agg: 'countDistinct' }], dimensions: [{ field: 'Takim' }], filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }], time: { type: 'year', year: 2026 } },
       measures: [{ label: 'Olay Sayısı', expression: "Count({<[Oncelik]={'Kritik'}>} DISTINCT [OlayNo])" }],
     });
     expect(t).toEqual([
-      'Akış: v1 (terim ayırıcı → match_values → planlayıcı)',
-      'measure 1: countDistinct([OlayNo])',
-      "filters: [Oncelik] in {'Kritik'}",
-      'time: type=year year=2026',
-      'dimensions: [Takim]',
-      'Qlik ifadeleri:',
-      "  Olay Sayısı: Count({<[Oncelik]={'Kritik'}>} DISTINCT [OlayNo])",
+      'Akış: v1',
+      'Measure 1: countDistinct(OlayNo)',
+      'Filter: Oncelik = Kritik',
+      'Time: year 2026',
+      'Dimension: Takim',
+    ]);
+    const s = technicalLines({
+      plan: {
+        steps: [{ id: 's1', field: 'Takim', measureRef: 'm1', condition: { op: '>', right: 'm2' } }],
+        measures: [{ id: 'm1', field: 'OlayNo', agg: 'countDistinct', filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }], time: { type: 'year', year: 2026 } }],
+        filterFrom: [{ op: 'in', step: 's1' }],
+      },
+    });
+    expect(s).toEqual([
+      'Step s1: alan Takim · m1 · > m2',
+      'Measure m1: countDistinct(OlayNo) · filtre Oncelik = Kritik · dönem year 2026',
+      'Filter from: in s1',
     ]);
   });
 });
