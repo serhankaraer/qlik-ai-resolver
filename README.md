@@ -544,7 +544,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
   
   Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
 
-### Grafik (prototip, `feature/echarts`)
+### Grafik
 
 Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu yapılmaz.
 
@@ -559,21 +559,25 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
+- **Varsayılanlar:** Başlık soru metnidir (anlaşılan soru varsa o). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Ad `charts.shortNameLength` (varsayılan 18) karakterden uzunsa `POST /chart/names` ile LLM kısa ad üretir (`config/prompts/grafik-seri-adlari.txt`). LLM'e yalnızca adlar gider, veri gitmez. Kısa adlar sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
-  - Başlık: başlık, alt başlık, hizalama
+  - Başlık: göster/gizle, başlık (boşsa soru), alt başlık, hizalama
   - Veri: sıralama, en fazla kalem, çubuk yönü
-  - Etiketler ve lejant: göster/gizle, konum
-  - Eksenler: eksen adları, etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Etiketler ve lejant: veri etiketleri, etiket konumu (dışında, içinde uçta, içinde ortada, içinde tabanda, altında/solunda), etiket açısı, etiket yazı boyu, lejant ve konumu
+  - Eksenler: eksen adlarını göster, X (kategori) ve Y (değer) ekseni adı, eksen adı yazısı (kalın/normal), etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Seri adları: her seri için yeni ad (boşsa tablodaki ad ya da kısa ad)
   - Sayı biçimi: ondalık, B/Mn/Mr kısaltması, önek/sonek
   - Renkler: palet (varsayılan, kurum teması, pastel, yüksek kontrast, gri, tek renk) ve seri renkleri
   - Çizgi ve çubuk: yumuşak çizgi, alan, noktalar, çubuk genişliği
   - Boyut: yükseklik
 
   ↺ düğmesi ayarları varsayılana döndürür. Seçilen grafik türü tarayıcıda hatırlanır.
-- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket ve konumu, lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
+- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket, konumu, açısı ve boyu, seri adı değiştirme, eksen adı yazısı (kalın/normal), lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
 - **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
-- **Büyüt:** Grafik büyük pencerede açılır. Boyut köşeden sürükleyerek ya da genişlik/yükseklik yazarak ayarlanır. PNG indirme vardır.
+- **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
 
 ### /ask/stream olay biçimi

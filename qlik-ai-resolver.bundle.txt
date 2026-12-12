@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 87
+# Dosya sayısı: 88
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -217,7 +217,9 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "theme": null,
     "themeFile": null,
     "editPrompt": "./config/prompts/grafik-duzenleyici.txt",
-    "_aciklama": "Grafik teması: theme'e ECharts tema nesnesi (color, backgroundColor, textStyle, ...) ya da themeFile'a JSON dosya yolu (ECharts tema oluşturucusundan dışa aktarılan dosya olabilir; ör. ./config/chart-theme.example.json). Boşsa varsayılan palet. Ortam değişkeni: CHART_THEME_FILE."
+    "namesPrompt": "./config/prompts/grafik-seri-adlari.txt",
+    "shortNameLength": 18,
+    "_aciklama": "Grafik teması: theme'e ECharts tema nesnesi (color, backgroundColor, textStyle, ...) ya da themeFile'a JSON dosya yolu (ECharts tema oluşturucusundan dışa aktarılan dosya olabilir; ör. ./config/chart-theme.example.json). Boşsa varsayılan palet. Ortam değişkeni: CHART_THEME_FILE. shortNameLength: bu uzunluğu aşan seri adları için namesPrompt ile LLM kısa ad üretir (lejant ve etiketlerde kullanılır; kullanıcı ayar panelinden yeniden adlandırabilir)."
   },
   "rejections": {
     "enabled": true,
@@ -453,7 +455,12 @@ GİRDİ
   "colors": [],        // renkler, yalnızca #RRGGBB biçiminde (ör. "kırmızı" → "#e15759")
   "palette": "",       // hazır palet: "varsayilan" | "pastel" | "kontrast" | "gri" | "tek" | "tema" | ""
   "legendPos": "",     // lejant konumu: "top" | "bottom" | "right" | ""
-  "labelPos": "",      // etiket konumu: "inside" | "outside" | "auto" | ""
+  "labelPos": "",      // etiket konumu: "outside" (dışında, uçta) | "insideEnd" (içinde, uçta) | "inside" (içinde, ortada) | "insideBase" (içinde, tabanda) | "below" (altında / solunda) | "auto" | ""
+  "labelRotate": "",   // etiket açısı: "0" | "45" | "90" | "-45" | "-90" | ""
+  "labelSize": 0,      // etiket yazı boyu 8-20 (0 = değiştirme)
+  "axisNames": "",     // eksen adlarını göster: "on" | "off" | ""
+  "axisNameWeight": "",// eksen adı yazısı: "bold" | "normal" | ""
+  "rename": [],        // seri adı değiştir: [{"from": "GRAFİK.series içindeki ad", "to": "yeni ad"}]
   "decimals": "",      // ondalık basamak: "0" | "1" | "2" | "3" | "auto" | ""
   "abbreviate": "",    // büyük sayıları kısalt (B, Mn, Mr): "on" | "off" | ""
   "prefix": "",        // sayı öneki (ör. "₺"), en çok 8 karakter
@@ -470,23 +477,52 @@ KURALLAR
 2. Tür yalnızca kullanılabilir türlerden seçilir. Listede olmayan bir tür istenirse type "" bırak ve note'ta hangi türlerin kullanılabildiğini yaz.
 3. Veriyi değiştiren istekler (filtre, başka ölçü, başka dönem) grafik düzenlemesi değildir: note "Bu bir veri isteği; soruyu chat'te yeniden sorun." olsun, diğer alanlar boş.
 4. Başlık metnini kullanıcının yazdığı gibi al; tırnakları at.
-5. Renk adlarını #RRGGBB'ye çevir: kırmızı #e15759, mavi #2f6fdb, yeşil #59a14f, turuncu #f28e2b, mor #b07aa1, gri #8c959f, siyah #1f2328, lacivert #00205b, sarı #edc948.
+5. Seri adı değiştirme isteğinde "from" GRAFİK.series listesindeki adlardan biri olmalı (aynen); listede yoksa rename boş, note'ta açıkla.
+6. Renk adlarını #RRGGBB'ye çevir: kırmızı #e15759, mavi #2f6fdb, yeşil #59a14f, turuncu #f28e2b, mor #b07aa1, gri #8c959f, siyah #1f2328, lacivert #00205b, sarı #edc948.
 
 ÖRNEKLER
 İSTEK: çubukların üstünde değerler görünsün, başlık "Takım performansı" olsun
-{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: pasta grafik yap ve lejantı kaldır
 (kullanılabilir türler: hbar, bar, pie)
-{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+
+İSTEK: "Olay sayısı" serisinin adı "Olaylar" olsun, eksen adları normal yazılsın, etiketler çubuğun içinde olsun
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"inside","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"normal","rename":[{"from":"Olay sayısı","to":"Olaylar"}],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: sayıları bin/milyon olarak kısalt, lejantı alta al, ilk 5 takımı göster
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"bottom","labelPos":"","decimals":"","abbreviate":"on","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":5,"note":""}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"bottom","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"on","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":5,"note":""}
 
 İSTEK: sadece 2025 verisini göster
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
 
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-duzenleyici.txt >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
+Sen bir grafik seri adı kısaltıcısısın. Grafikteki uzun seri adlarına (ölçü adları, kategori değerleri) lejantta ve etiketlerde taşmayacak kısa Türkçe adlar ver. Sadece JSON döndür.
+
+GİRDİ
+- EN ÇOK: kısa adın en fazla karakter sayısı ({{MAX}})
+- ADLAR: kısaltılacak adlar (JSON dizi)
+
+ÇIKTI
+{
+  "names": [ { "from": "", "to": "" } ]   // her ad için bir öğe; "from" girdideki adın AYNISI, "to" kısa ad
+}
+
+KURALLAR
+1. Anlamı koru: ölçünün ne olduğu (sayı, toplam, ortalama, oran) ve ayırt edici kısım (dönem, filtre değeri) kalsın; tekrar eden genel sözcükler atılsın.
+2. "to" en fazla {{MAX}} karakter. Uydurma kısaltma yapma; yaygın kısaltmalar kullanılabilir (Ort., Top., ör. "Ortalama" → "Ort.").
+3. Birden çok ad aynı kısa ada düşmesin; farkı gösteren kısım (ör. yıl, değer) korunsun.
+4. Özel ad, kod ve kayıt değerlerini (takım adı, ürün kodu) değiştirme; gerekirse sondan kısalt.
+5. Kısaltılamıyorsa "to" boş bırakılır.
+
+ÖRNEK
+ADLAR: ["Olay No sayısı (Öncelik = Kritik, 2026)", "Olay No sayısı (Öncelik = Kritik, 2025)", "Ortalama Çözüm Süresi (saat)"]
+{"names":[{"from":"Olay No sayısı (Öncelik = Kritik, 2026)","to":"Kritik olay 2026"},{"from":"Olay No sayısı (Öncelik = Kritik, 2025)","to":"Kritik olay 2025"},{"from":"Ortalama Çözüm Süresi (saat)","to":"Ort. çözüm (saat)"}]}
+
+<<<<<<<<<< BUNDLE END: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: config/prompts/ozetleyici.txt >>>>>>>>>>
 Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucunu (SONUÇ) alıp Türkçe, kısa bir cevap ve Markdown tablo yazarsın.
@@ -8582,10 +8618,14 @@ CMD ["node", "dist/main.js"]
   }
 
   /** Kullanıcı ayarları (düğmeler ve yazarak düzenleme aynı nesneyi değiştirir) */
-  function defaultState() {
+  function defaultState(p) {
+    // veri etiketleri varsayılan açık; çok noktalı grafikte (ör. 4 çizgi × 12 ay) okunmaz olduğundan kapalı başlar
+    const dense = !!(p && p.n > 40);
     return {
-      type: '', title: '', subtitle: '', titleAlign: 'center', labels: false, labelPos: 'auto', horizontal: null, sort: 'none', maxItems: 0,
-      legend: true, legendPos: 'top', xName: '', yName: '', rotate: 'auto', gridLines: true, zeroBase: true, logScale: false,
+      type: '', title: '', showTitle: true, subtitle: '', titleAlign: 'center',
+      labels: !dense, labelPos: 'auto', labelRotate: 0, labelSize: 11, horizontal: null, sort: 'none', maxItems: 0,
+      legend: true, legendPos: 'top', axisNames: true, axisNameWeight: 'bold', xName: '', yName: '', rotate: 'auto',
+      gridLines: true, zeroBase: true, logScale: false, seriesNames: {},
       smooth: false, area: false, showSymbols: true, barWidth: 36,
       decimals: 'auto', abbreviate: false, prefix: '', suffix: '',
       palette: 'varsayilan', singleColor: '#2f6fdb', colors: [], seriesColors: {}, height: 340,
@@ -8611,14 +8651,25 @@ CMD ["node", "dist/main.js"]
     const P = makePct(st);
     const F = (m) => (m && m.pct ? P : N);
     const themed = !!(opts && opts.themed);
+    const dn = displayName(st, opts);
+    const grid = (top, bottom) => ({ left: 8, right: 24, top, bottom, outerBoundsMode: 'same', outerBoundsContain: 'all' });
+    // eksen adı: kullanıcı yazdıysa o, yoksa (axisNames açıkken) boyut / tek ölçü adı
+    const axName = (typed, auto) => typed || (st.axisNames !== false && auto ? auto : undefined);
+    // yatay yazılan kategori etiketi kendi bant genişliğine kısaltılır; yine de sığmayan (çakışan) etiket gizlenir
+    const catLabel = (n, horiz) => {
+      const rotate = !horiz && n > 6 ? 30 : 0;
+      const band = !horiz && !rotate && opts && opts.width ? Math.max(48, Math.floor((opts.width - 90) / Math.max(n, 1)) - 6) : 130;
+      // eğik etikette düzenli aralık (auto); düz etikette hepsi denenir, kısaltmaya rağmen çakışan gizlenir
+      return { interval: rotate ? 'auto' : 0, hideOverlap: true, rotate, width: Math.min(130, band), overflow: 'truncate' };
+    };
     const base = {
       ...(themed ? {} : { color: st.colors.length ? st.colors : PALETTE }),
       ...(themed && st.colors.length ? { color: st.colors } : {}),
-      title: st.title ? { text: st.title, subtext: st.subtitle || undefined, left: 'center', top: 0, textStyle: { fontSize: 15 } } : undefined,
+      title: st.title ? { text: st.title, subtext: st.subtitle || undefined, left: 'center', top: 0, textStyle: { fontSize: 15, width: opts && opts.width ? Math.max(120, opts.width - 40) : 640, overflow: 'truncate' } } : undefined,
       tooltip: {},
     };
     const topFor = (show) => (st.title ? 44 : 8) + (st.legend && show ? 28 : 0);
-    const legend = (show) => (st.legend && show ? { top: st.title ? 40 : 0, type: 'scroll' } : undefined);
+    const legend = (show) => (st.legend && show ? { top: st.title ? 40 : 0, type: 'scroll', ...LEGEND_TEXT } : undefined);
     const lbl = (fmt, pos) => (st.labels ? { show: true, position: pos || 'top', formatter: (x) => fmt(Array.isArray(x.value) ? x.value[x.encode && x.encode.y ? x.encode.y[0] : 1] : x.value), fontSize: 11 } : undefined);
     const v = p.values.length ? p.values : p.meas;
     const d0 = p.dims[0];
@@ -8672,14 +8723,16 @@ CMD ["node", "dist/main.js"]
         if (p.prev && (type === 'line' || type === 'area')) series.push({ name: p.prev.label, type: 'line', lineStyle: { type: 'dashed' }, data: rows.map((x) => num(x[p.prev.label])), label: lbl(N) });
       }
       const pctAxis = series.some((s) => s.axis2);
-      const catAxis = { type: 'category', name: st.xName || undefined, data: horizontal ? [...cat].reverse() : cat, axisLabel: { interval: 0, rotate: !horizontal && cat.length > 6 ? 30 : 0, width: 130, overflow: 'truncate' } };
+      const named = series.filter((s) => s.name).length;
+      const valName = series.length === 1 && series[0].name ? dn(series[0].name) : '';
+      const catAxis = { type: 'category', name: axName(st.xName, d0 ? dn(d0.name) : ''), data: horizontal ? [...cat].reverse() : cat, axisLabel: catLabel(cat.length, horizontal) };
       const pctM = v.find((m) => m.pct);
-      const valAxis = [{ type: 'value', name: st.yName || undefined, axisLabel: { formatter: N } }];
-      if (pctAxis) valAxis.push({ type: 'value', axisLabel: { formatter: pctM ? P : N }, splitLine: { show: false } });
+      const valAxis = [{ type: 'value', name: axName(st.yName, valName), axisLabel: { formatter: N, hideOverlap: true } }];
+      if (pctAxis) valAxis.push({ type: 'value', axisLabel: { formatter: pctM ? P : N, hideOverlap: true }, splitLine: { show: false } });
       return {
         ...base,
-        legend: legend(series.length > 1),
-        grid: { left: 40, right: 28, top: topFor(series.length > 1), bottom: cat.length > 18 && !horizontal ? 48 : 12, containLabel: true },
+        legend: legend(named >= 1),
+        grid: grid(topFor(named >= 1), cat.length > 18 && !horizontal ? 36 : 8),
         tooltip: { trigger: 'axis', axisPointer: { type: horizontal ? 'shadow' : 'line' } },
         xAxis: horizontal ? valAxis : catAxis,
         yAxis: horizontal ? catAxis : valAxis,
@@ -8697,10 +8750,12 @@ CMD ["node", "dist/main.js"]
       return {
         ...base,
         tooltip: { trigger: 'item', valueFormatter: N },
-        legend: st.legend ? { bottom: 0, type: 'scroll' } : undefined,
+        legend: st.legend ? { bottom: 0, type: 'scroll', ...LEGEND_TEXT } : undefined,
         series: [{
-          type: 'pie', radius: ['38%', '66%'], center: ['50%', st.title ? '52%' : '46%'],
-          label: { formatter: (x) => (st.labels ? `${x.name}\n${N(x.value)} (%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})` : `${x.name}\n%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`) },
+          name: m.label, type: 'pie', radius: ['34%', '58%'], center: ['50%', st.title ? '52%' : '46%'], avoidLabelOverlap: true,
+          // etiketler kenara hizalanır ve kalan genişliğe kısaltılır: grafik dışına taşmaz
+          labelLine: { length: 12, length2: 0, maxSurfaceAngle: 80 },
+          label: { alignTo: 'edge', edgeDistance: 8, minMargin: 4, width: pieLabelWidth(opts), overflow: 'truncate', formatter: (x) => (st.labels ? `${x.name}\n${N(x.value)} (%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})` : `${x.name}\n%${x.percent.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`) },
           data: rows.map((x) => ({ name: str(x[d0.name]), value: num(x[m.label]) })),
         }],
       };
@@ -8716,15 +8771,15 @@ CMD ["node", "dist/main.js"]
         type: 'scatter',
         symbolSize: type === 'bubble' && ms ? (val) => 8 + 40 * Math.sqrt(Math.abs(val[3] || 0) / sizeMax) : 12,
         data: rows.filter((x) => !d1 || str(x[d1.name]) === g).map(point),
-        label: st.labels ? { show: true, formatter: (x) => x.value[2], position: 'right', fontSize: 11 } : undefined,
+        label: st.labels ? { show: true, formatter: (x) => x.value[2], position: 'right', fontSize: 11, width: 120, overflow: 'truncate' } : undefined,
       }));
       return {
         ...base,
-        legend: legend(groups.length > 1),
-        grid: { left: 40, right: 28, top: topFor(groups.length > 1), bottom: 12, containLabel: true },
-        tooltip: { trigger: 'item', formatter: (x) => `${x.value[2]}${d1 ? ` · ${x.seriesName}` : ''}<br>${mx.label}: ${F(mx)(x.value[0])}<br>${my.label}: ${F(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${ms.label}: ${F(ms)(x.value[3])}` : ''}` },
-        xAxis: { type: 'value', name: st.xName || mx.label, nameLocation: 'middle', nameGap: 28, scale: true, axisLabel: { formatter: F(mx) } },
-        yAxis: { type: 'value', name: st.yName || my.label, scale: true, axisLabel: { formatter: F(my) } },
+        legend: legend(true),
+        grid: grid(topFor(true), 8),
+        tooltip: { trigger: 'item', formatter: (x) => `${x.value[2]}${d1 ? ` · ${x.seriesName}` : ''}<br>${dn(mx.label)}: ${F(mx)(x.value[0])}<br>${dn(my.label)}: ${F(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${dn(ms.label)}: ${F(ms)(x.value[3])}` : ''}` },
+        xAxis: { type: 'value', name: axName(st.xName, dn(mx.label)), scale: true, axisLabel: { formatter: F(mx), hideOverlap: true } },
+        yAxis: { type: 'value', name: axName(st.yName, dn(my.label)), scale: true, axisLabel: { formatter: F(my), hideOverlap: true } },
         series,
       };
     }
@@ -8741,10 +8796,10 @@ CMD ["node", "dist/main.js"]
         const vals = data.map((x) => x[2]).filter((x) => x !== null);
         return {
           ...base,
-          tooltip: { position: 'top', formatter: (x) => `${xs[x.value[0]]} · ${ss[x.value[1]]}<br>${m.label}: ${F(m)(x.value[2])}` },
-          grid: { left: 40, right: 28, top: st.title ? 48 : 12, bottom: 56, containLabel: true },
-          xAxis: { type: 'category', data: xs, name: st.xName || undefined, splitArea: { show: true }, axisLabel: { rotate: xs.length > 6 ? 30 : 0 } },
-          yAxis: { type: 'category', data: ss, name: st.yName || undefined, splitArea: { show: true } },
+          tooltip: { position: 'top', formatter: (x) => `${xs[x.value[0]]} · ${ss[x.value[1]]}<br>${dn(m.label)}: ${F(m)(x.value[2])}` },
+          grid: grid(st.title ? 48 : 12, 64),
+          xAxis: { type: 'category', data: xs, name: axName(st.xName, dn(d0.name)), splitArea: { show: true }, axisLabel: catLabel(xs.length, false) },
+          yAxis: { type: 'category', data: ss, name: axName(st.yName, dn(d1.name)), splitArea: { show: true }, axisLabel: catLabel(ss.length, true) },
           visualMap: { min: Math.min(...vals), max: Math.max(...vals), calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 120, formatter: (x) => F(m)(x) },
           series: [{ name: m.label, type: 'heatmap', data, label: { show: st.labels || xs.length * ss.length <= 40, formatter: (x) => F(m)(x.value[2]), fontSize: 10 } }],
         };
@@ -8753,10 +8808,10 @@ CMD ["node", "dist/main.js"]
         return {
           ...base,
           legend: legend(true),
-          grid: { left: 40, right: 28, top: topFor(true), bottom: xs.length > 18 ? 48 : 12, containLabel: true },
+          grid: grid(topFor(true), xs.length > 18 ? 36 : 8),
           tooltip: { trigger: 'axis' },
-          xAxis: { type: 'category', data: xs, name: st.xName || undefined },
-          yAxis: { type: 'value', name: st.yName || undefined, axisLabel: { formatter: F(m) } },
+          xAxis: { type: 'category', data: xs, name: axName(st.xName, dn(d0.name)), axisLabel: catLabel(xs.length, false) },
+          yAxis: { type: 'value', name: axName(st.yName, dn(m.label)), axisLabel: { formatter: F(m), hideOverlap: true } },
           dataZoom: xs.length > 18 ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
           series: ss.map((b) => ({ name: b, type: 'line', symbolSize: 5, data: xs.map((a) => cell(a, b)), label: lbl(F(m)) })),
         };
@@ -8776,12 +8831,12 @@ CMD ["node", "dist/main.js"]
         }),
         label: st.labels ? { show: true, formatter: (x) => (pct100 ? P(x.value) : N(x.value)), fontSize: 10 } : undefined,
       }));
-      const cat = { type: 'category', data: horizontal ? [...xs].reverse() : xs, name: st.xName || undefined, axisLabel: { interval: 0, rotate: !horizontal && xs.length > 6 ? 30 : 0, width: 130, overflow: 'truncate' } };
-      const val = { type: 'value', name: st.yName || undefined, max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? P : F(m) } };
+      const cat = { type: 'category', data: horizontal ? [...xs].reverse() : xs, name: axName(st.xName, dn(d0.name)), axisLabel: catLabel(xs.length, horizontal) };
+      const val = { type: 'value', name: axName(st.yName, dn(m.label)), max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? P : F(m), hideOverlap: true } };
       return {
         ...base,
         legend: legend(true),
-        grid: { left: 40, right: 28, top: topFor(true), bottom: 12, containLabel: true },
+        grid: grid(topFor(true), 8),
         tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: pct100 ? P : F(m) },
         xAxis: horizontal ? val : cat,
         yAxis: horizontal ? cat : val,
@@ -8794,9 +8849,52 @@ CMD ["node", "dist/main.js"]
   /** Option + görünüm ayarları (lejant konumu, eksenler, renkler, çizgi, etiket konumu) */
   function buildOption(p, type, st, opts) {
     st = { ...defaultState(), ...(st || {}) };
+    // başlık varsayılan olarak soru (kullanıcı yazdıysa o; kapattıysa yok)
+    if (st.showTitle === false) st = { ...st, title: '', subtitle: '' };
+    else if (!st.title && opts && opts.autoTitle) st = { ...st, title: String(opts.autoTitle) };
     const o = buildRaw(p, type, st, opts);
     if (!o) return o;
-    return applyStyle(o, type, st);
+    return applyStyle(o, type, st, displayName(st, opts));
+  }
+
+  function pieLabelWidth(opts) {
+    if (!opts || !opts.width) return 110;
+    const h = opts.height || 340;
+    const r = (0.58 * Math.min(opts.width, h)) / 2;
+    return Math.max(56, Math.floor(opts.width / 2 - r - 30));
+  }
+
+  /** Lejantta uzun seri adı taşmasın: kısaltılır, üzerine gelince tam ad görünür */
+  const LEGEND_TEXT = { textStyle: { width: 150, overflow: 'truncate' }, tooltip: { show: true } };
+
+  /**
+   * Görünen seri adı: kullanıcının verdiği ad > otomatik ad (yanıt tablosundaki kolon başlığı, uzunsa LLM'in kısa adı) > sorgudaki ad.
+   * Renkler ve ayarlar sorgudaki (özgün) ada bağlı kalır.
+   */
+  function displayName(st, opts) {
+    const user = (st && st.seriesNames) || {};
+    const auto = (opts && opts.names) || {};
+    return (n) => (n && typeof user[n] === 'string' && user[n].trim() ? user[n].trim() : n && auto[n] ? auto[n] : n);
+  }
+
+  /** Grafikteki seriler: [{orig, name}] (pasta için dilimler). Ayar panelinde renk ve ad için. */
+  function seriesOf(o) {
+    return ((o && o.series) || []).flatMap((s) => (s.type === 'pie'
+      ? (s.data || []).map((d) => ({ orig: d._o || d.name, name: d.name }))
+      : s.name ? [{ orig: (s.id && String(s.id).replace(/^o:/, '')) || s.name, name: s.name }] : []));
+  }
+
+  /** Etiket konumu: yatay / dikey çubuğa ve çizgiye göre ECharts konumu */
+  function labelPosition(pos, horiz, kind) {
+    if (kind === 'pie') return ['inside', 'insideEnd', 'insideBase'].includes(pos) ? 'inside' : 'outside';
+    switch (pos) {
+      case 'outside': return horiz ? 'right' : 'top';
+      case 'inside': return 'inside';
+      case 'insideEnd': return horiz ? 'insideRight' : 'insideTop';
+      case 'insideBase': return horiz ? 'insideLeft' : 'insideBottom';
+      case 'below': return horiz ? 'left' : 'bottom';
+      default: return null;
+    }
   }
 
   const PALETTES = {
@@ -8807,8 +8905,10 @@ CMD ["node", "dist/main.js"]
     tek: ['#2f6fdb'],
   };
 
-  function applyStyle(o, type, st) {
+  function applyStyle(o, type, st, dn) {
     const arr = (x) => (Array.isArray(x) ? x : x ? [x] : []);
+    dn = dn || ((n) => n);
+    const horiz = arr(o.yAxis).some((a) => a.type === 'category') && !arr(o.xAxis).some((a) => a.type === 'category');
     // palet ve seri renkleri
     if (st.palette && st.palette !== 'tema' && PALETTES[st.palette] && !(st.colors && st.colors.length)) o.color = PALETTES[st.palette];
     if (st.palette === 'tek') o.color = [st.singleColor || '#2f6fdb'];
@@ -8824,8 +8924,21 @@ CMD ["node", "dist/main.js"]
         if (st.area && !s.areaStyle) s.areaStyle = { opacity: 0.18 };
         if (st.showSymbols === false) s.showSymbol = false;
       }
-      if (s.label && s.label.show && st.labelPos && st.labelPos !== 'auto' && s.type === 'bar') s.label.position = st.labelPos === 'inside' ? 'inside' : s.label.position;
+      // veri etiketleri: konum, açı, boyut; çakışan etiketler gizlenir
+      if (s.label && s.label.show !== false && s.type !== 'heatmap') {
+        const pos = labelPosition(st.labelPos, horiz, s.type);
+        if (pos && (s.type === 'bar' || s.type === 'line' || s.type === 'pie')) s.label = { ...s.label, position: pos };
+        if (s.type !== 'pie') s.label = { ...s.label, rotate: Number(st.labelRotate) || 0, fontSize: Number(st.labelSize) || 11 };
+        s.labelLayout = { hideOverlap: true };
+      }
       if (s.type === 'bar' && st.barWidth) s.barMaxWidth = st.barWidth;
+      // görünen ad (renk yukarıda özgün ada göre verildi)
+      if (s.type === 'pie') {
+        s.data = (s.data || []).map((d) => ({ ...d, _o: d.name, name: dn(d.name) }));
+      } else if (s.name) {
+        s.id = 'o:' + s.name;
+        s.name = dn(s.name);
+      }
     });
     // lejant konumu
     if (o.legend) {
@@ -8849,6 +8962,15 @@ CMD ["node", "dist/main.js"]
     });
     cat.forEach((a) => {
       if (st.rotate !== undefined && st.rotate !== 'auto' && a.axisLabel) a.axisLabel = { ...a.axisLabel, rotate: Number(st.rotate) };
+    });
+    // eksen adları: ortada, kalın/normal; etiketlerle çakışırsa ECharts 6 adı uzaklaştırır
+    [...arr(o.xAxis), ...arr(o.yAxis)].forEach((a) => {
+      if (!a.name) return;
+      a.nameLocation = 'middle';
+      a.nameTextStyle = { ...(a.nameTextStyle || {}), fontWeight: st.axisNameWeight === 'normal' ? 'normal' : 'bold', fontSize: 12 };
+      a.nameTruncate = { maxWidth: 260 };
+      a.nameGap = 30;
+      a.nameMoveOverlap = true;
     });
     if (st.titleAlign && o.title) o.title = { ...o.title, left: st.titleAlign };
     return o;
@@ -8912,7 +9034,21 @@ CMD ["node", "dist/main.js"]
       if (v === 'off' || v === 'false') out[k] = false;
     }
     if (['top', 'bottom', 'right'].includes(p.legendPos)) out.legendPos = p.legendPos;
-    if (['auto', 'inside', 'outside'].includes(p.labelPos)) out.labelPos = p.labelPos;
+    if (LABEL_POS.includes(p.labelPos)) out.labelPos = p.labelPos;
+    if (['bold', 'normal'].includes(p.axisNameWeight)) out.axisNameWeight = p.axisNameWeight;
+    if (['0', '30', '45', '90', '-45', '-90'].includes(String(p.labelRotate ?? ''))) out.labelRotate = Number(p.labelRotate);
+    if (Number.isInteger(p.labelSize) && p.labelSize >= 8 && p.labelSize <= 20) out.labelSize = p.labelSize;
+    for (const k of ['axisNames']) {
+      const v = String(p[k] ?? '').toLowerCase();
+      if (v === 'on' || v === 'true') out[k] = true;
+      if (v === 'off' || v === 'false') out[k] = false;
+    }
+    // seri adı değiştirme: [{from, to}] (from mevcut serilerden biri olmalı; denetim istemcide)
+    if (Array.isArray(p.rename)) {
+      const r = {};
+      p.rename.forEach((x) => { if (x && s(x.from, 200) && s(x.to, 60)) r[s(x.from, 200)] = s(x.to, 60); });
+      if (Object.keys(r).length) out.seriesNames = r;
+    }
     if (['auto', '0', '1', '2', '3'].includes(String(p.decimals ?? ''))) out.decimals = String(p.decimals) === 'auto' ? 'auto' : Number(p.decimals);
     for (const k of ['prefix', 'suffix']) if (typeof p[k] === 'string' && p[k].trim()) out[k] = s(p[k], 8);
     if (typeof p.palette === 'string' && ['varsayilan', 'pastel', 'kontrast', 'gri', 'tek', 'tema'].includes(p.palette)) out.palette = p.palette;
@@ -8924,11 +9060,38 @@ CMD ["node", "dist/main.js"]
     if (p.clearTitle === true || p.clearTitle === 'on') {
       out.title = '';
       out.subtitle = '';
+      out.showTitle = false;
     }
+    if (out.title) out.showTitle = true;
     return out;
   }
 
-  return { profile, candidates, buildOption, kpiItems, defaultState, sanitizePatch, LABELS, trNum, trPct };
+  /** Yanıttaki Markdown tablosunun başlıkları → sonuç kolonları (yalnızca kolon sayısı ve boyut değerleri tutuyorsa) */
+  function tableNames(answer, result) {
+    const cols = (result && result.columns) || [];
+    const rows = (result && result.rows) || [];
+    const lines = String(answer || '').split('\n').map((l) => l.trim());
+    const i = lines.findIndex((l, k) => l.startsWith('|') && /^\|?\s*:?-{2,}/.test(lines[k + 1] || ''));
+    if (i < 0 || !cols.length) return {};
+    const cells = (l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((x) => x.replace(/\*\*/g, '').trim());
+    const head = cells(lines[i]);
+    if (head.length !== cols.length) return {};
+    const first = lines[i + 2] && lines[i + 2].startsWith('|') ? cells(lines[i + 2]) : null;
+    const norm = (x) => String(x == null || x === '' ? '(boş)' : x).toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
+    // sıra tutuyor mu: ilk satırın boyut hücreleri sonuçtaki ilk satırla aynı olmalı
+    if (first && rows[0]) {
+      for (let k = 0; k < cols.length; k++) {
+        if (cols[k].kind === 'dimension' && norm(first[k]) !== norm(rows[0][cols[k].name])) return {};
+      }
+    }
+    const out = {};
+    cols.forEach((c, k) => { if (head[k] && head[k] !== c.name) out[c.name] = head[k]; });
+    return out;
+  }
+
+  const LABEL_POS = ['auto', 'outside', 'inside', 'insideEnd', 'insideBase', 'below'];
+
+  return { profile, candidates, buildOption, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
 });
 
 <<<<<<<<<< BUNDLE END: public/charts.js >>>>>>>>>>
@@ -9040,7 +9203,8 @@ CMD ["node", "dist/main.js"]
   .ct-dlg-bar input { width: 72px; font-size: 12px; }
   .ct-frame { resize: both; overflow: hidden; border: 1px dashed var(--border); min-width: 300px; min-height: 200px; }
   .ct-frame .ec { width: 100%; height: 100%; }
-  .ct-hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .ct-pb .row.sr input[type=text] { width: 170px; }
+  .ct-pb .row.sr input[type=color] { width: 28px; padding: 0; }
   .resolved { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .understood { font-size: 12px; color: var(--muted); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; }
   .understood b { color: var(--text); font-weight: 600; }
@@ -9574,19 +9738,53 @@ CMD ["node", "dist/main.js"]
     holder.innerHTML = '<div class="ec"></div>';
     const ec = await loadECharts();
     c.chart = ec.init(holder.firstChild, themeName(), { renderer: 'canvas' });
-    new ResizeObserver(() => c.chart && c.chart.resize()).observe(holder.firstChild);
+    // boyut değişince yeniden çizilir: eksen etiketlerinin çakışması (gizle / göster) her seferinde yeniden hesaplanır
+    let lastW = 0;
+    new ResizeObserver(() => {
+      if (!c.chart) return;
+      const w = c.chart.getDom().clientWidth;
+      if (w === lastW) return c.chart.resize();
+      lastW = w;
+      updateChart(box);
+    }).observe(holder.firstChild);
     updateChart(box);
     if (panel && panel._box === box) fillPanel(box);
+    shortenNames(box);
   }
   function updateChart(box) {
     const c = box._c;
     if (!c.chart) return;
     const st = { ...c.st, colors: c.st.palette === 'tema' ? [] : c.st.colors };
-    c.option = QaCharts.buildOption(c.p, c.st.type, st, { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan') });
     c.chart.getDom().style.height = (c.st.height || 340) + 'px';
     c.chart.resize();
+    c.option = QaCharts.buildOption(c.p, c.st.type, st, chartOpts(c, c.chart.getWidth()));
     c.chart.setOption(c.option, true);
-    if (c.zoomChart) c.zoomChart.setOption(c.option, true);
+    if (c.zoomChart) c.zoomChart.setOption(QaCharts.buildOption(c.p, c.st.type, st, { ...chartOpts(c, c.zoomChart.getWidth()), height: c.zoomChart.getHeight() }), true);
+  }
+  /** Otomatik başlık (soru), seri adları (yanıt tablosundan, uzunsa kısa ad) ve tema */
+  function chartOpts(c, width) {
+    return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.autoTitle, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
+  }
+  // uzun seri adları için LLM'den kısa ad (bir kez sorulur, sayfa boyunca saklanır)
+  const shortCache = new Map();
+  async function shortenNames(box) {
+    const c = box._c;
+    const limit = (chartCfg && chartCfg.shortNameLength) || 18;
+    const list = QaCharts.seriesOf(c.option).filter((x) => !(c.st.seriesNames || {})[x.orig]);
+    const long = [...new Set(list.map((x) => x.name).filter((n) => n.length > limit))];
+    const ask = long.filter((n) => !shortCache.has(n));
+    if (ask.length) {
+      try {
+        const r = await fetch('chart/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names: ask, maxLength: limit }) }).then((x) => x.json());
+        ask.forEach((n) => shortCache.set(n, (r.ok && r.names && r.names[n]) || ''));
+      } catch { ask.forEach((n) => shortCache.set(n, '')); }
+    }
+    let changed = false;
+    list.forEach((x) => {
+      const sh = shortCache.get(x.name);
+      if (sh && sh !== x.name) { c.shortNames[x.orig] = sh; changed = true; }
+    });
+    if (changed) { updateChart(box); if (panel && panel._box === box) fillPanel(box); }
   }
 
   // ---------- grafik ayarları paneli (taşınabilir, canlı) ----------
@@ -9594,7 +9792,8 @@ CMD ["node", "dist/main.js"]
   const SETTINGS = [
     { g: 'Yazarak düzenle', open: true, items: [{ k: '_nl' }] },
     { g: 'Başlık', items: [
-      { k: 'title', l: 'Başlık', t: 'text' }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
+      { k: 'showTitle', l: 'Başlığı göster', t: 'check' },
+      { k: 'title', l: 'Başlık', t: 'text', ph: (c) => c.autoTitle || '' }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
       { k: 'titleAlign', l: 'Hizalama', t: 'select', o: [['left', 'Sol'], ['center', 'Orta'], ['right', 'Sağ']] } ] },
     { g: 'Veri', items: [
       { k: 'sort', l: 'Sıralama', t: 'select', o: [['none', 'Sorgu sırası'], ['desc', 'Büyükten küçüğe'], ['asc', 'Küçükten büyüğe']] },
@@ -9602,11 +9801,15 @@ CMD ["node", "dist/main.js"]
       { k: 'horizontal', l: 'Çubuk yönü', t: 'select', o: [['', 'Otomatik'], ['false', 'Dikey'], ['true', 'Yatay']] } ] },
     { g: 'Etiketler ve lejant', items: [
       { k: 'labels', l: 'Veri etiketleri', t: 'check' },
-      { k: 'labelPos', l: 'Etiket konumu', t: 'select', o: [['auto', 'Otomatik'], ['inside', 'Çubuğun içinde'], ['outside', 'Dışında']] },
+      { k: 'labelPos', l: 'Etiket konumu', t: 'select', o: [['auto', 'Otomatik'], ['outside', 'Dışında (uçta)'], ['insideEnd', 'İçinde, uçta'], ['inside', 'İçinde, ortada'], ['insideBase', 'İçinde, tabanda'], ['below', 'Altında / solunda']] },
+      { k: 'labelRotate', l: 'Etiket açısı', t: 'select', o: [['0', '0°'], ['45', '45°'], ['90', '90°'], ['-45', '-45°'], ['-90', '-90°']] },
+      { k: 'labelSize', l: 'Etiket yazı boyu', t: 'range', min: 8, max: 18 },
       { k: 'legend', l: 'Lejant', t: 'check' },
       { k: 'legendPos', l: 'Lejant konumu', t: 'select', o: [['top', 'Üstte'], ['bottom', 'Altta'], ['right', 'Sağda']] } ] },
     { g: 'Eksenler', items: [
-      { k: 'xName', l: 'X ekseni adı', t: 'text' }, { k: 'yName', l: 'Y ekseni adı', t: 'text' },
+      { k: 'axisNames', l: 'Eksen adlarını göster', t: 'check' },
+      { k: 'xName', l: 'X ekseni adı', t: 'text', ph: (c) => axisAuto(c, 'x') }, { k: 'yName', l: 'Y ekseni adı', t: 'text', ph: (c) => axisAuto(c, 'y') },
+      { k: 'axisNameWeight', l: 'Eksen adı yazısı', t: 'select', o: [['bold', 'Kalın'], ['normal', 'Normal']] },
       { k: 'rotate', l: 'Etiket açısı', t: 'select', o: [['auto', 'Otomatik'], ['0', '0°'], ['30', '30°'], ['45', '45°'], ['90', '90°']] },
       { k: 'gridLines', l: 'Izgara çizgileri', t: 'check' },
       { k: 'zeroBase', l: 'Eksen 0\'dan başlasın (çizgi, dağılım)', t: 'check' },
@@ -9615,6 +9818,7 @@ CMD ["node", "dist/main.js"]
       { k: 'decimals', l: 'Ondalık', t: 'select', o: [['auto', 'Otomatik'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']] },
       { k: 'abbreviate', l: 'Kısalt (B, Mn, Mr)', t: 'check' },
       { k: 'prefix', l: 'Önek', t: 'text', max: 8 }, { k: 'suffix', l: 'Sonek', t: 'text', max: 8 } ] },
+    { g: 'Seri adları', items: [{ k: '_names' }] },
     { g: 'Renkler', items: [
       { k: 'palette', l: 'Palet', t: 'select', o: () => [['varsayilan', 'Varsayılan'], ...(themeName() ? [['tema', 'Kurum teması']] : []), ['pastel', 'Pastel'], ['kontrast', 'Yüksek kontrast'], ['gri', 'Gri tonları'], ['tek', 'Tek renk']] },
       { k: 'singleColor', l: 'Tek renk', t: 'color' },
@@ -9625,15 +9829,34 @@ CMD ["node", "dist/main.js"]
       { k: 'barWidth', l: 'Çubuk genişliği', t: 'range', min: 8, max: 80 } ] },
     { g: 'Boyut', items: [{ k: 'height', l: 'Yükseklik (px)', t: 'range', min: 200, max: 800, step: 20 }] },
   ];
+  // eksenin otomatik adı (kategori ekseni x, değer ekseni y; yatayda yer değiştirir)
+  // xName kategori eksenine, yName değer eksenine yazılır (yatay çubukta da)
+  function axisAuto(c, which) {
+    const o = c.option || {};
+    const all = [].concat(o.xAxis || [], o.yAxis || []);
+    const hasCat = all.some((x) => x.type === 'category');
+    const a = which === 'x'
+      ? (hasCat ? all.find((x) => x.type === 'category') : [].concat(o.xAxis || [])[0])
+      : (hasCat ? all.find((x) => x.type !== 'category') : [].concat(o.yAxis || [])[0]);
+    return (a && a.name) || '';
+  }
   function fieldHtml(it, st, c) {
+    if (it.k === '_names') {
+      const list = QaCharts.seriesOf(c.option).slice(0, 20);
+      if (!list.length || c.st.type === 'heatmap') return '';
+      const auto = { ...c.tableNames, ...c.shortNames };
+      return '<div class="lbl">Boş bırakılırsa tablodaki ad (uzunsa kısa ad) kullanılır.</div>' + list.map((x) =>
+        `<label class="row sr" title="${esc(x.orig)}"><span>${esc(x.orig.length > 22 ? x.orig.slice(0, 21) + '…' : x.orig)}</span>` +
+        `<input type="text" data-sn="${esc(x.orig)}" maxlength="60" placeholder="${esc(auto[x.orig] || x.orig)}" value="${esc((st.seriesNames || {})[x.orig] || '')}"></label>`).join('');
+    }
     if (it.k === '_nl') return `<form class="ct-edit"><input type="text" placeholder="ör. çubuklara etiket ekle, başlık 'Takım performansı' olsun"><button type="submit">Uygula</button><span class="ct-note"></span></form>`;
     if (it.k === '_series') {
-      const names = ((c.option && c.option.series) || []).flatMap((x) => (x.type === 'pie' ? (x.data || []).map((d) => d.name) : [x.name])).filter(Boolean).slice(0, 12);
-      if (!names.length || c.st.type === 'pie' || c.st.type === 'heatmap') return '';
+      const list = QaCharts.seriesOf(c.option).slice(0, 12);
+      if (!list.length || c.st.type === 'pie' || c.st.type === 'heatmap') return '';
       // seçici, serinin o anki rengiyle açılır (palet / tema / tek renk)
       const pal = (c.option && c.option.color) || (chartCfg && chartCfg.theme && chartCfg.theme.color) || ['#2f6fdb', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#9c755f'];
       const hex = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '#2f6fdb');
-      return '<div class="lbl">Seri renkleri</div>' + names.map((n, i) => `<label class="row"><span>${esc(n)}</span><input type="color" data-sc="${esc(n)}" value="${hex((st.seriesColors || {})[n] || pal[i % pal.length])}"></label>`).join('');
+      return '<div class="lbl">Seri renkleri</div>' + list.map((x, i) => `<label class="row"><span>${esc(x.name)}</span><input type="color" data-sc="${esc(x.orig)}" value="${hex((st.seriesColors || {})[x.orig] || pal[i % pal.length])}"></label>`).join('');
     }
     const v = st[it.k];
     if (it.t === 'check') return `<label class="row chk"><input type="checkbox" data-k="${it.k}" ${v ? 'checked' : ''}><span>${esc(it.l)}</span></label>`;
@@ -9645,7 +9868,8 @@ CMD ["node", "dist/main.js"]
     if (it.t === 'range') return `<label class="row"><span>${esc(it.l)}</span><input type="range" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step || 1}" value="${v}"><output>${v}</output></label>`;
     if (it.t === 'number') return `<label class="row"><span>${esc(it.l)}</span><input type="number" data-k="${it.k}" min="${it.min}" max="${it.max}" value="${v}" title="${esc(it.hint || '')}"></label>`;
     if (it.t === 'color') return `<label class="row"><span>${esc(it.l)}</span><input type="color" data-k="${it.k}" value="${v}"></label>`;
-    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" ${it.max ? `maxlength="${it.max}"` : ''}></label>`;
+    const ph = typeof it.ph === 'function' ? it.ph(c) : '';
+    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(ph)}" ${it.max ? `maxlength="${it.max}"` : ''}></label>`;
   }
   function ensurePanel() {
     if (panel) return panel;
@@ -9680,7 +9904,7 @@ CMD ["node", "dist/main.js"]
       if (b.dataset.p === 'close') closePanel();
       if (b.dataset.p === 'reset' && panel._box) {
         const c = panel._box._c;
-        c.st = { ...QaCharts.defaultState(), type: c.st.type };
+        c.st = { ...QaCharts.defaultState(c.p), type: c.st.type };
         updateChart(panel._box);
         fillPanel(panel._box);
       }
@@ -9692,12 +9916,15 @@ CMD ["node", "dist/main.js"]
       const c = box._c;
       const el = ev.target;
       if (el.dataset.sc) { c.st.seriesColors = { ...(c.st.seriesColors || {}), [el.dataset.sc]: el.value }; return updateChart(box); }
+      if (el.dataset.sn !== undefined) { c.st.seriesNames = { ...(c.st.seriesNames || {}), [el.dataset.sn]: el.value }; return updateChart(box); }
       const k = el.dataset.k;
       if (!k) return;
       let v = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'range' || el.type === 'number') v = Number(v) || 0;
       if (k === 'horizontal') v = v === '' ? null : v === 'true';
       if (k === 'decimals') v = v === 'auto' ? 'auto' : Number(v);
+      if (k === 'labelRotate') v = Number(v);
+      if (k === 'title' && v.trim()) c.st.showTitle = true;
       if (k === 'singleColor') c.st.palette = 'tek';
       c.st[k] = v;
       if (el.nextElementSibling && el.nextElementSibling.tagName === 'OUTPUT') el.nextElementSibling.textContent = v;
@@ -9716,11 +9943,21 @@ CMD ["node", "dist/main.js"]
       if (!request) return;
       note.textContent = 'düzenleniyor…';
       try {
-        const series = ((c.option && c.option.series) || []).map((x) => x.name).filter(Boolean);
+        const list = QaCharts.seriesOf(c.option);
+        const series = list.map((x) => x.name);
         const r = await fetch('chart/edit', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ request, chart: { type: c.st.type, types: c.cands.map((x) => ({ id: x.id, label: x.label })), state: c.st, series, columns: c.columns } }) }).then((x) => x.json());
         if (!r.ok) throw new Error(r.error?.message || 'hata');
         const patch = r.patch || {};
+        // yeniden adlandırma görünen adla gelir; ayar özgün ada bağlanır
+        if (patch.seriesNames) {
+          const m = {};
+          Object.entries(patch.seriesNames).forEach(([from, to]) => {
+            const hit = list.find((x) => x.name === from || x.orig === from);
+            if (hit) m[hit.orig] = to;
+          });
+          patch.seriesNames = { ...(c.st.seriesNames || {}), ...m };
+        }
         const typeChanged = patch.type && patch.type !== c.st.type;
         Object.assign(c.st, patch);
         if (typeChanged) { localStorage.setItem('qa.chartType', patch.type); await drawChart(box); } else { updateChart(box); fillPanel(box); }
@@ -9768,10 +10005,10 @@ CMD ["node", "dist/main.js"]
   function openZoom(c) {
     const ov = document.createElement('div');
     ov.className = 'ct-modal';
-    ov.innerHTML = `<div class="ct-dlg"><div class="ct-dlg-bar"><b>${esc(c.st.title || 'Grafik')}</b><span class="sp"></span>` +
+    ov.innerHTML = `<div class="ct-dlg"><div class="ct-dlg-bar"><b>${esc(chartTitle(c) || 'Grafik')}</b><span class="sp"></span>` +
       `Genişlik <input type="number" data-z="w" min="300" max="4000" step="50"> Yükseklik <input type="number" data-z="h" min="200" max="3000" step="50"> px ` +
       `<button type="button" data-z="png">PNG indir</button><button type="button" data-z="close">Kapat</button></div>` +
-      `<div class="ct-frame"><div class="ec"></div></div><div class="ct-hint">Köşeden sürükleyerek de boyutlandırabilirsiniz.</div></div>`;
+      `<div class="ct-frame"><div class="ec"></div></div></div>`;
     document.body.appendChild(ov);
     const frame = ov.querySelector('.ct-frame');
     const el = ov.querySelector('.ec');
@@ -9779,18 +10016,22 @@ CMD ["node", "dist/main.js"]
     frame.style.width = Math.min(1100, window.innerWidth - 120) + 'px';
     frame.style.height = Math.min(620, window.innerHeight - 200) + 'px';
     const chart = echarts.init(el, themeName(), { renderer: 'canvas' });
-    chart.setOption(c.option);
+    const st = () => ({ ...c.st, colors: c.st.palette === 'tema' ? [] : c.st.colors });
+    const draw = () => chart.setOption(QaCharts.buildOption(c.p, c.st.type, st(), { ...chartOpts(c, chart.getWidth()), height: chart.getHeight() }), true);
+    draw();
     c.zoomChart = chart;
-    const sync = () => { w.value = Math.round(frame.clientWidth); h.value = Math.round(frame.clientHeight); chart.resize(); };
+    // her boyut değişikliğinde yeniden çizim: başlık genişliği ve eksen etiketi çakışmaları yeniden hesaplanır
+    const sync = () => { w.value = Math.round(frame.clientWidth); h.value = Math.round(frame.clientHeight); chart.resize(); draw(); };
     const ro = new ResizeObserver(sync); ro.observe(frame);
     const set = () => { frame.style.width = (+w.value || 800) + 'px'; frame.style.height = (+h.value || 500) + 'px'; };
     w.addEventListener('change', set); h.addEventListener('change', set);
     ov.addEventListener('click', (ev) => {
       const z = ev.target.dataset && ev.target.dataset.z;
-      if (z === 'png') savePng(chart, c.st.title);
+      if (z === 'png') savePng(chart, chartTitle(c));
       if (z === 'close' || ev.target === ov) { ro.disconnect(); c.zoomChart = null; chart.dispose(); ov.remove(); }
     });
   }
+  const chartTitle = (c) => (c.option && c.option.title && c.option.title.text) || '';
   function savePng(chart, title) {
     const a = document.createElement('a');
     a.href = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
@@ -9806,13 +10047,14 @@ CMD ["node", "dist/main.js"]
       const d = bot._data;
       const p = QaCharts.profile(d.result, d.plan);
       const cands = QaCharts.candidates(p);
-      const st = QaCharts.defaultState();
+      const st = QaCharts.defaultState(p);
       const remembered = localStorage.getItem('qa.chartType');
       st.type = cands.some((x) => x.id === remembered) && remembered !== 'kpi' && cands[0].id !== 'kpi' ? remembered : cands[0].id;
       box = document.createElement('div');
       box.className = 'chart-box';
       box.innerHTML = '<div class="ct-bar"></div><div class="ct-body"></div>';
-      box._c = { p, cands, st, columns: (d.result.columns || []).map((x) => x.name) };
+      box._c = { p, cands, st, columns: (d.result.columns || []).map((x) => x.name),
+        autoTitle: d.resolvedQuestion || bot._question || '', tableNames: QaCharts.tableNames(d.answer, d.result), shortNames: {} };
       b.closest('.meta').insertAdjacentElement('afterend', box);
       b.classList.add('on');
       await drawChart(box);
@@ -9829,11 +10071,12 @@ CMD ["node", "dist/main.js"]
     const k = o.dataset.co;
     if (k === 'settings') return panel && !panel.hidden && panel._box === box ? closePanel() : openPanel(box);
     if (k === 'zoom') return openZoom(c);
-    if (k === 'png') return c.chart && savePng(c.chart, c.st.title);
+    if (k === 'png') return c.chart && savePng(c.chart, chartTitle(c));
   });
 
   function renderBot(bot, d, question, total) {
     bot._data = d;
+    bot._question = question;
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
     if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
@@ -10419,7 +10662,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
   
   Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
 
-### Grafik (prototip, `feature/echarts`)
+### Grafik
 
 Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu yapılmaz.
 
@@ -10434,21 +10677,25 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
+- **Varsayılanlar:** Başlık soru metnidir (anlaşılan soru varsa o). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Ad `charts.shortNameLength` (varsayılan 18) karakterden uzunsa `POST /chart/names` ile LLM kısa ad üretir (`config/prompts/grafik-seri-adlari.txt`). LLM'e yalnızca adlar gider, veri gitmez. Kısa adlar sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
-  - Başlık: başlık, alt başlık, hizalama
+  - Başlık: göster/gizle, başlık (boşsa soru), alt başlık, hizalama
   - Veri: sıralama, en fazla kalem, çubuk yönü
-  - Etiketler ve lejant: göster/gizle, konum
-  - Eksenler: eksen adları, etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Etiketler ve lejant: veri etiketleri, etiket konumu (dışında, içinde uçta, içinde ortada, içinde tabanda, altında/solunda), etiket açısı, etiket yazı boyu, lejant ve konumu
+  - Eksenler: eksen adlarını göster, X (kategori) ve Y (değer) ekseni adı, eksen adı yazısı (kalın/normal), etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Seri adları: her seri için yeni ad (boşsa tablodaki ad ya da kısa ad)
   - Sayı biçimi: ondalık, B/Mn/Mr kısaltması, önek/sonek
   - Renkler: palet (varsayılan, kurum teması, pastel, yüksek kontrast, gri, tek renk) ve seri renkleri
   - Çizgi ve çubuk: yumuşak çizgi, alan, noktalar, çubuk genişliği
   - Boyut: yükseklik
 
   ↺ düğmesi ayarları varsayılana döndürür. Seçilen grafik türü tarayıcıda hatırlanır.
-- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket ve konumu, lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
+- **Yazarak düzenleme:** `POST /chart/edit` isteği LLM ile (`config/prompts/grafik-duzenleyici.txt`) bir JSON yamasına çevrilir. Kod yalnızca izinli alanları uygular: tür (yalnızca uygun türler), başlık, alt başlık, etiket, konumu, açısı ve boyu, seri adı değiştirme, eksen adı yazısı (kalın/normal), lejant ve konumu, yön, sıralama, ilk N kalem, eksen adları, ızgara, logaritmik eksen, ondalık, kısaltma, önek/sonek, palet, yumuşak çizgi ve `#RRGGBB` renkler. JavaScript ya da serbest ECharts option kabul edilmez. Veri isteği gelirse not döner.
 - **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
-- **Büyüt:** Grafik büyük pencerede açılır. Boyut köşeden sürükleyerek ya da genişlik/yükseklik yazarak ayarlanır. PNG indirme vardır.
+- **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
 
 ### /ask/stream olay biçimi
@@ -11202,6 +11449,7 @@ const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: 
 /**
  * Yanıt grafikleri:
  * - GET /ui/chart-config → { theme } (default.json charts.theme / charts.themeFile)
+ * - POST /chart/names {names} → { ok, names: {uzun: kısa} } (uzun seri adları için LLM kısa adı)
  * - POST /chart/edit {request, chart:{type, types:[{id,label}], state, series, columns}} → { ok, patch, note }
  *   LLM isteği yalnızca izinli alanlara (tür, başlık, etiket, lejant, yön, sıralama, eksen adları, renkler) çevirir;
  *   kod alanları tekrar doğrular, JavaScript / serbest ECharts option kabul edilmez.
@@ -11210,6 +11458,9 @@ const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: 
 export class ChartController {
   private readonly log = new Logger('ChartController');
   private prompt?: string;
+  private namesPrompt?: string;
+  /** Kısa ad önbelleği (aynı uzun ad için LLM bir kez çağrılır) */
+  private readonly shortCache = new Map<string, string>();
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(LLM_CLIENT) private readonly llm: LlmClient,
@@ -11226,7 +11477,58 @@ export class ChartController {
         this.log.warn(`Grafik teması okunamadı (${c.themeFile}): ${(e as Error).message}`);
       }
     }
-    return { ok: true, theme };
+    return { ok: true, theme, shortNameLength: c.shortNameLength ?? 18 };
+  }
+
+  /**
+   * POST /chart/names {names: string[]} → { ok, names: {uzun: kısa} }
+   * Grafikte taşan uzun seri adları için LLM kısa ad üretir. Yalnızca ad metni gönderilir (veri gönderilmez).
+   * Geçersiz / eşik üstü yanıt kullanılmaz (grafik uzun adı kısaltarak gösterir).
+   */
+  @Post('chart/names')
+  @HttpCode(200)
+  async names(@Body() body: Record<string, any>) {
+    const limit = this.cfg.charts?.shortNameLength ?? 18;
+    const list: string[] = (Array.isArray(body?.names) ? body.names : [])
+      .filter((x: unknown) => typeof x === 'string' && x.trim())
+      .map((x: string) => x.trim().slice(0, 200))
+      .slice(0, 30);
+    const out: Record<string, string> = {};
+    const ask = list.filter((n) => {
+      if (n.length <= limit) return false;
+      const hit = this.shortCache.get(n);
+      if (hit !== undefined) {
+        if (hit) out[n] = hit;
+        return false;
+      }
+      return true;
+    });
+    if (!ask.length) return { ok: true, names: out };
+    this.namesPrompt ??= loadPrompt(this.cfg.charts?.namesPrompt as string);
+    const t0 = Date.now();
+    try {
+      const r = await this.llm.chat(
+        [
+          { role: 'system', content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
+          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nADLAR: ${JSON.stringify(ask)}` },
+        ],
+        { step: 'chartNames', json: true, temperature: 0 },
+      );
+      const raw = (r.json ?? {}) as { names?: Array<{ from?: unknown; to?: unknown }> };
+      const items = Array.isArray(raw.names) ? raw.names : [];
+      for (const n of ask) {
+        const hit = items.find((x) => typeof x?.from === 'string' && x.from.trim() === n);
+        const to = typeof hit?.to === 'string' ? hit.to.replace(/[<>]/g, '').trim() : '';
+        // eşiği biraz aşan kısa ad kabul edilir; aşırı uzun ya da aynı ad kullanılmaz
+        const ok = to && to !== n && to.length <= limit + 6;
+        this.shortCache.set(n, ok ? to : '');
+        if (ok) out[n] = to;
+      }
+    } catch (e) {
+      this.log.warn(`Kısa seri adı üretilemedi: ${(e as Error).message}`);
+      return { ok: true, names: out, warning: 'LLM_FAILED' };
+    }
+    return { ok: true, names: out, elapsedMs: Date.now() - t0 };
   }
 
   @Post('chart/edit')
@@ -11722,6 +12024,10 @@ export interface AppConfig {
     themeFile?: string | null;
     /** "çubuklara etiket ekle" gibi isteği izinli JSON yamasına çeviren LLM istemi */
     editPrompt?: string;
+    /** Uzun seri adlarına kısa ad üreten LLM istemi */
+    namesPrompt?: string;
+    /** Bu uzunluğu aşan seri adı için kısa ad istenir (varsayılan 18) */
+    shortNameLength?: number;
   };
   assistant: {
     prompts: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string };
@@ -11831,10 +12137,18 @@ export function loadConfig(root = process.cwd()): AppConfig {
   }
   cfg.llm.tls.caFile = abs(cfg.llm.tls.caFile);
   cfg.rejections.path = abs(cfg.rejections.path) as string;
-  cfg.charts = { theme: null, themeFile: null, editPrompt: './config/prompts/grafik-duzenleyici.txt', ...(cfg.charts ?? {}) };
+  cfg.charts = {
+    theme: null,
+    themeFile: null,
+    editPrompt: './config/prompts/grafik-duzenleyici.txt',
+    namesPrompt: './config/prompts/grafik-seri-adlari.txt',
+    shortNameLength: 18,
+    ...(cfg.charts ?? {}),
+  };
   if (env.CHART_THEME_FILE !== undefined) cfg.charts.themeFile = env.CHART_THEME_FILE || null;
   cfg.charts.themeFile = abs(cfg.charts.themeFile) as string | null;
   cfg.charts.editPrompt = abs(cfg.charts.editPrompt) as string;
+  cfg.charts.namesPrompt = abs(cfg.charts.namesPrompt) as string;
   cfg.qlik.mockFixture = abs(cfg.qlik.mockFixture ?? 'fixtures/mock-app.json') as string;
   return cfg;
 }
@@ -20709,6 +21023,26 @@ describe('grafik uçları', () => {
     expect(js.text).toContain('QaCharts');
     await app.close();
   });
+
+  it('POST /chart/names: uzun seri adlarına LLM kısa adı; kısa ad ve eşik altı ad LLM\'e gitmez; önbellek', async () => {
+    const long = 'Kullanılan toplam yıllık izin günü sayısı (2026)';
+    const long2 = 'Toplam fiili çalışma süresi saat cinsinden (2026)';
+    const llm = new FakeLlm({ chartNames: [{ names: [{ from: long, to: 'İzin günü 2026' }, { from: long2, to: 'Bu çok uzun bir kısa ad olmuş gerçekten de' }] }] });
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/chart/names').send({ names: [long, long2, 'Kısa ad'] }).expect(200);
+    expect(r.body).toMatchObject({ ok: true, names: { [long]: 'İzin günü 2026' } });
+    expect(r.body.names[long2]).toBeUndefined();
+    expect(llm.calls).toHaveLength(1);
+    expect(llm.calls[0].step).toBe('chartNames');
+    expect(llm.calls[0].messages[0].content).toContain('Sen bir grafik seri adı kısaltıcısı');
+    expect(llm.calls[0].messages[1].content).not.toContain('Kısa ad');
+    const again = await request(app.getHttpServer()).post('/chart/names').send({ names: [long] }).expect(200);
+    expect(again.body.names[long]).toBe('İzin günü 2026');
+    expect(llm.calls).toHaveLength(1);
+    const cfg = await request(app.getHttpServer()).get('/ui/chart-config').expect(200);
+    expect(cfg.body.shortNameLength).toBe(18);
+    await app.close();
+  });
 });
 });
 
@@ -20808,7 +21142,7 @@ describe('grafik: veri profili ve uygun türler', () => {
 describe('grafik: yazarak düzenleme yaması (izinli alanlar)', () => {
   it('yalnızca izinli alanlar ve türler; renk #RRGGBB; HTML atılır', () => {
     const p = C.sanitizePatch({ type: 'pie', title: 'Takım <b>performansı</b>', labels: 'on', legend: 'off', horizontal: '', sort: 'desc', colors: ['#e15759', 'red', 'javascript:x'], formatter: 'function(){}' }, ['bar', 'pie']);
-    expect(p).toEqual({ type: 'pie', title: 'Takım bperformansı/b', labels: true, legend: false, sort: 'desc', colors: ['#e15759'] });
+    expect(p).toEqual({ type: 'pie', title: 'Takım bperformansı/b', showTitle: true, labels: true, legend: false, sort: 'desc', colors: ['#e15759'] });
     expect(C.sanitizePatch({ type: 'radar' }, ['bar'])).toEqual({});
   });
 });
@@ -20829,6 +21163,67 @@ describe('grafik: görünüm ayarları', () => {
   });
 });
 
+
+describe('grafik: varsayılanlar, seri adları, etiket yerleşimi, eksen etiketleri', () => {
+  const long = 'Kullanılan toplam yıllık izin günü sayısı (2026)';
+  const r = res(['Takım'], [SUM(long), SUM('B')], teams.map((t, i) => ({ Takım: t, [long]: 10 * (i + 1), B: 5 * (i + 1) })));
+  const p = C.profile(r);
+  it('varsayılan: başlık (soru), eksen adları, lejant (tek seride de), veri etiketleri; çakışan etiket gizlenir', () => {
+    const o = C.buildOption(p, 'bar', C.defaultState(), { autoTitle: 'Takım bazında izin' });
+    expect(o.title.text).toBe('Takım bazında izin');
+    expect(o.title.textStyle.overflow).toBe('truncate');
+    expect(o.xAxis.name).toBe('Takım');
+    expect(o.xAxis.nameTextStyle.fontWeight).toBe('bold');
+    expect(o.legend).toBeTruthy();
+    expect(o.legend.textStyle.overflow).toBe('truncate');
+    expect(o.series[0].label.show).toBe(true);
+    expect(o.series[0].labelLayout.hideOverlap).toBe(true);
+    const one = C.buildOption(C.profile(res(['Takım'], [SUM('A')], teams.map((t, i) => ({ Takım: t, A: i + 1 })))), 'bar', C.defaultState());
+    expect(one.legend).toBeTruthy();
+    expect(one.yAxis[0].name).toBe('A');
+    // başlık kapatılabilir; eksen adları kapatılabilir; normal yazı
+    const off = C.buildOption(p, 'bar', { ...C.defaultState(), showTitle: false, axisNames: false }, { autoTitle: 'x' });
+    expect(off.title).toBeUndefined();
+    expect(off.xAxis.name).toBeUndefined();
+    expect(C.buildOption(p, 'bar', { ...C.defaultState(), axisNameWeight: 'normal' }).xAxis.nameTextStyle.fontWeight).toBe('normal');
+  });
+  it('eksen etiketleri: sabit aralık yok (auto) ve çakışan gizlenir; grid eksen adlarını da kapsar', () => {
+    const o = C.buildOption(p, 'bar', C.defaultState());
+    expect(o.xAxis.axisLabel.interval).toBe(0);
+    expect(o.xAxis.axisLabel.hideOverlap).toBe(true);
+    expect(o.yAxis[0].axisLabel.hideOverlap).toBe(true);
+    expect(o.grid.containLabel).toBeUndefined();
+    expect(o.grid.outerBoundsContain).toBe('all');
+  });
+  it('seri adı: kullanıcı adı > tablo/kısa ad > sorgudaki ad; renk özgün ada bağlı', () => {
+    const st = { ...C.defaultState(), seriesNames: { B: 'Bee' }, seriesColors: { [long]: '#123456' } };
+    const o = C.buildOption(p, 'bar', st, { names: { [long]: 'İzin günü' } });
+    expect(o.series.map((s: any) => s.name)).toEqual(['İzin günü', 'Bee']);
+    expect(o.series[0].itemStyle.color).toBe('#123456');
+    expect(C.seriesOf(o)).toEqual([{ orig: long, name: 'İzin günü' }, { orig: 'B', name: 'Bee' }]);
+    const pie = C.buildOption(C.profile(res(['Takım'], [SUM('A')], teams.slice(0, 3).map((t, i) => ({ Takım: t, A: i + 1 })))), 'pie', { ...C.defaultState(), seriesNames: { Turbo: 'T' } });
+    expect(pie.series[0].data.map((d: any) => d.name)).toEqual(['Nolimit', 'T', 'Atlas']);
+    expect(pie.series[0].label.overflow).toBe('truncate');
+  });
+  it('etiket yerleşimi: yön ve türe göre', () => {
+    const pos = (labelPos: string, horizontal: boolean) => C.buildOption(p, 'bar', { ...C.defaultState(), labelPos, horizontal, labelRotate: 90, labelSize: 14 }).series[0].label;
+    expect(pos('insideEnd', false).position).toBe('insideTop');
+    expect(pos('insideEnd', true).position).toBe('insideRight');
+    expect(pos('insideBase', false).position).toBe('insideBottom');
+    expect(pos('outside', true).position).toBe('right');
+    expect(pos('inside', false)).toMatchObject({ position: 'inside', rotate: 90, fontSize: 14 });
+  });
+  it('yanıt tablosu başlıkları kolonlara eşlenir; sıra tutmuyorsa eşlenmez', () => {
+    const rr = res(['Takım'], [SUM('Sum(Izin)')], [{ Takım: 'Nolimit', 'Sum(Izin)': 3 }]);
+    expect(C.tableNames('Özet.\n\n| Takım | İzin Günü |\n|---|---:|\n| Nolimit | 3 |', rr)).toEqual({ 'Sum(Izin)': 'İzin Günü' });
+    expect(C.tableNames('| İzin Günü | Takım |\n|---|---|\n| 3 | Nolimit |', rr)).toEqual({});
+    expect(C.tableNames('tablo yok', rr)).toEqual({});
+  });
+  it('yazarak düzenleme: etiket konumu/açısı, eksen adı yazısı, yeniden adlandırma', () => {
+    expect(C.sanitizePatch({ labelPos: 'insideEnd', labelRotate: '45', labelSize: 13, axisNameWeight: 'normal', axisNames: 'off', rename: [{ from: 'B', to: 'Bee' }, { from: '', to: 'x' }] }, []))
+      .toEqual({ labelPos: 'insideEnd', labelRotate: 45, labelSize: 13, axisNameWeight: 'normal', axisNames: false, seriesNames: { B: 'Bee' } });
+  });
+});
 
 <<<<<<<<<< BUNDLE END: test/charts.spec.ts >>>>>>>>>>
 
@@ -23102,12 +23497,24 @@ http.createServer((req, res) => {
         labels: q.includes('etiket') ? 'on' : '', legend: q.includes('lejant') && q.includes('kaldır') ? 'off' : '', horizontal: '', sort: q.includes('büyükten') ? 'desc' : '',
         xName: '', yName: '', colors: q.includes('lacivert') ? ['#00205b'] : [], note: '' };
     }
+    else if (sys.startsWith('Sen bir grafik seri adı kısaltıcısı')) {
+      // demo: sözcük sözcük kısaltma (gerçekte LLM)
+      const max = Number(/EN ÇOK (\d+)/.exec(user)[1]);
+      const names = JSON.parse(user.split('ADLAR: ')[1]);
+      out = { names: names.map((n) => {
+        let to = '';
+        for (const w of n.replace(/[()]/g, '').split(/\s+/)) { if ((to + ' ' + w).trim().length > max) break; to = (to + ' ' + w).trim(); }
+        return { from: n, to };
+      }) };
+    }
     else if (sys.startsWith('Sen bir Qlik Sense soru ayrıştırıcı')) out = { intent: 'query', queryType: find(user).plan.queryType, measures: [], dimensions: [], values: [], time: T0, steps: [] };
     else if (sys.startsWith('Sen bir Qlik Sense sorgu planlayıcı')) out = { action: 'run', question: '', options: [], plan: find(user).plan };
     else {
       const r = JSON.parse(user.split('\nSONUÇ: ')[1].split('\nEŞLEŞMELER: ')[0]);
       const cols = r.columns.map((c) => c.name); const pct = new Set((r.measures || []).filter((m) => m.format === 'percent').map((m) => m.label));
-      const tbl = `| ${cols.join(' | ')} |\n|${cols.map(() => '---').join('|')}|\n` + r.rows.slice(0, 12).map((x) => `| ${cols.map((c) => fmt(x[c], pct.has(c))).join(' | ')} |`).join('\n');
+      // özetleyici gibi: ölçü kolonu başlığı sadeleştirilir (parantez içi atılır) → grafik seri adı tablodan gelir
+      const head = r.columns.map((c) => (c.kind === 'measure' ? c.name.replace(/\s*\(.*\)\s*$/, '') || c.name : c.name));
+      const tbl = `| ${head.join(' | ')} |\n|${cols.map(() => '---').join('|')}|\n` + r.rows.slice(0, 12).map((x) => `| ${cols.map((c) => fmt(x[c], pct.has(c))).join(' | ')} |`).join('\n');
       out = `Sonuç ${r.rowCount} satır.\n\n${tbl}`;
     }
     const text = typeof out === 'string' ? out : JSON.stringify(out);
@@ -23134,6 +23541,7 @@ module.exports = [
   { key: 'ratio', q: 'talep kanallarının 2026 talep içindeki payı', plan: { queryType: ['ratio'], measures: [{ field: 'TalepNo', agg: 'countDistinct', label: 'Talep Sayısı' }], dimensions: [{ field: 'Talep Kanalı' }], time: Y, ratio: { kind: 'share', of: 0 } } },
   { key: 'steps', q: "2026'da 10'dan fazla olayı olan takımların izin günü", plan: { queryType: ['grouped', 'steps'], measures: [{ field: 'IzinGun', agg: 'sum', label: 'İzin Günü' }], dimensions: [{ field: 'Takim' }], time: Y,
     steps: [{ id: 's1', field: 'Takim', measure: { field: 'OlayNo', agg: 'countDistinct' }, condition: { op: '>', value: 10 }, time: Y }], filterFrom: [{ step: 's1', op: 'in' }] } },
+  { key: 'longNames', q: 'takım bazında uzun adlı izin ve çalışma', plan: { queryType: ['grouped'], measures: [{ field: 'IzinGun', agg: 'sum', label: 'Kullanılan toplam yıllık izin günü sayısı (2026)' }, { field: 'CalismaSaat', agg: 'sum', label: 'Toplam fiili çalışma süresi saat cinsinden (2026)' }], dimensions: [{ field: 'Takim' }], time: Y } },
   { key: 'scatter', q: 'takım bazında 2026 olay sayısı ve çalışma süresi', plan: { queryType: ['grouped'], measures: [{ field: 'OlayNo', agg: 'countDistinct', label: 'Olay Sayısı' }, { field: 'CalismaSaat', agg: 'sum', label: 'Çalışma Süresi' }], dimensions: [{ field: 'Takim' }], time: Y } },
   { key: 'heatmap', q: 'bölge ve önceliğe göre ortalama çözüm süresi', plan: { queryType: ['grouped'], measures: [{ field: 'Çözüm Süresi (Saat)', agg: 'avg', label: 'Ort. Çözüm Süresi' }], dimensions: [{ field: 'Bolge' }, { field: 'Oncelik' }], time: Y } },
   { key: 'multiline', q: '2026 aylık talep kanalı bazında talep sayısı', plan: { queryType: ['grouped'], measures: [{ field: 'TalepNo', agg: 'countDistinct', label: 'Talep Sayısı' }], dimensions: [{ field: 'Tarih', timeGrain: 'month' }, { field: 'Talep Kanalı' }], time: Y } },
