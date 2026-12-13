@@ -227,6 +227,10 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxPostings": 400000,
     "maxOpenApps": 20,
     "lockStaleMs": 3600000,
+    "apps": {
+      "_aciklama": "Uygulama bazında indeks ayarı: anahtar appId, değer genel index ayarlarının üstüne yazılanlar. Değiştirilebilen: enabled, engine, dir, autoBuild, metadata, buildConcurrency, runPostings, maxPhraseWords, maxCandidates, maxPostings. Motor ya da klasör değişirse o uygulamanın indeksi ilk ihtiyaçta (ya da POST /index/rebuild ile) yeniden oluşturulur. _ ile başlayan anahtarlar yok sayılır.",
+      "_ornek-appId": { "engine": "sqlite", "dir": "./data/index-sqlite", "maxCandidates": 3000 }
+    },
     "_aciklama": "Disk indeksi: localMaxCardinality altındaki boyut alanlarının değerleri + ters dizin (trigram) ve metadata (örnek değerlerle) dir altında uygulama başına sabit adlı bir klasörde (<appId>/). Tazelik meta.json'daki reloadTime ile kontrol edilir. Yeniden oluşturma <appId>.yeni klasörüne yazılır, bitince takas edilir (takas anında yeni istekler birkaç ms bekler, süren okumalar bitirilir). engine: file (düz JS, Node 20+) | sqlite (node:sqlite, Node 22.13+; aynı yapı tek dosyada). İndeks yoksa ya da reload zamanı farklıysa kullanılmaz; autoBuild açıksa ilk ihtiyaçta arka planda yeniden oluşturulur (istek beklemez). POST /index/rebuild ile tetiklenebilir, GET /index/status ile durum. maxCandidates/maxPostings: terim başına skorlanacak aday ve okunacak posting sınırı. Ortam: INDEX_ENABLED, INDEX_ENGINE, INDEX_DIR."
   },
   "charts": {
@@ -9284,7 +9288,8 @@ CMD ["node", "dist/main.js"]
   .ct-frame .ec { width: 100%; height: 100%; }
   .ct-pb .row.sr input[type=text] { width: 170px; }
   .ct-pb .row.sr input[type=color] { width: 28px; padding: 0; }
-  .resolved { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .resolved { font-size: 12.5px; color: var(--text); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; margin-bottom: 6px; }
+  .resolved b { font-weight: 600; margin-right: 4px; }
   .understood { font-size: 12px; color: var(--muted); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; }
   .understood b { color: var(--text); font-weight: 600; }
   .understood ul { margin: 4px 0 0; padding-left: 18px; }
@@ -9461,6 +9466,9 @@ CMD ["node", "dist/main.js"]
   function eventHtml(e, i) {
     if (e.type === 'understood') {
       return `<div class="ev stage"><div class="ev-row"><span class="badge und">ANLADIM</span><span class="ev-name">${(e.lines.length ? e.lines : e.natural || []).map((l) => `<span title="${esc(l)}">${esc(l)}</span>`).join('')}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
+    }
+    if (e.type === 'question') {
+      return `<div class="ev stage"><div class="ev-row"><span class="badge und">SORU</span><span class="ev-name"><span title="${esc(e.text)}">${esc(e.text)}</span>${e.rewritten ? `<span title="${esc(e.original)}">ilk hali: ${esc(e.original)}</span>` : ''}</span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
     }
     if (e.type === 'rejection') {
       return `<div class="ev stage"><div class="ev-row"><span class="badge rej">RET</span><span class="ev-name"><span>${esc(e.code)} / ${esc(e.reason)}</span><span title="${esc(e.detail || '')}">${esc(e.detail || '')}</span><span>${e.logged ? 'JSONL kaydına yazıldı' : 'kayıt yazılmadı'}</span></span><span class="ev-ms"></span></div></div>`;
@@ -9640,10 +9648,11 @@ CMD ["node", "dist/main.js"]
     }
     if (!appId) { showError('Önce bir uygulama seçin.'); return; }
     addMsg('user', esc(question));
-    const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
+    const bot = addMsg('bot', `<div class="resolved">${questionHtml(question)}</div>` + '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
     // konuşma kimliği istemcide üretilir: ilk soru durdurulsa da düzeltme aynı konuşmaya bağlanır
     if (!state.conversationId) state.conversationId = (crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const run = newRun(question);
+    bot._run = run;
     const ac = new AbortController();
     state.ac = ac;
     setBusy(true);
@@ -9688,6 +9697,11 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
           } else if (ev.type === 'call') {
             addEvent(run, ev);
+          } else if (ev.type === 'question') {
+            // soru önceki konuşmayla tamamlandıysa (rewriter) üstteki "Soruyu şöyle anladım" güncellenir
+            addEvent(run, ev);
+            const q = bot.querySelector('.resolved');
+            if (q && ev.text) q.innerHTML = questionHtml(ev.text);
           } else if (ev.type === 'understood') {
             addEvent(run, ev);
             const box = bot.querySelector('.understood') || bot.querySelector('.loading').insertAdjacentElement('beforebegin', document.createElement('div'));
@@ -9759,6 +9773,11 @@ CMD ["node", "dist/main.js"]
     box.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
     box.querySelectorAll('[data-pane]').forEach((x) => (x.hidden = x.dataset.pane !== tab));
   });
+
+  /** "Şöyle anladım" bloğunun üstündeki soru satırı (en erken anda gösterilir, soru tamamlanınca güncellenir) */
+  function questionHtml(q) {
+    return `<b>Soruyu şöyle anladım:</b>${esc(q)}`;
+  }
 
   function understoodHtml(lines) {
     // "↳ …" satırları miras alınan koşullar: soru değil, bilgi olarak sade gösterilir
@@ -9844,6 +9863,18 @@ CMD ["node", "dist/main.js"]
   function chartOpts(c, width) {
     return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.llmTitle || c.autoTitle, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
   }
+  function refreshPanel(box) {
+    if (panel && panel._box === box) fillPanel(box);
+  }
+  /** Grafik LLM çağrıları da sorunun debug kaydına eklenir */
+  function logChartCall(box, name, ms, r, body) {
+    const run = box.closest('.msg') && box.closest('.msg')._run;
+    if (!run) return;
+    const llm = r.llm || {};
+    addEvent(run, { type: 'call', kind: 'llm', name, ms: llm.ms != null ? llm.ms : ms, ok: !!r.ok, at: performance.now() - run.start,
+      request: llm.request || body, response: llm.response !== undefined ? llm.response : (r.cached ? { önbellekten: true, title: r.title, names: r.names } : r.ok ? r : undefined),
+      error: r.ok ? undefined : (llm.error || (r.error && r.error.message) || 'hata') });
+  }
   // LLM: sorudan grafik başlığı + ayırt edici kısa seri adları (tek çağrı; aynı soru ve adlar için sayfa boyunca saklanır)
   const labelCache = new Map();
   async function labelChart(box) {
@@ -9857,11 +9888,22 @@ CMD ["node", "dist/main.js"]
     // başlık için bağlam: Şöyle anladım (iş + teknik), plan (alan metadata'sı sunucuda eklenir), kolonlar; veri satırı gönderilmez
     const body = { question: c.autoTitle || '', names, values, appId: c.appId, explain: c.explain, plan: c.plan, columns: c.cols };
     const key = JSON.stringify(body);
-    if (!labelCache.has(key)) {
+    const fresh = !labelCache.has(key);
+    const t0 = performance.now();
+    if (fresh) {
       labelCache.set(key, fetch('chart/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: key })
-        .then((x) => x.json()).then((r) => (r.ok ? r : {})).catch(() => ({})));
+        .then((x) => x.json()).catch((e) => ({ ok: false, error: { code: 'NETWORK', message: e.message } })));
     }
+    // LLM çalışırken başlık ve seri adı alanları kilitli; hata olursa kullanıcı kendisi yazabilir
+    c.labeling = true;
+    refreshPanel(box);
     const r = await labelCache.get(key);
+    c.labeling = false;
+    c.labelError = !r.ok;
+    if (!r.ok) labelCache.delete(key); // hata önbelleğe alınmaz: sonraki çizimde yeniden denenir
+    if (fresh) logChartCall(box, 'Grafik başlığı ve seri adları (POST /chart/names)', performance.now() - t0, r, body);
+    refreshPanel(box);
+    if (!r.ok) return;
     let changed = false;
     if (r.title && r.title !== c.llmTitle) { c.llmTitle = r.title; changed = true; }
     list.forEach((x) => {
@@ -9930,11 +9972,16 @@ CMD ["node", "dist/main.js"]
       const list = QaCharts.seriesOf(c.option).slice(0, 20);
       if (!list.length || c.st.type === 'heatmap') return '';
       const auto = { ...c.tableNames, ...c.shortNames };
-      return '<div class="lbl">Boş bırakılırsa tablodaki ad (uzunsa kısa ad) kullanılır.</div>' + list.map((x) =>
+      const lock = c.labeling ? ' disabled' : '';
+      const note = c.labeling ? 'LLM kısa adları hazırlıyor, bitince değiştirebilirsiniz…' : c.labelError ? 'LLM kısa ad üretemedi; adları kendiniz yazabilirsiniz.' : 'Boş bırakılırsa tablodaki ad (uzunsa kısa ad) kullanılır.';
+      return `<div class="lbl">${esc(note)}</div>` + list.map((x) =>
         `<label class="row sr" title="${esc(x.orig)}"><span>${esc(x.orig.length > 22 ? x.orig.slice(0, 21) + '…' : x.orig)}</span>` +
-        `<input type="text" data-sn="${esc(x.orig)}" maxlength="60" placeholder="${esc(auto[x.orig] || x.orig)}" value="${esc((st.seriesNames || {})[x.orig] || '')}"></label>`).join('');
+        `<input type="text" data-sn="${esc(x.orig)}" maxlength="60" placeholder="${esc(auto[x.orig] || x.orig)}" value="${esc((st.seriesNames || {})[x.orig] || '')}"${lock}></label>`).join('');
     }
-    if (it.k === '_nl') return `<form class="ct-edit"><input type="text" placeholder="ör. çubuklara etiket ekle, başlık 'Takım performansı' olsun"><button type="submit">Uygula</button><span class="ct-note"></span></form>`;
+    if (it.k === '_nl') {
+      const lock = c.labeling ? ' disabled' : '';
+      return `<form class="ct-edit"><input type="text" placeholder="ör. çubuklara etiket ekle, başlık 'Takım performansı' olsun"${lock}><button type="submit"${lock}>Uygula</button><span class="ct-note">${c.labeling ? 'Başlık ve seri adları hazırlanıyor…' : ''}</span></form>`;
+    }
     if (it.k === '_series') {
       const list = QaCharts.seriesOf(c.option).slice(0, 12);
       if (!list.length || c.st.type === 'pie' || c.st.type === 'heatmap') return '';
@@ -9954,7 +10001,9 @@ CMD ["node", "dist/main.js"]
     if (it.t === 'number') return `<label class="row"><span>${esc(it.l)}</span><input type="number" data-k="${it.k}" min="${it.min}" max="${it.max}" value="${v}" title="${esc(it.hint || '')}"></label>`;
     if (it.t === 'color') return `<label class="row"><span>${esc(it.l)}</span><input type="color" data-k="${it.k}" value="${v}"></label>`;
     const ph = typeof it.ph === 'function' ? it.ph(c) : '';
-    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(ph)}" ${it.max ? `maxlength="${it.max}"` : ''}></label>`;
+    // başlık LLM ile hazırlanırken kilitli (hata olursa açılır)
+    const lock = it.k === 'title' && c.labeling;
+    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(lock ? 'LLM başlık hazırlıyor…' : ph)}" ${it.max ? `maxlength="${it.max}"` : ''}${lock ? ' disabled' : ''}></label>`;
   }
   function ensurePanel() {
     if (panel) return panel;
@@ -10032,6 +10081,7 @@ CMD ["node", "dist/main.js"]
         const series = list.map((x) => x.name);
         const r = await fetch('chart/edit', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ request, chart: { type: c.st.type, types: c.cands.map((x) => ({ id: x.id, label: x.label })), state: c.st, series, columns: c.columns } }) }).then((x) => x.json());
+        logChartCall(box, 'Grafik düzenleme (POST /chart/edit)', r.elapsedMs || 0, r, { request });
         if (!r.ok) throw new Error(r.error?.message || 'hata');
         const patch = r.patch || {};
         // yeniden adlandırma görünen adla gelir; ayar özgün ada bağlanır
@@ -10167,7 +10217,7 @@ CMD ["node", "dist/main.js"]
     bot._appId = $('app').value;
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
-    if (d.resolvedQuestion && d.resolvedQuestion !== question) html += `<div class="resolved">Anlaşılan soru: ${esc(d.resolvedQuestion)}</div>`;
+    html += `<div class="resolved">${questionHtml(d.resolvedQuestion || question)}</div>`;
     if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
     else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     if (d.status === 'answered') {
@@ -10732,8 +10782,10 @@ POST /ask
 ## Chat ekranı (/ui)
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
-- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır. Önceden tanımlanmış bir ölçü ya da hesap sonraki cümlede anılınca tanımı yazılır, adı parantez içinde: "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar". Ek, tanımın son kelimesine ünlü uyumuyla taşınır. Gruplar ("Grup 1'deki takımlar") açılmaz. v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
+- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…; önceki tanımlar "tanım (m1)" biçiminde), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **Sıra:** Satırlar tanım sırasındadır: ölçüler, sonra kümeler ve hesaplar başvurdukları satırdan sonra (ör. "c1'e göre en çok artan 5 takım" kümesi c1 hesabından sonra), en sonda sonuç.
+- **Soru satırı:** "Şöyle anladım" kutusunun üstünde "Soruyu şöyle anladım: …" satırı soru gönderildiği anda görünür. Soru önceki konuşmayla tamamlanırsa (soru tamamlayıcı) `/ask/stream` içindeki `question` olayıyla güncellenir; debug panelinde SORU satırı olarak da görünür.
 
 Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `understood` olayı `natural` ve `technical` alanlarını taşır. v2'de önce ayrıştırma görünür, plan hazır olunca teknik dil plan satırlarıyla güncellenir. v1'de kutu, plan çıktıktan sonra ve sorgudan önce gelir. Plandaki boş bloklar (`""`, `0`, `[]`) kutuda gösterilmez.
 
@@ -10745,11 +10797,12 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
-- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
+- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Soruyu şöyle anladım: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
   - **UI**: tarayıcıdan ölçülen `GET /apps` ve `POST /ask/stream` süreleri (ilk olaya kadar geçen süre dahil)
+  - Grafiğin LLM çağrıları (başlık ve seri adları `POST /chart/names`, yazarak düzenleme `POST /chart/edit`) ilgili sorunun kaydına eklenir: gönderilen mesajlar ve LLM yanıtı (önbellekten gelirse yalnız sonuç)
   
   Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
 
@@ -10769,7 +10822,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
 - **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
-- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. LLM çalışırken başlık, seri adı alanları ve "Yazarak düzenle" kilitlidir; LLM hata verirse alanlar açılır ve "LLM kısa ad üretemedi" notu görünür (hata önbelleğe alınmaz). Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
@@ -10841,6 +10894,7 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
                 "condition": { "op": ">", "value": 30 }, "filterFrom": [] }],          // çok adımlı (bkz. Sorgu tipleri 7)
   // adımda isimli ölçü: { "id": "s1", "field": "CalisanNo", "measureRef": "m1", "condition": { "op": ">", "right": "m2" } }   (m1 > m2)
   //                     { …, "measureRef": "m1", "condition": { "op": ">", "group": { "field": "Takim", "agg": "avg" } } } (takım ortalamasından büyük; field "*" = tüm şirket)
+  //                     { …, "measureRef": "c1", "topN": 5 }   (hesap da olur: c1 = m1 - m2 → önceki aya göre en çok artan 5)
   // sıralama isimli ölçüye göre: "sort": { "by": "measure", "ref": "m1", "direction": "desc" }
   "filterFrom": [{ "step": "s1", "op": "in" }]
 }
@@ -11312,6 +11366,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `maxPostings` | 400000 | Terim başına okunan en çok posting |
 | `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
 | `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
+| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appId>": { "engine": "sqlite", "dir": "...", "enabled": false, "maxCandidates": 3000 } }`. Değiştirilebilen: `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
 
 ---
 
@@ -11696,18 +11751,21 @@ export class ChartController {
     this.namesPrompt ??= loadPrompt(this.cfg.charts?.namesPrompt as string);
     const t0 = Date.now();
     let raw: { title?: unknown; names?: Array<{ from?: unknown; to?: unknown }> } = {};
+    const messages = [
+      { role: 'system' as const, content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
+      { role: 'user' as const, content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}${ctx ? '\n' + ctx : ''}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
+    ];
+    // llm: chat ekranının debug panelinde gösterilir (istek mesajları + ham yanıt)
+    let llmView: Record<string, unknown>;
     try {
-      const r = await this.llm.chat(
-        [
-          { role: 'system', content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
-          { role: 'user', content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}${ctx ? '\n' + ctx : ''}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
-        ],
-        { step: 'chartNames', json: true, temperature: 0 },
-      );
+      const r = await this.llm.chat(messages, { step: 'chartNames', json: true, temperature: 0 });
       raw = (r.json ?? {}) as typeof raw;
+      llmView = { request: messages, response: r.json ?? r.text, ms: Date.now() - t0 };
     } catch (e) {
-      this.log.warn(`Grafik başlığı / seri adları üretilemedi: ${(e as Error).message}`);
-      return { ok: true, title: '', names: {}, warning: 'LLM_FAILED' };
+      const message = (e as Error).message;
+      this.log.warn(`Grafik başlığı / seri adları üretilemedi: ${message}`);
+      // ok:false → chat ekranı başlık ve seri adı alanlarını kullanıcıya açık bırakır
+      return { ok: false, error: { code: 'LLM_FAILED', message }, title: '', names: {}, llm: { request: messages, error: message, ms: Date.now() - t0 } };
     }
     const title = typeof raw.title === 'string' ? raw.title.replace(/[<>]/g, '').replace(/[?？]+\s*$/, '').trim().slice(0, 100) : '';
     const items = Array.isArray(raw.names) ? raw.names : [];
@@ -11726,7 +11784,7 @@ export class ChartController {
     if (new Set(outs).size !== outs.length || (names.length >= 2 && outs.length !== names.length)) seriesNames = {};
     const res = { title, names: { ...pick(values), ...seriesNames } };
     this.labelCache.set(key, res);
-    return { ok: true, ...res, elapsedMs: Date.now() - t0 };
+    return { ok: true, ...res, elapsedMs: Date.now() - t0, llm: llmView };
   }
 
   @Post('chart/edit')
@@ -11745,17 +11803,15 @@ export class ChartController {
       columns: (chart.columns ?? []).slice(0, 30),
     };
     const t0 = Date.now();
-    const r = await this.llm.chat(
-      [
-        { role: 'system', content: this.prompt },
-        { role: 'user', content: `İSTEK: ${request}\nGRAFİK: ${JSON.stringify(desc)}` },
-      ],
-      { step: 'chartEdit', json: true, temperature: 0 },
-    );
+    const messages = [
+      { role: 'system' as const, content: this.prompt },
+      { role: 'user' as const, content: `İSTEK: ${request}\nGRAFİK: ${JSON.stringify(desc)}` },
+    ];
+    const r = await this.llm.chat(messages, { step: 'chartEdit', json: true, temperature: 0 });
     const raw = (r.json ?? {}) as Record<string, unknown>;
     const patch = sanitizePatch(raw, types);
     const note = typeof raw.note === 'string' ? raw.note.slice(0, 300) : '';
-    return { ok: true, patch, note, elapsedMs: Date.now() - t0 };
+    return { ok: true, patch, note, elapsedMs: Date.now() - t0, llm: { request: messages, response: r.json ?? r.text, ms: Date.now() - t0 } };
   }
 }
 
@@ -11792,7 +11848,7 @@ export class IndexController {
   async rebuild(@Body() body: Record<string, unknown>, @Query() q: Record<string, string>, @Req() req: Request) {
     const appId = String(body?.appId ?? q.appId ?? '').trim();
     if (!appId) return { ok: false, error: { code: 'MISSING_PARAM', message: 'appId gerekli.' } };
-    if (!this.cfg.index.enabled) return { ok: false, error: { code: 'INDEX_DISABLED', message: 'index.enabled=false.' } };
+    if (!this.store.enabledFor(appId)) return { ok: false, error: { code: 'INDEX_DISABLED', message: `Bu uygulama için indeks kapalı (index.enabled ya da index.apps.${appId}.enabled = false).` } };
     const ctx = this.identity.resolve(req.headers as Record<string, string>);
     // reload zamanı yeniden okunsun (cache'teki eski zamana göre klasör açılmasın)
     this.metadata.invalidate(appId);
@@ -11812,10 +11868,14 @@ export class IndexController {
     const info = await this.metadata.getAppInfo(ctx, appId);
     const meta = this.store.meta(appId, info.lastReloadTime);
     const dir = this.store.dirFor(appId, info.lastReloadTime);
+    const s = this.store.settings(appId);
     return {
       ok: true,
-      enabled: this.cfg.index.enabled,
-      engine: this.cfg.index.engine,
+      enabled: s.enabled,
+      engine: s.engine,
+      dir: s.dir,
+      // index.apps.<appId> ile değiştirilen ayarlar
+      appOverrides: s.overridden,
       appId,
       reloadTime: info.lastReloadTime,
       fresh: !!meta,
@@ -12308,6 +12368,11 @@ export interface AppConfig {
     maxOpenApps: number;
     /** bu süreden eski kilit (çökmüş oluşturma) kaldırılır */
     lockStaleMs: number;
+    /**
+     * Uygulama bazında ayar (anahtar: appId): genel ayarların üstüne yazılır. Ör. bir uygulamada indeksi kapatmak,
+     * başka bir uygulamayı sqlite ile ya da ayrı bir klasörde tutmak. Bkz. INDEX_APP_KEYS.
+     */
+    apps?: Record<string, Partial<IndexAppSettings>>;
   };
   charts?: {
     /** ECharts tema nesnesi (registerTheme); themeFile verilirse dosyadaki kullanılır */
@@ -12459,11 +12524,32 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.INDEX_ENGINE) cfg.index.engine = env.INDEX_ENGINE === 'sqlite' ? 'sqlite' : 'file';
   if (env.INDEX_DIR) cfg.index.dir = env.INDEX_DIR;
   cfg.index.dir = abs(cfg.index.dir) as string;
+  cfg.index.apps = Object.fromEntries(
+    Object.entries(cfg.index.apps ?? {})
+      .filter(([k, v]) => !k.startsWith('_') && v && typeof v === 'object')
+      .map(([k, v]) => {
+        const o = Object.fromEntries(Object.entries(v).filter(([kk]) => (INDEX_APP_KEYS as readonly string[]).includes(kk))) as Partial<IndexAppSettings>;
+        if (typeof o.dir === 'string') o.dir = abs(o.dir) as string;
+        return [k, o];
+      }),
+  );
   cfg.qlik.mockFixture = abs(cfg.qlik.mockFixture ?? 'fixtures/mock-app.json') as string;
   return cfg;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+/** Uygulama bazında değiştirilebilen indeks ayarları (index.apps.<appId>) */
+export const INDEX_APP_KEYS = ['enabled', 'engine', 'dir', 'autoBuild', 'metadata', 'buildConcurrency', 'runPostings', 'maxPhraseWords', 'maxCandidates', 'maxPostings'] as const;
+export type IndexAppSettings = Pick<AppConfig['index'], (typeof INDEX_APP_KEYS)[number]>;
+
+/** Uygulamanın geçerli indeks ayarları: genel index.* + index.apps.<appId> */
+export function indexSettings(cfg: AppConfig, appId: string): IndexAppSettings & { overridden: string[] } {
+  const g = cfg.index;
+  const o = g.apps?.[appId] ?? {};
+  const base = Object.fromEntries(INDEX_APP_KEYS.map((k) => [k, g[k]])) as IndexAppSettings;
+  return { ...base, ...o, overridden: Object.keys(o) };
+}
 
 <<<<<<<<<< BUNDLE END: src/config/app-config.ts >>>>>>>>>>
 
@@ -14174,15 +14260,37 @@ export class StepBuilder {
   }
 
   /** İsimli ölçünün adım bağlamındaki ifadesi: adımın filtre/dönemi + ölçünün kendi filtre/dönemi + bağlı adım kümeleri */
-  refExpr(st: PlanStep, id: string, extra: ExtraSet[]): string {
+  refExpr(st: PlanStep, id: string, extra: ExtraSet[], total = false, depth = 0): string {
     const m = this.plan.measures.find((x) => x.id === id);
-    if (!m) throw new ToolError('INVALID_PLAN', `steps(${st.id}): '${id}' adlı ölçü yok. Tanımlı: ${this.plan.measures.map((x) => x.id).filter(Boolean).join(', ') || '(yok)'}`);
+    if (!m) {
+      // hesap (c1 = m1 - m2, m1 / m2 …): adımın alanı bazında iki ölçünün ifadesinden kurulur
+      // ("önceki aya göre en çok artan 5 takım" → top 5 by (m1 - m2))
+      const c = (this.plan.calcs ?? []).find((x) => x.id === id);
+      if (c && depth < 4) {
+        const l = this.refExpr(st, c.left, extra, false, depth + 1);
+        const r = c.right ? this.refExpr(st, c.right, extra, false, depth + 1) : undefined;
+        switch (c.kind) {
+          case 'ratio':
+            return `(${l}) / (${r})`;
+          case 'share':
+            return `(${l}) / (${r ?? this.refExpr(st, c.left, extra, true, depth + 1)})`;
+          case 'diff':
+            return `(${l}) - (${r})`;
+          case 'pct':
+            return `((${l}) - (${r})) / (${r})`;
+          case 'sum':
+            return `(${l}) + (${r})`;
+        }
+      }
+      const known = [...this.plan.measures.map((x) => x.id), ...(this.plan.calcs ?? []).map((x) => x.id)].filter(Boolean);
+      throw new ToolError('INVALID_PLAN', `steps(${st.id}): '${id}' adlı ölçü ya da hesap yok. Tanımlı: ${known.join(', ') || '(yok)'}`);
+    }
     const f = this.compiler.resolveField(m.field, `measures(${id})`, this.warnings);
     this.used.add(f.name);
     const e = this.effective(st);
     const filters = this.compiler.mergeFilters(e.filters, m.filters ?? [], this.warnings);
     const set = this.compiler.buildSet(filters, m.time ?? e.time, this.plan.ignoreSelections !== false, this.warnings, this.used, { extra });
-    return this.compiler.measureExpression(f, m.agg ?? f.agg ?? 'sum', set);
+    return this.compiler.measureExpression(f, m.agg ?? f.agg ?? 'sum', set, total);
   }
 
   measureExpr(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
@@ -16641,15 +16749,87 @@ function opWords(text: string): string {
     .replace(new RegExp(`${A}\\s*=\\s*${B}`, 'g'), (_, a, b) => `${a} = ${b}`);
 }
 
-/** Ayrıştırma satırlarını ("m1 (ölçü): …", "Sonuç: …", "↳ …") iş diline çevirir */
+/**
+ * Ekin sınıfı (kimlikten sonra yazılan: m1'in, c1'e, s1'deki …) ve kelimeye ünlü uyumuyla yeniden yazılması.
+ * İyelikli tamlama sonu (sayısı, adedi, süresi) araya n alır: sayısından, adedine.
+ */
+export function attachSuffix(word: string, sfx: string): string | undefined {
+  const s = sfx.toLocaleLowerCase('tr-TR');
+  const cls = /^[ny]?[ıiuü]n$/.test(s) ? 'gen' : /^n?[dt][ae]n$/.test(s) ? 'abl' : /^n?[dt][ae]ki$/.test(s) ? 'locki' : /^n?[dt][ae]$/.test(s) ? 'loc' : /^[yn]?[ae]$/.test(s) ? 'dat' : /^[yn]?[ıiuü]$/.test(s) ? 'acc' : /^y?l[ae]$/.test(s) ? 'ins' : '';
+  if (!cls || !/^[a-zçğıöşü]+$/.test(word)) return undefined;
+  const vs = [...word].filter((c) => 'aeıioöuü'.includes(c));
+  const v = vs[vs.length - 1] ?? 'e';
+  const A = 'aıou'.includes(v) ? 'a' : 'e';
+  const I = ({ a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' } as Record<string, string>)[v];
+  const vowelEnd = 'aeıioöuü'.includes(word.slice(-1));
+  const poss = /[ıiuü]$/.test(word) && word.length > 3;
+  const D = /[çfhkpsşt]$/.test(word) ? 't' : 'd';
+  const n = poss ? 'n' : '';
+  const out: Record<string, string> = {
+    gen: vowelEnd ? `n${I}n` : `${I}n`,
+    abl: `${n}${D}${A}n`,
+    loc: `${n}${D}${A}`,
+    locki: `${n}${D}${A}ki`,
+    dat: poss ? `n${A}` : vowelEnd ? `y${A}` : A,
+    acc: poss ? `n${I}` : vowelEnd ? `y${I}` : I,
+    ins: vowelEnd ? `yl${A}` : `l${A}`,
+  };
+  return word + out[cls];
+}
+
+/**
+ * Daha önce tanımlanmış bir öğe (ölçü, grup, hesap) cümlede anılınca tanımı yazılır, adı parantez içinde:
+ * "Ölçü 1, Ölçü 2'den fazla" → "2026 olay sayısı (Ölçü 1), 2025 olay sayısından (Ölçü 2) fazla".
+ * Ek tanımın son kelimesine ünlü uyumuyla taşınır; uymuyorsa parantezden sonra kalır.
+ */
+export function expandRefs(text: string, defs: Map<string, string>, re: RegExp): string {
+  return text.replace(re, (all: string, name: string, sfx?: string) => {
+    const desc = defs.get(name);
+    if (!desc) return all;
+    if (!sfx) return `${desc} (${name})`;
+    const words = desc.split(' ');
+    const last = attachSuffix(words[words.length - 1], sfx);
+    return last ? `${[...words.slice(0, -1), last].join(' ')} (${name})` : `${desc} (${name})'${sfx}`;
+  });
+}
+
+// gruplar (kümeler) açılmaz: tanımları zaten "… olan takımlar" gibi bir varlık; "Grup 1'deki takımlar" yeterince açık
+const NAME_RE = () => /(?<![\p{L}\d])((?:Ölçü|Hesap) \d+)(?:'([a-zçğıöşü]+))?/gu;
+const ID_RE = () => /(?<![\p{L}\d])([mc]\d+)(?![\p{L}\d])(?:'([a-zçğıöşü]+))?/gu;
+
+/** Ayrıştırma satırlarını ("m1 (ölçü): …", "Sonuç: …", "↳ …") iş diline çevirir; önceki tanımlar parantezle anılır */
 export function naturalLines(understood: string[]): string[] {
+  const defs = new Map<string, string>();
   return understood.map((line) => {
-    if (line.startsWith('↳')) return `↳ ${opWords(friendly(line.slice(1).trim()))}`;
+    if (line.startsWith('↳')) return `↳ ${expandRefs(opWords(friendly(line.slice(1).trim())), defs, NAME_RE())}`;
     const m = line.match(/^([msck])(\d+) \([^)]*\): (.*)$/);
-    if (m) return `${KIND_NAME[m[1]]} ${m[2]}: ${opWords(friendly(m[3]))}`;
+    if (m) {
+      const body = opWords(friendly(m[3]));
+      const name = `${KIND_NAME[m[1]]} ${m[2]}`;
+      const out = `${name}: ${expandRefs(body, defs, NAME_RE())}`;
+      defs.set(name, body);
+      return out;
+    }
     const r = line.match(/^Sonuç: (.*)$/);
-    if (r) return `Gösterilecek: ${opWords(friendly(r[1]))}`;
-    return opWords(friendly(line));
+    if (r) return `Gösterilecek: ${expandRefs(opWords(friendly(r[1])), defs, NAME_RE())}`;
+    return expandRefs(opWords(friendly(line)), defs, NAME_RE());
+  });
+}
+
+/** Teknik görünümde kimlikli ayrıştırma satırları: önceki tanımlar "tanım (m1)" biçiminde */
+function technicalUnderstood(lines: string[]): string[] {
+  const defs = new Map<string, string>();
+  return lines.map((line) => {
+    if (line.startsWith('↳')) return `↳ ${expandRefs(line.slice(1).trim(), defs, ID_RE())}`;
+    const m = line.match(/^([msck]\d+) (\([^)]*\)): (.*)$/);
+    if (m) {
+      const out = `${m[1]} ${m[2]}: ${expandRefs(m[3], defs, ID_RE())}`;
+      defs.set(m[1], m[3]);
+      return out;
+    }
+    const r = line.match(/^(Sonuç|Soru): (.*)$/);
+    if (r) return `${r[1]}: ${expandRefs(r[2], defs, ID_RE())}`;
+    return line;
   });
 }
 
@@ -16716,7 +16896,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
   const ms: J[] = Array.isArray(plan.measures) ? plan.measures : [];
   for (const s of (plan.steps ?? []) as J[]) {
     const c = s.condition;
-    const what = s.measure ? measureName(s.measure, label) : s.measureRef ? `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}` : '';
+    const what = s.measure ? measureName(s.measure, label) : s.measureRef ? (/^[msck]\d+$/.test(String(s.measureRef)) ? friendly(String(s.measureRef)) : `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}`) : '';
     const rhs = c?.right ? friendly(String(c.right)) : String(c?.value ?? '');
     const cond = c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : '';
     const fl = (s.filters ?? []).map((f: J) => filterWords(f, label));
@@ -16757,7 +16937,7 @@ const agg = (a: string, f: string) => `${a}(${f})`;
 export function technicalLines(opts: { pipeline?: string; understood?: string[]; plan?: J; measures?: J[]; steps?: J[] }): string[] {
   const out: string[] = [];
   if (opts.pipeline) out.push(`Akış: ${opts.pipeline === 'v2' ? 'v2' : 'v1'}`);
-  if (opts.understood?.length) for (const l of opts.understood) out.push(l);
+  if (opts.understood?.length) out.push(...technicalUnderstood(opts.understood));
   const p = opts.plan;
   if (!p || typeof p !== 'object') return out;
   if (p.queryType) out.push(`Tür: ${[].concat(p.queryType).join(', ')}`);
@@ -17587,12 +17767,38 @@ export function parseStructure(raw: unknown): Structure {
   };
 }
 
+/**
+ * Cümleleri tanım sırasına dizer: önce ölçüler, sonra kümeler ve hesaplar başvurdukları cümlelerden sonra
+ * (ör. "c1'e göre en çok artan 5 takım" kümesi c1 hesabından sonra), en sonda sonuç ve soru.
+ * Aynı seviyede ayrıştırıcının sırası korunur.
+ */
+export function orderItems(items: Decomposition['items']): Decomposition['items'] {
+  const group = (k: ItemKind) => (k === 'measure' ? 0 : k === 'set' || k === 'calc' ? 1 : k === 'result' ? 2 : 3);
+  const ids = new Set(items.map((i) => i.id));
+  const deps = new Map(items.map((i) => [i.id, [...new Set(i.text.match(/\b[mcs]\d+\b/g) ?? [])].filter((x) => x !== i.id && ids.has(x))]));
+  const out: Decomposition['items'] = [];
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const visit = (it: Decomposition['items'][number]) => {
+    if (done.has(it.id) || visiting.has(it.id)) return; // döngü: ayrıştırıcının sırası
+    visiting.add(it.id);
+    for (const dep of deps.get(it.id) ?? []) {
+      const d = byId.get(dep);
+      if (d && group(d.kind) <= group(it.kind)) visit(d);
+    }
+    visiting.delete(it.id);
+    done.add(it.id);
+    out.push(it);
+  };
+  for (const g of [0, 1, 2, 3]) for (const it of items) if (group(it.kind) === g) visit(it);
+  return out;
+}
+
 /** "Şöyle anladım" satırları (chat ve debug için) */
 export function understoodLines(d: Decomposition): string[] {
-  const order: ItemKind[] = ['measure', 'set', 'calc', 'result', 'check'];
   const name: Record<ItemKind, string> = { measure: 'Ölçü', set: 'Küme', calc: 'Hesap', result: 'Sonuç', check: 'Soru' };
-  return [...d.items]
-    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+  return orderItems(d.items)
     .map((it) => (it.kind === 'result' || it.kind === 'check' ? `${name[it.kind]}: ${it.text}` : `${it.id} (${name[it.kind].toLocaleLowerCase('tr-TR')}): ${it.text}`));
 }
 
@@ -19386,6 +19592,8 @@ export type AskEvent =
       error?: string;
       at: number;
     }
+  /** Soru (önceki konuşmayla tamamlandıysa yeni hali): chat ekranında "Şöyle anladım" bloğunun üstünde */
+  | { type: 'question'; text: string; original: string; rewritten: boolean; at: number }
   /** v2: ayrıştırıcının kısa cümleleri ("Şöyle anladım") */
   | { type: 'understood'; lines: string[]; plan?: unknown; natural?: string[]; technical?: string[]; at: number };
 
@@ -19729,6 +19937,7 @@ export class AssistantService {
       trace.rewrite = { history, question, followUp: (rw.json as Json)?.followUp === true };
       timings.rewriterMs = Date.now() - tr;
     }
+    if (question !== message) emit({ type: 'question', text: question, original: message, rewritten: true });
 
     // 1) metadata
     let t = Date.now();
@@ -20365,7 +20574,8 @@ export class IndexBuilderService {
 
   /** İndeks taze değilse arka planda oluşturmayı başlat (beklemez) */
   ensure(ctx: QlikContext, appId: string, reloadTime: string | undefined) {
-    if (!this.cfg.index.enabled || !this.cfg.index.autoBuild || this.running.has(appId)) return;
+    const s = this.store.settings(appId);
+    if (!s.enabled || !s.autoBuild || this.running.has(appId)) return;
     if (this.store.meta(appId, reloadTime)) return;
     this.build(ctx, appId).catch(() => undefined);
   }
@@ -20420,18 +20630,20 @@ export class IndexBuilderService {
       const max = this.cfg.matching.localMaxCardinality;
       const fields = md.fields.filter((f) => f.role === 'dimension' && f.cardinality <= max).map((f) => f.name);
       st.progress = { fields: 0, total: fields.length };
-      const writer = this.store.store.createWriter(tmp);
+      const s = this.store.settings(appId);
+      const store = this.store.storeFor(appId);
+      const writer = store.createWriter(tmp);
       const res = await buildValueIndex(writer, fields, (f) => this.qlik.getFieldValues(ctx, appId, f, max), {
         minStem: this.cfg.matching.minStem,
-        maxPhraseWords: this.cfg.index.maxPhraseWords,
-        runPostings: this.cfg.index.runPostings,
-        concurrency: Math.max(1, this.cfg.index.buildConcurrency),
+        maxPhraseWords: s.maxPhraseWords,
+        runPostings: s.runPostings,
+        concurrency: Math.max(1, s.buildConcurrency),
         tmpPrefix: path.join(tmp, 'run'),
         onProgress: (done, total) => (st.progress = { fields: done, total }),
       });
       const meta: IndexMeta = {
         format: INDEX_FORMAT,
-        engine: this.store.store.engine,
+        engine: store.engine,
         appId,
         reloadTime: info.lastReloadTime ?? 'na',
         builtAt: new Date().toISOString(),
@@ -20449,7 +20661,7 @@ export class IndexBuilderService {
       st.state = 'done';
       const { fields: indexed, ...rest } = meta;
       st.meta = { ...rest, fieldCount: indexed.length };
-      this.log.log(`İndeks oluşturuldu ${appId}: ${fields.length} alan, ${res.totalValues} değer, ${Date.now() - t0} ms (${this.store.store.engine})`);
+      this.log.log(`İndeks oluşturuldu ${appId}: ${fields.length} alan, ${res.totalValues} değer, ${Date.now() - t0} ms (${this.store.storeFor(appId).engine})`);
     } catch (e) {
       st.state = 'failed';
       st.error = (e as Error).message;
@@ -20469,7 +20681,7 @@ export class IndexBuilderService {
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { APP_CONFIG, AppConfig, indexSettings } from '../config/app-config';
 import { FileIndexStore } from '../core/index/file-store';
 import { SqliteIndexStore } from '../core/index/sqlite-store';
 import { INDEX_FORMAT, IndexMeta, IndexReader, IndexStore } from '../core/index/types';
@@ -20490,7 +20702,8 @@ export const safePart = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').repla
 @Injectable()
 export class IndexStoreService {
   private readonly log = new Logger('IndexStore');
-  readonly store: IndexStore;
+  /** motor → depo (uygulama bazında motor seçilebildiği için ikisi de olabilir) */
+  private readonly stores = new Map<string, IndexStore>();
   private readonly readers = new Map<string, IndexReader>();
   private readonly metas = new Map<string, IndexMeta | null>();
   private readonly mds = new Map<string, AppMetadata>();
@@ -20500,16 +20713,30 @@ export class IndexStoreService {
   /** uygulama → süren takas (yeni istekler bekler) */
   private readonly swapping = new Map<string, Promise<void>>();
 
-  constructor(@Inject(APP_CONFIG) readonly cfg: AppConfig) {
-    this.store = cfg.index.engine === 'sqlite' ? new SqliteIndexStore() : new FileIndexStore();
+  constructor(@Inject(APP_CONFIG) readonly cfg: AppConfig) {}
+
+  /** Uygulamanın geçerli indeks ayarları (genel + index.apps.<appId>) */
+  settings(appId: string) {
+    return indexSettings(this.cfg, appId);
   }
 
-  get enabled() {
-    return this.cfg.index.enabled;
+  enabledFor(appId: string) {
+    return this.settings(appId).enabled;
+  }
+
+  /** Uygulamanın deposu (index.engine ya da index.apps.<appId>.engine) */
+  storeFor(appId: string): IndexStore {
+    const engine = this.settings(appId).engine === 'sqlite' ? 'sqlite' : 'file';
+    let s = this.stores.get(engine);
+    if (!s) {
+      s = engine === 'sqlite' ? new SqliteIndexStore() : new FileIndexStore();
+      this.stores.set(engine, s);
+    }
+    return s;
   }
 
   appDir(appId: string) {
-    return path.join(this.cfg.index.dir, safePart(appId));
+    return path.join(this.settings(appId).dir, safePart(appId));
   }
 
   /** Sabit klasör (reload zamanı klasör adında değil, meta.json'da) */
@@ -20528,7 +20755,7 @@ export class IndexStoreService {
    * İndeks yoksa / eskiyse reader undefined.
    */
   async acquire(appId: string, reloadTime: string | undefined): Promise<{ reader?: IndexReader; release: () => void }> {
-    if (!this.enabled) return { release: () => undefined };
+    if (!this.enabledFor(appId)) return { release: () => undefined };
     await this.waitSwap(appId);
     const reader = this.reader(appId, reloadTime);
     if (!reader) return { release: () => undefined };
@@ -20587,7 +20814,7 @@ export class IndexStoreService {
 
   /** Taze indeksin meta bilgisi (yoksa / eskiyse / başka motorla oluşturulduysa undefined) */
   meta(appId: string, reloadTime: string | undefined): IndexMeta | undefined {
-    if (!this.enabled) return undefined;
+    if (!this.enabledFor(appId)) return undefined;
     if (this.swapping.has(appId)) return undefined;
     const m = this.anyMeta(appId);
     return m && m.reloadTime === (reloadTime || 'na') ? m : undefined;
@@ -20597,11 +20824,12 @@ export class IndexStoreService {
   anyMeta(appId: string): IndexMeta | undefined {
     const dir = this.appDir(appId);
     const hit = this.metas.get(dir);
-    if (hit) return hit;
+    if (hit) return hit.engine === this.storeFor(appId).engine ? hit : undefined;
     let m: IndexMeta | undefined;
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')) as IndexMeta;
-      if (raw.format === INDEX_FORMAT && raw.engine === this.store.engine && raw.appId === appId) m = raw;
+      // başka motorla oluşturulmuş indeks (ayar değişti) kullanılmaz: yeniden oluşturulur
+      if (raw.format === INDEX_FORMAT && raw.engine === this.storeFor(appId).engine && raw.appId === appId) m = raw;
     } catch {
       m = undefined;
     }
@@ -20622,7 +20850,7 @@ export class IndexStoreService {
       return r;
     }
     try {
-      r = this.store.openReader(dir, m);
+      r = this.storeFor(appId).openReader(dir, m);
     } catch (e) {
       this.log.warn(`İndeks açılamadı (${dir}): ${(e as Error).message}`);
       this.metas.delete(dir);
@@ -20639,7 +20867,7 @@ export class IndexStoreService {
 
   /** İndeksteki metadata (örnek değerlerle); cacheKey çağıranın kimliğine göre yeniden yazılır */
   metadata(appId: string, reloadTime: string | undefined): AppMetadata | undefined {
-    if (!this.enabled || !this.cfg.index.metadata || !this.meta(appId, reloadTime)) return undefined;
+    if (!this.settings(appId).metadata || !this.meta(appId, reloadTime)) return undefined;
     const dir = this.dirFor(appId, reloadTime);
     let md = this.mds.get(dir);
     if (!md) {
@@ -20907,7 +21135,7 @@ export class MatchService {
    * (Engine'den değer çekme + bellek) cevaplanır.
    */
   private async acquireIndex(ctx: QlikContext, md: AppMetadata): Promise<{ reader?: IndexReader; release: () => void }> {
-    if (!this.cfg.index.enabled) return { release: () => undefined };
+    if (!this.indexStore.enabledFor(md.appId)) return { release: () => undefined };
     const lease = await this.indexStore.acquire(md.appId, md.lastReloadTime);
     if (!lease.reader) this.indexBuilder.ensure(ctx, md.appId, md.lastReloadTime);
     return lease;
@@ -20934,8 +21162,8 @@ export class MatchService {
         minStem: th.minStem,
         shortCodeMaxLen: th.shortCodeMaxLen,
         fuzzyCandidateLimit: th.fuzzyCandidateLimit,
-        maxCandidates: this.cfg.index.maxCandidates,
-        maxPostings: this.cfg.index.maxPostings,
+        maxCandidates: this.indexStore.settings(appId).maxCandidates,
+        maxPostings: this.indexStore.settings(appId).maxPostings,
       }, aliasTargets);
       // adaysız alanlar eşleştiriciye verilmez (binlerce alanda boşuna dolaşmasın); yalnız alanı belirtilmiş alias
       // hedefleri için boş liste eklenir (matchTerm izinli alan kümesi)
@@ -22327,7 +22555,7 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(llm.calls.map((c) => c.step)).toEqual(['decomposer', 'structurer', 'summarizer']);
     expect(llm.calls[1].messages[1].content).toContain('"m1 > m2 olan takımlar"');
     // iki sekmeli "Şöyle anladım": iş dili kimliksiz, teknik üst seviye, ifade yok
-    expect(r.body.explain.natural).toContain("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar");
+    expect(r.body.explain.natural).toContain("Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar");
     expect(r.body.explain.technical[0]).toContain('Akış: v2');
     expect(r.body.explain.technical.join('\n')).toContain('Kritik');
     expect(r.body.explain.technical.join('\n')).not.toContain('{<');
@@ -22394,7 +22622,7 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(events.find((e) => e.type === 'understood')?.lines).toHaveLength(4);
     // akış sırasında da iki görünüm; plan hazır olunca teknik dil plan satırlarını içerir
     const und = events.filter((e) => e.type === 'understood');
-    expect(und[0].natural).toContain("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar");
+    expect(und[0].natural).toContain("Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar");
     expect(und[0].technical[0]).toBe('Akış: v2');
     expect(und.at(-1).technical.join('\n')).toContain('Measure m1:');
     expect(und.at(-1).plan).toBeUndefined();
@@ -23468,7 +23696,7 @@ describe('netleştirmede seçilen alan sonraki turda korunur', () => {
 <<<<<<<<<< BUNDLE END: test/cross-field.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/explain.spec.ts >>>>>>>>>>
-import { ablative, naturalLines, planNaturalLines, technicalLines } from '../src/core/structure/explain';
+import { ablative, attachSuffix, naturalLines, planNaturalLines, technicalLines } from '../src/core/structure/explain';
 
 const label = (f: string) => ({ OlayNo: 'Olay Sayısı', Takim: 'Takım', Oncelik: 'Olay Önceliği', 'Çözüm Süresi (saat)': 'Çözüm Süresi', Tarih: 'Tarih' })[f] ?? f;
 
@@ -23488,10 +23716,35 @@ describe('Şöyle anladım: iş dili / teknik', () => {
     expect(n).toEqual([
       'Ölçü 1: 2026 yılında kritik olay sayısı',
       'Ölçü 2: 2025 yılında yüksek olay sayısı',
-      "Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar",
-      "Gösterilecek: Grup 1'deki takımlar için Ölçü 1 ve Ölçü 2",
-      '↳ Ölçü 1 ile aynı koşullar: Takım: Nolimit',
+      "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar",
+      "Gösterilecek: Grup 1'deki takımlar için 2026 yılında kritik olay sayısı (Ölçü 1) ve 2025 yılında yüksek olay sayısı (Ölçü 2)",
+      '↳ 2026 yılında kritik olay sayısı (Ölçü 1) ile aynı koşullar: Takım: Nolimit',
     ]);
+  });
+
+  it("önceki tanımlar parantezle anılır, ek tanımın son kelimesine taşınır (Serhan'ın sorusu)", () => {
+    const und = [
+      'm1 (ölçü): 2025 temmuz ayında işlem adedi',
+      'm2 (ölçü): 2025 haziran ayında işlem adedi',
+      'c1 (hesap): m1 ile m2 arasındaki fark',
+      "s1 (küme): c1'e göre en çok artan 5 takım",
+      "Sonuç: s1'deki takımlar için m1, m2 ve c1",
+    ];
+    expect(naturalLines(und)).toEqual([
+      'Ölçü 1: 2025 temmuz ayında işlem adedi',
+      'Ölçü 2: 2025 haziran ayında işlem adedi',
+      'Hesap 1: 2025 temmuz ayında işlem adedi (Ölçü 1) ile 2025 haziran ayında işlem adedi (Ölçü 2) arasındaki fark',
+      'Grup 1: Ölçü 1 ile Ölçü 2 arasındaki farka (Hesap 1) göre en çok artan 5 takım',
+      "Gösterilecek: Grup 1'deki takımlar için 2025 temmuz ayında işlem adedi (Ölçü 1), 2025 haziran ayında işlem adedi (Ölçü 2) ve Ölçü 1 ile Ölçü 2 arasındaki fark (Hesap 1)",
+    ]);
+    expect(technicalLines({ understood: und })).toEqual([
+      'm1 (ölçü): 2025 temmuz ayında işlem adedi',
+      'm2 (ölçü): 2025 haziran ayında işlem adedi',
+      'c1 (hesap): 2025 temmuz ayında işlem adedi (m1) ile 2025 haziran ayında işlem adedi (m2) arasındaki fark',
+      's1 (küme): m1 ile m2 arasındaki farka (c1) göre en çok artan 5 takım',
+      "Sonuç: s1'deki takımlar için 2025 temmuz ayında işlem adedi (m1), 2025 haziran ayında işlem adedi (m2) ve m1 ile m2 arasındaki fark (c1)",
+    ]);
+    expect([['sayısı', 'den'], ['adedi', 'in'], ['adet', 'e'], ['fark', 'ı'], ['toplam', 'la'], ['oran', 'daki']].map(([w, x]) => attachSuffix(w, x))).toEqual(['sayısından', 'adedinin', 'adete', 'farkı', 'toplamla', 'orandaki']);
   });
 
   it('v1 planından iş dili', () => {
@@ -24683,6 +24936,31 @@ describe('steps: yürütme', () => {
     expect(r.steps.items.map((x: any) => [x.mode, x.valueCount])).toEqual([['values', 2], ['values', 1]]);
   });
 
+  it("adım hesap (calc) kullanabilir: önceki aya göre en çok artan 5 takım (Serhan'ın sorusu)", async () => {
+    const plan = {
+      measures: [
+        { id: 'm1', field: 'OlayNo', agg: 'countDistinct', time: { type: 'month', year: 2025, month: 7 } },
+        { id: 'm2', field: 'OlayNo', agg: 'countDistinct', time: { type: 'month', year: 2025, month: 6 } },
+      ],
+      calcs: [{ id: 'c1', kind: 'diff', left: 'm1', right: 'm2', label: 'Artış' }],
+      dimensions: ['Takim'],
+      steps: [{ id: 's1', field: 'Takim', measureRef: 'c1', topN: 5, direction: 'desc' }],
+      filterFrom: [{ step: 's1', op: 'in' }],
+      show: ['m1', 'm2', 'c1'],
+    };
+    const { svc, calls } = service({ cube: valuesCube({ Takim: ['Nolimit', 'Turbo'] }) });
+    const r: any = await svc.compileAndRun(ctx, 'app', plan);
+    expect(r.steps.items[0].mode).toBe('values');
+    expect(calls[0].measures[0].expression).toMatch(/^\(Count\(\{1<\[Tarih\]=.*\} DISTINCT \[OlayNo\]\)\) - \(Count\(\{1<\[Tarih\]=.*\} DISTINCT \[OlayNo\]\)\)$/);
+    expect(calls[0].measures[0].sort).toBe('desc');
+    expect(r.measures.map((m: any) => m.label)).toEqual(expect.arrayContaining(['Artış']));
+  });
+
+  it('adımda olmayan ölçü/hesap: tanımlıları listeler', async () => {
+    const { svc } = service();
+    await expect(svc.compileAndRun(ctx, 'app', { measures: [{ id: 'm1', field: 'Ciro', agg: 'sum' }], calcs: [{ id: 'c1', kind: 'diff', left: 'm1', right: 'm1' }], steps: [{ id: 's1', field: 'Takim', measureRef: 'c9', topN: 5 }], filterFrom: [{ step: 's1', op: 'in' }] })).rejects.toThrow(/'c9' adlı ölçü ya da hesap yok\. Tanımlı: m1, c1/);
+  });
+
   it('topN adımı her zaman values modunda; not_in hariç tutar; boş sonuç {"=0"}', async () => {
     const plan = {
       measures: [{ field: 'OlayNo', agg: 'countDistinct' }],
@@ -24886,6 +25164,20 @@ describe('v2 prompt örnekleri: ayrıştırıcı + yapılandırıcı → kodla d
       expect(res.rows.length).toBeGreaterThan(0);
     });
   }
+
+  it('satır sırası: küme başvurduğu hesaptan sonra gelir (ayrıştırıcı önce yazsa da)', () => {
+    const d: Decomposition = {
+      intent: 'query',
+      items: [
+        { id: 'm1', kind: 'measure', text: '2025 temmuz ayında işlem adedi' },
+        { id: 's1', kind: 'set', text: "c1'e göre en çok artan 5 takım" },
+        { id: 'm2', kind: 'measure', text: '2025 haziran ayında işlem adedi' },
+        { id: 'c1', kind: 'calc', text: 'm1 ile m2 arasındaki fark' },
+        { id: 'r', kind: 'result', text: "s1'deki takımlar için m1, m2 ve c1" },
+      ],
+    };
+    expect(understoodLines(d).map((l) => l.split(' ')[0])).toEqual(['m1', 'm2', 'c1', 's1', 'Sonuç:']);
+  });
 
   it('ayrıştırıcı query örneklerinin hepsinde sonuç cümlesi var ve sorudaki yıllar/sayılar cümlelerde', () => {
     for (const { question, d } of DECOMP.filter((x) => x.d.intent === 'query')) {
@@ -25391,6 +25683,25 @@ describe.each(engines)('disk indeksi (%s)', (engine) => {
     const core = (x: typeof a) => x.results.map((r) => ({ term: r.term, status: r.status, m: r.matches.map((m) => `${m.field}=${m.value}:${m.score}`), f: r.suggestedFilter }));
     expect(core(e)).toEqual(core(a));
   }, 120000);
+
+  it('uygulama bazında ayar: genel kapalı + index.apps.big açık; motor değişirse indeks taze sayılmaz', async () => {
+    const per = await makeApp((c) => {
+      c.index = { ...c.index, enabled: false, autoBuild: false, apps: { big: { enabled: true, engine, dir: path.join(DIR, engine) } } };
+    });
+    const other = await makeApp((c) => {
+      c.index = { ...c.index, enabled: true, engine, dir: path.join(DIR, engine), autoBuild: false, apps: { big: { engine: engine === 'file' ? 'sqlite' : 'file' } } };
+    });
+    try {
+      const a = await request(per.getHttpServer()).get('/index/status?appId=big').expect(200);
+      expect(a.body).toMatchObject({ enabled: true, engine, fresh: true });
+      expect(a.body.appOverrides).toEqual(expect.arrayContaining(['enabled', 'engine', 'dir']));
+      const b = await request(other.getHttpServer()).get('/index/status?appId=big').expect(200);
+      expect(b.body).toMatchObject({ enabled: true, engine: engine === 'file' ? 'sqlite' : 'file', fresh: false });
+    } finally {
+      await per.close();
+      await other.close();
+    }
+  });
 
   it('çok kelimeli değer arama ve metadata indeksten', async () => {
     const ctx = { identityKey: 'test' } as never;
