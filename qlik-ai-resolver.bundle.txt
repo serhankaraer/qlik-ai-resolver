@@ -8636,6 +8636,9 @@ CMD ["node", "dist/main.js"]
     const out = [];
     const add = (id, score, why) => out.push({ id, label: LABELS[id], score, why });
     if (!p.n || !p.meas.length) return out;
+    // 3 ve daha çok boyut grafikte (eksen + seri) taşınamaz: boyut düşürülüp (toplanarak) gösterilmez, grafik önerilmez;
+    // sonuç çapraz tabloda incelenir
+    if (p.dims.length > 2) return out;
     const v = p.values;
     const v0 = v[0] || p.meas[0];
     const nonNeg = !p.meas.some((m) => m.hasNeg && m.role !== 'diff' && m.role !== 'pct');
@@ -11270,6 +11273,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Boyut zaman mı (sıralı) yoksa nominal mi (ayrık), kaç farklı değeri var, etiketleri uzun mu?
   - Ölçü toplanabilir mi (Sum/Count; Avg/Min/Max ve yüzdeler toplanamaz)? Negatif değer var mı? Yüzde mi?
   - Sonuç bütünü gösteriyor mu, yoksa ilk N ya da kesilmiş satırlar mı?
+
+  3 ya da daha çok boyutlu sonuçta grafik önerilmez ("Grafik" düğmesi çıkmaz): grafik en çok iki boyut taşır (eksen ve seri), boyut düşürülüp toplanarak gösterilmez; böyle sonuçlar çapraz tabloda incelenir.
 
   Uygun türler bu profile göre puanlanır. İlki varsayılandır, diğerleri düğme olarak sunulur; düğmenin üzerinde gerekçe görünür. Bazı kurallar:
   - Halka yalnızca bütünün parçalarında kullanılır: toplanabilir ölçü, en çok 8 dilim, negatif değer yok; topN ve dönem kıyasında kullanılmaz.
@@ -23976,6 +23981,13 @@ describe('grafik: varsayılanlar, seri adları, etiket yerleşimi, eksen etiketl
   it('yazarak düzenleme: etiket konumu/açısı, eksen adı yazısı, yeniden adlandırma', () => {
     expect(C.sanitizePatch({ labelPos: 'insideEnd', labelRotate: '45', labelSize: 13, axisNameWeight: 'normal', axisNames: 'off', rename: [{ from: 'B', to: 'Bee' }, { from: '', to: 'x' }] }, []))
       .toEqual({ labelPos: 'insideEnd', labelRotate: 45, labelSize: 13, axisNameWeight: 'normal', axisNames: false, seriesNames: { B: 'Bee' } });
+  });
+});
+
+describe('grafik: 3+ boyut', () => {
+  it('3 boyutlu sonuçta grafik önerilmez (boyut düşürülmez)', () => {
+    const rows = teams.slice(0, 3).flatMap((t) => ['Kritik', 'Yüksek'].flatMap((o) => ['Mobil', 'Web'].map((k) => ({ Takım: t, Öncelik: o, Kanal: k, Ciro: 1 }))));
+    expect(ids(res(['Takım', 'Öncelik', 'Kanal'], [SUM('Ciro')], rows))).toEqual([]);
   });
 });
 

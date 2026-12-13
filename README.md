@@ -570,6 +570,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Ölçü toplanabilir mi (Sum/Count; Avg/Min/Max ve yüzdeler toplanamaz)? Negatif değer var mı? Yüzde mi?
   - Sonuç bütünü gösteriyor mu, yoksa ilk N ya da kesilmiş satırlar mı?
 
+  3 ya da daha çok boyutlu sonuçta grafik önerilmez ("Grafik" düğmesi çıkmaz): grafik en çok iki boyut taşır (eksen ve seri), boyut düşürülüp toplanarak gösterilmez; böyle sonuçlar çapraz tabloda incelenir.
+
   Uygun türler bu profile göre puanlanır. İlki varsayılandır, diğerleri düğme olarak sunulur; düğmenin üzerinde gerekçe görünür. Bazı kurallar:
   - Halka yalnızca bütünün parçalarında kullanılır: toplanabilir ölçü, en çok 8 dilim, negatif değer yok; topN ve dönem kıyasında kullanılmaz.
   - Yığma yalnızca toplanabilir ölçüde kullanılır.
