@@ -470,6 +470,8 @@ GİRDİ
   "legend": "",        // lejant: "on" | "off" | ""
   "horizontal": "",    // çubuk yönü: "on" (yatay) | "off" (dikey) | ""
   "sort": "",          // "desc" (büyükten küçüğe) | "asc" | "none" (sorgu sırası) | ""
+  "catSort": "",       // kategori ekseni (1. boyut) sırası: "asc" (ada göre A→Z / eskiden yeniye) | "desc" (Z→A / yeniden eskiye) | "vdesc" (değere göre büyükten küçüğe) | "vasc" | "none" (sorgu sırası) | "auto" | ""
+  "seriesSort": "",    // seri / ikinci boyut (lejant, ısı haritası y ekseni) sırası: "asc" | "desc" | "vdesc" (toplama göre) | "vasc" | "none" | "auto" | ""
   "xName": "",         // x ekseni adı
   "yName": "",         // y ekseni adı
   "colors": [],        // renkler, yalnızca #RRGGBB biçiminde (ör. "kırmızı" → "#e15759")
@@ -502,20 +504,20 @@ KURALLAR
 
 ÖRNEKLER
 İSTEK: çubukların üstünde değerler görünsün, başlık "Takım performansı" olsun
-{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+{"type":"","title":"Takım performansı","subtitle":"","clearTitle":false,"labels":"on","legend":"","horizontal":"","sort":"","catSort":"","seriesSort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: pasta grafik yap ve lejantı kaldır
 (kullanılabilir türler: hbar, bar, pie)
-{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+{"type":"pie","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"off","horizontal":"","sort":"","catSort":"","seriesSort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: "Olay sayısı" serisinin adı "Olaylar" olsun, eksen adları normal yazılsın, etiketler çubuğun içinde olsun
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"inside","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"normal","rename":[{"from":"Olay sayısı","to":"Olaylar"}],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","catSort":"","seriesSort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"inside","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"normal","rename":[{"from":"Olay sayısı","to":"Olaylar"}],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":""}
 
 İSTEK: sayıları bin/milyon olarak kısalt, lejantı alta al, ilk 5 takımı göster
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"bottom","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"on","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":5,"note":""}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","catSort":"","seriesSort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"bottom","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"on","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":5,"note":""}
 
 İSTEK: sadece 2025 verisini göster
-{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
+{"type":"","title":"","subtitle":"","clearTitle":false,"labels":"","legend":"","horizontal":"","sort":"","catSort":"","seriesSort":"","xName":"","yName":"","colors":[],"palette":"","legendPos":"","labelPos":"","labelRotate":"","labelSize":0,"axisNames":"","axisNameWeight":"","rename":[],"decimals":"","abbreviate":"","prefix":"","suffix":"","smooth":"","logScale":"","gridLines":"","maxItems":0,"note":"Bu bir veri isteği; soruyu chat'te yeniden sorun."}
 
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-duzenleyici.txt >>>>>>>>>>
 
@@ -8699,7 +8701,7 @@ CMD ["node", "dist/main.js"]
     const dense = !!(p && p.n > 40);
     return {
       type: '', title: '', showTitle: true, subtitle: '', titleAlign: 'center',
-      labels: !dense, labelPos: 'auto', labelRotate: 0, labelSize: 11, horizontal: null, sort: 'none', maxItems: 0,
+      labels: !dense, labelPos: 'auto', labelRotate: 0, labelSize: 11, horizontal: null, sort: 'none', catSort: 'auto', seriesSort: 'auto', maxItems: 0,
       legend: true, legendPos: 'top', axisNames: true, axisNameWeight: 'bold', xName: '', yName: '', rotate: 'auto',
       gridLines: true, zeroBase: true, logScale: false, seriesNames: {},
       smooth: false, area: false, showSymbols: true, barWidth: 36,
@@ -8708,12 +8710,79 @@ CMD ["node", "dist/main.js"]
     };
   }
 
+  // ---- sıralama: kategori ekseni (1. boyut) ve seri / ikinci kategori ekseni (2. boyut) ayrı ayrı ----
+  const MONTHS = ['oca', 'şub', 'mar', 'nis', 'may', 'haz', 'tem', 'ağu', 'eyl', 'eki', 'kas', 'ara'];
+  const MONTHS_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /** Zaman değerinin sayısal anahtarı (2026, 2026-07, 07.2026, 15.07.2026, Tem 2026, Temmuz, 2026-Q3, 3. Çeyrek 2026); bilinmiyorsa null */
+  function timeKey(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const s = String(v ?? '').trim().toLocaleLowerCase('tr-TR');
+    if (!s) return null;
+    let m;
+    const year0 = (s.match(/(?:19|20)\d{2}/) || [])[0];
+    const q0 = s.match(/q\s*([1-4])|([1-4])\s*\.?\s*çeyrek/);
+    if (q0) return (year0 ? +year0 * 10000 : 0) + (+(q0[1] || q0[2])) * 300;
+    if ((m = s.match(/^(\d{4})(?:[-./](\d{1,2}))?(?:[-./](\d{1,2}))?/))) return +m[1] * 10000 + (+(m[2] || 0)) * 100 + +(m[3] || 0);
+    if ((m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/))) return +m[3] * 10000 + +m[2] * 100 + +m[1];
+    if ((m = s.match(/^(\d{1,2})[./-](\d{4})$/))) return +m[2] * 10000 + +m[1] * 100;
+    const year = year0;
+    const word = (s.match(/\p{L}+/u) || [])[0] || '';
+    let mi = MONTHS.findIndex((x) => word.startsWith(x));
+    if (mi < 0) mi = MONTHS_EN.findIndex((x) => word.startsWith(x));
+    if (mi >= 0) return (year ? +year * 10000 : 0) + (mi + 1) * 100;
+    if (year && /^\d+$/.test(s)) return +s;
+    return null;
+  }
+  /** Ada göre karşılaştırma: zaman boyutunda zaman sırası, değilse Türkçe alfabe (sayılar sayı gibi) */
+  function nameCompare(time) {
+    return (a, b) => {
+      if (time) {
+        const ka = timeKey(a);
+        const kb = timeKey(b);
+        if (ka !== null && kb !== null && ka !== kb) return ka - kb;
+      }
+      return String(a).localeCompare(String(b), 'tr', { numeric: true });
+    };
+  }
+  /** Kategori ekseni sırası: auto = kullanıcı değere göre sıralamadıysa zaman boyutu eskiden yeniye, diğerleri sorgu sırası */
+  function catMode(p, st) {
+    const cs = st.catSort || 'auto';
+    if (cs !== 'auto') return cs;
+    if (st.sort === 'asc' || st.sort === 'desc') return st.sort === 'asc' ? 'vasc' : 'vdesc';
+    return p.dims[0] && p.dims[0].time ? 'asc' : 'none';
+  }
+  /** Seri / ikinci boyut sırası: auto = zaman boyutuysa eskiden yeniye, değilse sorgu sırası */
+  function seriesMode(p, st) {
+    const ss = st.seriesSort || 'auto';
+    if (ss !== 'auto') return ss;
+    return p.dims[1] && p.dims[1].time ? 'asc' : 'none';
+  }
   function sortedRows(p, st) {
     const rows = [...p.rows];
     const m = (p.values[0] || p.meas[0]).label;
-    if (st.sort === 'desc') rows.sort((a, b) => (num(b[m]) ?? -Infinity) - (num(a[m]) ?? -Infinity));
-    if (st.sort === 'asc') rows.sort((a, b) => (num(a[m]) ?? Infinity) - (num(b[m]) ?? Infinity));
+    const d0 = p.dims[0];
+    const mode = catMode(p, st);
+    if (mode === 'vdesc') rows.sort((a, b) => (num(b[m]) ?? -Infinity) - (num(a[m]) ?? -Infinity));
+    else if (mode === 'vasc') rows.sort((a, b) => (num(a[m]) ?? Infinity) - (num(b[m]) ?? Infinity));
+    else if (d0 && (mode === 'asc' || mode === 'desc')) {
+      const c = nameCompare(d0.time);
+      rows.sort((a, b) => (mode === 'asc' ? 1 : -1) * c(str(a[d0.name]), str(b[d0.name])));
+    }
     return st.maxItems > 0 ? rows.slice(0, st.maxItems) : rows;
+  }
+  /** İkinci boyutun (seriler / ısı haritası y ekseni) değer listesi, seçilen sırada */
+  function sortedSeries(p, st, rows, list, m) {
+    const mode = seriesMode(p, st);
+    const d1 = p.dims[1];
+    if (mode === 'asc' || mode === 'desc') {
+      const c = nameCompare(d1 && d1.time);
+      return [...list].sort((a, b) => (mode === 'asc' ? 1 : -1) * c(a, b));
+    }
+    if (mode === 'vasc' || mode === 'vdesc') {
+      const tot = (b) => rows.filter((x) => str(x[d1.name]) === b).reduce((s, x) => s + (num(x[m]) || 0), 0);
+      return [...list].sort((a, b) => (mode === 'vasc' ? 1 : -1) * (tot(a) - tot(b)));
+    }
+    return list;
   }
 
   function fmtFor(m) {
@@ -8867,7 +8936,7 @@ CMD ["node", "dist/main.js"]
     if (d0 && d1) {
       const m = v[0];
       const xs = [...new Set(rows.map((x) => str(x[d0.name])))];
-      const ss = [...new Set(rows.map((x) => str(x[d1.name])))];
+      const ss = sortedSeries(p, st, rows, [...new Set(rows.map((x) => str(x[d1.name])))], v[0].label);
       const cell = (a, b) => num(rows.find((x) => str(x[d0.name]) === a && str(x[d1.name]) === b)?.[m.label]);
       if (type === 'heatmap') {
         const data = [];
@@ -9125,6 +9194,11 @@ CMD ["node", "dist/main.js"]
       if (v === 'off' || v === 'false') out[k] = false;
     }
     if (['none', 'asc', 'desc'].includes(p.sort)) out.sort = p.sort;
+    if (['auto', 'none', 'asc', 'desc', 'vasc', 'vdesc'].includes(p.catSort)) out.catSort = p.catSort;
+    if (['auto', 'none', 'asc', 'desc', 'vasc', 'vdesc'].includes(p.seriesSort)) out.seriesSort = p.seriesSort;
+    // değere göre sıralama isteği kategori sırasını da belirler
+    if ((p.sort === 'asc' || p.sort === 'desc') && !out.catSort) out.catSort = p.sort === 'asc' ? 'vasc' : 'vdesc';
+    if (p.sort === 'none' && !out.catSort) out.catSort = 'none';
     for (const k of ['abbreviate', 'smooth', 'logScale', 'gridLines', 'area']) {
       const v = String(p[k] ?? '').toLowerCase();
       if (v === 'on' || v === 'true') out[k] = true;
@@ -9188,7 +9262,7 @@ CMD ["node", "dist/main.js"]
 
   const LABEL_POS = ['auto', 'outside', 'inside', 'insideEnd', 'insideBase', 'below'];
 
-  return { profile, candidates, buildOption, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
+  return { profile, candidates, buildOption, timeKey, sortedRows, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
 });
 
 <<<<<<<<<< BUNDLE END: public/charts.js >>>>>>>>>>
@@ -9302,8 +9376,6 @@ CMD ["node", "dist/main.js"]
   .ct-frame .ec { width: 100%; height: 100%; }
   .ct-pb .row.sr input[type=text] { width: 170px; }
   .ct-pb .row.sr input[type=color] { width: 28px; padding: 0; }
-  .resolved { font-size: 12.5px; color: var(--text); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; margin-bottom: 6px; }
-  .resolved b { font-weight: 600; margin-right: 4px; }
   .understood { font-size: 12px; color: var(--muted); background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; }
   .understood b { color: var(--text); font-weight: 600; }
   .understood ul { margin: 4px 0 0; padding-left: 18px; }
@@ -9673,7 +9745,7 @@ CMD ["node", "dist/main.js"]
     }
     if (!appId) { showError('Önce bir uygulama seçin.'); return; }
     addMsg('user', esc(question));
-    const bot = addMsg('bot', `<div class="resolved">${questionHtml(question)}</div>` + '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
+    const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
     // konuşma kimliği istemcide üretilir: ilk soru durdurulsa da düzeltme aynı konuşmaya bağlanır
     if (!state.conversationId) state.conversationId = (crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const run = newRun(question);
@@ -9723,10 +9795,8 @@ CMD ["node", "dist/main.js"]
           } else if (ev.type === 'call') {
             addEvent(run, ev);
           } else if (ev.type === 'question') {
-            // soru önceki konuşmayla tamamlandıysa (rewriter) üstteki "Soruyu şöyle anladım" güncellenir
+            // tamamlanan soru yalnız debug panelinde (SORU satırı)
             addEvent(run, ev);
-            const q = bot.querySelector('.resolved');
-            if (q && ev.text) q.innerHTML = questionHtml(ev.text);
           } else if (ev.type === 'understood') {
             addEvent(run, ev);
             const box = bot.querySelector('.understood') || bot.querySelector('.loading').insertAdjacentElement('beforebegin', document.createElement('div'));
@@ -9798,11 +9868,6 @@ CMD ["node", "dist/main.js"]
     box.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
     box.querySelectorAll('[data-pane]').forEach((x) => (x.hidden = x.dataset.pane !== tab));
   });
-
-  /** "Şöyle anladım" bloğunun üstündeki soru satırı (en erken anda gösterilir, soru tamamlanınca güncellenir) */
-  function questionHtml(q) {
-    return `<b>Soruyu şöyle anladım:</b>${esc(q)}`;
-  }
 
   function understoodHtml(lines) {
     // "↳ …" satırları miras alınan koşullar: soru değil, bilgi olarak sade gösterilir
@@ -9949,7 +10014,9 @@ CMD ["node", "dist/main.js"]
       { k: 'title', l: 'Başlık', t: 'text', ph: (c) => QaCharts.titleCase(c.llmTitle || c.autoTitle || '') }, { k: 'subtitle', l: 'Alt başlık', t: 'text' },
       { k: 'titleAlign', l: 'Hizalama', t: 'select', o: [['left', 'Sol'], ['center', 'Orta'], ['right', 'Sağ']] } ] },
     { g: 'Veri', items: [
-      { k: 'sort', l: 'Sıralama', t: 'select', o: [['none', 'Sorgu sırası'], ['desc', 'Büyükten küçüğe'], ['asc', 'Küçükten büyüğe']] },
+      // eksen sıraları ayrı ayrı: kategori ekseni (1. boyut) ve seri / ikinci eksen (2. boyut)
+      { k: 'catSort', l: 'Kategori ekseni sırası', t: 'select', o: [['auto', 'Otomatik (zaman: eskiden yeniye)'], ['none', 'Sorgu sırası'], ['asc', 'Ada göre artan (A→Z, eskiden yeniye)'], ['desc', 'Ada göre azalan (Z→A, yeniden eskiye)'], ['vdesc', 'Değere göre büyükten küçüğe'], ['vasc', 'Değere göre küçükten büyüğe']] },
+      { k: 'seriesSort', l: 'Seri / 2. eksen sırası', t: 'select', o: [['auto', 'Otomatik (zaman: eskiden yeniye)'], ['none', 'Sorgu sırası'], ['asc', 'Ada göre artan (A→Z, eskiden yeniye)'], ['desc', 'Ada göre azalan (Z→A, yeniden eskiye)'], ['vdesc', 'Toplama göre büyükten küçüğe'], ['vasc', 'Toplama göre küçükten büyüğe']], when: (c) => c.p.dims.length > 1 },
       { k: 'maxItems', l: 'En fazla kalem', t: 'number', min: 0, max: 100, hint: '0 = tümü' },
       { k: 'horizontal', l: 'Çubuk yönü', t: 'select', o: [['', 'Otomatik'], ['false', 'Dikey'], ['true', 'Yatay']] } ] },
     { g: 'Etiketler ve lejant', items: [
@@ -9994,6 +10061,7 @@ CMD ["node", "dist/main.js"]
     return (a && a.name) || '';
   }
   function fieldHtml(it, st, c) {
+    if (it.when && !it.when(c)) return '';
     if (it.k === '_names') {
       const list = QaCharts.seriesOf(c.option).slice(0, 20);
       if (!list.length || c.st.type === 'heatmap') return '';
@@ -10086,6 +10154,7 @@ CMD ["node", "dist/main.js"]
       if (k === 'labelRotate') v = Number(v);
       if (k === 'title' && v.trim()) c.st.showTitle = true;
       if (k === 'singleColor') c.st.palette = 'tek';
+      if (k === 'catSort') c.st.sort = 'none'; // eski "değere göre sıralama" ayarı kategori sırasını ezmesin
       c.st[k] = v;
       if (el.nextElementSibling && el.nextElementSibling.tagName === 'OUTPUT') el.nextElementSibling.textContent = v;
       updateChart(box);
@@ -10243,7 +10312,6 @@ CMD ["node", "dist/main.js"]
     bot._appId = $('app').value;
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
-    html += `<div class="resolved">${questionHtml(d.resolvedQuestion || question)}</div>`;
     if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
     else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     if (d.status === 'answered') {
@@ -10822,7 +10890,7 @@ POST /ask
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır. Önceden tanımlanmış bir ölçü ya da hesap sonraki cümlede anılınca tanımı yazılır, adı parantez içinde: "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar". Ek, tanımın son kelimesine ünlü uyumuyla taşınır. Gruplar ("Grup 1'deki takımlar") açılmaz. v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
 - **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…; önceki tanımlar "tanım (m1)" biçiminde), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
 - **Sıra:** Satırlar tanım sırasındadır: ölçüler, sonra kümeler ve hesaplar başvurdukları satırdan sonra (ör. "c1'e göre en çok artan 5 takım" kümesi c1 hesabından sonra), en sonda sonuç.
-- **Soru satırı:** "Şöyle anladım" kutusunun üstünde "Soruyu şöyle anladım: …" satırı soru gönderildiği anda görünür. Soru önceki konuşmayla tamamlanırsa (soru tamamlayıcı) `/ask/stream` içindeki `question` olayıyla güncellenir; debug panelinde SORU satırı olarak da görünür.
+- **Tamamlanan soru:** Soru önceki konuşmayla tamamlanırsa (soru tamamlayıcı) `/ask/stream` içindeki `question` olayıyla bildirilir ve debug panelinde SORU satırı olarak görünür (sohbette ayrı satır gösterilmez).
 
 Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `understood` olayı `natural` ve `technical` alanlarını taşır. v2'de önce ayrıştırma görünür, plan hazır olunca teknik dil plan satırlarıyla güncellenir. v1'de kutu, plan çıktıktan sonra ve sorgudan önce gelir. Plandaki boş bloklar (`""`, `0`, `[]`) kutuda gösterilmez.
 
@@ -10834,7 +10902,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
-- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Soruyu şöyle anladım: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
+- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
@@ -10865,7 +10933,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
   - Başlık: göster/gizle, başlık (boşsa soru), alt başlık, hizalama
-  - Veri: sıralama, en fazla kalem, çubuk yönü
+  - Veri: kategori ekseni sırası, seri / 2. eksen sırası (iki boyutta), en fazla kalem, çubuk yönü. Sıralar ayrı ayrı seçilir: otomatik, sorgu sırası, ada göre artan/azalan (zaman boyutunda eskiden yeniye / yeniden eskiye), değere (seride toplama) göre büyükten küçüğe / küçükten büyüğe. Otomatikte zaman ekseni (ve zaman serileri) her zaman eskiden yeniye, diğerleri sorgu sırasındadır. Zaman değerleri "Tem 2026", "2026-07", "07.2026", "15.07.2026", "2026-Q3", "3. Çeyrek 2026" gibi biçimlerden anlaşılır.
   - Etiketler ve lejant: veri etiketleri, etiket konumu (dışında, içinde uçta, içinde ortada, içinde tabanda, altında/solunda), etiket açısı, etiket yazı boyu, lejant ve konumu
   - Eksenler: eksen adlarını göster, X (kategori) ve Y (değer) ekseni adı, eksen adı yazısı (kalın/normal), etiket açısı, ızgara, 0'dan başlama, logaritmik
   - Seri adları: her seri için yeni ad (boşsa tablodaki ad ya da kısa ad)
@@ -23465,7 +23533,7 @@ describe('grafik: veri profili ve uygun türler', () => {
 describe('grafik: yazarak düzenleme yaması (izinli alanlar)', () => {
   it('yalnızca izinli alanlar ve türler; renk #RRGGBB; HTML atılır', () => {
     const p = C.sanitizePatch({ type: 'pie', title: 'Takım <b>performansı</b>', labels: 'on', legend: 'off', horizontal: '', sort: 'desc', colors: ['#e15759', 'red', 'javascript:x'], formatter: 'function(){}' }, ['bar', 'pie']);
-    expect(p).toEqual({ type: 'pie', title: 'Takım bperformansı/b', showTitle: true, labels: true, legend: false, sort: 'desc', colors: ['#e15759'] });
+    expect(p).toEqual({ type: 'pie', title: 'Takım bperformansı/b', showTitle: true, labels: true, legend: false, sort: 'desc', catSort: 'vdesc', colors: ['#e15759'] });
     expect(C.sanitizePatch({ type: 'radar' }, ['bar'])).toEqual({});
   });
 });
@@ -23546,6 +23614,34 @@ describe('grafik: varsayılanlar, seri adları, etiket yerleşimi, eksen etiketl
   it('yazarak düzenleme: etiket konumu/açısı, eksen adı yazısı, yeniden adlandırma', () => {
     expect(C.sanitizePatch({ labelPos: 'insideEnd', labelRotate: '45', labelSize: 13, axisNameWeight: 'normal', axisNames: 'off', rename: [{ from: 'B', to: 'Bee' }, { from: '', to: 'x' }] }, []))
       .toEqual({ labelPos: 'insideEnd', labelRotate: 45, labelSize: 13, axisNameWeight: 'normal', axisNames: false, seriesNames: { B: 'Bee' } });
+  });
+});
+
+describe('grafik: eksen sıralaması', () => {
+  const cats = (o: any) => ([] as any[]).concat(o.xAxis || [])[0]?.data;
+  it('zaman anahtarı: ay adı, yıl-ay, gün.ay.yıl, çeyrek', () => {
+    expect(['Tem 2026', 'Haz 2026', 'Oca 2027'].map(C.timeKey)).toEqual([20260700, 20260600, 20270100]);
+    expect(['2026-07', '15.07.2026', '07.2026', '2026-Q3', '3. Çeyrek 2026', 2026].map(C.timeKey)).toEqual([20260700, 20260715, 20260700, 20260900, 20260900, 2026]);
+    expect(C.timeKey('Nolimit')).toBeNull();
+  });
+  it('zaman ekseni varsayılan olarak eskiden yeniye (sorgu değere göre sıralı gelse de)', () => {
+    const rows = [['Mar 2026', 30], ['Oca 2026', 10], ['Şub 2026', 20]].map(([a, v]) => ({ 'Tarih (Ay)': a, Ciro: v }));
+    const p = C.profile(res(['Tarih (Ay)'], [SUM('Ciro')], rows));
+    expect(cats(C.buildOption(p, 'line', C.defaultState(p)))).toEqual(['Oca 2026', 'Şub 2026', 'Mar 2026']);
+    expect(cats(C.buildOption(p, 'line', { ...C.defaultState(p), catSort: 'desc' }))).toEqual(['Mar 2026', 'Şub 2026', 'Oca 2026']);
+    expect(cats(C.buildOption(p, 'bar', { ...C.defaultState(p), catSort: 'vdesc' }))).toEqual(['Mar 2026', 'Şub 2026', 'Oca 2026']);
+    expect(cats(C.buildOption(p, 'line', { ...C.defaultState(p), catSort: 'none' }))).toEqual(['Mar 2026', 'Oca 2026', 'Şub 2026']);
+  });
+  it('nominal eksen varsayılan sorgu sırası; ada göre sıralanabilir; seriler ayrı sıralanır', () => {
+    const rows = ['Turbo', 'Atlas', 'Nolimit'].map((t, i) => ({ Takım: t, Ciro: 10 + i }));
+    const p = C.profile(res(['Takım'], [SUM('Ciro')], rows));
+    expect(cats(C.buildOption(p, 'bar', { ...C.defaultState(p), horizontal: false }))).toEqual(['Turbo', 'Atlas', 'Nolimit']);
+    expect(cats(C.buildOption(p, 'bar', { ...C.defaultState(p), horizontal: false, catSort: 'asc' }))).toEqual(['Atlas', 'Nolimit', 'Turbo']);
+    const r2 = ['Tem 2026', 'Haz 2026'].flatMap((m, i) => ['Turbo', 'Atlas'].map((t, j) => ({ Takım: t, 'Tarih (Ay)': m, Ciro: 1 + i + j * 5 })));
+    const p2 = C.profile(res(['Takım', 'Tarih (Ay)'], [SUM('Ciro')], r2));
+    const names = (o: any) => o.series.map((s: any) => s.name);
+    expect(names(C.buildOption(p2, 'grouped', C.defaultState(p2)))).toEqual(['Haz 2026', 'Tem 2026']);
+    expect(names(C.buildOption(p2, 'grouped', { ...C.defaultState(p2), seriesSort: 'desc' }))).toEqual(['Tem 2026', 'Haz 2026']);
   });
 });
 
