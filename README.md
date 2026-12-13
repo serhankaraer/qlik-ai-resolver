@@ -28,6 +28,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
+- [Disk indeksi (match_values ve metadata)](#disk-indeksi-match_values-ve-metadata)
 - [Mimari](#mimari)
 - [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
@@ -181,6 +182,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
+| POST | `/index/rebuild` | `{ appId, wait? }`: disk indeksini (değerler + metadata) yeniden oluşturur; `wait=true` bitene kadar bekler |
+| GET | `/index/status?appId=` | İndeksin tazeliği, alan/değer sayısı, boyutu, süren ya da son oluşturma |
 
 ### get_metadata yanıtı (kısaltılmış)
 
@@ -1057,6 +1060,52 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 **Altın test seti:** `test/golden-match.spec.ts` dosyası gerçek yazım hatalarını ve beklenen eşleşmeleri içerir (örn. `nolimt`, `nolmiit`, `nolimti`, `no limit`, `noolimit`, `nolimoty` → `Nolimit`). Kötü çalışan her yeni örneği buraya eklemeniz önerilir; algoritma ve eşik değişiklikleri bu setle ölçülür.
 
 Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem Okul adında geçiyorsa) sonuç `ambiguous` olur ve `note` alanında hangi alanlarda bulunduğu yazar.
+
+---
+
+## Disk indeksi (match_values ve metadata)
+
+Çok büyük uygulamalarda (1500-2000 alan, 5-10 GB) `match_values` tüm değerleri Engine'den okuyup bellekte indekslediği için 30-40 saniye sürüyordu, metadata da örnek değerlerle 10 saniye civarındaydı. Disk indeksi bu işi bir kez yapıp servis klasörüne yazar, sorgular dosyadan yalnız gereken parçaları okur.
+
+**Ne indekslenir:** `localMaxCardinality` altındaki boyut alanlarının tüm değerleri, değer başına anahtarlar (birebir, boşluksuz, kök, çok kelimelilerde ilk kelime), trigram ters dizini ve metadata (örnek değerlerle). Yüksek kardinaliteli alanlar eskisi gibi Engine aramasıyla bulunur.
+
+**Klasör yapısı:** `index.dir` (varsayılan `./data/index`) altında uygulama başına sabit adlı bir klasör: `<appId>/meta.json`, `metadata.json` ve veri dosyaları. Dosya adları reload zamanına göre değişmez.
+
+**Tazelik:** `meta.json` içindeki `reloadTime` uygulamanın `lastReloadTime` değeriyle aynı değilse indeks kullanılmaz, istek eski yoldan (Engine + bellek) yanıtlanır. `autoBuild` açıksa ilk ihtiyaçta indeks arka planda yeniden oluşturulur, istek beklemez. Kendi reload sonrası işinizden `POST /index/rebuild` da çağırabilirsiniz.
+
+**Güncelleme sırasında istekler:** Yeni indeks `<appId>.yeni` klasörüne yazılır (aynı anda tek oluşturma; `<appId>.kilit` kilidi). Bitince takas yapılır: takas anında gelen istekler birkaç milisaniye bekler, süren okumalar bitirilir (en çok 15 sn), sonra klasör değiştirilir. Hiçbir istek yarım yazılmış dosya görmez. Takas tek Node süreci içindir.
+
+**Depo seçimi (`index.engine`):**
+
+| engine | Gereken | Açıklama |
+|---|---|---|
+| `file` (varsayılan) | Node 20+ | Düz JS. Küçük dizinler (blok indeksi, trigram sözlüğü, değer konumları) belleğe alınır, değerler ve postingler konumlu okuma ile dosyadan okunur. |
+| `sqlite` | Node 22.13+ (`node:sqlite`) | Aynı yapı tek SQLite dosyasında. Harici kurulum yok. İleride birden çok süreç desteği (WAL ile yerinde güncelleme) için uygun zemin. |
+
+İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"engine": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_ENGINE=sqlite`).
+
+**Ölçüm** (sahte uygulama: 2000 alan, 2,45 milyon değer; `node -r ts-node/register/transpile-only tools/index-bench/bench.ts 2000 1000`):
+
+| | Oluşturma | Boyut | Terim başına (ortanca / p90) | 5 terimlik soru |
+|---|---|---|---|---|
+| İndekssiz | | | ilk terim 38 s (tüm değerler yükleniyor) | 196 s (değerler bellekteyken bile) |
+| file | 40 s | 128 MB | 91 / 143 ms | 0,46 s |
+| sqlite | 47 s | 151 MB | 108 / 149 ms | 0,61 s |
+
+**Doğruluk:** İndeksli eşleştirme bellekteki eşleştiriciyle aynı puanlamayı kullanır (`test/value-index.spec.ts` iki depo için sonuçları karşılaştırır). Tek fark: terimle hiç trigram paylaşmayan ya da aday sınırını (`maxCandidates`) aşan düşük örtüşmeli değerler skorlanmaz. Bu yalnız düşük puanlı öneri kuyruğunu etkiler; eşleşme, durum ve önerilen filtre aynı kalır.
+
+| Ayar (`index.*`) | Varsayılan | Açıklama |
+|---|---|---|
+| `enabled` | true | Kapalıysa eski yol (ortam: `INDEX_ENABLED`) |
+| `engine` | file | `file` veya `sqlite` (ortam: `INDEX_ENGINE`) |
+| `dir` | ./data/index | İndeks klasörü (ortam: `INDEX_DIR`) |
+| `autoBuild` | true | Eski ya da eksik indeksi ilk ihtiyaçta arka planda oluştur |
+| `metadata` | true | Metadata'yı da indekse yaz ve oradan oku |
+| `buildConcurrency` | 4 | Oluştururken aynı anda okunan alan sayısı |
+| `maxCandidates` | 1500 | Terim başına skorlanan en çok aday (artırmak öneri kuyruğunu uzatır, yavaşlatır) |
+| `maxPostings` | 400000 | Terim başına okunan en çok posting |
+| `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
+| `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
 
 ---
 
