@@ -526,8 +526,10 @@ POST /ask
 ## Chat ekranı (/ui)
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
-- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır ("Grup 1: Ölçü 1, Ölçü 2'den fazla olan takımlar"). v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
-- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır. Önceden tanımlanmış bir ölçü ya da hesap sonraki cümlede anılınca tanımı yazılır, adı parantez içinde: "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar". Ek, tanımın son kelimesine ünlü uyumuyla taşınır. Gruplar ("Grup 1'deki takımlar") açılmaz. v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
+- **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…; önceki tanımlar "tanım (m1)" biçiminde), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
+- **Sıra:** Satırlar tanım sırasındadır: ölçüler, sonra kümeler ve hesaplar başvurdukları satırdan sonra (ör. "c1'e göre en çok artan 5 takım" kümesi c1 hesabından sonra), en sonda sonuç.
+- **Soru satırı:** "Şöyle anladım" kutusunun üstünde "Soruyu şöyle anladım: …" satırı soru gönderildiği anda görünür. Soru önceki konuşmayla tamamlanırsa (soru tamamlayıcı) `/ask/stream` içindeki `question` olayıyla güncellenir; debug panelinde SORU satırı olarak da görünür.
 
 Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `understood` olayı `natural` ve `technical` alanlarını taşır. v2'de önce ayrıştırma görünür, plan hazır olunca teknik dil plan satırlarıyla güncellenir. v1'de kutu, plan çıktıktan sonra ve sorgudan önce gelir. Plandaki boş bloklar (`""`, `0`, `[]`) kutuda gösterilmez.
 
@@ -539,11 +541,12 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
-- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Anlaşılan soru: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
+- **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder ("Soruyu şöyle anladım: …" satırı tamamlanan soruyu gösterir). "Yeni konuşma" geçmişi siler.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
   - **UI**: tarayıcıdan ölçülen `GET /apps` ve `POST /ask/stream` süreleri (ilk olaya kadar geçen süre dahil)
+  - Grafiğin LLM çağrıları (başlık ve seri adları `POST /chart/names`, yazarak düzenleme `POST /chart/edit`) ilgili sorunun kaydına eklenir: gönderilen mesajlar ve LLM yanıtı (önbellekten gelirse yalnız sonuç)
   
   Kayıtlar aşamalar sürerken dolar. Satıra tıklayınca istek ve yanıt açılır.
 
@@ -563,7 +566,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
 - **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
-- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. LLM çalışırken başlık, seri adı alanları ve "Yazarak düzenle" kilitlidir; LLM hata verirse alanlar açılır ve "LLM kısa ad üretemedi" notu görünür (hata önbelleğe alınmaz). Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
@@ -635,6 +638,7 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
                 "condition": { "op": ">", "value": 30 }, "filterFrom": [] }],          // çok adımlı (bkz. Sorgu tipleri 7)
   // adımda isimli ölçü: { "id": "s1", "field": "CalisanNo", "measureRef": "m1", "condition": { "op": ">", "right": "m2" } }   (m1 > m2)
   //                     { …, "measureRef": "m1", "condition": { "op": ">", "group": { "field": "Takim", "agg": "avg" } } } (takım ortalamasından büyük; field "*" = tüm şirket)
+  //                     { …, "measureRef": "c1", "topN": 5 }   (hesap da olur: c1 = m1 - m2 → önceki aya göre en çok artan 5)
   // sıralama isimli ölçüye göre: "sort": { "by": "measure", "ref": "m1", "direction": "desc" }
   "filterFrom": [{ "step": "s1", "op": "in" }]
 }
@@ -1106,6 +1110,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `maxPostings` | 400000 | Terim başına okunan en çok posting |
 | `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
 | `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
+| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appId>": { "engine": "sqlite", "dir": "...", "enabled": false, "maxCandidates": 3000 } }`. Değiştirilebilen: `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
 
 ---
 
