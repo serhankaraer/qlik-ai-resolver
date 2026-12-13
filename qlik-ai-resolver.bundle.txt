@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 99
+# Dosya sayısı: 100
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -215,8 +215,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     }
   },
   "index": {
-    "enabled": true,
-    "engine": "file",
+    "source": "custom",
     "dir": "./data/index",
     "autoBuild": true,
     "metadata": true,
@@ -228,8 +227,9 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "maxOpenApps": 20,
     "lockStaleMs": 3600000,
     "apps": {
-      "_aciklama": "Uygulama bazında indeks ayarı: anahtar appId, değer genel index ayarlarının üstüne yazılanlar. Değiştirilebilen: enabled, engine, dir, autoBuild, metadata, buildConcurrency, runPostings, maxPhraseWords, maxCandidates, maxPostings. Motor ya da klasör değişirse o uygulamanın indeksi ilk ihtiyaçta (ya da POST /index/rebuild ile) yeniden oluşturulur. _ ile başlayan anahtarlar yok sayılır.",
-      "_ornek-appId": { "engine": "sqlite", "dir": "./data/index-sqlite", "maxCandidates": 3000 }
+      "_aciklama": "Uygulama bazında indeks ayarı: anahtar appId, değer genel index ayarlarının üstüne yazılanlar. source: qlik (indeks yok, Engine) | custom (düz JS dosya) | sqlite. Değiştirilebilen: source, enabled, engine, dir, autoBuild, metadata, buildConcurrency, runPostings, maxPhraseWords, maxCandidates, maxPostings. Motor ya da klasör değişirse o uygulamanın indeksi ilk ihtiyaçta (ya da POST /index/rebuild ile) yeniden oluşturulur. _ ile başlayan anahtarlar yok sayılır.",
+      "_ornek-appId": { "source": "sqlite", "dir": "./data/index-sqlite", "maxCandidates": 3000 },
+      "_ornek-appId-2": { "source": "qlik" }
     },
     "_aciklama": "Disk indeksi: localMaxCardinality altındaki boyut alanlarının değerleri + ters dizin (trigram) ve metadata (örnek değerlerle) dir altında uygulama başına sabit adlı bir klasörde (<appId>/). Tazelik meta.json'daki reloadTime ile kontrol edilir. Yeniden oluşturma <appId>.yeni klasörüne yazılır, bitince takas edilir (takas anında yeni istekler birkaç ms bekler, süren okumalar bitirilir). engine: file (düz JS, Node 20+) | sqlite (node:sqlite, Node 22.13+; aynı yapı tek dosyada). İndeks yoksa ya da reload zamanı farklıysa kullanılmaz; autoBuild açıksa ilk ihtiyaçta arka planda yeniden oluşturulur (istek beklemez). POST /index/rebuild ile tetiklenebilir, GET /index/status ile durum. maxCandidates/maxPostings: terim başına skorlanacak aday ve okunacak posting sınırı. Ortam: INDEX_ENABLED, INDEX_ENGINE, INDEX_DIR."
   },
@@ -11342,7 +11342,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `file` (varsayılan) | Node 20+ | Düz JS. Küçük dizinler (blok indeksi, trigram sözlüğü, değer konumları) belleğe alınır, değerler ve postingler konumlu okuma ile dosyadan okunur. |
 | `sqlite` | Node 22.13+ (`node:sqlite`) | Aynı yapı tek SQLite dosyasında. Harici kurulum yok. İleride birden çok süreç desteği (WAL ile yerinde güncelleme) için uygun zemin. |
 
-İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"engine": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_ENGINE=sqlite`).
+İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"source": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_SOURCE=sqlite`). Tek bir uygulama için `index.apps.<appId>.source` kullanılır; `"qlik"` o uygulamada indeksi kapatır (değerler Engine'den).
 
 **Ölçüm** (sahte uygulama: 2000 alan, 2,45 milyon değer; `node -r ts-node/register/transpile-only tools/index-bench/bench.ts 2000 1000`):
 
@@ -11356,8 +11356,9 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 | Ayar (`index.*`) | Varsayılan | Açıklama |
 |---|---|---|
-| `enabled` | true | Kapalıysa eski yol (ortam: `INDEX_ENABLED`) |
-| `engine` | file | `file` veya `sqlite` (ortam: `INDEX_ENGINE`) |
+| `source` | custom | **İndeks kaynağı:** `qlik` (indeks yok; değerler ve metadata Qlik Engine'den, bellekte), `custom` (düz JS dosya indeksi), `sqlite` (node:sqlite, Node 22.13+). Ortam: `INDEX_SOURCE`. `enabled`/`engine` yerine bu tek ayar kullanılabilir |
+| `enabled` | true | (eski biçim) false = `qlik` (ortam: `INDEX_ENABLED`) |
+| `engine` | file | (eski biçim) `file` = `custom`, `sqlite` (ortam: `INDEX_ENGINE`) |
 | `dir` | ./data/index | İndeks klasörü (ortam: `INDEX_DIR`) |
 | `autoBuild` | true | Eski ya da eksik indeksi ilk ihtiyaçta arka planda oluştur |
 | `metadata` | true | Metadata'yı da indekse yaz ve oradan oku |
@@ -11366,7 +11367,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `maxPostings` | 400000 | Terim başına okunan en çok posting |
 | `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
 | `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
-| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appId>": { "engine": "sqlite", "dir": "...", "enabled": false, "maxCandidates": 3000 } }`. Değiştirilebilen: `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
+| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appA>": { "source": "qlik" }, "<appB>": { "source": "sqlite", "dir": "...", "maxCandidates": 3000 } }`. Değiştirilebilen: `source`, `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
 
 ---
 
@@ -11871,6 +11872,7 @@ export class IndexController {
     const s = this.store.settings(appId);
     return {
       ok: true,
+      source: s.source,
       enabled: s.enabled,
       engine: s.engine,
       dir: s.dir,
@@ -12353,6 +12355,11 @@ export interface AppConfig {
    * diskte; aramada yalnız gereken parçalar okunur. engine: file (düz JS, Node 20+) | sqlite (node:sqlite, Node 22.13+).
    */
   index: {
+    /**
+     * Değer araması ve metadata nereden: qlik (indeks yok, Engine + bellek), custom (düz JS dosya indeksi),
+     * sqlite (node:sqlite). Verilirse enabled/engine'i belirler (enabled=false ↔ qlik, engine file ↔ custom).
+     */
+    source?: IndexSource;
     enabled: boolean;
     engine: 'file' | 'sqlite';
     dir: string;
@@ -12520,9 +12527,13 @@ export function loadConfig(root = process.cwd()): AppConfig {
     lockStaleMs: 3_600_000,
     ...((cfg as Partial<AppConfig>).index ?? {}),
   };
+  // önce dosyadaki source, sonra ortam değişkenleri (INDEX_ENABLED/INDEX_ENGINE dosyadaki source'u ezer, INDEX_SOURCE hepsini)
+  applySource(cfg.index);
   if (env.INDEX_ENABLED !== undefined) cfg.index.enabled = env.INDEX_ENABLED !== 'false' && env.INDEX_ENABLED !== '0';
   if (env.INDEX_ENGINE) cfg.index.engine = env.INDEX_ENGINE === 'sqlite' ? 'sqlite' : 'file';
   if (env.INDEX_DIR) cfg.index.dir = env.INDEX_DIR;
+  cfg.index.source = (env.INDEX_SOURCE as IndexSource | undefined) || undefined;
+  applySource(cfg.index);
   cfg.index.dir = abs(cfg.index.dir) as string;
   cfg.index.apps = Object.fromEntries(
     Object.entries(cfg.index.apps ?? {})
@@ -12540,7 +12551,19 @@ export function loadConfig(root = process.cwd()): AppConfig {
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 /** Uygulama bazında değiştirilebilen indeks ayarları (index.apps.<appId>) */
-export const INDEX_APP_KEYS = ['enabled', 'engine', 'dir', 'autoBuild', 'metadata', 'buildConcurrency', 'runPostings', 'maxPhraseWords', 'maxCandidates', 'maxPostings'] as const;
+export type IndexSource = 'qlik' | 'custom' | 'sqlite';
+
+/** source → enabled/engine (geçersiz değer yok sayılır); source her zaman geçerli değeri gösterir */
+export function applySource(o: { source?: IndexSource; enabled?: boolean; engine?: 'file' | 'sqlite' }) {
+  const s = String(o.source ?? '').toLowerCase();
+  if (s === 'qlik') o.enabled = false;
+  else if (s === 'custom' || s === 'file') Object.assign(o, { enabled: true, engine: 'file' });
+  else if (s === 'sqlite') Object.assign(o, { enabled: true, engine: 'sqlite' });
+  if (o.enabled !== undefined) o.source = o.enabled === false ? 'qlik' : o.engine === 'sqlite' ? 'sqlite' : 'custom';
+  return o;
+}
+
+export const INDEX_APP_KEYS = ['source', 'enabled', 'engine', 'dir', 'autoBuild', 'metadata', 'buildConcurrency', 'runPostings', 'maxPhraseWords', 'maxCandidates', 'maxPostings'] as const;
 export type IndexAppSettings = Pick<AppConfig['index'], (typeof INDEX_APP_KEYS)[number]>;
 
 /** Uygulamanın geçerli indeks ayarları: genel index.* + index.apps.<appId> */
@@ -12548,7 +12571,10 @@ export function indexSettings(cfg: AppConfig, appId: string): IndexAppSettings &
   const g = cfg.index;
   const o = g.apps?.[appId] ?? {};
   const base = Object.fromEntries(INDEX_APP_KEYS.map((k) => [k, g[k]])) as IndexAppSettings;
-  return { ...base, ...o, overridden: Object.keys(o) };
+  // uygulamanın kendi source'u varsa o (aynı uygulamadaki enabled/engine'i ezer); yoksa source enabled/engine'den türetilir
+  const merged = { ...base, ...o, source: o.source } as IndexAppSettings;
+  applySource(merged);
+  return { ...merged, overridden: Object.keys(o) };
 }
 
 <<<<<<<<<< BUNDLE END: src/config/app-config.ts >>>>>>>>>>
@@ -23939,6 +23965,48 @@ describe('büyük alan performansı (trigram indeksi)', () => {
 
 <<<<<<<<<< BUNDLE END: test/golden-match.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/index-settings.spec.ts >>>>>>>>>>
+import { indexSettings, loadConfig } from '../src/config/app-config';
+import * as path from 'path';
+
+describe('indeks kaynağı (index.source / index.apps.<appId>.source)', () => {
+  const base = () => {
+    const prev = process.env.INDEX_ENABLED;
+    delete process.env.INDEX_ENABLED;
+    try {
+      return loadConfig(path.join(__dirname, '..'));
+    } finally {
+      if (prev !== undefined) process.env.INDEX_ENABLED = prev;
+    }
+  };
+
+  it('varsayılan custom; uygulama bazında qlik / sqlite / custom', () => {
+    const cfg = base();
+    expect(cfg.index).toMatchObject({ source: 'custom', enabled: true, engine: 'file' });
+    cfg.index.apps = { a: { source: 'qlik' }, b: { source: 'sqlite', dir: '/x' }, c: { enabled: false }, d: { source: 'custom', enabled: false } };
+    expect(indexSettings(cfg, 'a')).toMatchObject({ source: 'qlik', enabled: false });
+    expect(indexSettings(cfg, 'b')).toMatchObject({ source: 'sqlite', enabled: true, engine: 'sqlite', dir: '/x' });
+    expect(indexSettings(cfg, 'c')).toMatchObject({ source: 'qlik', enabled: false });
+    expect(indexSettings(cfg, 'd')).toMatchObject({ source: 'custom', enabled: true, engine: 'file' });
+    expect(indexSettings(cfg, 'yok')).toMatchObject({ source: 'custom', enabled: true, engine: 'file' });
+  });
+
+  it('genel qlik, tek uygulama sqlite; INDEX_SOURCE ortam değişkeni', () => {
+    process.env.INDEX_SOURCE = 'qlik';
+    try {
+      const cfg = loadConfig(path.join(__dirname, '..'));
+      expect(cfg.index).toMatchObject({ source: 'qlik', enabled: false });
+      cfg.index.apps = { big: { source: 'sqlite' } };
+      expect(indexSettings(cfg, 'big')).toMatchObject({ source: 'sqlite', enabled: true, engine: 'sqlite' });
+      expect(indexSettings(cfg, 'diger')).toMatchObject({ source: 'qlik', enabled: false });
+    } finally {
+      delete process.env.INDEX_SOURCE;
+    }
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/index-settings.spec.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/llm-client.spec.ts >>>>>>>>>>
 import * as http from 'http';
 import { AddressInfo } from 'net';
@@ -25689,14 +25757,14 @@ describe.each(engines)('disk indeksi (%s)', (engine) => {
       c.index = { ...c.index, enabled: false, autoBuild: false, apps: { big: { enabled: true, engine, dir: path.join(DIR, engine) } } };
     });
     const other = await makeApp((c) => {
-      c.index = { ...c.index, enabled: true, engine, dir: path.join(DIR, engine), autoBuild: false, apps: { big: { engine: engine === 'file' ? 'sqlite' : 'file' } } };
+      c.index = { ...c.index, enabled: true, engine, dir: path.join(DIR, engine), autoBuild: false, apps: { big: { source: engine === 'file' ? 'sqlite' : 'custom' } } };
     });
     try {
       const a = await request(per.getHttpServer()).get('/index/status?appId=big').expect(200);
       expect(a.body).toMatchObject({ enabled: true, engine, fresh: true });
       expect(a.body.appOverrides).toEqual(expect.arrayContaining(['enabled', 'engine', 'dir']));
       const b = await request(other.getHttpServer()).get('/index/status?appId=big').expect(200);
-      expect(b.body).toMatchObject({ enabled: true, engine: engine === 'file' ? 'sqlite' : 'file', fresh: false });
+      expect(b.body).toMatchObject({ source: engine === 'file' ? 'sqlite' : 'custom', enabled: true, engine: engine === 'file' ? 'sqlite' : 'file', fresh: false });
     } finally {
       await per.close();
       await other.close();
