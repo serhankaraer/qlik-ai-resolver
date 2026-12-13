@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 101
+# Dosya sayısı: 103
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -9323,6 +9323,20 @@ CMD ["node", "dist/main.js"]
   .msg.bot th, .msg.bot td { border: 1px solid var(--border); padding: 4px 10px; }
   .msg.bot th { background: #f3f5f7; font-weight: 600; }
   .msg.bot td.r, .msg.bot th.r { text-align: right; }
+  /* çapraz tablo */
+  .pv-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; font-size: 12px; }
+  .pv-zone { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; min-width: 120px; padding: 2px 6px; border: 1px dashed var(--border); border-radius: 6px; background: #fafbfc; }
+  .pv-zone.over { border-color: #2f6fdb; background: #eef4ff; }
+  .pv-lbl { color: var(--muted); margin-right: 2px; }
+  .pv-chip { cursor: grab; user-select: none; padding: 1px 8px; border-radius: 10px; background: #fff; border: 1px solid var(--border); font-weight: 600; }
+  .pv-chip.drag { opacity: .4; }
+  .pv-mark { width: 2px; align-self: stretch; background: #2f6fdb; }
+  .pv-bar button { font-size: 12px; padding: 1px 8px; }
+  .msg.bot table.pv th.pv-row { background: #fff; font-weight: 600; text-align: left; vertical-align: top; }
+  .msg.bot table.pv th.pv-rep { border-top-color: transparent; }
+  .msg.bot table.pv th.pv-col, .msg.bot table.pv th.pv-corner { text-align: center; }
+  .msg.bot table.pv .pv-tot, .msg.bot table.pv tr.pv-total td, .msg.bot table.pv tr.pv-total th { font-weight: 700; background: #f6f8fa; }
+  .pv-note { font-size: 12px; color: var(--muted); }
   .msg.bot blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); font-size: 13px; }
   .msg.bot code { font-family: var(--mono); font-size: 12px; background: #f3f5f7; padding: 1px 4px; border-radius: 4px; }
   .meta { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -9465,6 +9479,7 @@ CMD ["node", "dist/main.js"]
   </aside>
 </main>
 <script src="ui/charts.js"></script>
+<script src="ui/pivot.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -10314,8 +10329,15 @@ CMD ["node", "dist/main.js"]
     let html = '';
     if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
     else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
+    const pivot = d.status === 'answered' && window.QaPivot && QaPivot.eligible(d.result, d.plan);
     if (d.status === 'answered') {
-      html += d.answer ? md(d.answer) : tableFromResult(d.result);
+      // 2+ boyut: özetleyicinin düz tablosu yerine çapraz tablo (düz tablo düğmeyle görülebilir)
+      let ans = d.answer ? md(d.answer) : tableFromResult(d.result);
+      if (pivot) {
+        bot._flat = (ans.match(/<table[\s\S]*?<\/table>/g) || []).join('') || tableFromResult(d.result);
+        ans = ans.replace(/<table[\s\S]*?<\/table>/g, '') + '<div class="pv-box"></div>';
+      }
+      html += ans;
       const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
       const exprs = [stepTxt, ...(d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`)].filter(Boolean).join('\n\n');
       html += `<div class="meta"><span>Toplam ${fmtMs(total)}</span>${llmMs != null ? `<span>LLM ${fmtMs(llmMs)}</span>` : ''}` +
@@ -10331,7 +10353,105 @@ CMD ["node", "dist/main.js"]
     }
     bot.innerHTML = wrapTables(html);
     bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => ask(b.textContent)));
+    if (pivot) {
+      bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: false };
+      drawPivot(bot);
+    }
   }
+
+  // ---------- çapraz tablo: boyutlar sürüklenerek satır / sütun arasında taşınır ----------
+  const pvFmt = (v, m) => (typeof v === 'number'
+    ? (m && m.pct ? '%' + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : v.toLocaleString('tr-TR', { maximumFractionDigits: 2 }))
+    : v == null ? '–' : esc(v));
+  function drawPivot(bot) {
+    const box = bot.querySelector('.pv-box');
+    if (!box) return;
+    const d = bot._data;
+    const st = bot._pv;
+    const chips = (list) => list.map((n) => `<span class="pv-chip" draggable="true" data-dim="${esc(n)}" title="Sürükleyin; çift tıklayınca diğer tarafa geçer">${esc(n)}</span>`).join('');
+    const bar = `<div class="pv-bar">` +
+      `<div class="pv-zone" data-zone="rows"><span class="pv-lbl">Satırlar</span>${chips(st.layout.rows)}</div>` +
+      `<button type="button" data-pv="swap" title="Satır ve sütunları değiştir">⇄</button>` +
+      `<div class="pv-zone" data-zone="cols"><span class="pv-lbl">Sütunlar</span>${chips(st.layout.cols)}</div>` +
+      `<button type="button" data-pv="flat">${st.flat ? 'Çapraz tablo' : 'Düz tablo'}</button></div>`;
+    if (st.flat) {
+      box.innerHTML = bar.replace(/<div class="pv-zone[\s\S]*?<\/div>|<button type="button" data-pv="swap"[^>]*>⇄<\/button>/g, '') + wrapTables(bot._flat || '');
+      return;
+    }
+    const r = QaPivot.render(d.result, d.plan, st.layout, pvFmt);
+    const total = d.result.totalRows && d.result.totalRows > (d.result.rows || []).length;
+    box.innerHTML = bar + `<div class="tbl">${r.html}</div>` +
+      (r.truncated || total ? `<div class="pv-note">${r.truncated ? 'Tablo büyük olduğu için bir kısmı gösteriliyor. ' : ''}${total ? `Sonucun ilk ${(d.result.rows || []).length} satırı kullanıldı (toplam ${d.result.totalRows}).` : ''}</div>` : '');
+  }
+  function pvBot(el) {
+    const bot = el.closest('.msg');
+    return bot && bot._pv ? bot : null;
+  }
+  $('messages').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-pv]');
+    const bot = b && pvBot(b);
+    if (!bot) return;
+    if (b.dataset.pv === 'swap') bot._pv.layout = QaPivot.swap(bot._pv.layout);
+    if (b.dataset.pv === 'flat') bot._pv.flat = !bot._pv.flat;
+    drawPivot(bot);
+  });
+  $('messages').addEventListener('dblclick', (ev) => {
+    const chip = ev.target.closest('.pv-chip');
+    const bot = chip && pvBot(chip);
+    if (!bot) return;
+    const zone = chip.closest('.pv-zone').dataset.zone === 'rows' ? 'cols' : 'rows';
+    bot._pv.layout = QaPivot.move(bot._pv.layout, chip.dataset.dim, zone);
+    drawPivot(bot);
+  });
+  let pvDrag = null;
+  $('messages').addEventListener('dragstart', (ev) => {
+    const chip = ev.target.closest && ev.target.closest('.pv-chip');
+    if (!chip) return;
+    pvDrag = { name: chip.dataset.dim, bot: pvBot(chip) };
+    chip.classList.add('drag');
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', chip.dataset.dim);
+  });
+  $('messages').addEventListener('dragend', () => {
+    pvDrag = null;
+    document.querySelectorAll('.pv-chip.drag').forEach((x) => x.classList.remove('drag'));
+    document.querySelectorAll('.pv-zone.over').forEach((x) => x.classList.remove('over'));
+    document.querySelectorAll('.pv-mark').forEach((x) => x.remove());
+  });
+  // bırakılacak sıra: imlecin solundaki çip sayısı (sürüklenen hariç)
+  function pvIndex(zone, x) {
+    const chips = [...zone.querySelectorAll('.pv-chip')].filter((c) => !pvDrag || c.dataset.dim !== pvDrag.name);
+    let i = 0;
+    for (const c of chips) {
+      const r = c.getBoundingClientRect();
+      if (x > r.left + r.width / 2) i++;
+    }
+    return { i, chips };
+  }
+  $('messages').addEventListener('dragover', (ev) => {
+    const zone = ev.target.closest && ev.target.closest('.pv-zone');
+    if (!zone || !pvDrag || pvBot(zone) !== pvDrag.bot) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.pv-zone.over').forEach((x) => x !== zone && x.classList.remove('over'));
+    zone.classList.add('over');
+    document.querySelectorAll('.pv-mark').forEach((x) => x.remove());
+    const { i, chips } = pvIndex(zone, ev.clientX);
+    const mark = document.createElement('span');
+    mark.className = 'pv-mark';
+    if (chips[i]) chips[i].before(mark);
+    else zone.append(mark);
+  });
+  $('messages').addEventListener('drop', (ev) => {
+    const zone = ev.target.closest && ev.target.closest('.pv-zone');
+    if (!zone || !pvDrag || pvBot(zone) !== pvDrag.bot) return;
+    ev.preventDefault();
+    const { i } = pvIndex(zone, ev.clientX);
+    const bot = pvDrag.bot;
+    bot._pv.layout = QaPivot.move(bot._pv.layout, pvDrag.name, zone.dataset.zone, i);
+    pvDrag = null;
+    drawPivot(bot);
+  });
 
   $('composer').onsubmit = (e) => { e.preventDefault(); const q = $('question').value; $('question').value = ''; autosize(); ask(q); };
   $('question').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } });
@@ -10346,6 +10466,237 @@ CMD ["node", "dist/main.js"]
 </html>
 
 <<<<<<<<<< BUNDLE END: public/chat.html >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: public/pivot.js >>>>>>>>>>
+/*
+ * Yanıt tablosu için çapraz tablo (pivot). Tarayıcıda window.QaPivot, Node'da (testler) module.exports.
+ *
+ * Sonuçta 2 ya da daha çok boyut varsa düz tablo yerine çapraz tablo gösterilir:
+ *   - satır boyutları solda (tekrar eden değer yalnız ilk satırda), sütun boyutları üstte (çok seviyeli başlık)
+ *   - ölçüler sütun boyutlarının altında; toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları
+ *   - zaman boyutları eskiden yeniye, diğerleri sorgudaki sırada
+ * Boyutların yeri (satır / sütun ve sıra) kullanıcı tarafından sürüklenerek değiştirilir; burada yalnız düzen nesnesi
+ * { rows: [boyut adı], cols: [boyut adı] } alınır. Ek sorgu yapılmaz.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.QaPivot = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const MAX_CELLS = 20000;
+  const MAX_COLS = 60;
+  const TIME_NAME = /(tarih|zaman|yıl|yil|ay|çeyrek|ceyrek|hafta|gün|gun|dönem|donem|date|year|month|quarter|week|day)\b/i;
+  const MONTHS = ['oca', 'şub', 'mar', 'nis', 'may', 'haz', 'tem', 'ağu', 'eyl', 'eki', 'kas', 'ara'];
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const str = (v) => (v == null || v === '' ? '(boş)' : String(v));
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+  /** Zaman değerinin sıralama anahtarı (2026, 2026-07, 07.2026, Tem 2026, 2026-Q3 …); bilinmiyorsa null */
+  function timeKey(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const s = String(v ?? '').trim().toLocaleLowerCase('tr-TR');
+    if (!s) return null;
+    let m;
+    const year = (s.match(/(?:19|20)\d{2}/) || [])[0];
+    const q = s.match(/q\s*([1-4])|([1-4])\s*\.?\s*çeyrek/);
+    if (q) return (year ? +year * 10000 : 0) + +(q[1] || q[2]) * 300;
+    if ((m = s.match(/^(\d{4})(?:[-./](\d{1,2}))?(?:[-./](\d{1,2}))?/))) return +m[1] * 10000 + +(m[2] || 0) * 100 + +(m[3] || 0);
+    if ((m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/))) return +m[3] * 10000 + +m[2] * 100 + +m[1];
+    if ((m = s.match(/^(\d{1,2})[./-](\d{4})$/))) return +m[2] * 10000 + +m[1] * 100;
+    const word = (s.match(/\p{L}+/u) || [])[0] || '';
+    const mi = MONTHS.findIndex((x) => word.startsWith(x));
+    if (mi >= 0) return (year ? +year * 10000 : 0) + (mi + 1) * 100;
+    return null;
+  }
+
+  /** Ölçü toplanabilir mi (Sum/Count; oran, ortalama, yüzde değil) */
+  function additive(m) {
+    if (m.format === 'percent' || m.role === 'ratio' || m.role === 'pct') return false;
+    const e = String(m.expression || '').trim();
+    if (!e) return m.role === 'value' || !m.role;
+    return /^(Sum|Count)\s*\(/i.test(e) && !/\)\s*[/*]/.test(e);
+  }
+
+  /** Sonuçtaki boyutlar ve ölçüler (plan.dimensions[i].timeGrain varsa zaman sayılır) */
+  function shape(result, plan) {
+    const cols = (result && result.columns) || [];
+    const planDims = (plan && plan.dimensions) || [];
+    const dims = cols.filter((c) => c.kind === 'dimension').map((c, i) => ({ name: c.name, time: !!(planDims[i] && planDims[i].timeGrain) || TIME_NAME.test(c.name) }));
+    const byLabel = new Map(((result && result.measures) || []).map((m) => [m.label, m]));
+    const meas = cols.filter((c) => c.kind === 'measure').map((c) => {
+      const m = byLabel.get(c.name) || {};
+      return { name: c.name, pct: m.format === 'percent', additive: additive(m) };
+    });
+    return { dims, meas };
+  }
+
+  /** Çapraz tablo gösterilmeli mi: en az 2 boyut ve en az 1 ölçü */
+  function eligible(result, plan) {
+    const s = shape(result, plan);
+    return s.dims.length >= 2 && s.meas.length >= 1 && ((result && result.rows) || []).length > 0;
+  }
+
+  /** Varsayılan düzen: en az farklı değeri olan (zaman tercihli) boyut sütunda, diğerleri satırda (sorgu sırasıyla) */
+  function defaultLayout(result, plan) {
+    const { dims } = shape(result, plan);
+    const rows = (result && result.rows) || [];
+    const card = (d) => new Set(rows.map((r) => str(r[d.name]))).size;
+    let col = dims[dims.length - 1];
+    const fit = dims.filter((d) => card(d) <= 24);
+    const timeFit = fit.filter((d) => d.time);
+    if (timeFit.length) col = timeFit[timeFit.length - 1];
+    else if (card(col) > 24 && fit.length) col = fit.sort((a, b) => card(a) - card(b))[0];
+    return { rows: dims.filter((d) => d !== col).map((d) => d.name), cols: [col.name] };
+  }
+
+  /** Değer listesi: zaman boyutunda eskiden yeniye, diğerlerinde ilk görüldüğü sıra */
+  function orderedValues(rows, dim) {
+    const seen = [];
+    const set = new Set();
+    for (const r of rows) {
+      const v = str(r[dim.name]);
+      if (!set.has(v)) {
+        set.add(v);
+        seen.push(v);
+      }
+    }
+    if (dim.time) {
+      const keys = new Map(seen.map((v) => [v, timeKey(v)]));
+      if (seen.every((v) => keys.get(v) !== null)) seen.sort((a, b) => keys.get(a) - keys.get(b));
+    }
+    return seen;
+  }
+
+  /** Boyut kombinasyonları (satır ya da sütun anahtarları), seviyelerin sırasıyla iç içe */
+  function combos(rows, dims) {
+    if (!dims.length) return [[]];
+    const order = dims.map((d) => new Map(orderedValues(rows, d).map((v, i) => [v, i])));
+    const seen = new Map();
+    for (const r of rows) {
+      const k = dims.map((d) => str(r[d.name]));
+      const key = JSON.stringify(k);
+      if (!seen.has(key)) seen.set(key, k);
+    }
+    return [...seen.values()].sort((a, b) => {
+      for (let i = 0; i < a.length; i++) {
+        const x = order[i].get(a[i]) - order[i].get(b[i]);
+        if (x) return x;
+      }
+      return 0;
+    });
+  }
+
+  /**
+   * Çapraz tablonun HTML'i. fmt(value, measure) hücre metnini verir (Türkçe sayı / yüzde).
+   * Döner: { html, rows, cols, truncated }
+   */
+  function render(result, plan, layout, fmt) {
+    const { dims, meas } = shape(result, plan);
+    const all = (result && result.rows) || [];
+    const byName = new Map(dims.map((d) => [d.name, d]));
+    const rd = (layout.rows || []).map((n) => byName.get(n)).filter(Boolean);
+    const cd = (layout.cols || []).map((n) => byName.get(n)).filter(Boolean);
+    // düzende olmayan boyut (yeni sonuç) satırlara eklenir
+    for (const d of dims) if (!rd.includes(d) && !cd.includes(d)) rd.push(d);
+    const f = fmt || ((v) => (v == null ? '–' : String(v)));
+
+    const rKeys = combos(all, rd);
+    let cKeys = combos(all, cd);
+    let truncated = false;
+    if (cKeys.length * meas.length > MAX_COLS) {
+      cKeys = cKeys.slice(0, Math.max(1, Math.floor(MAX_COLS / meas.length)));
+      truncated = true;
+    }
+    let rowKeys = rKeys;
+    if (rowKeys.length * cKeys.length * meas.length > MAX_CELLS) {
+      rowKeys = rowKeys.slice(0, Math.max(1, Math.floor(MAX_CELLS / (cKeys.length * meas.length))));
+      truncated = true;
+    }
+    // hücre: satır anahtarı + sütun anahtarı → satır (aynı kombinasyon bir kez gelir)
+    const cell = new Map();
+    for (const r of all) cell.set(JSON.stringify([rd.map((d) => str(r[d.name])), cd.map((d) => str(r[d.name]))]), r);
+    const get = (rk, ck) => cell.get(JSON.stringify([rk, ck]));
+
+    const addM = meas.filter((m) => m.additive);
+    const colTotal = cd.length > 0 && cKeys.length > 1 && addM.length > 0;
+    const rowTotal = rd.length > 0 && rowKeys.length > 1 && addM.length > 0;
+    const sum = (list) => {
+      const xs = list.filter((x) => x !== null);
+      return xs.length ? xs.reduce((a, b) => a + b, 0) : null;
+    };
+
+    // ---- başlık: her sütun boyutu bir satır (aynı değer birleştirilir), ölçüler en altta (birden çoksa)
+    const multiM = meas.length > 1;
+    const headRows = [];
+    const lead = rd.length || 1;
+    cd.forEach((d, level) => {
+      let tr = '';
+      if (level === 0) tr += `<th class="pv-corner" colspan="${lead}" rowspan="${cd.length + (multiM ? 1 : 0)}">${rd.map((x) => esc(x.name)).join(' / ')}</th>`;
+      let i = 0;
+      while (i < cKeys.length) {
+        let j = i + 1;
+        while (j < cKeys.length && cKeys[j].slice(0, level + 1).join('\u0000') === cKeys[i].slice(0, level + 1).join('\u0000')) j++;
+        tr += `<th class="pv-col" colspan="${(j - i) * meas.length}" title="${esc(d.name)}">${esc(cKeys[i][level])}</th>`;
+        i = j;
+      }
+      if (colTotal && level === 0) tr += `<th class="pv-tot" colspan="${addM.length}" rowspan="${cd.length}">Toplam</th>`;
+      headRows.push(`<tr>${tr}</tr>`);
+    });
+    if (!cd.length) headRows.push(`<tr><th class="pv-corner" colspan="${lead}">${rd.map((x) => esc(x.name)).join(' / ')}</th>${meas.map((m) => `<th class="r">${esc(m.name)}</th>`).join('')}</tr>`);
+    else if (multiM) headRows.push(`<tr>${cKeys.map(() => meas.map((m) => `<th class="r pv-m">${esc(m.name)}</th>`).join('')).join('')}${colTotal ? addM.map((m) => `<th class="r pv-m">${esc(m.name)}</th>`).join('') : ''}</tr>`);
+
+    // ---- gövde: satır başlıkları (önceki satırla aynı üst seviye değerler boş), hücreler, satır toplamı
+    const body = [];
+    rowKeys.forEach((rk, ri) => {
+      const prev = rowKeys[ri - 1];
+      let tr = '';
+      rd.forEach((d, level) => {
+        const same = prev && prev.slice(0, level + 1).join('\u0000') === rk.slice(0, level + 1).join('\u0000');
+        tr += `<th class="pv-row${same ? ' pv-rep' : ''}" title="${esc(d.name)}">${same ? '' : esc(rk[level])}</th>`;
+      });
+      if (!rd.length) tr += '<th class="pv-row"></th>';
+      for (const ck of cKeys) {
+        const r = get(rk, ck);
+        for (const m of meas) tr += `<td class="r">${r ? f(r[m.name], m) : ''}</td>`;
+      }
+      if (colTotal) for (const m of addM) tr += `<td class="r pv-tot">${f(sum(cKeys.map((ck) => num((get(rk, ck) || {})[m.name]))), m)}</td>`;
+      body.push(`<tr>${tr}</tr>`);
+    });
+    if (rowTotal) {
+      let tr = `<th class="pv-row pv-tot" colspan="${lead}">Toplam</th>`;
+      for (const ck of cKeys) for (const m of meas) tr += `<td class="r pv-tot">${m.additive ? f(sum(rowKeys.map((rk) => num((get(rk, ck) || {})[m.name]))), m) : ''}</td>`;
+      if (colTotal) for (const m of addM) tr += `<td class="r pv-tot">${f(sum(rowKeys.flatMap((rk) => cKeys.map((ck) => num((get(rk, ck) || {})[m.name])))), m)}</td>`;
+      body.push(`<tr class="pv-total">${tr}</tr>`);
+    }
+    return {
+      html: `<table class="pv"><thead>${headRows.join('')}</thead><tbody>${body.join('')}</tbody></table>`,
+      rows: rowKeys.length,
+      cols: cKeys.length,
+      truncated,
+    };
+  }
+
+  /** Düzende boyut taşıma: name, hedef bölge ('rows' | 'cols'), hedef sıra (yoksa sona). Yeni düzen döner. */
+  function move(layout, name, zone, index) {
+    const out = { rows: (layout.rows || []).filter((x) => x !== name), cols: (layout.cols || []).filter((x) => x !== name) };
+    const list = out[zone === 'cols' ? 'cols' : 'rows'];
+    const at = index == null || index < 0 || index > list.length ? list.length : index;
+    list.splice(at, 0, name);
+    return out;
+  }
+
+  /** Satır ve sütun boyutlarını yer değiştir */
+  function swap(layout) {
+    return { rows: [...(layout.cols || [])], cols: [...(layout.rows || [])] };
+  }
+
+  return { eligible, defaultLayout, render, move, swap, shape, timeKey };
+});
+
+<<<<<<<<<< BUNDLE END: public/pivot.js >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: README.md >>>>>>>>>>
 # qlik-ai-resolver
@@ -10899,7 +11250,7 @@ Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `unders
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
-- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
@@ -12360,6 +12711,17 @@ export class UiController {
     return this.chartsSrc;
   }
   private chartsSrc?: string;
+
+  /** Çapraz tablo (public/pivot.js; testlerde Node'dan da kullanılır) */
+  @Get('ui/pivot.js')
+  @Header('Content-Type', 'application/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  pivotJs() {
+    const f = this.file().replace(/chat\.html$/, 'pivot.js');
+    if (!this.pivotSrc || process.env.NODE_ENV === 'development') this.pivotSrc = fs.readFileSync(f, 'utf8');
+    return this.pivotSrc;
+  }
+  private pivotSrc?: string;
 
   @Get()
   @Redirect('ui', 302)
@@ -24606,6 +24968,64 @@ describe('zaman kelimesi içeren alan adları ("son gün bakiyesi")', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/phrases.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/pivot.spec.ts >>>>>>>>>>
+export {};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const P = require('../public/pivot.js');
+
+const res = (dims: string[], meas: Array<{ label: string; expression?: string; format?: string; role?: string }>, rows: any[]) => ({
+  columns: [...dims.map((name) => ({ name, kind: 'dimension' })), ...meas.map((m) => ({ name: m.label, kind: 'measure' }))],
+  measures: meas,
+  rows,
+});
+const SUM = (l: string) => ({ label: l, expression: `Sum({1} [${l}])`, role: 'value' });
+const text = (html: string) => html.replace(/<th(\s[^>]*)?>/g, '|').replace(/<td[^>]*>/g, '|').replace(/<\/tr>/g, '\n').replace(/<[^>]+>/g, '').trim();
+
+describe('çapraz tablo', () => {
+  const rows = [
+    { Takım: 'Turbo', Ay: 'Tem 2026', 'Olay Sayısı': 5 },
+    { Takım: 'Turbo', Ay: 'Haz 2026', 'Olay Sayısı': 3 },
+    { Takım: 'Atlas', Ay: 'Haz 2026', 'Olay Sayısı': 2 },
+  ];
+  const r = res(['Takım', 'Ay'], [SUM('Olay Sayısı')], rows);
+
+  it('yalnız 2+ boyut ve ölçü varsa', () => {
+    expect(P.eligible(r)).toBe(true);
+    expect(P.eligible(res(['Takım'], [SUM('Olay Sayısı')], rows))).toBe(false);
+  });
+
+  it('varsayılan: zaman boyutu sütunda, eskiden yeniye; toplamlar (toplanabilir ölçü)', () => {
+    const l = P.defaultLayout(r);
+    expect(l).toEqual({ rows: ['Takım'], cols: ['Ay'] });
+    const out = P.render(r, undefined, l, (v: any) => (v == null ? '–' : String(v)));
+    expect(text(out.html)).toBe(['|Takım|Haz 2026|Tem 2026|Toplam', '|Turbo|3|5|8', '|Atlas|2||2', '|Toplam|5|5|10'].join('\n'));
+  });
+
+  it('düzen değiştirme: taşı, yer değiştir; tekrar eden satır başlığı boş', () => {
+    const l = P.move(P.defaultLayout(r), 'Ay', 'rows', 0);
+    expect(l).toEqual({ rows: ['Ay', 'Takım'], cols: [] });
+    const out = P.render(r, undefined, l, (v: any) => String(v));
+    expect(text(out.html)).toBe(['|Ay / Takım|Olay Sayısı', '|Haz 2026|Turbo|3', '||Atlas|2', '|Tem 2026|Turbo|5', '|Toplam|10'].join('\n'));
+    expect(P.swap({ rows: ['A'], cols: ['B', 'C'] })).toEqual({ rows: ['B', 'C'], cols: ['A'] });
+  });
+
+  it('birden çok ölçü ve yüzde: ölçü başlık satırı; yüzdede toplam yok', () => {
+    const r2 = res(['Takım', 'Ay'], [SUM('Olay Sayısı'), { label: 'Pay', format: 'percent', role: 'ratio' }], rows.map((x, i) => ({ ...x, Pay: 0.1 * (i + 1) })));
+    const out = P.render(r2, undefined, { rows: ['Takım'], cols: ['Ay'] }, (v: any) => String(v));
+    const t = text(out.html).split('\n');
+    expect(t[0]).toBe('|Takım|Haz 2026|Tem 2026|Toplam');
+    expect(t[1]).toBe('|Olay Sayısı|Pay|Olay Sayısı|Pay|Olay Sayısı');
+    expect(t[2]).toBe('|Turbo|3|0.2|5|0.1|8');
+  });
+
+  it('HTML kaçışı', () => {
+    const r3 = res(['A', 'B'], [SUM('M')], [{ A: '<b>x</b>', B: 'y', M: 1 }]);
+    expect(P.render(r3, undefined, { rows: ['A'], cols: ['B'] }).html).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/pivot.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/plan-compiler.spec.ts >>>>>>>>>>
 import { bracket, PlanCompiler, quoteLiteral, quoteSearch } from '../src/core/compiler/plan-compiler';
