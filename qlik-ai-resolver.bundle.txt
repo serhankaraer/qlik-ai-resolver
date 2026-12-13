@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 88
+# Dosya sayısı: 99
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -9,6 +9,7 @@ coverage/
 certs/*.pem
 config/local.json
 logs/
+data/
 
 <<<<<<<<<< BUNDLE END: .gitignore >>>>>>>>>>
 
@@ -212,6 +213,21 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
         "maxTokens": 600
       }
     }
+  },
+  "index": {
+    "enabled": true,
+    "engine": "file",
+    "dir": "./data/index",
+    "autoBuild": true,
+    "metadata": true,
+    "buildConcurrency": 4,
+    "runPostings": 3000000,
+    "maxPhraseWords": 5,
+    "maxCandidates": 1500,
+    "maxPostings": 400000,
+    "maxOpenApps": 20,
+    "lockStaleMs": 3600000,
+    "_aciklama": "Disk indeksi: localMaxCardinality altındaki boyut alanlarının değerleri + ters dizin (trigram) ve metadata (örnek değerlerle) dir altında uygulama başına sabit adlı bir klasörde (<appId>/). Tazelik meta.json'daki reloadTime ile kontrol edilir. Yeniden oluşturma <appId>.yeni klasörüne yazılır, bitince takas edilir (takas anında yeni istekler birkaç ms bekler, süren okumalar bitirilir). engine: file (düz JS, Node 20+) | sqlite (node:sqlite, Node 22.13+; aynı yapı tek dosyada). İndeks yoksa ya da reload zamanı farklıysa kullanılmaz; autoBuild açıksa ilk ihtiyaçta arka planda yeniden oluşturulur (istek beklemez). POST /index/rebuild ile tetiklenebilir, GET /index/status ile durum. maxCandidates/maxPostings: terim başına skorlanacak aday ve okunacak posting sınırı. Ortam: INDEX_ENABLED, INDEX_ENGINE, INDEX_DIR."
   },
   "charts": {
     "theme": null,
@@ -8483,7 +8499,10 @@ CMD ["node", "dist/main.js"]
     "transform": {
       "^.+\\.ts$": "ts-jest"
     },
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/test/setup-env.ts"
+    ]
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
@@ -10215,6 +10234,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
+- [Disk indeksi (match_values ve metadata)](#disk-indeksi-match_values-ve-metadata)
 - [Mimari](#mimari)
 - [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
@@ -10368,6 +10388,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
+| POST | `/index/rebuild` | `{ appId, wait? }`: disk indeksini (değerler + metadata) yeniden oluşturur; `wait=true` bitene kadar bekler |
+| GET | `/index/status?appId=` | İndeksin tazeliği, alan/değer sayısı, boyutu, süren ya da son oluşturma |
 
 ### get_metadata yanıtı (kısaltılmış)
 
@@ -11247,6 +11269,52 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 ---
 
+## Disk indeksi (match_values ve metadata)
+
+Çok büyük uygulamalarda (1500-2000 alan, 5-10 GB) `match_values` tüm değerleri Engine'den okuyup bellekte indekslediği için 30-40 saniye sürüyordu, metadata da örnek değerlerle 10 saniye civarındaydı. Disk indeksi bu işi bir kez yapıp servis klasörüne yazar, sorgular dosyadan yalnız gereken parçaları okur.
+
+**Ne indekslenir:** `localMaxCardinality` altındaki boyut alanlarının tüm değerleri, değer başına anahtarlar (birebir, boşluksuz, kök, çok kelimelilerde ilk kelime), trigram ters dizini ve metadata (örnek değerlerle). Yüksek kardinaliteli alanlar eskisi gibi Engine aramasıyla bulunur.
+
+**Klasör yapısı:** `index.dir` (varsayılan `./data/index`) altında uygulama başına sabit adlı bir klasör: `<appId>/meta.json`, `metadata.json` ve veri dosyaları. Dosya adları reload zamanına göre değişmez.
+
+**Tazelik:** `meta.json` içindeki `reloadTime` uygulamanın `lastReloadTime` değeriyle aynı değilse indeks kullanılmaz, istek eski yoldan (Engine + bellek) yanıtlanır. `autoBuild` açıksa ilk ihtiyaçta indeks arka planda yeniden oluşturulur, istek beklemez. Kendi reload sonrası işinizden `POST /index/rebuild` da çağırabilirsiniz.
+
+**Güncelleme sırasında istekler:** Yeni indeks `<appId>.yeni` klasörüne yazılır (aynı anda tek oluşturma; `<appId>.kilit` kilidi). Bitince takas yapılır: takas anında gelen istekler birkaç milisaniye bekler, süren okumalar bitirilir (en çok 15 sn), sonra klasör değiştirilir. Hiçbir istek yarım yazılmış dosya görmez. Takas tek Node süreci içindir.
+
+**Depo seçimi (`index.engine`):**
+
+| engine | Gereken | Açıklama |
+|---|---|---|
+| `file` (varsayılan) | Node 20+ | Düz JS. Küçük dizinler (blok indeksi, trigram sözlüğü, değer konumları) belleğe alınır, değerler ve postingler konumlu okuma ile dosyadan okunur. |
+| `sqlite` | Node 22.13+ (`node:sqlite`) | Aynı yapı tek SQLite dosyasında. Harici kurulum yok. İleride birden çok süreç desteği (WAL ile yerinde güncelleme) için uygun zemin. |
+
+İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"engine": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_ENGINE=sqlite`).
+
+**Ölçüm** (sahte uygulama: 2000 alan, 2,45 milyon değer; `node -r ts-node/register/transpile-only tools/index-bench/bench.ts 2000 1000`):
+
+| | Oluşturma | Boyut | Terim başına (ortanca / p90) | 5 terimlik soru |
+|---|---|---|---|---|
+| İndekssiz | | | ilk terim 38 s (tüm değerler yükleniyor) | 196 s (değerler bellekteyken bile) |
+| file | 40 s | 128 MB | 91 / 143 ms | 0,46 s |
+| sqlite | 47 s | 151 MB | 108 / 149 ms | 0,61 s |
+
+**Doğruluk:** İndeksli eşleştirme bellekteki eşleştiriciyle aynı puanlamayı kullanır (`test/value-index.spec.ts` iki depo için sonuçları karşılaştırır). Tek fark: terimle hiç trigram paylaşmayan ya da aday sınırını (`maxCandidates`) aşan düşük örtüşmeli değerler skorlanmaz. Bu yalnız düşük puanlı öneri kuyruğunu etkiler; eşleşme, durum ve önerilen filtre aynı kalır.
+
+| Ayar (`index.*`) | Varsayılan | Açıklama |
+|---|---|---|
+| `enabled` | true | Kapalıysa eski yol (ortam: `INDEX_ENABLED`) |
+| `engine` | file | `file` veya `sqlite` (ortam: `INDEX_ENGINE`) |
+| `dir` | ./data/index | İndeks klasörü (ortam: `INDEX_DIR`) |
+| `autoBuild` | true | Eski ya da eksik indeksi ilk ihtiyaçta arka planda oluştur |
+| `metadata` | true | Metadata'yı da indekse yaz ve oradan oku |
+| `buildConcurrency` | 4 | Oluştururken aynı anda okunan alan sayısı |
+| `maxCandidates` | 1500 | Terim başına skorlanan en çok aday (artırmak öneri kuyruğunu uzatır, yavaşlatır) |
+| `maxPostings` | 400000 | Terim başına okunan en çok posting |
+| `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
+| `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
+
+---
+
 ## Mimari
 
 ```
@@ -11693,6 +11761,73 @@ export class ChartController {
 
 <<<<<<<<<< BUNDLE END: src/api/chart.controller.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/api/index.controller.ts >>>>>>>>>>
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { toBool } from '../core/util/coerce';
+import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
+import { IndexBuilderService } from '../services/index-builder.service';
+import { IndexStoreService } from '../services/index-store.service';
+import { MetadataService } from '../services/metadata.service';
+
+/**
+ * Disk indeksi:
+ * - POST /index/rebuild {appId, wait?} → oluşturmayı başlatır (wait=true ise bitmesini bekler). Reload sonrası
+ *   bir iş / tetikleyici çağırabilir. Aynı uygulama için çalışan oluşturma varsa ona bağlanır.
+ * - GET /index/status?appId= → indeks taze mi, boyutu, son oluşturmanın durumu
+ */
+@Controller('index')
+export class IndexController {
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
+    private readonly builder: IndexBuilderService,
+    private readonly store: IndexStoreService,
+    private readonly metadata: MetadataService,
+  ) {}
+
+  @Post('rebuild')
+  @HttpCode(200)
+  async rebuild(@Body() body: Record<string, unknown>, @Query() q: Record<string, string>, @Req() req: Request) {
+    const appId = String(body?.appId ?? q.appId ?? '').trim();
+    if (!appId) return { ok: false, error: { code: 'MISSING_PARAM', message: 'appId gerekli.' } };
+    if (!this.cfg.index.enabled) return { ok: false, error: { code: 'INDEX_DISABLED', message: 'index.enabled=false.' } };
+    const ctx = this.identity.resolve(req.headers as Record<string, string>);
+    // reload zamanı yeniden okunsun (cache'teki eski zamana göre klasör açılmasın)
+    this.metadata.invalidate(appId);
+    const p = this.builder.build(ctx, appId);
+    if (toBool(body?.wait ?? q.wait, false)) {
+      const st = await p;
+      return { ok: st.state === 'done', build: st };
+    }
+    p.catch(() => undefined);
+    return { ok: true, started: true, build: this.builder.status(appId) };
+  }
+
+  @Get('status')
+  async status(@Query('appId') appId: string, @Req() req: Request) {
+    if (!appId) return { ok: false, error: { code: 'MISSING_PARAM', message: 'appId gerekli.' } };
+    const ctx = this.identity.resolve(req.headers as Record<string, string>);
+    const info = await this.metadata.getAppInfo(ctx, appId);
+    const meta = this.store.meta(appId, info.lastReloadTime);
+    const dir = this.store.dirFor(appId, info.lastReloadTime);
+    return {
+      ok: true,
+      enabled: this.cfg.index.enabled,
+      engine: this.cfg.index.engine,
+      appId,
+      reloadTime: info.lastReloadTime,
+      fresh: !!meta,
+      index: meta ? { builtAt: meta.builtAt, buildMs: meta.buildMs, fields: meta.fields.length, values: meta.totalValues, sizeBytes: this.store.sizeOf(dir) } : undefined,
+      building: this.builder.isRunning(appId),
+      lastBuild: this.builder.status(appId),
+    };
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/api/index.controller.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/api/tools.controller.ts >>>>>>>>>>
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { withInheritance } from '../core/structure/context-chain';
@@ -11993,6 +12128,9 @@ import { MatchService } from './services/match.service';
 import { ChartController } from './api/chart.controller';
 import { MetadataService } from './services/metadata.service';
 import { QueryService } from './services/query.service';
+import { IndexController } from './api/index.controller';
+import { IndexBuilderService } from './services/index-builder.service';
+import { IndexStoreService } from './services/index-store.service';
 
 @Module({})
 export class AppModule {
@@ -12000,7 +12138,7 @@ export class AppModule {
   static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient): DynamicModule {
     return {
       module: AppModule,
-      controllers: [ToolsController, AdminController, AssistantController, UiController, ChartController],
+      controllers: [ToolsController, AdminController, AssistantController, UiController, ChartController, IndexController],
       providers: [
         { provide: APP_CONFIG, useValue: cfg },
         {
@@ -12010,13 +12148,15 @@ export class AppModule {
         },
         { provide: IDENTITY_RESOLVER, useFactory: () => new StaticIdentityResolver(cfg) },
         { provide: LLM_CLIENT, useFactory: () => llm ?? new HttpLlmClient(cfg.llm) },
+        IndexStoreService,
         MetadataService,
+        IndexBuilderService,
         MatchService,
         QueryService,
         AssistantService,
         RejectionLogService,
       ],
-      exports: [MetadataService, MatchService, QueryService, AssistantService, RejectionLogService, QLIK_GATEWAY],
+      exports: [IndexStoreService, IndexBuilderService, MetadataService, MatchService, QueryService, AssistantService, RejectionLogService, QLIK_GATEWAY],
     };
   }
 }
@@ -12148,6 +12288,27 @@ export interface AppConfig {
   /** Reddedilen sorular (NEEDS_MODEL_CHANGE / NOT_SUPPORTED_YET / OUT_OF_SCOPE) JSONL kaydı */
   rejections: { enabled: boolean; path: string };
   /** Yanıt grafikleri (ECharts): kurum teması ve yazarak düzenleme istemi */
+  /**
+   * Disk indeksi (match_values ve metadata): uygulama başına, reload zamanına göre klasör. Değerler ve ters dizin
+   * diskte; aramada yalnız gereken parçalar okunur. engine: file (düz JS, Node 20+) | sqlite (node:sqlite, Node 22.13+).
+   */
+  index: {
+    enabled: boolean;
+    engine: 'file' | 'sqlite';
+    dir: string;
+    /** indeks yoksa / eskiyse ilk ihtiyaçta arka planda oluştur */
+    autoBuild: boolean;
+    /** metadata (örnek değerlerle) de indeksten okunur */
+    metadata: boolean;
+    buildConcurrency: number;
+    runPostings: number;
+    maxPhraseWords: number;
+    maxCandidates: number;
+    maxPostings: number;
+    maxOpenApps: number;
+    /** bu süreden eski kilit (çökmüş oluşturma) kaldırılır */
+    lockStaleMs: number;
+  };
   charts?: {
     /** ECharts tema nesnesi (registerTheme); themeFile verilirse dosyadaki kullanılır */
     theme?: Record<string, unknown> | null;
@@ -12279,6 +12440,25 @@ export function loadConfig(root = process.cwd()): AppConfig {
   cfg.charts.themeFile = abs(cfg.charts.themeFile) as string | null;
   cfg.charts.editPrompt = abs(cfg.charts.editPrompt) as string;
   cfg.charts.namesPrompt = abs(cfg.charts.namesPrompt) as string;
+  cfg.index = {
+    enabled: true,
+    engine: 'file',
+    dir: './data/index',
+    autoBuild: true,
+    metadata: true,
+    buildConcurrency: 4,
+    runPostings: 3_000_000,
+    maxPhraseWords: 5,
+    maxCandidates: 1500,
+    maxPostings: 400_000,
+    maxOpenApps: 20,
+    lockStaleMs: 3_600_000,
+    ...((cfg as Partial<AppConfig>).index ?? {}),
+  };
+  if (env.INDEX_ENABLED !== undefined) cfg.index.enabled = env.INDEX_ENABLED !== 'false' && env.INDEX_ENABLED !== '0';
+  if (env.INDEX_ENGINE) cfg.index.engine = env.INDEX_ENGINE === 'sqlite' ? 'sqlite' : 'file';
+  if (env.INDEX_DIR) cfg.index.dir = env.INDEX_DIR;
+  cfg.index.dir = abs(cfg.index.dir) as string;
   cfg.qlik.mockFixture = abs(cfg.qlik.mockFixture ?? 'fixtures/mock-app.json') as string;
   return cfg;
 }
@@ -14259,6 +14439,1088 @@ export function computeVerdict(
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/verdict.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/index/codec.ts >>>>>>>>>>
+/**
+ * Disk indeksi için ikili kodlama yardımcıları (bağımlılıksız, düz Node).
+ * - varint: 7 bit gruplu işaretsiz tam sayı
+ * - posting: artan değer kimlikleri, fark (delta) + varint
+ * - değer kaydı: [kelime sayısı][kelime df'leri][utf8 uzunluğu][utf8]
+ * - sıralı koşu (run): oluşturma sırasında bellek sınırlı tutulur; anahtar → kimlik listeleri sıralı dosyalara yazılır,
+ *   sonra k-yollu birleştirmeyle tek sıralı akışa çevrilir.
+ */
+import * as fs from 'fs';
+
+export class ByteWriter {
+  private buf: Buffer;
+  len = 0;
+  constructor(size = 1 << 16) {
+    this.buf = Buffer.allocUnsafe(size);
+  }
+  private ensure(n: number) {
+    if (this.len + n <= this.buf.length) return;
+    let size = this.buf.length * 2;
+    while (size < this.len + n) size *= 2;
+    const b = Buffer.allocUnsafe(size);
+    this.buf.copy(b, 0, 0, this.len);
+    this.buf = b;
+  }
+  varint(v: number) {
+    this.ensure(10);
+    while (v >= 0x80) {
+      this.buf[this.len++] = (v & 0x7f) | 0x80;
+      v = Math.floor(v / 128);
+    }
+    this.buf[this.len++] = v;
+  }
+  u32(v: number) {
+    this.ensure(4);
+    this.buf.writeUInt32LE(v >>> 0, this.len);
+    this.len += 4;
+  }
+  bytes(b: Buffer) {
+    this.ensure(b.length);
+    b.copy(this.buf, this.len);
+    this.len += b.length;
+  }
+  str(s: string) {
+    const b = Buffer.from(s, 'utf8');
+    this.varint(b.length);
+    this.bytes(b);
+  }
+  /** artan kimlik listesi: adet + farklar */
+  postings(ids: ArrayLike<number>) {
+    this.varint(ids.length);
+    let prev = 0;
+    for (let i = 0; i < ids.length; i++) {
+      this.varint(ids[i] - prev);
+      prev = ids[i];
+    }
+  }
+  take(): Buffer {
+    return this.buf.subarray(0, this.len);
+  }
+  reset() {
+    this.len = 0;
+  }
+}
+
+export class ByteReader {
+  pos = 0;
+  constructor(public buf: Buffer) {}
+  get done() {
+    return this.pos >= this.buf.length;
+  }
+  varint(): number {
+    let v = 0;
+    let mul = 1;
+    for (;;) {
+      const b = this.buf[this.pos++];
+      if (b === undefined) throw new Error('İndeks dosyası bozuk (varint)');
+      v += (b & 0x7f) * mul;
+      if (b < 0x80) return v;
+      mul *= 128;
+    }
+  }
+  u32(): number {
+    const v = this.buf.readUInt32LE(this.pos);
+    this.pos += 4;
+    return v;
+  }
+  str(): string {
+    const n = this.varint();
+    const s = this.buf.toString('utf8', this.pos, this.pos + n);
+    this.pos += n;
+    return s;
+  }
+  postings(): number[] {
+    const n = this.varint();
+    const out = new Array<number>(n);
+    let prev = 0;
+    for (let i = 0; i < n; i++) {
+      prev += this.varint();
+      out[i] = prev;
+    }
+    return out;
+  }
+  /** posting listesini çözmeden atla */
+  skipPostings() {
+    const n = this.varint();
+    for (let i = 0; i < n; i++) this.varint();
+  }
+}
+
+/** Saklanan değer: özgün metin + kelime df'leri (alanın tamamına göre; IDF skorlaması için) */
+export interface StoredValue {
+  value: string;
+  dfs: number[];
+}
+
+export function encodeValue(w: ByteWriter, v: StoredValue) {
+  const n = Math.min(255, v.dfs.length);
+  w.varint(n);
+  for (let i = 0; i < n; i++) w.varint(v.dfs[i]);
+  w.str(v.value);
+}
+
+export function decodeValue(r: ByteReader): StoredValue {
+  const n = r.varint();
+  const dfs = new Array<number>(n);
+  for (let i = 0; i < n; i++) dfs[i] = r.varint();
+  return { value: r.str(), dfs };
+}
+
+/** Bayt sırasıyla değil JS dize sırasıyla karşılaştırma (oluşturma ve aramada aynı) */
+export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+// ---------------------------------------------------------------------------
+// Sıralı koşular (oluşturma)
+// ---------------------------------------------------------------------------
+
+/** Bellekteki anahtar → kimlikler haritası; dolunca sıralı koşu dosyasına yazılır. */
+export class RunCollector {
+  private map = new Map<string, number[]>();
+  private count = 0;
+  readonly runs: string[] = [];
+  constructor(
+    private readonly tmpPrefix: string,
+    private readonly maxPostings: number,
+  ) {}
+  /** kimlikler artan sırayla eklenmeli (değerler sırayla işlenir) */
+  add(key: string, id: number) {
+    const l = this.map.get(key);
+    if (l) {
+      if (l[l.length - 1] !== id) l.push(id);
+      else return;
+    } else this.map.set(key, [id]);
+    if (++this.count >= this.maxPostings) this.flush();
+  }
+  flush() {
+    if (!this.map.size) return;
+    const file = `${this.tmpPrefix}.${this.runs.length}.run`;
+    const fd = fs.openSync(file, 'w');
+    const w = new ByteWriter(1 << 20);
+    try {
+      for (const k of [...this.map.keys()].sort(cmp)) {
+        w.str(k);
+        w.postings(this.map.get(k)!);
+        if (w.len > 1 << 20) {
+          fs.writeSync(fd, w.take());
+          w.reset();
+        }
+      }
+      if (w.len) fs.writeSync(fd, w.take());
+    } finally {
+      fs.closeSync(fd);
+    }
+    this.runs.push(file);
+    this.map = new Map();
+    this.count = 0;
+  }
+}
+
+/** Koşu dosyasını sırayla okur (parça parça, tüm dosya belleğe alınmaz) */
+class RunReader {
+  private fd: number;
+  private buf = Buffer.alloc(0);
+  private pos = 0;
+  private eof = false;
+  key: string | undefined;
+  ids: number[] = [];
+  constructor(file: string) {
+    this.fd = fs.openSync(file, 'r');
+  }
+  private fill(min: number) {
+    while (!this.eof && this.buf.length - this.pos < min) {
+      const chunk = Buffer.allocUnsafe(1 << 20);
+      const n = fs.readSync(this.fd, chunk, 0, chunk.length, null);
+      if (n <= 0) {
+        this.eof = true;
+        break;
+      }
+      this.buf = Buffer.concat([this.buf.subarray(this.pos), chunk.subarray(0, n)]);
+      this.pos = 0;
+    }
+  }
+  next(): boolean {
+    // bir kayıt en çok birkaç MB olabilir; gerektikçe büyütülür
+    for (let want = 1 << 16; ; want *= 4) {
+      this.fill(want);
+      if (this.buf.length - this.pos === 0) {
+        this.key = undefined;
+        return false;
+      }
+      const r = new ByteReader(this.buf);
+      r.pos = this.pos;
+      try {
+        const key = r.str();
+        const ids = r.postings();
+        if (r.pos > this.buf.length) throw new Error('eksik');
+        this.key = key;
+        this.ids = ids;
+        this.pos = r.pos;
+        return true;
+      } catch {
+        if (this.eof) throw new Error('İndeks koşu dosyası bozuk');
+      }
+    }
+  }
+  close() {
+    fs.closeSync(this.fd);
+  }
+}
+
+/**
+ * Koşuları birleştirir: her anahtar bir kez, kimlikleri koşu sırasıyla (koşular artan kimlik aralıklarıyla yazıldığından
+ * sonuç da artan) birleştirilmiş olarak verilir.
+ */
+export function* mergeRuns(files: string[]): Generator<[string, number[]]> {
+  const readers = files.map((f) => new RunReader(f));
+  try {
+    readers.forEach((r) => r.next());
+    for (;;) {
+      let min: string | undefined;
+      for (const r of readers) if (r.key !== undefined && (min === undefined || cmp(r.key, min) < 0)) min = r.key;
+      if (min === undefined) return;
+      let ids: number[] = [];
+      for (const r of readers) {
+        if (r.key === min) {
+          ids = ids.length ? ids.concat(r.ids) : r.ids;
+          r.next();
+        }
+      }
+      yield [min, ids];
+    }
+  } finally {
+    readers.forEach((r) => r.close());
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/core/index/codec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/index/file-store.ts >>>>>>>>>>
+/**
+ * Düz JS dosya deposu (Node 20+, bağımlılık yok). Bir indeks klasöründeki dosyalar:
+ *
+ *  values.bin   değer kayıtları art arda ([kelime sayısı][df'ler][utf8]); kimlik = sıra
+ *  values.off   Uint32 başlangıç konumları (kimlik sayısı + 1); açılışta belleğe alınır (değer başına 4 bayt)
+ *  keys.bin     sıralı anahtar sözlüğü: [anahtar][posting listesi] (c:/n:/s:/f: anahtarları)
+ *  keys.idx     keys.bin için seyrek blok dizini (her 128 kayıtta bir: ilk anahtar + konum); belleğe alınır
+ *  grams.dict   trigram sözlüğü: [trigram][posting sayısı][konum][bayt]; belleğe alınır
+ *  grams.post   trigram posting listeleri (fark + varint)
+ *
+ * Okumalar açık dosyadan konumla yapılır (fs.readSync(fd, …, position)); işletim sisteminin sayfa önbelleği tüm
+ * süreçler ve kullanıcılar arasında ortaktır, sık okunan bloklar diske gitmez. Dosyalar oluşturulduktan sonra değişmez.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import { ByteReader, ByteWriter, cmp, decodeValue, encodeValue, StoredValue } from './codec';
+import { IndexMeta, IndexReader, IndexStore, IndexWriter } from './types';
+
+const KEY_BLOCK = 128;
+const MAX_U32 = 0xffffffff;
+
+class BufferedFile {
+  readonly fd: number;
+  private w = new ByteWriter(1 << 20);
+  pos = 0;
+  constructor(file: string) {
+    this.fd = fs.openSync(file, 'w');
+  }
+  get writer() {
+    return this.w;
+  }
+  /** yazıcıdaki baytları diske aktar (konum ilerler) */
+  commit() {
+    if (!this.w.len) return;
+    fs.writeSync(this.fd, this.w.take());
+    this.pos += this.w.len;
+    this.w.reset();
+  }
+  maybeCommit() {
+    if (this.w.len >= 1 << 20) this.commit();
+  }
+  close() {
+    this.commit();
+    fs.closeSync(this.fd);
+  }
+}
+
+class FileWriter implements IndexWriter {
+  private values: BufferedFile;
+  private offsets: Uint32Array = new Uint32Array(1 << 16);
+  private n = 0;
+  private closed = false;
+  constructor(private readonly dir: string) {
+    this.values = new BufferedFile(path.join(dir, 'values.bin'));
+  }
+  addValue(v: StoredValue) {
+    const at = this.values.pos + this.values.writer.len;
+    if (at > MAX_U32) throw new Error('values.bin 4 GB sınırını aştı; localMaxCardinality düşürülmeli');
+    if (this.n + 1 >= this.offsets.length) {
+      const o = new Uint32Array(this.offsets.length * 2);
+      o.set(this.offsets);
+      this.offsets = o;
+    }
+    this.offsets[this.n++] = at;
+    encodeValue(this.values.writer, v);
+    this.values.maybeCommit();
+  }
+  writeKeys(entries: Iterable<[string, number[]]>) {
+    const bin = new BufferedFile(path.join(this.dir, 'keys.bin'));
+    const idx = new ByteWriter();
+    let i = 0;
+    try {
+      for (const [k, ids] of entries) {
+        if (i++ % KEY_BLOCK === 0) {
+          idx.str(k);
+          idx.varint(bin.pos + bin.writer.len);
+        }
+        bin.writer.str(k);
+        bin.writer.postings(ids);
+        bin.maybeCommit();
+      }
+    } finally {
+      bin.close();
+    }
+    fs.writeFileSync(path.join(this.dir, 'keys.idx'), idx.take());
+  }
+  writeGrams(entries: Iterable<[string, number[]]>) {
+    const post = new BufferedFile(path.join(this.dir, 'grams.post'));
+    const dict = new ByteWriter(1 << 20);
+    try {
+      for (const [g, ids] of entries) {
+        const start = post.pos + post.writer.len;
+        post.writer.postings(ids);
+        const end = post.pos + post.writer.len;
+        dict.str(g);
+        dict.varint(ids.length);
+        dict.varint(start);
+        dict.varint(end - start);
+        post.maybeCommit();
+      }
+    } finally {
+      post.close();
+    }
+    fs.writeFileSync(path.join(this.dir, 'grams.dict'), dict.take());
+  }
+  finish() {
+    if (this.closed) return;
+    const end = this.values.pos + this.values.writer.len;
+    this.values.close();
+    this.closed = true;
+    const off = Buffer.allocUnsafe((this.n + 1) * 4);
+    for (let i = 0; i < this.n; i++) off.writeUInt32LE(this.offsets[i], i * 4);
+    off.writeUInt32LE(end, this.n * 4);
+    fs.writeFileSync(path.join(this.dir, 'values.off'), off);
+  }
+  abort() {
+    if (!this.closed) {
+      try {
+        fs.closeSync(this.values.fd);
+      } catch {
+        /* yoksay */
+      }
+      this.closed = true;
+    }
+  }
+}
+
+class FileReader implements IndexReader {
+  private fdValues: number;
+  private fdKeys: number;
+  private fdPost: number;
+  private offsets: Buffer;
+  private blockKeys: string[] = [];
+  private blockPos: number[] = [];
+  private keysSize: number;
+  private grams = new Map<string, { count: number; at: number; len: number }>();
+
+  constructor(
+    dir: string,
+    readonly meta: IndexMeta,
+  ) {
+    this.offsets = fs.readFileSync(path.join(dir, 'values.off'));
+    const idx = new ByteReader(fs.readFileSync(path.join(dir, 'keys.idx')));
+    while (!idx.done) {
+      this.blockKeys.push(idx.str());
+      this.blockPos.push(idx.varint());
+    }
+    const dict = new ByteReader(fs.readFileSync(path.join(dir, 'grams.dict')));
+    while (!dict.done) {
+      const g = dict.str();
+      this.grams.set(g, { count: dict.varint(), at: dict.varint(), len: dict.varint() });
+    }
+    this.fdValues = fs.openSync(path.join(dir, 'values.bin'), 'r');
+    this.fdKeys = fs.openSync(path.join(dir, 'keys.bin'), 'r');
+    this.fdPost = fs.openSync(path.join(dir, 'grams.post'), 'r');
+    this.keysSize = fs.fstatSync(this.fdKeys).size;
+  }
+
+  private read(fd: number, at: number, len: number): Buffer {
+    const b = Buffer.allocUnsafe(len);
+    let got = 0;
+    while (got < len) {
+      const n = fs.readSync(fd, b, got, len - got, at + got);
+      if (n <= 0) break;
+      got += n;
+    }
+    return got === len ? b : b.subarray(0, got);
+  }
+
+  lookupKeys(keys: string[]): Map<string, number[]> {
+    const out = new Map<string, number[]>();
+    if (!this.blockKeys.length) return out;
+    // anahtarları bloklara grupla: her blok bir kez okunur
+    const byBlock = new Map<number, string[]>();
+    for (const k of new Set(keys)) {
+      let lo = 0;
+      let hi = this.blockKeys.length - 1;
+      if (cmp(k, this.blockKeys[0]) < 0) continue;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (cmp(this.blockKeys[mid], k) <= 0) lo = mid;
+        else hi = mid - 1;
+      }
+      const l = byBlock.get(lo) ?? [];
+      l.push(k);
+      byBlock.set(lo, l);
+    }
+    for (const [b, ks] of byBlock) {
+      const start = this.blockPos[b];
+      const end = b + 1 < this.blockPos.length ? this.blockPos[b + 1] : this.keysSize;
+      const r = new ByteReader(this.read(this.fdKeys, start, end - start));
+      const want = new Set(ks);
+      while (!r.done && want.size) {
+        const k = r.str();
+        if (want.has(k)) {
+          out.set(k, r.postings());
+          want.delete(k);
+        } else r.skipPostings();
+      }
+    }
+    return out;
+  }
+
+  gramCounts(grams: string[]): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const g of grams) {
+      const e = this.grams.get(g);
+      if (e) out.set(g, e.count);
+    }
+    return out;
+  }
+
+  gramPostings(gram: string): number[] {
+    const e = this.grams.get(gram);
+    if (!e) return [];
+    return new ByteReader(this.read(this.fdPost, e.at, e.len)).postings();
+  }
+
+  readValues(ids: number[]): Map<number, StoredValue> {
+    const out = new Map<number, StoredValue>();
+    const sorted = [...new Set(ids)].filter((i) => i >= 0 && i < this.meta.totalValues).sort((a, b) => a - b);
+    // yakın kayıtlar tek okumada (aralık ≤ 4 KB boşluk, en çok 1 MB)
+    for (let i = 0; i < sorted.length; ) {
+      let j = i;
+      const from = this.offsets.readUInt32LE(sorted[i] * 4);
+      let to = this.offsets.readUInt32LE((sorted[i] + 1) * 4);
+      while (j + 1 < sorted.length) {
+        const s = this.offsets.readUInt32LE(sorted[j + 1] * 4);
+        const e = this.offsets.readUInt32LE((sorted[j + 1] + 1) * 4);
+        if (s - to > 4096 || e - from > 1 << 20) break;
+        to = e;
+        j++;
+      }
+      const buf = this.read(this.fdValues, from, to - from);
+      for (let k = i; k <= j; k++) {
+        const r = new ByteReader(buf);
+        r.pos = this.offsets.readUInt32LE(sorted[k] * 4) - from;
+        out.set(sorted[k], decodeValue(r));
+      }
+      i = j + 1;
+    }
+    return out;
+  }
+
+  close() {
+    for (const fd of [this.fdValues, this.fdKeys, this.fdPost]) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* yoksay */
+      }
+    }
+  }
+}
+
+export class FileIndexStore implements IndexStore {
+  readonly engine = 'file' as const;
+  createWriter(dir: string): IndexWriter {
+    return new FileWriter(dir);
+  }
+  openReader(dir: string, meta: IndexMeta): IndexReader {
+    return new FileReader(dir, meta);
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/core/index/file-store.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/index/sqlite-store.ts >>>>>>>>>>
+/**
+ * SQLite deposu (Node 22.13+ içindeki `node:sqlite`; npm paketi gerekmez). Dosya deposuyla aynı mantıksal yapı,
+ * tek dosyada (index.sqlite):
+ *   vals(id, rec)          değer kaydı (dosya deposuyla aynı ikili kodlama)
+ *   keys(k, ids)           anahtar → posting listesi (WITHOUT ROWID, birincil anahtar B-tree)
+ *   grams(g, cnt, ids)     trigram → posting sayısı + liste
+ * Salt okunur açılır; SQLite yalnızca gereken sayfaları okur, mmap ile sayfa önbelleği süreçler arasında ortaktır.
+ * `config/default.json` → index.engine = "sqlite" ile seçilir. Node 20'de modül yoksa anlaşılır hata verir.
+ */
+import * as path from 'path';
+import { ByteReader, ByteWriter, decodeValue, encodeValue, StoredValue } from './codec';
+import { IndexMeta, IndexReader, IndexStore, IndexWriter } from './types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function sqlite(): any {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('node:sqlite');
+  } catch {
+    throw new Error(`index.engine=sqlite için Node 22.13+ gerekir (node:sqlite yok; şu an ${process.version}). index.engine="file" kullanın.`);
+  }
+}
+
+export function sqliteAvailable(): boolean {
+  try {
+    sqlite();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const FILE = 'index.sqlite';
+const BATCH = 5000;
+
+class SqliteWriter implements IndexWriter {
+  private db: any;
+  private insVal: any;
+  private n = 0;
+  private pending = 0;
+  constructor(dir: string) {
+    const { DatabaseSync } = sqlite();
+    this.db = new DatabaseSync(path.join(dir, FILE));
+    this.db.exec(`PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA page_size=8192;
+      CREATE TABLE vals(id INTEGER PRIMARY KEY, rec BLOB NOT NULL);
+      CREATE TABLE keys(k TEXT PRIMARY KEY, ids BLOB NOT NULL) WITHOUT ROWID;
+      CREATE TABLE grams(g TEXT PRIMARY KEY, cnt INTEGER NOT NULL, ids BLOB NOT NULL) WITHOUT ROWID;
+      BEGIN;`);
+    this.insVal = this.db.prepare('INSERT INTO vals(id, rec) VALUES (?, ?)');
+  }
+  private tick() {
+    if (++this.pending >= BATCH) {
+      this.db.exec('COMMIT; BEGIN;');
+      this.pending = 0;
+    }
+  }
+  addValue(v: StoredValue) {
+    const w = new ByteWriter(64);
+    encodeValue(w, v);
+    this.insVal.run(this.n++, Buffer.from(w.take()));
+    this.tick();
+  }
+  writeKeys(entries: Iterable<[string, number[]]>) {
+    const st = this.db.prepare('INSERT INTO keys(k, ids) VALUES (?, ?)');
+    const w = new ByteWriter();
+    for (const [k, ids] of entries) {
+      w.reset();
+      w.postings(ids);
+      st.run(k, Buffer.from(w.take()));
+      this.tick();
+    }
+  }
+  writeGrams(entries: Iterable<[string, number[]]>) {
+    const st = this.db.prepare('INSERT INTO grams(g, cnt, ids) VALUES (?, ?, ?)');
+    const w = new ByteWriter();
+    for (const [g, ids] of entries) {
+      w.reset();
+      w.postings(ids);
+      st.run(g, ids.length, Buffer.from(w.take()));
+      this.tick();
+    }
+  }
+  finish() {
+    this.db.exec('COMMIT; ANALYZE;');
+    this.db.close();
+  }
+  abort() {
+    try {
+      this.db.close();
+    } catch {
+      /* yoksay */
+    }
+  }
+}
+
+class SqliteReader implements IndexReader {
+  private db: any;
+  private qKey: any;
+  private qGramCnt: any;
+  private qGram: any;
+  private qVal: any;
+  constructor(
+    dir: string,
+    readonly meta: IndexMeta,
+  ) {
+    const { DatabaseSync } = sqlite();
+    this.db = new DatabaseSync(path.join(dir, FILE), { readOnly: true });
+    this.db.exec('PRAGMA mmap_size=268435456; PRAGMA query_only=1;');
+    this.qKey = this.db.prepare('SELECT ids FROM keys WHERE k = ?');
+    this.qGramCnt = this.db.prepare('SELECT cnt FROM grams WHERE g = ?');
+    this.qGram = this.db.prepare('SELECT ids FROM grams WHERE g = ?');
+    this.qVal = this.db.prepare('SELECT rec FROM vals WHERE id = ?');
+  }
+  lookupKeys(keys: string[]): Map<string, number[]> {
+    const out = new Map<string, number[]>();
+    for (const k of new Set(keys)) {
+      const row = this.qKey.get(k);
+      if (row) out.set(k, new ByteReader(Buffer.from(row.ids)).postings());
+    }
+    return out;
+  }
+  gramCounts(grams: string[]): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const g of new Set(grams)) {
+      const row = this.qGramCnt.get(g);
+      if (row) out.set(g, Number(row.cnt));
+    }
+    return out;
+  }
+  gramPostings(gram: string): number[] {
+    const row = this.qGram.get(gram);
+    return row ? new ByteReader(Buffer.from(row.ids)).postings() : [];
+  }
+  readValues(ids: number[]): Map<number, StoredValue> {
+    const out = new Map<number, StoredValue>();
+    for (const id of [...new Set(ids)].sort((a, b) => a - b)) {
+      const row = this.qVal.get(id);
+      if (row) out.set(id, decodeValue(new ByteReader(Buffer.from(row.rec))));
+    }
+    return out;
+  }
+  close() {
+    try {
+      this.db.close();
+    } catch {
+      /* yoksay */
+    }
+  }
+}
+
+export class SqliteIndexStore implements IndexStore {
+  readonly engine = 'sqlite' as const;
+  createWriter(dir: string): IndexWriter {
+    return new SqliteWriter(dir);
+  }
+  openReader(dir: string, meta: IndexMeta): IndexReader {
+    return new SqliteReader(dir, meta);
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/core/index/sqlite-store.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/index/types.ts >>>>>>>>>>
+import type { StoredValue } from './codec';
+
+/** İndeks biçim sürümü: normalizasyon / anahtar kuralı değişirse artırılır, eski indeksler yeniden oluşturulur */
+export const INDEX_FORMAT = 1;
+
+/** İndekslenen alan: değer kimlikleri [first, first+count) aralığında ardışıktır */
+export interface IndexedField {
+  name: string;
+  first: number;
+  count: number;
+}
+
+/** meta.json (her iki depoda da klasörde düz JSON; tazelik kontrolü ve alan aralıkları) */
+export interface IndexMeta {
+  format: number;
+  engine: 'file' | 'sqlite';
+  appId: string;
+  /** AppLayout qLastReloadTime (metadata cache anahtarıyla aynı kaynak) */
+  reloadTime: string;
+  builtAt: string;
+  buildMs: number;
+  totalValues: number;
+  fields: IndexedField[];
+  /** localMaxCardinality (oluşturma anındaki) */
+  maxCardinality: number;
+}
+
+/**
+ * Anahtar türleri (tek sıralı sözlükte önekle):
+ *  c:<boşluksuz normalize>  → birebir / normalize / kod eşleşmesi (BE-1001 = be1001)
+ *  n:<normalize>           → yalnız içinde boşluk varsa (yoksa c: ile aynı)
+ *  s:<kök>                 → yalnız kök normalize halden farklıysa ("bolgesi" → "bolge")
+ *  f:<ilk kelime>          → 2-5 kelimelik değerler (soruda bitişik çok kelimeli değer arama)
+ */
+export const KEY = { compact: 'c:', norm: 'n:', stem: 's:', first: 'f:' } as const;
+
+/** Depoya yazıcı: değerler kimlik sırasıyla, anahtar ve trigram postingleri sıralı akış olarak gelir */
+export interface IndexWriter {
+  addValue(v: StoredValue): void;
+  writeKeys(entries: Iterable<[string, number[]]>): void;
+  writeGrams(entries: Iterable<[string, number[]]>): void;
+  /** veri dosyalarını kapatır (meta.json ve atomik taşıma IndexService'te) */
+  finish(): void;
+  abort(): void;
+}
+
+/** Depodan okuyucu: tüm çağrılar küçük, konumlu okumalardır (dosyanın tamamı belleğe alınmaz) */
+export interface IndexReader {
+  readonly meta: IndexMeta;
+  lookupKeys(keys: string[]): Map<string, number[]>;
+  /** trigram → posting sayısı (sözlük; posting okunmaz) */
+  gramCounts(grams: string[]): Map<string, number>;
+  gramPostings(gram: string): number[];
+  readValues(ids: number[]): Map<number, StoredValue>;
+  close(): void;
+}
+
+export interface IndexStore {
+  readonly engine: 'file' | 'sqlite';
+  createWriter(dir: string): IndexWriter;
+  openReader(dir: string, meta: IndexMeta): IndexReader;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/index/types.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/index/value-index.ts >>>>>>>>>>
+/**
+ * Değer indeksinin oluşturma ve sorgu mantığı (depodan bağımsız: dosya ya da SQLite).
+ *
+ * Oluşturma: alanlar sırayla, değerler ardışık kimliklerle yazılır. Her değer için anahtarlar (c:/n:/s:/f:) ve kelime
+ * trigramları sıralı koşulara toplanır; bellek koşu sınırıyla tutulur, sonunda birleştirilip depoya yazılır.
+ *
+ * Sorgu: bellekteki eşleştiricinin (value-matcher) gördüğü adayların aynısı diskten toplanır:
+ *  1) boşluksuz birebir (c:), 2) kök eşitliği (s:, n:/c:), 3) trigram ortaklığı en yüksek adaylar.
+ * Adaylar alan bazında küçük FieldValues'a çevrilir; df ve toplam değer sayısı alanın tamamından gelir, böylece skor
+ * bellekteki tam listeyle aynıdır. Fark: trigram paylaşmayan değerler skorlanmaz (bunlar zaten öneri eşiğinin altında kalır).
+ */
+import { trigrams } from '../text/fuzzy';
+import { isShortCode, normalize, stem, tokens as splitTokens } from '../text/normalize';
+import { buildFieldIndex, FieldValues, indexValue, termGrams } from '../matching/value-matcher';
+import { cmp, mergeRuns, RunCollector, StoredValue } from './codec';
+import { IndexedField, IndexReader, IndexWriter, KEY } from './types';
+import * as fs from 'fs';
+
+export interface BuildOptions {
+  minStem: number;
+  /** f: anahtarı (soruda çok kelimeli değer arama) en çok kaç kelimelik değer için */
+  maxPhraseWords: number;
+  /** koşu başına bellekte tutulacak posting sayısı */
+  runPostings: number;
+  /** Engine'den eşzamanlı alan okuma */
+  concurrency: number;
+  /** koşu dosyaları için önek (indeks geçici klasöründe) */
+  tmpPrefix: string;
+  onProgress?: (done: number, total: number) => void;
+}
+
+/** Anahtar: c:compact, n:norm (boşluk varsa), s:stem (farklıysa) */
+function valueKeys(norm: string, compact: string, st: string): string[] {
+  const out = [KEY.compact + compact];
+  if (norm.includes(' ')) out.push(KEY.norm + norm);
+  if (st && st !== norm) out.push(KEY.stem + st);
+  return out;
+}
+
+/** Normalize metin için birebir anahtar (boşluk varsa n:, yoksa c:) */
+export const normKey = (norm: string) => (norm.includes(' ') ? KEY.norm + norm : KEY.compact + norm);
+
+/**
+ * Alanların değerlerini okuyup indeksi yazar. Değerler kimlik sırasıyla yazıldığından posting listeleri artan sıradadır.
+ */
+export async function buildValueIndex(
+  writer: IndexWriter,
+  fields: string[],
+  fetch: (field: string) => Promise<string[]>,
+  opt: BuildOptions,
+): Promise<{ fields: IndexedField[]; totalValues: number }> {
+  const keys = new RunCollector(`${opt.tmpPrefix}.keys`, opt.runPostings);
+  const grams = new RunCollector(`${opt.tmpPrefix}.grams`, opt.runPostings);
+  const out: IndexedField[] = [];
+  let id = 0;
+  try {
+    // Engine'den eşzamanlı okunur, sırayla yazılır
+    for (let i = 0; i < fields.length; i += opt.concurrency) {
+      const batch = fields.slice(i, i + opt.concurrency);
+      const lists = await Promise.all(batch.map((f) => fetch(f)));
+      batch.forEach((name, k) => {
+        const vals = [...new Set(lists[k])];
+        const ivs = vals.map((v) => indexValue(v, opt.minStem));
+        const df = new Map<string, number>();
+        for (const iv of ivs) for (const t of new Set(iv.tokens)) df.set(t, (df.get(t) ?? 0) + 1);
+        const first = id;
+        for (const iv of ivs) {
+          writer.addValue({ value: iv.value, dfs: iv.tokens.map((t) => df.get(t) ?? 1) });
+          if (iv.norm) {
+            for (const key of valueKeys(iv.norm, iv.compact, iv.stem)) keys.add(key, id);
+            if (iv.tokens.length >= 2 && iv.tokens.length <= opt.maxPhraseWords) keys.add(KEY.first + iv.tokens[0], id);
+            for (const g of termGrams(iv.norm)) grams.add(g, id);
+          }
+          id++;
+        }
+        out.push({ name, first, count: ivs.length });
+      });
+      opt.onProgress?.(Math.min(i + opt.concurrency, fields.length), fields.length);
+    }
+    keys.flush();
+    grams.flush();
+    writer.writeKeys(mergeRuns(keys.runs));
+    writer.writeGrams(mergeRuns(grams.runs));
+    writer.finish();
+  } catch (e) {
+    writer.abort();
+    throw e;
+  } finally {
+    for (const f of [...keys.runs, ...grams.runs]) fs.rmSync(f, { force: true });
+  }
+  return { fields: out, totalValues: id };
+}
+
+// ---------------------------------------------------------------------------
+// Sorgu
+// ---------------------------------------------------------------------------
+
+export interface QueryOptions {
+  minStem: number;
+  shortCodeMaxLen: number;
+  /** alan başına skorlanacak en fazla aday (bellekteki fuzzyCandidateLimit ile aynı) */
+  fuzzyCandidateLimit: number;
+  /** terim başına toplam en fazla aday */
+  maxCandidates: number;
+  /** terim başına okunacak en fazla trigram posting'i (nadir trigramlardan başlanır) */
+  maxPostings: number;
+}
+
+/** Kimliğin alanı (alanlar ardışık kimlik aralıkları) */
+export function fieldIndexOf(fields: IndexedField[], id: number): number {
+  let lo = 0;
+  let hi = fields.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fields[mid].first <= id) lo = mid;
+    else hi = mid - 1;
+  }
+  const f = fields[lo];
+  return f && id >= f.first && id < f.first + f.count ? lo : -1;
+}
+
+/** Kapsam: alan adı → indeksli alan sırası */
+function scopeOf(reader: IndexReader, fieldNames: string[]): Set<number> {
+  const want = new Set(fieldNames);
+  const s = new Set<number>();
+  reader.meta.fields.forEach((f, i) => {
+    if (want.has(f.name)) s.add(i);
+  });
+  return s;
+}
+
+/**
+ * Kimlik kapsamda mı: kapsam tüm alanlarsa kontrol yok; değilse kapsamdaki alanların kimlik aralıkları (sıralı)
+ * üzerinde ikili arama.
+ */
+function scopeTest(reader: IndexReader, scope: Set<number>): (id: number) => boolean {
+  if (scope.size === reader.meta.fields.length) return () => true;
+  const ranges = [...scope].sort((a, b) => a - b).map((i) => reader.meta.fields[i]);
+  const starts = ranges.map((f) => f.first);
+  return (id: number) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    if (hi < 0 || id < starts[0]) return false;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= id) lo = mid;
+      else hi = mid - 1;
+    }
+    return id < ranges[lo].first + ranges[lo].count;
+  };
+}
+
+/** Sorgu başına yeniden kullanılan sayaç dizisi (okuyucu başına; değer sayısı kadar bayt) */
+const scratch = new WeakMap<IndexReader, Uint8Array>();
+function counters(reader: IndexReader): Uint8Array {
+  let c = scratch.get(reader);
+  if (!c || c.length < reader.meta.totalValues) {
+    c = new Uint8Array(reader.meta.totalValues);
+    scratch.set(reader, c);
+  }
+  return c;
+}
+
+/** Kimliklerin değerlerini okuyup alan bazında aday FieldValues kurar (df/toplam alanın tamamından) */
+/** Aday sayısı alan sınırının altındaysa eşleştirici trigram dizinini kullanmaz (tümünü skorlar): dizin kurulmaz */
+function lightFieldIndex(field: string, raw: string[], minStem: number): FieldValues {
+  const values = raw.map((v) => indexValue(v, minStem));
+  const byCompact = new Map<string, number[]>();
+  values.forEach((v, i) => {
+    const l = byCompact.get(v.compact);
+    if (l) l.push(i);
+    else byCompact.set(v.compact, [i]);
+  });
+  return { field, values, complete: true, df: new Map(), tri: new Map(), byCompact };
+}
+
+function toFieldValues(reader: IndexReader, ids: number[], minStem: number, fuzzyLimit: number): FieldValues[] {
+  const vals = reader.readValues(ids);
+  const byField = new Map<number, Array<StoredValue>>();
+  for (const id of [...vals.keys()].sort((a, b) => a - b)) {
+    const fi = fieldIndexOf(reader.meta.fields, id);
+    if (fi < 0) continue;
+    const l = byField.get(fi) ?? [];
+    l.push(vals.get(id)!);
+    byField.set(fi, l);
+  }
+  const out: FieldValues[] = [];
+  for (const [fi, list] of byField) {
+    const f = reader.meta.fields[fi];
+    const fv = list.length > fuzzyLimit ? buildFieldIndex(f.name, list.map((x) => x.value), true, minStem) : lightFieldIndex(f.name, list.map((x) => x.value), minStem);
+    const df = new Map<string, number>();
+    fv.values.forEach((iv, k) => iv.tokens.forEach((t, j) => df.set(t, list[k].dfs[j] ?? 1)));
+    fv.df = df;
+    fv.total = f.count;
+    out.push(fv);
+  }
+  return out;
+}
+
+function inScope(reader: IndexReader, scope: Set<number>, id: number): boolean {
+  const fi = fieldIndexOf(reader.meta.fields, id);
+  return fi >= 0 && scope.has(fi);
+}
+
+/**
+ * Terim için aday değerler (alan bazında). extraCompacts: alan belirtilmemiş alias hedefleri (boşluksuz normalize).
+ * Döner: yalnız aday içeren alanlar (bellekteki eşleştirici adaysız alanda da sonuç üretmez).
+ */
+export function termCandidates(reader: IndexReader, term: string, fieldNames: string[], opt: QueryOptions, extraCompacts: string[] = []): FieldValues[] {
+  const scope = scopeOf(reader, fieldNames);
+  if (!scope.size) return [];
+  const tNorm = normalize(term);
+  if (!tNorm) return [];
+  const tCompact = tNorm.replace(/ /g, '');
+  const tStem = stem(tNorm, opt.minStem);
+  const keys = [KEY.compact + tCompact, ...extraCompacts.map((c) => KEY.compact + c)];
+  if (tStem.length >= opt.minStem) keys.push(KEY.stem + tStem, normKey(tStem));
+  const ok = scopeTest(reader, scope);
+  const direct = new Set<number>();
+  for (const ids of reader.lookupKeys(keys).values()) for (const id of ids) if (ok(id)) direct.add(id);
+
+  const chosen = new Set<number>(direct);
+  if (!isShortCode(term, opt.shortCodeMaxLen)) {
+    // trigramlar: en nadirden başla; alanların yarısından fazlasında geçen yaygın trigram (başka varsa) atlanır
+    const counts = reader.gramCounts([...termGrams(tNorm)]);
+    const sorted = [...counts.entries()].sort((a, b) => a[1] - b[1]);
+    const common = reader.meta.totalValues * 0.5;
+    const usable = sorted.filter(([, c]) => c <= common);
+    const list = usable.length ? usable : sorted.slice(0, 1);
+    // ortak trigram sayısı: tipli dizi sayaç + dokunulan kimlik listesi (Map yerine; yüz binlerce posting için hızlı)
+    const cnt = counters(reader);
+    const touched: number[] = [];
+    let read = 0;
+    try {
+      for (const [g, c] of list) {
+        if (read && read + c > opt.maxPostings) break;
+        read += c;
+        for (const id of reader.gramPostings(g)) {
+          if (!ok(id)) continue;
+          if (cnt[id] === 0) touched.push(id);
+          if (cnt[id] < 255) cnt[id]++;
+        }
+      }
+    } catch (e) {
+      for (const id of touched) cnt[id] = 0;
+      throw e;
+    }
+    // ortak trigram sayısına göre kovalar (çoktan aza), kova içinde kimlik sırası; alan başına en çok
+    // fuzzyCandidateLimit, toplamda maxCandidates. (Tüm isabetleri sıralamaktan çok daha ucuz; seçim aynı.)
+    const buckets: number[][] = [];
+    for (const id of touched) (buckets[cnt[id]] ??= []).push(id);
+    for (const id of touched) cnt[id] = 0;
+    const perField = new Map<number, number>();
+    const limit = opt.maxCandidates + direct.size;
+    outer: for (let h = buckets.length - 1; h > 0; h--) {
+      const b = buckets[h];
+      if (!b) continue;
+      b.sort((x, y) => x - y);
+      for (const id of b) {
+        if (chosen.size >= limit) break outer;
+        const fi = fieldIndexOf(reader.meta.fields, id);
+        const k = perField.get(fi) ?? 0;
+        if (k >= opt.fuzzyCandidateLimit) continue;
+        perField.set(fi, k + 1);
+        chosen.add(id);
+      }
+    }
+  }
+  return toFieldValues(reader, [...chosen], opt.minStem, opt.fuzzyCandidateLimit);
+}
+
+/** Normalize değeri birebir olan (alan, değer) çiftleri: ters dizin (değer → alanlar) */
+export function exactElsewhere(reader: IndexReader, valueNorm: string, fieldNames: string[]): Array<{ field: string; value: string }> {
+  const scope = scopeOf(reader, fieldNames);
+  const ids = (reader.lookupKeys([normKey(valueNorm)]).get(normKey(valueNorm)) ?? []).filter((id) => inScope(reader, scope, id));
+  const vals = reader.readValues(ids);
+  return ids.filter((id) => vals.has(id)).map((id) => ({ field: reader.meta.fields[fieldIndexOf(reader.meta.fields, id)].name, value: vals.get(id)!.value }));
+}
+
+/**
+ * Çekirdeği kelime başında içeren değerler ("android" ⊂ "Android 14"): çekirdeğin trigramlarının (son kelimenin
+ * kapanış trigramı hariç) kesişimi aday, sonra kelime başı kontrolü.
+ */
+export function familyCandidates(reader: IndexReader, coreNorm: string, fieldNames: string[], limit: number, maxRead = 20000): Array<{ field: string; value: string }> {
+  const scope = scopeOf(reader, fieldNames);
+  const toks = splitTokens(coreNorm);
+  if (!toks.length || !scope.size) return [];
+  const gs = new Set<string>();
+  toks.forEach((t, i) => {
+    for (const g of trigrams(t)) if (i < toks.length - 1 || !g.endsWith(' ')) gs.add(g);
+  });
+  const counts = [...reader.gramCounts([...gs]).entries()].sort((a, b) => a[1] - b[1]);
+  if (counts.length < gs.size) return []; // bir trigram hiç yoksa değer de yok
+  let ids = reader.gramPostings(counts[0][0]).filter((id) => inScope(reader, scope, id));
+  for (const [g] of counts.slice(1, 4)) {
+    if (!ids.length) break;
+    const s = new Set(reader.gramPostings(g));
+    ids = ids.filter((id) => s.has(id));
+  }
+  const out: Array<{ field: string; value: string }> = [];
+  for (let i = 0; i < ids.length && i < maxRead && out.length < limit; i += 2000) {
+    const part = ids.slice(i, i + 2000);
+    const vals = reader.readValues(part);
+    for (const id of part) {
+      const v = vals.get(id);
+      if (v && ` ${normalize(v.value)}`.includes(` ${coreNorm}`)) out.push({ field: reader.meta.fields[fieldIndexOf(reader.meta.fields, id)].name, value: v.value });
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+/** İlk kelimesi verilen kelimelerden biri olan 2+ kelimelik değerler (soruda bitişik çok kelimeli değer arama) */
+export function phraseCandidates(reader: IndexReader, firstWords: string[], fieldNames: string[]): Array<{ field: string; value: string }> {
+  const scope = scopeOf(reader, fieldNames);
+  const keys = [...new Set(firstWords.filter(Boolean))].map((w) => KEY.first + w);
+  const ids: number[] = [];
+  for (const l of reader.lookupKeys(keys).values()) for (const id of l) if (inScope(reader, scope, id)) ids.push(id);
+  const vals = reader.readValues(ids);
+  return [...vals.entries()].sort((a, b) => a[0] - b[0]).map(([id, v]) => ({ field: reader.meta.fields[fieldIndexOf(reader.meta.fields, id)].name, value: v.value }));
+}
+
+export { cmp };
+
+<<<<<<<<<< BUNDLE END: src/core/index/value-index.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/index.ts >>>>>>>>>>
 /**
  * Çekirdek modül: framework'ten bağımsız saf mantık.
@@ -14338,6 +15600,11 @@ export interface FieldValues {
   tri: Map<string, number[]>;
   /** compact -> değer indeksleri (birebir boşluksuz eşleşme için) */
   byCompact: Map<string, number[]>;
+  /**
+   * Alanın toplam değer sayısı: disk indeksinden yalnız adaylar gelince (values bir alt küme) IDF bu sayıyla ve
+   * df alanın tamamına göre hesaplanır; böylece skor bellekteki tam listeyle aynı olur.
+   */
+  total?: number;
 }
 
 export function indexValue(value: string, minStem = DEFAULT_THRESHOLDS.minStem): IndexedValue {
@@ -14346,7 +15613,7 @@ export function indexValue(value: string, minStem = DEFAULT_THRESHOLDS.minStem):
 }
 
 /** Kelime trigramları (kelime sınırlarıyla). Yer değiştirme hatalarında da birkaç trigram ortak kalır. */
-function termGrams(norm: string): Set<string> {
+export function termGrams(norm: string): Set<string> {
   const out = new Set<string>();
   for (const t of splitTokens(norm)) for (const g of trigrams(t)) out.add(g);
   // boşluksuz biçim: "no limit" ↔ "nolimit"
@@ -14438,11 +15705,11 @@ export interface ScoreDetail {
  *    nadir kelimeler (IDF) daha ağır sayılır. Değerde eşlenmeyen kelimeler küçük bir ceza getirir.
  * 3) Bütün metin benzerliği (tek kelimelik değerler ve tam yazımlar için)
  */
-export function scoreValue(termNorm: string, termTokens: string[], v: IndexedValue, fv: Pick<FieldValues, 'df' | 'values'>): ScoreDetail {
+export function scoreValue(termNorm: string, termTokens: string[], v: IndexedValue, fv: Pick<FieldValues, 'df' | 'values' | 'total'>): ScoreDetail {
   const tCompact = termNorm.replace(/ /g, '');
   if (tCompact === v.compact) return { score: 100, matchedTokens: v.tokens };
 
-  const n = Math.max(1, fv.values.length);
+  const n = Math.max(1, fv.total ?? fv.values.length);
   const units = valueUnits(v.tokens);
 
   // Terim kelimeleri (ve tek parça birleşik hali) için iki hizalama dene, iyisini al
@@ -16704,25 +17971,48 @@ export function combinedScore(term: string, candidate: string): number {
  */
 export const EDIT_COST = { sub: 1, indel: 0.75, transpose: 0.6 };
 
+let osaBuf = new Float64Array(3 * 64);
+
 export function osaDistance(a: string, b: string, cost = EDIT_COST): number {
   if (a === b) return 0;
   if (!a.length) return b.length * cost.indel;
   if (!b.length) return a.length * cost.indel;
   const n = b.length;
-  let prev2 = new Array<number>(n + 1).fill(0);
-  let prev = Array.from({ length: n + 1 }, (_, j) => j * cost.indel);
-  let cur = new Array<number>(n + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) {
-    cur[0] = i * cost.indel;
-    for (let j = 1; j <= n; j++) {
-      const sub = a[i - 1] === b[j - 1] ? 0 : cost.sub;
-      let v = Math.min(prev[j] + cost.indel, cur[j - 1] + cost.indel, prev[j - 1] + sub);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + cost.transpose);
-      cur[j] = v;
-    }
-    [prev2, prev, cur] = [prev, cur, prev2];
+  const w = n + 1;
+  // üç satır tek, yeniden kullanılan tipli dizide (her çağrıda dizi ayırmamak için; sonuç aynı)
+  if (osaBuf.length < 3 * w) osaBuf = new Float64Array(3 * w * 2);
+  const buf = osaBuf;
+  let p2 = 0;
+  let p1 = w;
+  let c = 2 * w;
+  for (let j = 0; j <= n; j++) {
+    buf[p2 + j] = 0;
+    buf[p1 + j] = j * cost.indel;
   }
-  return prev[n];
+  for (let i = 1; i <= a.length; i++) {
+    buf[c] = i * cost.indel;
+    const ai = a.charCodeAt(i - 1);
+    const ai2 = i > 1 ? a.charCodeAt(i - 2) : -1;
+    for (let j = 1; j <= n; j++) {
+      const bj = b.charCodeAt(j - 1);
+      const sub = ai === bj ? 0 : cost.sub;
+      let v = buf[p1 + j] + cost.indel;
+      const ins = buf[c + j - 1] + cost.indel;
+      if (ins < v) v = ins;
+      const dg = buf[p1 + j - 1] + sub;
+      if (dg < v) v = dg;
+      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && ai2 === bj) {
+        const t = buf[p2 + j - 2] + cost.transpose;
+        if (t < v) v = t;
+      }
+      buf[c + j] = v;
+    }
+    const t = p2;
+    p2 = p1;
+    p1 = c;
+    c = t;
+  }
+  return buf[p1 + n];
 }
 
 /** OSA tabanlı benzerlik (0-1). */
@@ -19026,6 +20316,368 @@ export class ConversationStore {
 
 <<<<<<<<<< BUNDLE END: src/services/conversation.store.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/services/index-builder.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { INDEX_FORMAT, IndexMeta } from '../core/index/types';
+import { buildValueIndex } from '../core/index/value-index';
+import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+import { IndexStoreService } from './index-store.service';
+import { MetadataService } from './metadata.service';
+
+export interface BuildStatus {
+  appId: string;
+  state: 'running' | 'done' | 'failed';
+  startedAt: string;
+  finishedAt?: string;
+  progress?: { fields: number; total: number };
+  error?: string;
+  meta?: Omit<IndexMeta, 'fields'> & { fieldCount: number };
+}
+
+/**
+ * İndeks oluşturma: Engine'den metadata (örneklerle) ve localMaxCardinality altındaki boyut alanlarının değerleri okunur,
+ * geçici klasöre yazılır, bitince tek adımda (rename) yerine taşınır; okuyan kimse yarım dosya görmez.
+ * Aynı uygulama için aynı anda tek oluşturma: süreç içinde tek uçuş, süreçler arasında kilit klasörü (mkdir atomiktir).
+ */
+@Injectable()
+export class IndexBuilderService {
+  private readonly log = new Logger('IndexBuilder');
+  private readonly running = new Map<string, Promise<BuildStatus>>();
+  private readonly last = new Map<string, BuildStatus>();
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+    private readonly metadata: MetadataService,
+    private readonly store: IndexStoreService,
+  ) {}
+
+  status(appId: string): BuildStatus | undefined {
+    return this.last.get(appId);
+  }
+
+  isRunning(appId: string) {
+    return this.running.has(appId);
+  }
+
+  /** İndeks taze değilse arka planda oluşturmayı başlat (beklemez) */
+  ensure(ctx: QlikContext, appId: string, reloadTime: string | undefined) {
+    if (!this.cfg.index.enabled || !this.cfg.index.autoBuild || this.running.has(appId)) return;
+    if (this.store.meta(appId, reloadTime)) return;
+    this.build(ctx, appId).catch(() => undefined);
+  }
+
+  build(ctx: QlikContext, appId: string): Promise<BuildStatus> {
+    const run = this.running.get(appId);
+    if (run) return run;
+    const p = this.doBuild(ctx, appId).finally(() => this.running.delete(appId));
+    this.running.set(appId, p);
+    return p;
+  }
+
+  private lock(appDir: string): string | undefined {
+    const lock = `${appDir}.kilit`;
+    try {
+      fs.mkdirSync(lock);
+      return lock;
+    } catch {
+      try {
+        const age = Date.now() - fs.statSync(lock).mtimeMs;
+        if (age > this.cfg.index.lockStaleMs) {
+          fs.rmSync(lock, { recursive: true, force: true });
+          fs.mkdirSync(lock);
+          return lock;
+        }
+      } catch {
+        /* başka süreç aldı */
+      }
+      return undefined;
+    }
+  }
+
+  private async doBuild(ctx: QlikContext, appId: string): Promise<BuildStatus> {
+    const st: BuildStatus = { appId, state: 'running', startedAt: new Date().toISOString() };
+    this.last.set(appId, st);
+    const t0 = Date.now();
+    const appDir = this.store.appDir(appId);
+    fs.mkdirSync(path.dirname(appDir), { recursive: true });
+    const lock = this.lock(appDir);
+    if (!lock) {
+      st.state = 'failed';
+      st.error = 'Bu uygulamanın indeksi başka bir süreçte oluşturuluyor (kilit).';
+      st.finishedAt = new Date().toISOString();
+      return st;
+    }
+    const tmp = `${appDir}.yeni`;
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true }); // yarım kalmış önceki oluşturma
+      fs.mkdirSync(tmp);
+      const info = await this.metadata.getAppInfo(ctx, appId);
+      const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: this.cfg.metadata.includeSamples, fromEngine: true });
+      const max = this.cfg.matching.localMaxCardinality;
+      const fields = md.fields.filter((f) => f.role === 'dimension' && f.cardinality <= max).map((f) => f.name);
+      st.progress = { fields: 0, total: fields.length };
+      const writer = this.store.store.createWriter(tmp);
+      const res = await buildValueIndex(writer, fields, (f) => this.qlik.getFieldValues(ctx, appId, f, max), {
+        minStem: this.cfg.matching.minStem,
+        maxPhraseWords: this.cfg.index.maxPhraseWords,
+        runPostings: this.cfg.index.runPostings,
+        concurrency: Math.max(1, this.cfg.index.buildConcurrency),
+        tmpPrefix: path.join(tmp, 'run'),
+        onProgress: (done, total) => (st.progress = { fields: done, total }),
+      });
+      const meta: IndexMeta = {
+        format: INDEX_FORMAT,
+        engine: this.store.store.engine,
+        appId,
+        reloadTime: info.lastReloadTime ?? 'na',
+        builtAt: new Date().toISOString(),
+        buildMs: Date.now() - t0,
+        totalValues: res.totalValues,
+        fields: res.fields,
+        maxCardinality: max,
+      };
+      const { cacheKey: _drop, ...mdOut } = md;
+      void _drop;
+      fs.writeFileSync(path.join(tmp, 'metadata.json'), JSON.stringify({ ...mdOut, cacheKey: '' }));
+      fs.writeFileSync(path.join(tmp, 'meta.json'), JSON.stringify(meta));
+      // takas: istekler bekletilir, süren okumalar biter, klasörler yer değiştirir
+      await this.store.swap(appId, tmp);
+      st.state = 'done';
+      const { fields: indexed, ...rest } = meta;
+      st.meta = { ...rest, fieldCount: indexed.length };
+      this.log.log(`İndeks oluşturuldu ${appId}: ${fields.length} alan, ${res.totalValues} değer, ${Date.now() - t0} ms (${this.store.store.engine})`);
+    } catch (e) {
+      st.state = 'failed';
+      st.error = (e as Error).message;
+      this.log.error(`İndeks oluşturulamadı ${appId}: ${st.error}`);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } finally {
+      st.finishedAt = new Date().toISOString();
+      fs.rmSync(lock, { recursive: true, force: true });
+    }
+    return st;
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/index-builder.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/index-store.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { FileIndexStore } from '../core/index/file-store';
+import { SqliteIndexStore } from '../core/index/sqlite-store';
+import { INDEX_FORMAT, IndexMeta, IndexReader, IndexStore } from '../core/index/types';
+import type { AppMetadata } from '../core/metadata/types';
+
+/** Klasör adı için güvenli parça */
+export const safePart = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120) || 'x';
+
+/**
+ * İndeks klasörlerini bulur ve okuyucuları açık tutar (en çok maxOpenApps; en eskisi kapatılır).
+ * Klasör (sabit ad): <dir>/<appId>/ → meta.json, metadata.json + depo dosyaları.
+ * Tazelik: meta.json'daki reloadTime uygulamanın şu anki reload zamanıyla aynı olmalı; değilse indeks kullanılmaz.
+ *
+ * Güncelleme (takas): yeni indeks <appId>.yeni klasörüne yazılır; bitince takas sırasında yeni istekler bekletilir,
+ * indeksi o an okuyan istekler bitirilir (acquire/release sayacı), okuyucular kapatılır, klasörler yer değiştirir.
+ * Böylece hiçbir istek yarım dosya görmez; dosyalar takastan önce kapatıldığı için Windows'ta da çalışır.
+ */
+@Injectable()
+export class IndexStoreService {
+  private readonly log = new Logger('IndexStore');
+  readonly store: IndexStore;
+  private readonly readers = new Map<string, IndexReader>();
+  private readonly metas = new Map<string, IndexMeta | null>();
+  private readonly mds = new Map<string, AppMetadata>();
+  /** uygulama → indeksi o an kullanan istek sayısı */
+  private readonly refs = new Map<string, number>();
+  private readonly drained = new Map<string, () => void>();
+  /** uygulama → süren takas (yeni istekler bekler) */
+  private readonly swapping = new Map<string, Promise<void>>();
+
+  constructor(@Inject(APP_CONFIG) readonly cfg: AppConfig) {
+    this.store = cfg.index.engine === 'sqlite' ? new SqliteIndexStore() : new FileIndexStore();
+  }
+
+  get enabled() {
+    return this.cfg.index.enabled;
+  }
+
+  appDir(appId: string) {
+    return path.join(this.cfg.index.dir, safePart(appId));
+  }
+
+  /** Sabit klasör (reload zamanı klasör adında değil, meta.json'da) */
+  dirFor(appId: string, _reloadTime?: string) {
+    return this.appDir(appId);
+  }
+
+  /** Takas sürüyorsa bitmesini bekle */
+  async waitSwap(appId: string) {
+    const p = this.swapping.get(appId);
+    if (p) await p;
+  }
+
+  /**
+   * İsteğin indeksi kullanması: takas bitene kadar bekler, okuyucuyu sayaçla alır. release() mutlaka çağrılmalı.
+   * İndeks yoksa / eskiyse reader undefined.
+   */
+  async acquire(appId: string, reloadTime: string | undefined): Promise<{ reader?: IndexReader; release: () => void }> {
+    if (!this.enabled) return { release: () => undefined };
+    await this.waitSwap(appId);
+    const reader = this.reader(appId, reloadTime);
+    if (!reader) return { release: () => undefined };
+    this.refs.set(appId, (this.refs.get(appId) ?? 0) + 1);
+    let done = false;
+    return {
+      reader,
+      release: () => {
+        if (done) return;
+        done = true;
+        const n = (this.refs.get(appId) ?? 1) - 1;
+        if (n > 0) this.refs.set(appId, n);
+        else {
+          this.refs.delete(appId);
+          this.drained.get(appId)?.();
+        }
+      },
+    };
+  }
+
+  /**
+   * Yeni indeksi (hazır klasör) yerine koyar. Yeni istekler bekletilir, süren istekler bitirilir (en çok drainMs),
+   * okuyucular kapatılır, klasörler yer değiştirir, eskisi silinir.
+   */
+  async swap(appId: string, newDir: string, drainMs = 15000): Promise<void> {
+    await this.waitSwap(appId);
+    let finish!: () => void;
+    this.swapping.set(appId, new Promise<void>((res) => (finish = res)));
+    try {
+      if (this.refs.get(appId)) {
+        await new Promise<void>((res) => {
+          const t = setTimeout(res, drainMs);
+          this.drained.set(appId, () => {
+            clearTimeout(t);
+            res();
+          });
+        });
+        this.drained.delete(appId);
+      }
+      this.forget(appId);
+      const dir = this.appDir(appId);
+      const old = `${dir}.eski`;
+      fs.rmSync(old, { recursive: true, force: true });
+      if (fs.existsSync(dir)) fs.renameSync(dir, old);
+      fs.renameSync(newDir, dir);
+      try {
+        fs.rmSync(old, { recursive: true, force: true });
+      } catch (e) {
+        this.log.warn(`Eski indeks silinemedi (${old}): ${(e as Error).message}`);
+      }
+    } finally {
+      this.swapping.delete(appId);
+      finish();
+    }
+  }
+
+  /** Taze indeksin meta bilgisi (yoksa / eskiyse / başka motorla oluşturulduysa undefined) */
+  meta(appId: string, reloadTime: string | undefined): IndexMeta | undefined {
+    if (!this.enabled) return undefined;
+    if (this.swapping.has(appId)) return undefined;
+    const m = this.anyMeta(appId);
+    return m && m.reloadTime === (reloadTime || 'na') ? m : undefined;
+  }
+
+  /** Klasördeki indeksin meta bilgisi, tazeliğe bakmadan (durum ekranı için) */
+  anyMeta(appId: string): IndexMeta | undefined {
+    const dir = this.appDir(appId);
+    const hit = this.metas.get(dir);
+    if (hit) return hit;
+    let m: IndexMeta | undefined;
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')) as IndexMeta;
+      if (raw.format === INDEX_FORMAT && raw.engine === this.store.engine && raw.appId === appId) m = raw;
+    } catch {
+      m = undefined;
+    }
+    // yokluk hatırlanmaz: oluşturma bitince hemen görülsün
+    if (m) this.metas.set(dir, m);
+    return m;
+  }
+
+  reader(appId: string, reloadTime: string | undefined): IndexReader | undefined {
+    const m = this.meta(appId, reloadTime);
+    if (!m) return undefined;
+    const dir = this.dirFor(appId, reloadTime);
+    let r = this.readers.get(dir);
+    if (r) {
+      // LRU: son kullanılan sona
+      this.readers.delete(dir);
+      this.readers.set(dir, r);
+      return r;
+    }
+    try {
+      r = this.store.openReader(dir, m);
+    } catch (e) {
+      this.log.warn(`İndeks açılamadı (${dir}): ${(e as Error).message}`);
+      this.metas.delete(dir);
+      return undefined;
+    }
+    this.readers.set(dir, r);
+    while (this.readers.size > Math.max(1, this.cfg.index.maxOpenApps)) {
+      const [k, old] = this.readers.entries().next().value as [string, IndexReader];
+      old.close();
+      this.readers.delete(k);
+    }
+    return r;
+  }
+
+  /** İndeksteki metadata (örnek değerlerle); cacheKey çağıranın kimliğine göre yeniden yazılır */
+  metadata(appId: string, reloadTime: string | undefined): AppMetadata | undefined {
+    if (!this.enabled || !this.cfg.index.metadata || !this.meta(appId, reloadTime)) return undefined;
+    const dir = this.dirFor(appId, reloadTime);
+    let md = this.mds.get(dir);
+    if (!md) {
+      try {
+        md = JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf8')) as AppMetadata;
+      } catch {
+        return undefined;
+      }
+      this.mds.set(dir, md);
+      if (this.mds.size > 50) this.mds.delete(this.mds.keys().next().value as string);
+    }
+    return md;
+  }
+
+  /** Uygulamanın açık okuyucularını ve önbelleğini bırak (yeni indeks taşındıktan sonra) */
+  forget(appId?: string) {
+    const prefix = appId ? this.appDir(appId) : '';
+    for (const [k, r] of [...this.readers]) {
+      if (!prefix || k === prefix) {
+        r.close();
+        this.readers.delete(k);
+      }
+    }
+    for (const m of [this.metas, this.mds] as Array<Map<string, unknown>>) for (const k of [...m.keys()]) if (!prefix || k === prefix) m.delete(k);
+  }
+
+  /** Klasörün diskteki boyutu (bayt) */
+  sizeOf(dir: string): number {
+    try {
+      return fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
+    } catch {
+      return 0;
+    }
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/index-store.service.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/services/match.service.ts >>>>>>>>>>
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
@@ -19040,7 +20692,11 @@ import {
   matchTerm,
   TermResult,
 } from '../core/matching/value-matcher';
-import { FieldMeta } from '../core/metadata/types';
+import { AppMetadata, FieldMeta } from '../core/metadata/types';
+import { IndexReader } from '../core/index/types';
+import { exactElsewhere, familyCandidates, phraseCandidates, termCandidates } from '../core/index/value-index';
+import { IndexBuilderService } from './index-builder.service';
+import { IndexStoreService } from './index-store.service';
 import { normalize } from '../core/text/normalize';
 import { ToolError } from '../core/util/errors';
 import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
@@ -19217,6 +20873,8 @@ export class MatchService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
     private readonly metadata: MetadataService,
+    private readonly indexStore: IndexStoreService,
+    private readonly indexBuilder: IndexBuilderService,
   ) {
     this.values = new LruCache<FieldValues>(cfg.cache.maxCachedValues, cfg.cache.valuesTtlMs);
     this.loadAliases();
@@ -19244,6 +20902,51 @@ export class MatchService {
     return idx;
   }
 
+  /**
+   * Disk indeksi (taze ise). Yoksa / eskiyse undefined ve arka planda oluşturma başlar; istek bugünkü yoldan
+   * (Engine'den değer çekme + bellek) cevaplanır.
+   */
+  private async acquireIndex(ctx: QlikContext, md: AppMetadata): Promise<{ reader?: IndexReader; release: () => void }> {
+    if (!this.cfg.index.enabled) return { release: () => undefined };
+    const lease = await this.indexStore.acquire(md.appId, md.lastReloadTime);
+    if (!lease.reader) this.indexBuilder.ensure(ctx, md.appId, md.lastReloadTime);
+    return lease;
+  }
+
+  /** İndekste bulunan alanlar ve bulunmayanlar (indeks oluşturulduktan sonra eklenen / sınırı aşan alan) */
+  private splitIndexed(reader: IndexReader | undefined, fields: FieldMeta[]): [FieldMeta[], FieldMeta[]] {
+    if (!reader) return [[], fields];
+    const names = new Set(reader.meta.fields.map((f) => f.name));
+    return [fields.filter((f) => names.has(f.name)), fields.filter((f) => !names.has(f.name))];
+  }
+
+  /**
+   * Düşük kardinaliteli alanlar için eşleştiriciye verilecek değer listeleri: indeksli alanlarda yalnız adaylar (diskten),
+   * diğerlerinde tam liste (bellek / Engine). Adaysız indeksli alanlar boş liste olarak eklenir (alan kısıtlı alias için).
+   */
+  private async lowFieldValues(ctx: QlikContext, appId: string, cacheKey: string, reader: IndexReader | undefined, low: FieldMeta[], term: string, aliases: AliasIndex): Promise<FieldValues[]> {
+    const [inIdx, rest] = this.splitIndexed(reader, low);
+    const out: FieldValues[] = [];
+    if (reader && inIdx.length) {
+      const th = this.cfg.matching;
+      const aliasTargets = (aliases.get(normalize(term)) ?? []).filter((a) => !a.field).map((a) => normalize(a.value).replace(/ /g, ''));
+      const fvs = termCandidates(reader, term, inIdx.map((f) => f.name), {
+        minStem: th.minStem,
+        shortCodeMaxLen: th.shortCodeMaxLen,
+        fuzzyCandidateLimit: th.fuzzyCandidateLimit,
+        maxCandidates: this.cfg.index.maxCandidates,
+        maxPostings: this.cfg.index.maxPostings,
+      }, aliasTargets);
+      // adaysız alanlar eşleştiriciye verilmez (binlerce alanda boşuna dolaşmasın); yalnız alanı belirtilmiş alias
+      // hedefleri için boş liste eklenir (matchTerm izinli alan kümesi)
+      const got = new Set(fvs.map((f) => f.field));
+      const aliasFields = new Set((aliases.get(normalize(term)) ?? []).map((a) => a.field).filter((f): f is string => !!f));
+      out.push(...fvs, ...inIdx.filter((f) => !got.has(f.name) && aliasFields.has(f.name)).map((f) => buildFieldIndex(f.name, [], true, th.minStem)));
+    }
+    out.push(...(await Promise.all(rest.map((f) => this.localValues(ctx, appId, cacheKey, f)))));
+    return out;
+  }
+
   /** Alanın tüm tekil değerlerini (normalize edilmiş) cache'ten döner; yoksa Engine'den yükler. */
   private async localValues(ctx: QlikContext, appId: string, cacheKey: string, field: FieldMeta): Promise<FieldValues> {
     const k = `${cacheKey}|${field.name}`;
@@ -19268,12 +20971,16 @@ export class MatchService {
    * yüksek kardinalitelilerde Engine araması (*core*) ile. Fuzzy eşleştirici birebir "Android" bulunca diğerlerini
    * (Android 14, Android 12) önermediği için aile ayrıca toplanır.
    */
-  private async familyValues(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], core: string, limit = 200): Promise<Array<{ field: string; value: string; matchType: 'normalized'; score: number }>> {
+  private async familyValues(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], core: string, limit = 200, reader?: IndexReader): Promise<Array<{ field: string; value: string; matchType: 'normalized'; score: number }>> {
     const nc = normalize(core);
     if (!nc) return [];
     const out: Array<{ field: string; value: string; matchType: 'normalized'; score: number }> = [];
     const th = this.cfg.matching;
-    for (const f of fields.filter((x) => x.cardinality <= th.localMaxCardinality)) {
+    const [inIdx, notIdx] = this.splitIndexed(reader, fields.filter((x) => x.cardinality <= th.localMaxCardinality));
+    if (reader && inIdx.length) {
+      for (const v of familyCandidates(reader, nc, inIdx.map((f) => f.name), limit)) out.push({ ...v, matchType: 'normalized', score: normalize(v.value) === nc ? 100 : 90 });
+    }
+    for (const f of notIdx) {
       const fv = await this.localValues(ctx, appId, cacheKey, f);
       for (const v of fv.values) if (containsCore(v.norm, nc)) out.push({ field: f.name, value: v.value, matchType: 'normalized', score: v.norm === nc ? 100 : 90 });
     }
@@ -19301,7 +21008,23 @@ export class MatchService {
     const qt = raw.map((w) => normalize(w));
     // ilk kelime → aday değerler
     const byFirst = new Map<string, Array<{ field: string; value: string; tokens: string[] }>>();
-    for (const f of fields) {
+    const lease = await this.acquireIndex(ctx, md);
+    const reader = lease.reader;
+    const [inIdx, notIdx] = this.splitIndexed(reader, fields);
+    if (reader && inIdx.length) {
+      try {
+      for (const c of phraseCandidates(reader, qt, inIdx.map((f) => f.name))) {
+        const toks = normalize(c.value).split(' ').filter(Boolean);
+        if (toks.length < 2 || toks.length > maxWords || QUANT_WORDS.has(toks[0])) continue;
+        const list = byFirst.get(toks[0]) ?? [];
+        list.push({ field: c.field, value: c.value, tokens: toks });
+        byFirst.set(toks[0], list);
+      }
+      } finally {
+        lease.release();
+      }
+    } else lease.release();
+    for (const f of notIdx) {
       const fv = await this.localValues(ctx, appId, md.cacheKey, f);
       for (const v of fv.values) {
         const toks = v.norm.split(' ').filter(Boolean);
@@ -19411,12 +21134,15 @@ export class MatchService {
    * Değer (normalize birebir) ipucu alanı dışında hangi alanlarda var: düşük kardinalitede ters dizin, yüksekte tek
    * Engine araması; ikisi paralel çalışır.
    */
-  private async findElsewhere(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], exclude: Set<string>, value: string): Promise<AlsoIn[]> {
+  private async findElsewhere(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], exclude: Set<string>, value: string, reader?: IndexReader): Promise<AlsoIn[]> {
     const nv = normalize(value);
     if (!nv) return [];
     const high = fields.filter((f) => f.role === 'dimension' && f.cardinality > this.cfg.matching.localMaxCardinality && !exclude.has(f.name));
+    const lowDims = fields.filter((f) => f.role === 'dimension' && f.cardinality <= this.cfg.matching.localMaxCardinality);
+    const [inIdx, notIdx] = this.splitIndexed(reader, lowDims);
+    const fromIndex = reader && inIdx.length ? exactElsewhere(reader, nv, inIdx.map((f) => f.name)) : [];
     const [idx, remote] = await Promise.all([
-      this.reverseIndex(ctx, appId, cacheKey, fields),
+      notIdx.length ? this.reverseIndex(ctx, appId, cacheKey + (reader ? '|rest' : ''), notIdx) : Promise.resolve(new Map<string, AlsoIn[]>()),
       high.length
         ? this.qlik.searchFieldValues(ctx, appId, high.map((f) => f.name), [value], this.cfg.matching.engineSearchLimit).catch((e: any) => {
             this.log.warn(`Ek alan araması başarısız (${appId}, "${value}"): ${e.message}`);
@@ -19424,7 +21150,7 @@ export class MatchService {
           })
         : Promise.resolve([] as Array<{ field: string; value: string }>),
     ]);
-    const out = [...(idx.get(nv) ?? []).filter((x) => !exclude.has(x.field)), ...remote.filter((x) => normalize(x.value) === nv)];
+    const out = [...fromIndex.filter((x) => !exclude.has(x.field)), ...(idx.get(nv) ?? []).filter((x) => !exclude.has(x.field)), ...remote.filter((x) => normalize(x.value) === nv)];
     return out.filter((m, i, a) => a.findIndex((x) => x.field === m.field) === i);
   }
 
@@ -19433,7 +21159,7 @@ export class MatchService {
    * başka alanda yoksa aynen; ölçünün tablosuna (anahtarlar üzerinden) en yakın tek aday varsa o alan; en yakın birden
    * çok aday varsa ambiguous; ölçü bilgisi yoksa ya da adaylara yol yoksa ipucu korunur, alsoIn ile bildirilir.
    */
-  private async crossCheck(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], r: TermResultOut, measureFields: string[]): Promise<TermResultOut> {
+  private async crossCheck(ctx: QlikContext, appId: string, cacheKey: string, fields: FieldMeta[], r: TermResultOut, measureFields: string[], reader?: IndexReader): Promise<TermResultOut> {
     const top = r.matches[0];
     if (!top || (r.status !== 'matched' && r.status !== 'fuzzy')) return r;
     const t0 = Date.now();
@@ -19442,7 +21168,7 @@ export class MatchService {
     const probes = [top.value, ...(DIRECT_TYPES.includes(top.matchType) ? [] : [r.matchedVariant ?? r.term])];
     let also: AlsoIn[] = [];
     for (const v of probes) {
-      also = await this.findElsewhere(ctx, appId, cacheKey, fields, exclude, v);
+      also = await this.findElsewhere(ctx, appId, cacheKey, fields, exclude, v, reader);
       if (also.length) break;
     }
     const out: TermResultOut = { ...r, alsoInMs: Date.now() - t0 };
@@ -19523,7 +21249,9 @@ export class MatchService {
     const searchable = md.fields.filter((f) => f.role === 'dimension');
     const limit = req.limit ?? 10;
     const aliases = this.aliasesFor(req.appId);
-
+    const lease = await this.acquireIndex(ctx, md);
+    const reader = lease.reader;
+    try {
     const results: TermResultOut[] = [];
     for (const input of req.terms) {
       let ti: TermInput = typeof input === 'string' ? { text: input } : input;
@@ -19562,7 +21290,7 @@ export class MatchService {
       const low = scope.filter((f) => f.cardinality <= th.localMaxCardinality);
       const high = scope.filter((f) => f.cardinality > th.localMaxCardinality);
       const fvs: FieldValues[] = [
-        ...(await Promise.all(low.map((f) => this.localValues(ctx, req.appId, md.cacheKey, f)))),
+        ...(await this.lowFieldValues(ctx, req.appId, md.cacheKey, reader, low, term, aliases)),
         ...(await this.engineCandidates(ctx, req.appId, high, term)),
       ];
 
@@ -19573,7 +21301,7 @@ export class MatchService {
         const lowR = rest.filter((f) => f.cardinality <= th.localMaxCardinality);
         const highR = rest.filter((f) => f.cardinality > th.localMaxCardinality);
         const more = [
-          ...(await Promise.all(lowR.map((f) => this.localValues(ctx, req.appId, md.cacheKey, f)))),
+          ...(await this.lowFieldValues(ctx, req.appId, md.cacheKey, reader, lowR, term, aliases)),
           ...(await this.engineCandidates(ctx, req.appId, highR, term)),
         ];
         const r2 = matchTerm(term, more, aliases, th);
@@ -19607,7 +21335,7 @@ export class MatchService {
         if (pinned && r.status !== 'not_found') r.note = [r.note, 'Kullanıcının seçtiği alan.'].filter(Boolean).join(' ');
         if (source) r.hintSource = source;
         if (source && source !== 'user' && th.crossFieldCheck !== false && r.searchedFields?.length && !/başka alanda bulundu|uygun alan bulunamadı/.test(r.note ?? '')) {
-          r = await this.crossCheck(ctx, req.appId, md.cacheKey, md.fields, r, ti.measureFields ?? req.measureFields ?? []);
+          r = await this.crossCheck(ctx, req.appId, md.cacheKey, md.fields, r, ti.measureFields ?? req.measureFields ?? [], reader);
         }
       } else {
         // niceleyici hem operatör hem veri olabilir: birebir yazım ve çekirdek (aile) ayrı aranır
@@ -19624,7 +21352,7 @@ export class MatchService {
         // (birebir "Android" eşleşince "Android 14", "Android 12" öneri listesine girmiyordu)
         const famFields = new Set<string>([...fam.matches, ...fam.suggestions].filter((m) => containsCore(normalize(m.value), nc)).map((m) => m.field));
         if (!famFields.size && hintNames?.length) for (const f of this.resolveHints(md.fields, hintNames).filter((x) => x.role !== 'measure')) famFields.add(f.name);
-        const direct = await this.familyValues(ctx, req.appId, md.cacheKey, md.fields.filter((f) => famFields.has(f.name)), core);
+        const direct = await this.familyValues(ctx, req.appId, md.cacheKey, md.fields.filter((f) => famFields.has(f.name)), core, 200, reader);
         const famVals = [...fam.matches, ...(fam.status === 'not_found' ? [] : fam.suggestions), ...direct].filter((m, i, a) => normalize(m.value).split(' ').some((w) => w.startsWith(nc.split(' ')[0])) && a.findIndex((x) => x.value === m.value && x.field === m.field) === i);
         const literalIntended = !!litTop && ti.text.trim().replace(/^['"]|['"]$/g, '') === litTop.value; // seçenekten birebir yazılmış: kayıt kastediliyor
         if (litTop && (literalIntended || famVals.filter((m) => m.value !== litTop.value).length === 0)) {
@@ -19701,6 +21429,9 @@ export class MatchService {
         ? "Belirsiz veya bulunamayan terimler var: kullanıcıya 'matches'/'suggestions' içinden seçim sorun."
         : 'Eşleşen değerleri plan.filters içinde {field, op:"in", values:[value]} olarak kullanın (negate:true ise op:"not_in").',
     };
+    } finally {
+      lease.release();
+    }
   }
 
   invalidate(appId?: string) {
@@ -19725,6 +21456,7 @@ import { LruCache } from '../core/cache/lru-cache';
 import { applyTableConcatenated, applyTablePivots, buildFieldMeta, mergeTableFields } from '../core/metadata/field-classifier';
 import { AppMetadata, FieldMeta } from '../core/metadata/types';
 import { AppInfo, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+import { IndexStoreService } from './index-store.service';
 
 /** Liste girdisi: birebir alan adı veya `re:<regex>` */
 function matchesList(name: string, list: string[] | undefined): boolean {
@@ -19756,6 +21488,7 @@ export class MetadataService {
   constructor(
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+    private readonly index: IndexStoreService,
   ) {
     this.cache = new LruCache<AppMetadata>(cfg.cache.maxMetadataEntries, 0);
     this.infoCache = new LruCache<AppInfo>(5000, cfg.qlik.appInfoTtlMs);
@@ -19793,15 +21526,30 @@ export class MetadataService {
     return `${ctx.identityKey}|${info.appId}|${info.lastReloadTime ?? info.modified ?? 'na'}`;
   }
 
-  async getMetadata(ctx: QlikContext, appId: string, opts: { includeSamples?: boolean } = {}): Promise<AppMetadata> {
+  /**
+   * Metadata: bellekte → disk indeksinde (reload zamanı aynıysa; örnek değerler dahil) → Engine'den.
+   * fromEngine: indeks atlanır (indeks oluşturulurken kullanılır).
+   */
+  async getMetadata(ctx: QlikContext, appId: string, opts: { includeSamples?: boolean; fromEngine?: boolean } = {}): Promise<AppMetadata> {
     const info = await this.getAppInfo(ctx, appId);
     const key = this.cacheKeyFor(ctx, info);
     const wantSamples = opts.includeSamples ?? this.cfg.metadata.includeSamples;
-    const cached = this.cache.get(key);
-    if (cached && (!wantSamples || cached.fields.every((f) => f.samples !== undefined || f.role === 'measure' || f.role === 'key'))) {
+    const hasSamples = (m: AppMetadata) => m.fields.every((f) => f.samples !== undefined || f.role === 'measure' || f.role === 'key');
+    const cached = opts.fromEngine ? undefined : this.cache.get(key);
+    if (cached && (!wantSamples || hasSamples(cached))) {
       return cached;
     }
-    const flightKey = `${key}|${wantSamples}`;
+    if (!opts.fromEngine) {
+      await this.index.waitSwap(appId);
+      const fromIndex = this.index.metadata(appId, info.lastReloadTime);
+      if (fromIndex && (!wantSamples || hasSamples(fromIndex))) {
+        const md: AppMetadata = { ...fromIndex, cacheKey: key, appTitle: info.title ?? fromIndex.appTitle, fields: fromIndex.fields.map((f) => ({ ...f })) };
+        this.cache.set(key, md);
+        this.log.log(`Metadata indeksten okundu ${appId}: ${md.fields.length} alan`);
+        return md;
+      }
+    }
+    const flightKey = `${key}|${wantSamples}|${!!opts.fromEngine}`;
     const running = this.inflight.get(flightKey);
     if (running) return running;
     const p = this.build(ctx, info, key, wantSamples).finally(() => this.inflight.delete(flightKey));
@@ -22778,6 +24526,12 @@ describe('sayma fonksiyonlarında null değerli alan: Hash256', () => {
 
 <<<<<<<<<< BUNDLE END: test/query-types.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/setup-env.ts >>>>>>>>>>
+// Testlerde disk indeksi varsayılan kapalı (proje klasörüne yazılmasın); indeks testleri kendi geçici klasörüyle açar.
+process.env.INDEX_ENABLED = 'false';
+
+<<<<<<<<<< BUNDLE END: test/setup-env.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/steps.spec.ts >>>>>>>>>>
 import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
 import { analyzeSteps, DEFAULT_STEP_LIMITS, StepLimits } from '../src/core/compiler/steps';
@@ -23500,6 +25254,158 @@ describe('geri bildirim: onay ve cevap sonrası düzeltme', () => {
 
 <<<<<<<<<< BUNDLE END: test/v2-structure.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/value-index.spec.ts >>>>>>>>>>
+/**
+ * Disk indeksi: indeksli match_values sonucu bellekteki (indekssiz) sonuçla aynı olmalı.
+ * Sentetik uygulama: altın set değerleri + çok değerli dolgu alanları (trigram aday yolu da denenir).
+ * Her iki depo (file; Node 22.13+ ise sqlite) ayrı ayrı denenir.
+ */
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+import { sqliteAvailable } from '../src/core/index/sqlite-store';
+import { IndexBuilderService } from '../src/services/index-builder.service';
+import { MatchService } from '../src/services/match.service';
+import { MetadataService } from '../src/services/metadata.service';
+
+// deterministik sözde rastgele
+let seed = 42;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const SYL = ['ka', 'ra', 'de', 'niz', 'tu', 'ran', 'göl', 'ba', 'şı', 'mer', 'kez', 'ol', 'çay', 'yol', 'li', 'mit', 'ser', 'vis', 'pa', 'ket', 'net', 'mo', 'bil', 'çe', 'lik', 'ür', 'ün', 'su', 'ğu', 'ay'];
+const word = () => Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => SYL[Math.floor(rnd() * SYL.length)]).join('');
+const cap = (w: string) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1);
+const phrase = () => Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => cap(word())).join(' ');
+
+const GOLD: Record<string, string[]> = {
+  Tarife: ['Nolimit 20GB Faturalı Tarife', 'Nolimit Gençlik Paketi', 'Limitsiz Konuşma Paketi', 'Kolay Limit 5GB', 'Mobil Online Paket', 'Novel Faturasız', 'Süper Limit Ek Paket', 'Tüm Mobil', 'Android 14', 'Android 12', 'Android'],
+  Şehir: ['İstanbul', 'Ankara', 'Antalya', 'İzmir', 'Samsun'],
+  Marka: ['Arçelik', 'Samsung', 'Beko'],
+  'Ürün Kodu': ['BE-1001', 'BE-1002', 'KEA-200'],
+  Müşteri: ['Özdemir Elektronik Ltd. Şti.', 'Yıldız Ticaret Ltd. Şti.', 'Çelik Mobilya San. ve Tic. A.Ş.', 'Bireysel Artıpara'],
+  Takım: ['Nolimit', 'Turbo', 'Atlas', 'Kartal', 'Ankara Destek'],
+};
+
+function fixture(): string {
+  const values: Record<string, string[]> = {};
+  for (const [f, v] of Object.entries(GOLD)) values[f] = [...v, ...Array.from({ length: f === 'Şehir' ? 20 : 700 }, phrase)];
+  for (let i = 0; i < 30; i++) values[`Alan${i}`] = Array.from({ length: 100 + Math.floor(rnd() * 900) }, phrase);
+  for (const f of Object.keys(values)) values[f] = [...new Set(values[f])];
+  const qFields = Object.keys(values).map((f) => ({ qName: f, qTags: ['$text'], qComment: `label=${f}; role=dimension`, qnTotalDistinctValues: values[f].length, qnRows: 10000 }));
+  qFields.push({ qName: 'Tutar', qTags: ['$numeric'], qComment: 'label=Tutar; role=measure; agg=sum', qnTotalDistinctValues: 5000, qnRows: 10000 });
+  const app = { title: 'Büyük', lastReloadTime: '2026-12-10T05:00:00.000Z', tables: [{ qName: 'Fact', qNoOfRows: 10000, qFields }], values };
+  const file = path.join(os.tmpdir(), `qar-index-fixture-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify({ apps: { big: app } }));
+  return file;
+}
+
+const FIX = fixture();
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qar-index-'));
+afterAll(() => {
+  if (!process.env.KEEP_INDEX) fs.rmSync(DIR, { recursive: true, force: true });
+  fs.rmSync(FIX, { force: true });
+});
+
+async function makeApp(over: (c: AppConfig) => void): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.qlik.mockFixture = FIX;
+  over(cfg);
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+// altın yazım hataları + dolgu değerlerinden türetilmiş hatalı yazımlar
+function terms(): string[] {
+  const out = ['nolimt', 'nolmiit', 'no limit', 'NOLİMİT', 'nolimoty', 'istnbul', 'izmr', 'ankra', 'arcelik', 'samsng', 'be1001', 'BE 1002', 'kea200', 'özdemir', 'yildiz ticaret', 'celik mobilya',
+    'limitsiz', 'kolay limit', 'mobil onlin', 'süper limit', 'gençlik paketi', 'tüm mobil', 'tüm android', 'android içeren', 'ankara destek', 'xyzqwv', 'ka', 'paketi', 'faturalı', 'bireysel artıpara'];
+  const pool = Object.values(JSON.parse(fs.readFileSync(FIX, 'utf8')).apps.big.values as Record<string, string[]>).flat();
+  for (let i = 0; i < 60; i++) {
+    const v = pool[Math.floor(rnd() * pool.length)];
+    const k = 1 + Math.floor(rnd() * Math.max(1, v.length - 2));
+    out.push(i % 3 === 0 ? v : v.slice(0, k) + v.slice(k + 1)); // birebir ya da bir harf eksik
+  }
+  return out;
+}
+
+const engines: Array<'file' | 'sqlite'> = sqliteAvailable() ? ['file', 'sqlite'] : ['file'];
+
+describe.each(engines)('disk indeksi (%s)', (engine) => {
+  let plain: INestApplication;
+  let indexed: INestApplication;
+  let capped: INestApplication;
+  beforeAll(async () => {
+    plain = await makeApp((c) => (c.index.enabled = false));
+    indexed = await makeApp((c) => {
+      // geniş aday sınırı: algoritmanın bellekteki eşleştiriciyle aynı sonucu verdiğini doğrulamak için
+      c.index = { ...c.index, enabled: true, engine, dir: path.join(DIR, engine), autoBuild: false, runPostings: 5000, maxCandidates: 4000 };
+    });
+    const st = await indexed.get(IndexBuilderService).build({ identityKey: 'test' } as never, 'big');
+    expect(st.state).toBe('done');
+    // varsayılan aday sınırı (aynı indeks klasörü)
+    capped = await makeApp((c) => {
+      c.index = { ...c.index, enabled: true, engine, dir: path.join(DIR, engine), autoBuild: false };
+    });
+  }, 60000);
+  afterAll(async () => {
+    await plain.close();
+    await indexed.close();
+    await capped.close();
+  });
+
+  it('GET /index/status: taze, alan ve değer sayısı', async () => {
+    const r = await request(indexed.getHttpServer()).get('/index/status?appId=big').expect(200);
+    expect(r.body).toMatchObject({ ok: true, fresh: true, engine, index: { fields: 36 } });
+    expect(r.body.index.values).toBeGreaterThan(10000);
+  });
+
+  it('match_values: indeksli sonuç bellekteki sonuçla aynı (fieldHint yok / var)', async () => {
+    const ctx = { identityKey: 'test' } as never;
+    const ts = terms();
+    const run = async (app: INestApplication, list: Array<string | { text: string; fieldHint: string }>) => {
+      const out: Awaited<ReturnType<MatchService['matchValues']>>['results'] = [];
+      for (let i = 0; i < list.length; i += 20) out.push(...(await app.get(MatchService).matchValues(ctx, { appId: 'big', terms: list.slice(i, i + 20) })).results);
+      return { results: out };
+    };
+    const a = await run(plain, ts);
+    const b = await run(indexed, ts);
+    // trigram paylaşmayan değerler indeksle skorlanmaz: yalnız öneri eşiğinin (review) altındaki öneri kuyruğu farklı olabilir
+    const review = 75;
+    const view = (x: typeof a) => x.results.map((r) => ({ term: r.term, status: r.status, m: r.matches.map((m) => `${m.field}=${m.value}:${m.score}`), s: r.suggestions.filter((m) => m.score > review).map((m) => `${m.field}=${m.value}:${m.score}`), f: r.suggestedFilter }));
+    expect(view(b)).toEqual(view(a));
+    const hinted = ts.slice(0, 20).map((t) => ({ text: t, fieldHint: 'Tarife' }));
+    const c = await run(plain, hinted);
+    const d = await run(indexed, hinted);
+    expect(view(d)).toEqual(view(c));
+    // varsayılan maxCandidates: eşleşme, durum ve önerilen filtre aynı; yalnız düşük örtüşmeli öneri kuyruğu kısalabilir
+    const e = await run(capped, ts);
+    const core = (x: typeof a) => x.results.map((r) => ({ term: r.term, status: r.status, m: r.matches.map((m) => `${m.field}=${m.value}:${m.score}`), f: r.suggestedFilter }));
+    expect(core(e)).toEqual(core(a));
+  }, 120000);
+
+  it('çok kelimeli değer arama ve metadata indeksten', async () => {
+    const ctx = { identityKey: 'test' } as never;
+    const q = 'bireysel artıparanın ankara destek ekibindeki sayısı';
+    const a = await plain.get(MatchService).spotPhrases(ctx, 'big', q);
+    const b = await indexed.get(MatchService).spotPhrases(ctx, 'big', q);
+    expect(b).toEqual(a);
+    expect(b.map((x) => x.value)).toEqual(['Bireysel Artıpara', 'Ankara Destek']);
+    const md = await indexed.get(MetadataService).getMetadata(ctx, 'big', { includeSamples: true });
+    expect(md.fields.find((f) => f.name === 'Tarife')?.samples?.length).toBeGreaterThan(0);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/value-index.spec.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/value-matcher.spec.ts >>>>>>>>>>
 import { buildAliasIndex, buildFieldIndex, DEFAULT_THRESHOLDS, FieldValues, matchFieldNames, matchTerm, scoreInField } from '../src/core/matching/value-matcher';
 
@@ -23737,6 +25643,131 @@ Ardından `/ui` açılır, `Test` stream'inde `test-app` seçilir ve sorulardan 
 `MOCK_REALISTIC=1` mock verisine makul büyüklükte değerler ve 12 aylık zaman kırılımı ekler.
 
 <<<<<<<<<< BUNDLE END: tools/charts/README.md >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: tools/index-bench/bench.ts >>>>>>>>>>
+/**
+ * Disk indeksi ölçümü (sahte Qlik): büyük sentetik uygulama üretir, indeksi oluşturur, match_values süresini ölçer.
+ *   npx ts-node --transpile-only tools/index-bench/bench.ts [alanSayısı=2000] [alanBaşınaOrtDeğer=1000]
+ * Karşılaştırılanlar: file deposu, sqlite deposu (Node 22.13+), indekssiz bellek yolu (değerler yüklendikten sonra).
+ */
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { AppModule } from '../../src/app.module';
+import { loadConfig } from '../../src/config/app-config';
+import { sqliteAvailable } from '../../src/core/index/sqlite-store';
+import { IndexBuilderService } from '../../src/services/index-builder.service';
+import { IndexStoreService } from '../../src/services/index-store.service';
+import { MatchService } from '../../src/services/match.service';
+
+const F = Number(process.argv[2] ?? 2000);
+const AVG = Number(process.argv[3] ?? 1000);
+let seed = 7;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const SYL = 'ka ra de niz tu ran göl ba şı mer kez ol çay yol li mit ser vis pa ket net mo bil çe lik ür ün su ğu ay ta lep fa tu ra ab o ne hat sim kart pos ta ne te ra ko rak mi lim'.split(' ');
+const VOC = Array.from({ length: 30000 }, () => Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => SYL[Math.floor(rnd() * SYL.length)]).join(''));
+const cap = (w: string) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1);
+const phrase = () => Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => cap(VOC[Math.floor(rnd() * VOC.length)])).join(' ');
+
+function fixture(file: string) {
+  const values: Record<string, string[]> = {};
+  let total = 0;
+  for (let i = 0; i < F; i++) {
+    const n = Math.max(5, Math.floor(AVG * 2 * rnd()));
+    values[`Alan ${i}`] = [...new Set(Array.from({ length: n }, phrase))];
+    total += values[`Alan ${i}`].length;
+  }
+  values['Takım'] = ['Nolimit', 'Turbo', 'Atlas', 'Kurumsal Satış', 'Bireysel Destek'];
+  const qFields = Object.keys(values).map((f) => ({ qName: f, qTags: ['$text'], qComment: `label=${f}; role=dimension`, qnTotalDistinctValues: values[f].length, qnRows: 1e6 }));
+  fs.writeFileSync(file, JSON.stringify({ apps: { big: { title: 'Bench', lastReloadTime: '2026-12-10T05:00:00.000Z', tables: [{ qName: 'Fact', qNoOfRows: 1e6, qFields }], values } } }));
+  return { total, sample: Object.values(values).flat() };
+}
+
+async function app(fix: string, dir: string, engine: 'file' | 'sqlite' | 'none') {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..', '..'));
+  cfg.qlik.mockFixture = fix;
+  if (process.env.BENCH_MAXCAND) cfg.index.maxCandidates = Number(process.env.BENCH_MAXCAND);
+  cfg.index = { ...cfg.index, enabled: engine !== 'none', engine: engine === 'sqlite' ? 'sqlite' : 'file', dir, autoBuild: false };
+  cfg.metadata.includeSamples = false;
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+  const a = mod.createNestApplication({ logger: false });
+  await a.init();
+  return a;
+}
+
+/** Yalnız sorgu döngüsünün CPU profili (BENCH_PROF=dosyaÖneki) */
+async function startProf(): Promise<(file: string) => Promise<void>> {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { Session } = require('inspector');
+  const s = new Session();
+  s.connect();
+  const post = (m: string, p?: object) => new Promise<any>((ok, no) => s.post(m, p ?? {}, (e: Error, r: unknown) => (e ? no(e) : ok(r))));
+  await post('Profiler.enable');
+  await post('Profiler.start');
+  return async (file: string) => {
+    const { profile } = await post('Profiler.stop');
+    fs.writeFileSync(file, JSON.stringify(profile));
+    s.disconnect();
+  };
+}
+
+const ms = (t: bigint) => Number(process.hrtime.bigint() - t) / 1e6;
+
+(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qar-bench-'));
+  const fix = path.join(tmp, 'fixture.json');
+  const { total, sample } = fixture(fix);
+  console.log(`Uygulama: ${F} alan, ${total.toLocaleString('tr-TR')} değer`);
+  const terms = Array.from({ length: 30 }, (_, i) => {
+    const v = sample[Math.floor(rnd() * sample.length)];
+    const k = 1 + Math.floor(rnd() * Math.max(1, v.length - 2));
+    return i % 3 === 0 ? v : v.slice(0, k) + v.slice(k + 1);
+  });
+  const ctx = { identityKey: 'bench' } as never;
+  const engines: Array<'file' | 'sqlite'> = process.env.BENCH_ENGINES ? (process.env.BENCH_ENGINES.split(',') as Array<'file' | 'sqlite'>) : sqliteAvailable() ? ['file', 'sqlite'] : ['file'];
+  for (const e of engines) {
+    const a = await app(fix, path.join(tmp, e), e);
+    let t = process.hrtime.bigint();
+    const st = await a.get(IndexBuilderService).build(ctx, 'big');
+    const dir = a.get(IndexStoreService).appDir('big');
+    console.log(`\n[${e}] oluşturma ${(ms(t) / 1000).toFixed(1)} s, boyut ${(a.get(IndexStoreService).sizeOf(dir) / 1e6).toFixed(0)} MB, durum ${st.state} ${st.error ?? ''}`);
+    const m = a.get(MatchService);
+    t = process.hrtime.bigint();
+    await m.matchValues(ctx, { appId: 'big', terms: terms.slice(0, 1) });
+    console.log(`[${e}] ilk terim (soğuk) ${ms(t).toFixed(0)} ms`);
+    const times: number[] = [];
+    const prof = process.env.BENCH_PROF ? await startProf() : undefined;
+    for (const term of terms) {
+      t = process.hrtime.bigint();
+      await m.matchValues(ctx, { appId: 'big', terms: [term] });
+      times.push(ms(t));
+    }
+    if (prof) await prof(`${process.env.BENCH_PROF}-${e}.cpuprofile`);
+    times.sort((x, y) => x - y);
+    console.log(`[${e}] terim başına: ortanca ${times[15].toFixed(0)} ms, p90 ${times[27].toFixed(0)} ms, en çok ${times[29].toFixed(0)} ms`);
+    t = process.hrtime.bigint();
+    await m.matchValues(ctx, { appId: 'big', terms: terms.slice(0, 5) });
+    console.log(`[${e}] 5 terimlik soru ${ms(t).toFixed(0)} ms`);
+    await a.close();
+  }
+  if (process.env.BENCH_MEMORY !== '0') {
+    const a = await app(fix, path.join(tmp, 'none'), 'none');
+    const m = a.get(MatchService);
+    let t = process.hrtime.bigint();
+    await m.matchValues(ctx, { appId: 'big', terms: terms.slice(0, 1) });
+    console.log(`\n[indekssiz] ilk terim (tüm değerler yükleniyor) ${(ms(t) / 1000).toFixed(1)} s`);
+    t = process.hrtime.bigint();
+    await m.matchValues(ctx, { appId: 'big', terms: terms.slice(0, 5) });
+    console.log(`[indekssiz] 5 terimlik soru (değerler bellekte) ${ms(t).toFixed(0)} ms`);
+    await a.close();
+  }
+  if (process.env.BENCH_KEEP) console.log('klasör korundu:', tmp);
+  else fs.rmSync(tmp, { recursive: true, force: true });
+})();
+
+<<<<<<<<<< BUNDLE END: tools/index-bench/bench.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: tsconfig.build.json >>>>>>>>>>
 {
