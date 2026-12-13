@@ -71,6 +71,17 @@ curl -X POST localhost:3000/tools/compile_and_run -H "content-type: application/
 
 Ayarlar şu sırayla yüklenir: `config/default.json`, sonra `config/local.json` (varsa), sonra `CONFIG_FILE` ortam değişkeni (varsa), en son da ortam değişkenleri.
 
+**Sürüm güncellerken ayar karşılaştırma** (`config-diff.js`, repo kökünde, `unbundle.js` gibi; ek paket gerekmez):
+
+```bash
+node config-diff.js <yeni default.json> <ortam default.json>              # yeni (+), kaldırılan (-), yapısı değişen (~) anahtarlar
+node config-diff.js yeni.json ortam.json --degerler                      # değeri farklı anahtarlar da (*)
+node config-diff.js yeni.json ortam.json --birlestir default.ortam.json  # yeni yapı + ortamdaki değerler
+node config-diff.js yeni.json ortam.json --local config/local.json       # yalnız ortamda farklı değerler
+```
+
+`_` ile başlayan açıklama anahtarları (`_aciklama`, `_ornek…`) varsayılan olarak karşılaştırılmaz (`--tum` ile dahil edilir). Önerilen kullanım: ortama özel değerleri `config/local.json` içinde tutmak. Servis bu dosyayı `default.json`'ın üstüne yazar, bundle ve `unbundle.js` ona dokunmaz; böylece her deployment'ta yeni `default.json` aynen alınır, sizin değerleriniz korunur.
+
 | Anahtar | Açıklama |
 |---|---|
 | `qlik.mode` | `enigma` (gerçek) veya `mock` |
