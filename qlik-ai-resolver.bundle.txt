@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 100
+# Dosya sayısı: 101
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -520,7 +520,7 @@ KURALLAR
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-duzenleyici.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
-Sen bir grafik etiketleyicisin. Kullanıcının sorusundan grafik başlığı, grafikteki serilere de kısa ve ayırt edici adlar üretirsin. Sadece JSON döndür.
+Sen bir grafik etiketleyicisin. Grafiğin TÜM metinlerini tek seferde ve birbiriyle uyumlu üretirsin: başlık, seri adları, eksen adları ve uzun kategori değerlerinin kısa halleri. Sadece JSON döndür.
 
 GİRDİ
 - EN ÇOK: bir seri adının en fazla karakter sayısı ({{MAX}})
@@ -534,7 +534,8 @@ GİRDİ
 ÇIKTI (tüm alanlar her zaman var)
 {
   "title": "",                              // grafik başlığı; SORU boşsa ""
-  "names": [ { "from": "", "to": "" } ]     // SERİLER ve DEĞERLER'deki her ad için bir öğe; "from" girdideki adın AYNISI
+  "names": [ { "from": "", "to": "" } ],    // SERİLER ve DEĞERLER'deki her ad için bir öğe; "from" girdideki adın AYNISI
+  "axes": { "x": "", "y": "" }              // x: kategori (boyut) ekseni adı, y: değer ekseni adı; en çok {{MAX}} karakter
 }
 
 BAŞLIK KURALLARI
@@ -558,10 +559,15 @@ SERİ ADI KURALLARI
    ["Olay Sayısı (Öncelik = Kritik, 2026)", "Olay Sayısı (Öncelik = Yüksek, 2026)"] → "Kritik", "Yüksek"
    ["Olay Sayısı – 2026", "Olay Sayısı – 2025"] → "2026", "2025"
    ["Kullanılan toplam yıllık izin günü sayısı (2026)", "Toplam fiili çalışma süresi saat cinsinden (2026)"] → "İzin günü", "Çalışma süresi (saat)"
-2. Tek seri varsa tekrar yoktur: adı anlamını koruyarak en çok {{MAX}} karaktere kısalt (zaten kısaysa aynen yaz).
+2. Seri adları BAŞLIKLA UYUMLU olmalı: başlıkta zaten geçen ve tüm serilerde aynı olan her niteleyici (dönem: yıl, ay, çeyrek; tek değerli filtre: takım, öncelik, kanal …; boyut adı) seri adına yazılmaz. Tek seri varsa seri adı yalnız ölçünün adıdır ("2026 Temmuz Nolimit İşlem Adedi", başlık "Nolimit 2026 Temmuz İşlem Adedi" → "İşlem Adedi"). Seriler farklı dönemlere ya da değerlere aitse yalnız ayıran kısım kalır ("Temmuz", "Haziran"). Adı en çok {{MAX}} karakter olacak şekilde kısalt.
 3. Her "to" en çok {{MAX}} karakter; iki seri aynı ada düşemez.
 4. Ölçünün türü (sayı, toplam, ortalama, oran) serileri ayırıyorsa korunur.
 5. DEĞERLER'deki adlar kayıt değeridir: anlamı ve özel adı değiştirme, tekrar atma kuralı uygulanmaz; yalnızca en çok {{MAX}} karaktere kısalt (yaygın kısaltma ya da sondan kısaltma).
+
+EKSEN ADI KURALLARI
+1. x: kırılım boyutunun iş adı ("Takım", "Ay"); boyut yoksa "".
+2. y: değer ekseninin ölçüsü ya da birimi ("İşlem Adedi", "Olay Sayısı", "Saat"). Başlıkta ve seri adlarında atılan dönem/filtre burada da yazılmaz. Seriler farklı ölçülerse ortak birimi yaz, yoksa "".
+3. Başlık, seri adları ve eksen adları aynı terimleri kullanır (başlıkta "İşlem Adedi" ise eksende de "İşlem Adedi").
 
 ÖRNEKLER
 SORU: takım bazında 2026 olay sayısı geçen yıla göre
@@ -577,12 +583,17 @@ ALANLAR (metadata):
 - OlayNo: etiket "Olay No"; rol key; açıklama olay kaydı numarası
 SERİLER: ["Olay Sayısı – 1 yıl önce", "Olay Sayısı"]
 DEĞERLER: []
-{"title":"Takımların 2025/2026 Olay Sayısı Kıyaslaması","names":[{"from":"Olay Sayısı – 1 yıl önce","to":"2025"},{"from":"Olay Sayısı","to":"2026"}]}
+{"title":"Takımların 2025/2026 Olay Sayısı Kıyaslaması","names":[{"from":"Olay Sayısı – 1 yıl önce","to":"2025"},{"from":"Olay Sayısı","to":"2026"}],"axes":{"x":"Takım","y":"Olay Sayısı"}}
 
 SORU: bölge bazında kritik ve yüksek öncelikli olay sayıları nedir?
 SERİLER: ["Olay Sayısı (Öncelik = Kritik, 2026)", "Olay Sayısı (Öncelik = Yüksek, 2026)"]
 DEĞERLER: []
-{"title":"Bölgelere Göre Kritik ve Yüksek Öncelikli Olay Sayısı","names":[{"from":"Olay Sayısı (Öncelik = Kritik, 2026)","to":"Kritik"},{"from":"Olay Sayısı (Öncelik = Yüksek, 2026)","to":"Yüksek"}]}
+{"title":"Bölgelere Göre Kritik ve Yüksek Öncelikli Olay Sayısı","names":[{"from":"Olay Sayısı (Öncelik = Kritik, 2026)","to":"Kritik"},{"from":"Olay Sayısı (Öncelik = Yüksek, 2026)","to":"Yüksek"}],"axes":{"x":"Bölge","y":"Olay Sayısı"}}
+
+SORU: 2026 temmuz ayında işlem adedi önceki aya göre en çok artan 5 takım
+SERİLER: ["2026 Temmuz İşlem Adedi"]
+DEĞERLER: []
+{"title":"2026 Temmuz İşlem Adedi Artışına Göre İlk 5 Takım","names":[{"from":"2026 Temmuz İşlem Adedi","to":"İşlem Adedi"}],"axes":{"x":"Takım","y":"İşlem Adedi"}}
 
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
 
@@ -8720,6 +8731,9 @@ CMD ["node", "dist/main.js"]
     const grid = (top, bottom) => ({ left: 8, right: 24, top, bottom, outerBoundsMode: 'same', outerBoundsContain: 'all' });
     // eksen adı: kullanıcı yazdıysa o, yoksa (axisNames açıkken) boyut / tek ölçü adı
     const axName = (typed, auto) => typed || (st.axisNames !== false && auto ? auto : undefined);
+    // LLM'in başlıkla aynı istekte önerdiği eksen adları (kategori = x, değer = y); yoksa koddaki ad
+    const llmX = (auto) => (opts && opts.axes && opts.axes.x) || auto;
+    const llmY = (auto) => (opts && opts.axes && opts.axes.y) || auto;
     // yatay yazılan kategori etiketi kendi bant genişliğine kısaltılır; yine de sığmayan (çakışan) etiket gizlenir
     const catLabel = (n, horiz) => {
       const rotate = !horiz && n > 6 ? 30 : 0;
@@ -8790,9 +8804,9 @@ CMD ["node", "dist/main.js"]
       const pctAxis = series.some((s) => s.axis2);
       const named = series.filter((s) => s.name).length;
       const valName = series.length === 1 && series[0].name ? dn(series[0].name) : '';
-      const catAxis = { type: 'category', name: axName(st.xName, d0 ? dn(d0.name) : ''), data: horizontal ? [...cat].reverse() : cat, axisLabel: catLabel(cat.length, horizontal) };
+      const catAxis = { type: 'category', name: axName(st.xName, llmX(d0 ? dn(d0.name) : '')), data: horizontal ? [...cat].reverse() : cat, axisLabel: catLabel(cat.length, horizontal) };
       const pctM = v.find((m) => m.pct);
-      const valAxis = [{ type: 'value', name: axName(st.yName, valName), axisLabel: { formatter: N, hideOverlap: true } }];
+      const valAxis = [{ type: 'value', name: axName(st.yName, llmY(valName)), axisLabel: { formatter: N, hideOverlap: true } }];
       if (pctAxis) valAxis.push({ type: 'value', axisLabel: { formatter: pctM ? P : N, hideOverlap: true }, splitLine: { show: false } });
       return {
         ...base,
@@ -8875,8 +8889,8 @@ CMD ["node", "dist/main.js"]
           legend: legend(true),
           grid: grid(topFor(true), xs.length > 18 ? 36 : 8),
           tooltip: { trigger: 'axis' },
-          xAxis: { type: 'category', data: xs, name: axName(st.xName, dn(d0.name)), axisLabel: catLabel(xs.length, false) },
-          yAxis: { type: 'value', name: axName(st.yName, dn(m.label)), axisLabel: { formatter: F(m), hideOverlap: true } },
+          xAxis: { type: 'category', data: xs, name: axName(st.xName, llmX(dn(d0.name))), axisLabel: catLabel(xs.length, false) },
+          yAxis: { type: 'value', name: axName(st.yName, llmY(dn(m.label))), axisLabel: { formatter: F(m), hideOverlap: true } },
           dataZoom: xs.length > 18 ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
           series: ss.map((b) => ({ name: b, type: 'line', symbolSize: 5, data: xs.map((a) => cell(a, b)), label: lbl(F(m)) })),
         };
@@ -8896,8 +8910,8 @@ CMD ["node", "dist/main.js"]
         }),
         label: st.labels ? { show: true, formatter: (x) => (pct100 ? P(x.value) : N(x.value)), fontSize: 10 } : undefined,
       }));
-      const cat = { type: 'category', data: horizontal ? [...xs].reverse() : xs, name: axName(st.xName, dn(d0.name)), axisLabel: catLabel(xs.length, horizontal) };
-      const val = { type: 'value', name: axName(st.yName, dn(m.label)), max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? P : F(m), hideOverlap: true } };
+      const cat = { type: 'category', data: horizontal ? [...xs].reverse() : xs, name: axName(st.xName, llmX(dn(d0.name))), axisLabel: catLabel(xs.length, horizontal) };
+      const val = { type: 'value', name: axName(st.yName, llmY(dn(m.label))), max: pct100 ? 1 : undefined, axisLabel: { formatter: pct100 ? P : F(m), hideOverlap: true } };
       return {
         ...base,
         legend: legend(true),
@@ -9587,6 +9601,17 @@ CMD ["node", "dist/main.js"]
     if (force) stick = true;
     if (stick) m.scrollTop = m.scrollHeight;
   }
+  /** Grafik açılınca tamamı görünsün: alt kısmı ekranın altında kalıyorsa mesaj alanı kaydırılır (üstü taşmadan) */
+  function revealBox(box) {
+    const go = () => {
+      const m = $('messages');
+      const mr = m.getBoundingClientRect();
+      const br = box.getBoundingClientRect();
+      const below = br.bottom - mr.bottom + 12;
+      if (below > 0) m.scrollTo({ top: m.scrollTop + Math.min(below, Math.max(0, br.top - mr.top - 8)), behavior: 'smooth' });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  }
   /** Tabloları yatay kaydırma kutusuna sarar */
   const wrapTables = (html) => html.replace(/<table/g, '<div class="tbl"><table').replace(/<\/table>/g, '</table></div>');
   function showEmpty() {
@@ -9861,7 +9886,7 @@ CMD ["node", "dist/main.js"]
   }
   /** Otomatik başlık (soru), seri adları (yanıt tablosundan, uzunsa kısa ad) ve tema */
   function chartOpts(c, width) {
-    return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.llmTitle || c.autoTitle, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
+    return { themed: !!themeName() && (c.st.palette === 'tema' || c.st.palette === 'varsayilan'), autoTitle: c.llmTitle || c.autoTitle, axes: c.llmAxes, names: { ...c.tableNames, ...c.shortNames }, width, height: c.st.height || 340 };
   }
   function refreshPanel(box) {
     if (panel && panel._box === box) fillPanel(box);
@@ -9906,6 +9931,7 @@ CMD ["node", "dist/main.js"]
     if (!r.ok) return;
     let changed = false;
     if (r.title && r.title !== c.llmTitle) { c.llmTitle = r.title; changed = true; }
+    if (r.axes && (r.axes.x || r.axes.y) && JSON.stringify(r.axes) !== JSON.stringify(c.llmAxes)) { c.llmAxes = r.axes; changed = true; }
     list.forEach((x) => {
       const sh = r.names && r.names[base(x.orig)];
       if (sh && c.shortNames[x.orig] !== sh) { c.shortNames[x.orig] = sh; changed = true; }
@@ -10001,9 +10027,9 @@ CMD ["node", "dist/main.js"]
     if (it.t === 'number') return `<label class="row"><span>${esc(it.l)}</span><input type="number" data-k="${it.k}" min="${it.min}" max="${it.max}" value="${v}" title="${esc(it.hint || '')}"></label>`;
     if (it.t === 'color') return `<label class="row"><span>${esc(it.l)}</span><input type="color" data-k="${it.k}" value="${v}"></label>`;
     const ph = typeof it.ph === 'function' ? it.ph(c) : '';
-    // başlık LLM ile hazırlanırken kilitli (hata olursa açılır)
-    const lock = it.k === 'title' && c.labeling;
-    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(lock ? 'LLM başlık hazırlıyor…' : ph)}" ${it.max ? `maxlength="${it.max}"` : ''}${lock ? ' disabled' : ''}></label>`;
+    // başlık ve eksen adları LLM ile (tek istekte) hazırlanırken kilitli (hata olursa açılır)
+    const lock = ['title', 'xName', 'yName'].includes(it.k) && c.labeling;
+    return `<label class="row"><span>${esc(it.l)}</span><input type="text" data-k="${it.k}" value="${esc(v || '')}" placeholder="${esc(lock ? 'LLM hazırlıyor…' : ph)}" ${it.max ? `maxlength="${it.max}"` : ''}${lock ? ' disabled' : ''}></label>`;
   }
   function ensurePanel() {
     if (panel) return panel;
@@ -10178,7 +10204,7 @@ CMD ["node", "dist/main.js"]
     if (b) {
       const bot = b.closest('.msg');
       let box = bot.querySelector('.chart-box');
-      if (box) { box.hidden = !box.hidden; b.classList.toggle('on', !box.hidden); return; }
+      if (box) { box.hidden = !box.hidden; b.classList.toggle('on', !box.hidden); if (!box.hidden) revealBox(box); return; }
       const d = bot._data;
       const p = QaCharts.profile(d.result, d.plan);
       const cands = QaCharts.candidates(p);
@@ -10195,7 +10221,7 @@ CMD ["node", "dist/main.js"]
       b.closest('.meta').insertAdjacentElement('afterend', box);
       b.classList.add('on');
       await drawChart(box);
-      scrollDown();
+      revealBox(box);
       return;
     }
     const box = ev.target.closest('.chart-box');
@@ -10821,9 +10847,10 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
-- **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları boyut ve (tek ölçüde) ölçü adıdır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
-- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlıkla aynı LLM çağrısında (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`) ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. LLM çalışırken başlık, seri adı alanları ve "Yazarak düzenle" kilitlidir; LLM hata verirse alanlar açılır ve "LLM kısa ad üretemedi" notu görünür (hata önbelleğe alınmaz). Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
+- **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları da aynı LLM isteğinden gelir (x: boyut, y: ölçü/birim; başlıkla aynı terimler); LLM vermezse boyut ve (tek ölçüde) ölçü adı kullanılır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
+- **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlık, seri adları, eksen adları ve uzun kategori değerlerinin kısa halleri **tek** LLM isteğinde üretilir (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`). Seri adları başlıkla uyumludur: başlıkta geçen ve tüm serilerde aynı olan dönem (yıl, ay), tek değerli filtre (değer ve alan adı) ya da boyut adı seri adına yazılmaz; tek seride yalnız ölçü adı kalır ("2026 Temmuz İşlem Adedi" → "İşlem Adedi"), serileri ayıran kısım kalır. Bu kural LLM'den sonra kodla da uygulanır. Ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. LLM çalışırken başlık, seri adı alanları ve "Yazarak düzenle" kilitlidir; LLM hata verirse alanlar açılır ve "LLM kısa ad üretemedi" notu görünür (hata önbelleğe alınmaz). Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
+- **Görünürlük:** Grafik açılınca alt kısmı ekranın altında kalıyorsa mesaj alanı grafiğin tamamı görünecek kadar kaydırılır.
 - **Ayarlar (⚙):** Grafiğin sağ üstündeki çark simgesi taşınabilir bir ayar paneli açar. Paneli başlık çubuğundan sürükleyebilirsiniz; konumu tarayıcıda hatırlanır. Her değişiklik yanıttaki grafiğe anında uygulanır, düzenlenen grafik mavi çerçeveyle gösterilir. Ayar grupları:
   - Yazarak düzenle
   - Başlık: göster/gizle, başlık (boşsa soru), alt başlık, hizalama
@@ -11668,6 +11695,21 @@ export class ChartController {
    * Başlık için bağlam: "Şöyle anladım" (iş dili + teknik dil), sonuç kolonları ve plandaki alanların metadata'sı
    * (etiket, açıklama, rol). Veri satırı gönderilmez.
    */
+  /** Seri adından atılabilecek niteleyiciler: plandaki tek değerli filtre değerleri ve boyutlar (iş etiketiyle) */
+  private async qualifiers(body: Record<string, any>, req: Request): Promise<string[]> {
+    const appId = typeof body?.appId === 'string' ? body.appId : '';
+    let labelOf: (f: string) => string | undefined = () => undefined;
+    if (appId && body?.plan) {
+      try {
+        const md = await this.metadata.getMetadata(this.identity.resolve(req.headers as any), appId, { includeSamples: false });
+        labelOf = (f) => md.fields.find((x) => x.name === f)?.label;
+      } catch {
+        /* etiketsiz devam */
+      }
+    }
+    return planQualifiers(body?.plan, labelOf);
+  }
+
   private async context(body: Record<string, any>, req: Request): Promise<string> {
     const strs = (a: unknown, n: number) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').map((x: string) => x.slice(0, 300)).slice(0, n) : []) as string[];
     const out: string[] = [];
@@ -11751,7 +11793,7 @@ export class ChartController {
     if (hit) return { ok: true, ...hit, cached: true };
     this.namesPrompt ??= loadPrompt(this.cfg.charts?.namesPrompt as string);
     const t0 = Date.now();
-    let raw: { title?: unknown; names?: Array<{ from?: unknown; to?: unknown }> } = {};
+    let raw: { title?: unknown; names?: Array<{ from?: unknown; to?: unknown }>; axes?: { x?: unknown; y?: unknown } } = {};
     const messages = [
       { role: 'system' as const, content: this.namesPrompt.split('{{MAX}}').join(String(limit)) },
       { role: 'user' as const, content: `EN ÇOK ${limit} KARAKTER\nSORU: ${question}${ctx ? '\n' + ctx : ''}\nSERİLER: ${JSON.stringify(names)}\nDEĞERLER: ${JSON.stringify(values)}` },
@@ -11783,7 +11825,15 @@ export class ChartController {
     // ayırt edici olmalı: iki seri aynı ada düşerse ya da bir seri adsız kalırsa seri adları kullanılmaz
     const outs = Object.values(seriesNames);
     if (new Set(outs).size !== outs.length || (names.length >= 2 && outs.length !== names.length)) seriesNames = {};
-    const res = { title, names: { ...pick(values), ...seriesNames } };
+    // başlıkla uyum (kodla da): başlıkta geçen ve tüm serilerde aynı olan tek değerli filtre, boyut ve dönem seri adından
+    // atılır ("2026 Temmuz İşlem Adedi" tek seri, başlık "2026 Temmuz … İlk 5 Takım" → "İşlem Adedi"); ayıran kısım kalır
+    seriesNames = dropSharedQualifiers(names, seriesNames, title, await this.qualifiers(body, req));
+    // eksen adları da aynı istekte: x kategori (boyut) ekseni, y değer ekseni; seri adlarıyla aynı sınır
+    const ax = (v: unknown) => (typeof v === 'string' ? v.replace(/[<>]/g, '').trim() : '');
+    const axes = { x: ax(raw.axes?.x), y: ax(raw.axes?.y) };
+    if (axes.x.length > limit) axes.x = '';
+    if (axes.y.length > limit) axes.y = '';
+    const res = { title, names: { ...pick(values), ...seriesNames }, axes };
     this.labelCache.set(key, res);
     return { ok: true, ...res, elapsedMs: Date.now() - t0, llm: llmView };
   }
@@ -11814,6 +11864,75 @@ export class ChartController {
     const note = typeof raw.note === 'string' ? raw.note.slice(0, 300) : '';
     return { ok: true, patch, note, elapsedMs: Date.now() - t0, llm: { request: messages, response: r.json ?? r.text, ms: Date.now() - t0 } };
   }
+}
+
+const MONTHS_TR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+const low = (x: string) => x.toLocaleLowerCase('tr-TR');
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** q metinde kelime olarak (Türkçe ekiyle: "Nolimit'in", "temmuzda") geçiyor mu; geçiyorsa eşleşme deseni */
+function wordRe(q: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\d])${esc(low(q)).replace(/\\? /g, '\\s+')}(?:'\\p{L}+|\\p{L}{0,4})(?![\\p{L}\\d])`, 'gu');
+}
+const has = (text: string, q: string) => wordRe(q).test(low(text));
+
+/**
+ * Başlıkla uyum: başlıkta geçen ve TÜM serilerde aynı olan niteleyiciler (tek değerli filtre değeri, boyut adı,
+ * dönem: yıl / ay) seri adından atılır. Tek seri varsa geriye ölçü adı kalır ("2026 Temmuz Nolimit İşlem Adedi"
+ * → "İşlem Adedi"); seriler farklı ay ya da değerdeyse ayıran kısım kalır. Ölçü adı niteleyici sayılmaz.
+ * names: özgün seri adları; current: LLM'in kısa adları; qualifiers: plandan gelen filtre değerleri ve boyut adları.
+ */
+export function dropSharedQualifiers(names: string[], current: Record<string, string>, title: string, qualifiers: string[] = []): Record<string, string> {
+  if (!title || !names.length) return current;
+  const period = [...new Set([...(title.match(/\b(19|20)\d{2}\b/g) ?? []), ...MONTHS_TR.filter((m) => has(title, m))])];
+  const shown = names.map((n) => current[n] ?? n);
+  const cands = [...new Set([...qualifiers.map((q) => q.trim()).filter((q) => q.length >= 2), ...period])]
+    // uzun ifade önce ("Kurumsal Satış" "Satış"tan önce)
+    .sort((a, b) => b.length - a.length)
+    .filter((q) => has(title, q) && shown.every((n) => has(n, q)));
+  if (!cands.length) return current;
+  const out = { ...current };
+  names.forEach((n, i) => {
+    let t = shown[i];
+    for (const q of cands) t = low(t).search(wordRe(q)) >= 0 ? t.replace(new RegExp(wordRe(q).source, 'giu'), ' ') : t;
+    const cleaned = t
+      .replace(/[\p{L} ]+\s*[=:]\s*(?=[,;)]|$)/gu, ' ') // değeri atılmış "Öncelik = "
+      .replace(/\(\s*[,;]?\s*\)/g, ' ')
+      .replace(/\(\s*[,;]\s*/g, '(')
+      .replace(/\s*[,;]\s*\)/g, ')')
+      .replace(/\(\s*\)/g, ' ')
+      .replace(/^\s*[–\-,;:]\s*|\s*[–\-,;:]\s*$/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (cleaned && /\p{L}/u.test(cleaned)) out[n] = cleaned.charAt(0).toLocaleUpperCase('tr-TR') + cleaned.slice(1);
+  });
+  // ayırt edicilik bozulduysa (iki seri aynı ada düştü) değiştirme
+  const vals = names.map((n) => out[n]);
+  return new Set(vals).size === vals.length ? out : current;
+}
+
+/** Plandaki tek değerli filtre değerleri ve boyut alanları (etiketleriyle) */
+export function planQualifiers(plan: unknown, labelOf: (f: string) => string | undefined = () => undefined): string[] {
+  const out = new Set<string>();
+  const walk = (x: unknown, depth: number, key = '') => {
+    if (!x || depth > 8) return;
+    if (Array.isArray(x)) return x.forEach((y) => walk(y, depth + 1, key));
+    if (typeof x !== 'object') return;
+    const o = x as Record<string, unknown>;
+    if (typeof o.field === 'string' && Array.isArray(o.values) && o.values.length === 1 && (o.op === undefined || o.op === 'in' || o.op === '=')) {
+      out.add(String(o.values[0]));
+      const l = labelOf(o.field); // "Nolimit Takımının …": filtre alanının adı da niteleyici
+      if (l) out.add(l);
+    }
+    if (key === 'dimensions') {
+      const f = typeof x === 'string' ? x : typeof o.field === 'string' ? o.field : '';
+      if (f) [f, labelOf(f)].forEach((v) => v && out.add(v));
+    }
+    for (const [k, v] of Object.entries(o)) walk(v, depth + 1, k);
+  };
+  walk(plan, 0);
+  const p = plan as Record<string, unknown> | undefined;
+  if (Array.isArray(p?.dimensions)) for (const d of p!.dimensions as unknown[]) if (typeof d === 'string') [d, labelOf(d)].forEach((v) => v && out.add(v));
+  return [...out];
 }
 
 <<<<<<<<<< BUNDLE END: src/api/chart.controller.ts >>>>>>>>>>
@@ -23161,13 +23280,14 @@ describe('grafik uçları', () => {
     const b = 'Olay Sayısı (Öncelik = Yüksek, 2026)';
     const v = 'Kurumsal ve Ticari Müşteri Destek Hizmetleri Merkezi';
     const llm = new FakeLlm({ chartNames: [
-      { title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı?', names: [{ from: a, to: 'Kritik' }, { from: b, to: 'Yüksek' }, { from: v, to: 'Kurumsal Destek Merkezi' }] },
+      { title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı?', names: [{ from: a, to: 'Kritik' }, { from: b, to: 'Yüksek' }, { from: v, to: 'Kurumsal Destek Merkezi' }], axes: { x: 'Bölge', y: 'Olay Sayısı' } },
       { title: '', names: [{ from: a, to: 'Olay' }, { from: b, to: 'Olay' }] },
     ] });
     const app = await makeApp(llm);
     const body = { question: 'bölge bazında kritik ve yüksek olay sayısı nedir?', names: [a, b], values: [v, 'Ege'] };
     const r = await request(app.getHttpServer()).post('/chart/names').send(body).expect(200);
-    expect(r.body).toMatchObject({ ok: true, title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı', names: { [a]: 'Kritik', [b]: 'Yüksek', [v]: 'Kurumsal Destek Merkezi' } });
+    expect(r.body).toMatchObject({ ok: true, title: 'Bölgelere Göre Kritik ve Yüksek Olay Sayısı', names: { [a]: 'Kritik', [b]: 'Yüksek', [v]: 'Kurumsal Destek Merkezi' }, axes: { x: 'Bölge', y: 'Olay Sayısı' } });
+    expect(r.body.llm.request[1].content).toContain('SERİLER');
     expect(llm.calls[0].step).toBe('chartNames');
     expect(llm.calls[0].messages[0].content).toContain('Sen bir grafik etiketleyicisin');
     expect(llm.calls[0].messages[0].content).toContain('en çok 30 karakter;');
@@ -23196,6 +23316,12 @@ describe('grafik uçları', () => {
     const dup = await request(app.getHttpServer()).post('/chart/names').send({ names: [a, b] }).expect(200);
     expect(dup.body.names).toEqual({});
     const none = await request(app.getHttpServer()).post('/chart/names').send({ names: ['Olay Sayısı'] }).expect(200);
+    // başlıkla uyum: LLM seri adını kısaltmasa da başlıkta geçen tek dönem seri adından kodla atılır
+    const one = new FakeLlm({ chartNames: [{ title: '2026 Temmuz İşlem Adedi Artışına Göre İlk 5 Takım', names: [] }] });
+    const app3 = await makeApp(one);
+    const t = await request(app3.getHttpServer()).post('/chart/names').send({ question: '2026 temmuz ayında işlem adedi önceki aya göre en çok artan 5 takım', names: ['2026 Temmuz İşlem Adedi'] }).expect(200);
+    expect(t.body.names).toEqual({ '2026 Temmuz İşlem Adedi': 'İşlem Adedi' });
+    await app3.close();
     expect(none.body).toMatchObject({ ok: true, title: '', names: {} });
     expect(llm.calls).toHaveLength(2);
     const cfg = await request(app.getHttpServer()).get('/ui/chart-config').expect(200);
@@ -23206,6 +23332,33 @@ describe('grafik uçları', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/assistant.e2e.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/chart-names.spec.ts >>>>>>>>>>
+import { dropSharedQualifiers, planQualifiers } from '../src/api/chart.controller';
+
+describe('seri adları başlıkla uyumlu (başlıkta geçen, tüm serilerde aynı niteleyici atılır)', () => {
+  const T = '2026 Temmuz İşlem Adedi Artışına Göre İlk 5 Takım';
+  it('tek seri: dönem atılır, ölçü adı kalır', () => {
+    expect(dropSharedQualifiers(['2026 Temmuz İşlem Adedi'], {}, T)).toEqual({ '2026 Temmuz İşlem Adedi': 'İşlem Adedi' });
+  });
+  it('farklı aylar: ayıran ay kalır, ortak yıl atılır', () => {
+    expect(dropSharedQualifiers(['2026 Temmuz İşlem Adedi', '2026 Haziran İşlem Adedi'], {}, T)).toEqual({ '2026 Temmuz İşlem Adedi': 'Temmuz İşlem Adedi', '2026 Haziran İşlem Adedi': 'Haziran İşlem Adedi' });
+  });
+  it('tek değerli filtre ve alanı, boyut adı atılır', () => {
+    const label = (f: string) => ({ Takim: 'Takım', Oncelik: 'Öncelik' })[f];
+    const q = planQualifiers({ filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }], measures: [{ field: 'OlayNo', filters: [{ field: 'Takim', op: 'in', values: ['Nolimit'] }] }], dimensions: [{ field: 'Bolge' }] }, label);
+    expect(q).toEqual(expect.arrayContaining(['Kritik', 'Öncelik', 'Nolimit', 'Takım', 'Bolge']));
+    expect(dropSharedQualifiers(['Olay Sayısı (Öncelik = Kritik, 2026)'], {}, '2026 Kritik Olay Sayısının Bölge Dağılımı', q)).toEqual({ 'Olay Sayısı (Öncelik = Kritik, 2026)': 'Olay Sayısı' });
+    expect(dropSharedQualifiers(['Nolimit Takımının Olay Sayısı'], {}, 'Nolimit Takımının 2026 Olay Sayısı', q)).toEqual({ 'Nolimit Takımının Olay Sayısı': 'Olay Sayısı' });
+  });
+  it('başlıkta olmayan ya da serileri ayıran değer kalır; ad çakışırsa değişmez', () => {
+    expect(dropSharedQualifiers(['Olay Sayısı (Kritik)', 'Olay Sayısı (Yüksek)'], {}, '2026 Kritik ve Yüksek Olay Sayısı', ['Kritik', 'Yüksek'])).toEqual({});
+    expect(dropSharedQualifiers(['Nolimit Olay Sayısı'], {}, '2026 Olay Sayısı', ['Nolimit'])).toEqual({});
+    expect(dropSharedQualifiers(['2026 Olay', '2026 Olay Sayısı'], { '2026 Olay': 'Olay', '2026 Olay Sayısı': 'Olay' }, '2026 Olay', [])).toEqual({ '2026 Olay': 'Olay', '2026 Olay Sayısı': 'Olay' });
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/chart-names.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/charts.spec.ts >>>>>>>>>>
 // eslint-disable-next-line @typescript-eslint/no-require-imports
