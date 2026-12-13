@@ -1086,7 +1086,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `file` (varsayılan) | Node 20+ | Düz JS. Küçük dizinler (blok indeksi, trigram sözlüğü, değer konumları) belleğe alınır, değerler ve postingler konumlu okuma ile dosyadan okunur. |
 | `sqlite` | Node 22.13+ (`node:sqlite`) | Aynı yapı tek SQLite dosyasında. Harici kurulum yok. İleride birden çok süreç desteği (WAL ile yerinde güncelleme) için uygun zemin. |
 
-İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"engine": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_ENGINE=sqlite`).
+İki depo aynı arayüzü uygular (`src/core/index/types.ts`: `IndexStore`, `IndexWriter`, `IndexReader`); eşleştirme mantığı ortaktır (`src/core/index/value-index.ts`). Geçiş için `config/default.json` içinde `"source": "sqlite"` yapıp `POST /index/rebuild` çağırmak yeterli (ya da ortam değişkeni `INDEX_SOURCE=sqlite`). Tek bir uygulama için `index.apps.<appId>.source` kullanılır; `"qlik"` o uygulamada indeksi kapatır (değerler Engine'den).
 
 **Ölçüm** (sahte uygulama: 2000 alan, 2,45 milyon değer; `node -r ts-node/register/transpile-only tools/index-bench/bench.ts 2000 1000`):
 
@@ -1100,8 +1100,9 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 | Ayar (`index.*`) | Varsayılan | Açıklama |
 |---|---|---|
-| `enabled` | true | Kapalıysa eski yol (ortam: `INDEX_ENABLED`) |
-| `engine` | file | `file` veya `sqlite` (ortam: `INDEX_ENGINE`) |
+| `source` | custom | **İndeks kaynağı:** `qlik` (indeks yok; değerler ve metadata Qlik Engine'den, bellekte), `custom` (düz JS dosya indeksi), `sqlite` (node:sqlite, Node 22.13+). Ortam: `INDEX_SOURCE`. `enabled`/`engine` yerine bu tek ayar kullanılabilir |
+| `enabled` | true | (eski biçim) false = `qlik` (ortam: `INDEX_ENABLED`) |
+| `engine` | file | (eski biçim) `file` = `custom`, `sqlite` (ortam: `INDEX_ENGINE`) |
 | `dir` | ./data/index | İndeks klasörü (ortam: `INDEX_DIR`) |
 | `autoBuild` | true | Eski ya da eksik indeksi ilk ihtiyaçta arka planda oluştur |
 | `metadata` | true | Metadata'yı da indekse yaz ve oradan oku |
@@ -1110,7 +1111,7 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 | `maxPostings` | 400000 | Terim başına okunan en çok posting |
 | `maxOpenApps` | 20 | Aynı anda açık tutulan indeks sayısı (LRU) |
 | `lockStaleMs` | 3600000 | Bu süreden eski kilit bırakılmış sayılır |
-| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appId>": { "engine": "sqlite", "dir": "...", "enabled": false, "maxCandidates": 3000 } }`. Değiştirilebilen: `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
+| `apps` | {} | Uygulama bazında ayar: `"apps": { "<appA>": { "source": "qlik" }, "<appB>": { "source": "sqlite", "dir": "...", "maxCandidates": 3000 } }`. Değiştirilebilen: `source`, `enabled`, `engine`, `dir`, `autoBuild`, `metadata`, `buildConcurrency`, `runPostings`, `maxPhraseWords`, `maxCandidates`, `maxPostings`. Genel ayar kapalıyken tek uygulamada açılabilir (ya da tersi). Motor veya klasör değişirse o uygulamanın indeksi yeniden oluşturulur. `GET /index/status` geçerli ayarı ve `appOverrides` listesini döner. |
 
 ---
 
