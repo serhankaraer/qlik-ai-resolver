@@ -191,6 +191,12 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "timeoutMs": 120000,
     "retries": 1,
     "extraBody": {},
+    "errorPath": "",
+    "errorCodePath": "",
+    "stream": false,
+    "streamPath": "",
+    "disableThinking": false,
+    "noThinkTag": false,
     "tls": {
       "rejectUnauthorized": true,
       "caFile": null
@@ -2783,6 +2789,7 @@ CMD ["node", "dist/main.js"]
         "@nestjs/common": "^11.2.12",
         "@nestjs/core": "^11.2.12",
         "@nestjs/platform-express": "^11.2.12",
+        "echarts": "^6.1.0",
         "enigma.js": "^2.15.0",
         "express": "^5.3.0",
         "fastest-levenshtein": "^1.0.16",
@@ -5100,6 +5107,22 @@ CMD ["node", "dist/main.js"]
       "engines": {
         "node": ">= 0.4"
       }
+    },
+    "node_modules/echarts": {
+      "version": "6.1.0",
+      "resolved": "https://registry.npmjs.org/echarts/-/echarts-6.1.0.tgz",
+      "integrity": "sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "tslib": "2.3.0",
+        "zrender": "6.1.0"
+      }
+    },
+    "node_modules/echarts/node_modules/tslib": {
+      "version": "2.3.0",
+      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.3.0.tgz",
+      "integrity": "sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==",
+      "license": "0BSD"
     },
     "node_modules/ee-first": {
       "version": "1.1.1",
@@ -8477,6 +8500,21 @@ CMD ["node", "dist/main.js"]
       "funding": {
         "url": "https://github.com/sponsors/sindresorhus"
       }
+    },
+    "node_modules/zrender": {
+      "version": "6.1.0",
+      "resolved": "https://registry.npmjs.org/zrender/-/zrender-6.1.0.tgz",
+      "integrity": "sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==",
+      "license": "BSD-3-Clause",
+      "dependencies": {
+        "tslib": "2.3.0"
+      }
+    },
+    "node_modules/zrender/node_modules/tslib": {
+      "version": "2.3.0",
+      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.3.0.tgz",
+      "integrity": "sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==",
+      "license": "0BSD"
     }
   }
 }
@@ -9595,6 +9633,7 @@ CMD ["node", "dist/main.js"]
     const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : 'UI';
     const parts = [];
     if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
+    if (e.ttftMs != null) parts.push(`<h4>Süre</h4><pre>toplam ${esc(fmtMs(e.ms))} · ilk bayt ${esc(fmtMs(e.ttftMs))}${e.usage ? ` · usage ${esc(JSON.stringify(e.usage))}` : ''}</pre>`);
     if (e.response !== undefined) parts.push(`<h4>Yanıt</h4><pre>${esc(pretty(e.response))}</pre>`);
     if (e.error) parts.push(`<h4>Hata</h4><pre>${esc(e.error)}</pre>`);
     return `<div class="ev" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
@@ -11040,14 +11079,21 @@ POST /ask {appId, question, conversationId?}
 | `model` | `LLM_MODEL` | `qwen3nextinstruct` | |
 | `requestFormat` | `LLM_REQUEST_FORMAT` | `openai` | `openai`: `{model, messages, temperature, max_tokens}` gövdesi. `template`: aşağıdaki şablon |
 | `requestTemplate` | `LLM_REQUEST_TEMPLATE` | | `template` biçiminde istek gövdesi (JSON) |
-| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`) |
+| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`). Virgülle birden çok yol: `content,result` |
+| `errorPath`, `errorCodePath` | `LLM_ERROR_PATH` | (boş) | Kurum içi wrapper (`result, error, errorcode, content`): `error` doluysa çağrı `LLM_SERVICE_ERROR` olur (bir kez tekrar denenir), kod mesaja eklenir |
+| `stream` | `LLM_STREAM` | `false` | Yanıt akış olarak istenir (openai: `stream:true`; template: `{{stream}}`). SSE (`data: …`, `[DONE]`) ve satır satır JSON okunur |
+| `streamPath` | | (boş) | Akış parçasındaki metin yolu; boşsa `choices.0.delta.content,choices.0.message.content,content,response,token,result` |
+| `disableThinking` | `LLM_DISABLE_THINKING` | `false` | Düşünme modu kapalı: openai gövdesine `chat_template_kwargs: {enable_thinking:false}`; template'te `{{enableThinking}}` |
+| `noThinkTag` | | `false` | Son kullanıcı mesajına ` /no_think` ekler (Qwen3 hibrit modellerin yumuşak anahtarı) |
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
 | `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
 | `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
 | `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
 
-Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
+**Süre ölçümü.** Her LLM çağrısı `splitter: 41230 ms (ilk bayt 40980 ms, 612 karakter, usage {…})` biçiminde loglanır; chat ekranındaki debug panelinde LLM çağrısının ayrıntısında da "toplam · ilk bayt · usage" görünür. Akış açıkken ilk bayt süresi ilk token gelene kadar geçen süredir. İlk bayt ≈ toplam ise model cevabın tamamını üretip öyle gönderiyor demektir (akış kapalı ya da wrapper tamponluyor); çok uzun süreler genelde düşünme modu (çok sayıda gizli token), uzun prompt ya da guided decoding kaynaklıdır. Önce `disableThinking:true`, sonra `stream:true` deneyin ve `usage` içindeki token sayılarına bakın.
+
+Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`, `{{stream}}` (true/false), `{{enableThinking}}` (true/false).
 
 ```json
 {
@@ -12899,8 +12945,20 @@ export interface AppConfig {
     /** openai: chat-completions gövdesi; template: requestTemplate yer tutucularla doldurulur */
     requestFormat: 'openai' | 'template';
     requestTemplate?: unknown;
-    /** Yanıt metninin yolu (ör. choices.0.message.content, output.text, response) */
+    /** Yanıt metninin yolu (ör. choices.0.message.content, output.text, response); virgülle birden çok yol denenebilir ("content,result") */
     responsePath: string;
+    /** Kurum içi wrapper: hata alanı (ör. "error"); doluysa çağrı hata sayılır */
+    errorPath?: string;
+    /** Kurum içi wrapper: hata kodu alanı (ör. "errorcode"); hata mesajına eklenir */
+    errorCodePath?: string;
+    /** true: yanıt akış olarak istenir (openai: stream:true; template: {{stream}}). SSE (data: …) ve satır satır JSON okunur. */
+    stream?: boolean;
+    /** Akış parçasındaki metnin yolu; virgülle birden çok yol (varsayılan choices.0.delta.content,…,content,response,token) */
+    streamPath?: string;
+    /** true: düşünme modu kapatılır (openai: chat_template_kwargs.enable_thinking=false; template: {{enableThinking}}=false) */
+    disableThinking?: boolean;
+    /** true: son kullanıcı mesajının sonuna " /no_think" eklenir (Qwen3 hibrit modeller) */
+    noThinkTag?: boolean;
     /** none: prompt'a güvenilir; json_object: openai biçiminde response_format eklenir */
     jsonMode: 'none' | 'json_object';
     temperature: number;
@@ -13044,6 +13102,10 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.LLM_RESPONSE_PATH !== undefined) cfg.llm.responsePath = env.LLM_RESPONSE_PATH;
   if (env.LLM_JSON_MODE) cfg.llm.jsonMode = env.LLM_JSON_MODE as AppConfig['llm']['jsonMode'];
   if (env.LLM_TIMEOUT_MS) cfg.llm.timeoutMs = Number(env.LLM_TIMEOUT_MS);
+  const yes = (v: string) => ['1', 'true', 'yes', 'evet'].includes(v.toLowerCase());
+  if (env.LLM_STREAM) cfg.llm.stream = yes(env.LLM_STREAM);
+  if (env.LLM_DISABLE_THINKING) cfg.llm.disableThinking = yes(env.LLM_DISABLE_THINKING);
+  if (env.LLM_ERROR_PATH !== undefined) cfg.llm.errorPath = env.LLM_ERROR_PATH;
   cfg.llm.tls = { rejectUnauthorized: true, ...(cfg.llm.tls ?? {}) };
   if (env.LLM_TLS_INSECURE) cfg.llm.tls.rejectUnauthorized = !['1', 'true', 'yes'].includes(env.LLM_TLS_INSECURE.toLowerCase());
   if (env.LLM_CA_FILE) cfg.llm.tls.caFile = env.LLM_CA_FILE;
@@ -19108,13 +19170,11 @@ export interface ChatMessage {
 }
 
 export interface ChatOptions {
-  /** Hangi adım için (log ve adım bazlı ayarlar): splitter | planner | summarizer */
+  /** Hangi adım için (log ve adım bazlı ayarlar): splitter | planner | summarizer | … */
   step: string;
   temperature?: number;
   maxTokens?: number;
-  /** true ise yanıttan JSON nesnesi çıkarılır */
   json?: boolean;
-  /** Kullanıcı isteği durdurursa HTTP çağrısı da kesilir */
   signal?: AbortSignal;
 }
 
@@ -19122,9 +19182,12 @@ export interface ChatResult {
   text: string;
   json?: unknown;
   elapsedMs: number;
+  /** İlk bayt / ilk akış parçası süresi (TTFT ölçümü) */
+  ttftMs?: number;
+  /** Servis döndürdüyse token kullanımı */
+  usage?: unknown;
 }
 
-/** LLM'i soyutlar; testlerde sahte istemci verilebilir. */
 export interface LlmClient {
   chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult>;
 }
@@ -19133,16 +19196,20 @@ export const LLM_CLIENT = Symbol('LLM_CLIENT');
 
 export type LlmConfig = AppConfig['llm'];
 
-/** "choices.0.message.content" gibi bir yolu nesnede izler. */
 export function getPath(obj: unknown, path: string): unknown {
   if (!path) return obj;
   return path.split('.').reduce<any>((o, k) => (o === undefined || o === null ? undefined : o[/^\d+$/.test(k) ? Number(k) : k]), obj);
 }
 
-/**
- * Şablondaki yer tutucuları doldurur. Değer TAM olarak "{{x}}" olan alanlar tipli değerle değişir
- * (ör. "{{messages}}" → dizi, "{{temperature}}" → sayı); metin içindeki {{x}} ise metin olarak eklenir.
- */
+/** "a,b,c": ilk metin dönen yol */
+export function firstText(obj: unknown, paths: string): string | undefined {
+  for (const p of paths.split(',').map((x) => x.trim())) {
+    const v = getPath(obj, p);
+    if (typeof v === 'string') return v;
+  }
+  return undefined;
+}
+
 export function fillTemplate(tpl: unknown, vars: Record<string, unknown>): unknown {
   if (typeof tpl === 'string') {
     const whole = /^\{\{\s*([\w.]+)\s*\}\}$/.exec(tpl);
@@ -19159,20 +19226,63 @@ export function fillTemplate(tpl: unknown, vars: Record<string, unknown>): unkno
   return tpl;
 }
 
+/** Wrapper hata alanı dolu mu? ("", false, 0, "0", "null", "none", "ok" → hata yok) */
+export function isErrorValue(v: unknown): boolean {
+  if (v === undefined || v === null || v === false || v === 0) return false;
+  if (typeof v === 'string') return !['', 'false', '0', 'null', 'none', 'ok', 'success'].includes(v.trim().toLowerCase());
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === 'object') return Object.keys(v as object).length > 0;
+  return true;
+}
+
 /**
- * HTTP LLM istemcisi.
- * - requestFormat "openai": OpenAI chat-completions gövdesi {model, messages, temperature, max_tokens}
- * - requestFormat "template": config.llm.requestTemplate içindeki yer tutucular doldurulur
- *   ({{model}}, {{messages}}, {{system}}, {{user}}, {{prompt}}, {{temperature}}, {{maxTokens}})
- * Yanıt metni config.llm.responsePath ile okunur (varsayılan choices.0.message.content).
+ * Akış gövdesini metne çevirir: SSE ("data: {...}" satırları, [DONE] ile biter) veya satır satır JSON (NDJSON).
+ * Her parçadan streamPath ile metin alınır ve birleştirilir. Son parçadaki usage (varsa) döner.
+ */
+export function parseStreamBody(raw: string, streamPath: string): { text: string; usage?: unknown; errors: unknown[] } {
+  let text = '';
+  let usage: unknown;
+  const errors: unknown[] = [];
+  for (let line of raw.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || line.startsWith(':') || line.startsWith('event:') || line.startsWith('id:')) continue;
+    if (line.startsWith('data:')) line = line.slice(5).trim();
+    if (line === '[DONE]') break;
+    let obj: unknown;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      text += line; // düz metin parçası
+      continue;
+    }
+    if (typeof obj === 'string') {
+      text += obj;
+      continue;
+    }
+    const piece = firstText(obj, streamPath);
+    if (piece) text += piece;
+    const u = getPath(obj, 'usage');
+    if (u) usage = u;
+    const err = getPath(obj, 'error');
+    if (isErrorValue(err)) errors.push(err);
+  }
+  return { text, usage, errors };
+}
+
+const DEFAULT_STREAM_PATH = 'choices.0.delta.content,choices.0.message.content,content,response,token,result';
+
+/**
+ * HTTP LLM istemcisi (resolver'daki ile aynı temel + kurum içi wrapper ve hız ayarları):
+ * - requestFormat openai | template
+ * - responsePath virgüllü yollar; errorPath/errorCodePath (wrapper: result, error, errorcode, content)
+ * - stream: SSE / NDJSON okunur, TTFT ölçülür
+ * - disableThinking / noThinkTag: Qwen düşünme modunu kapatma
  */
 export class HttpLlmClient implements LlmClient {
   private readonly log = new Logger('LLM');
-
   private readonly agent?: https.Agent;
 
   constructor(private readonly cfg: LlmConfig) {
-    // TLS ayarları SADECE LLM çağrılarına uygulanır (global NODE_TLS_REJECT_UNAUTHORIZED kullanılmaz)
     const tls = cfg.tls ?? { rejectUnauthorized: true };
     if (cfg.url?.startsWith('https:')) {
       const ca = tls.caFile ? fs.readFileSync(tls.caFile) : undefined;
@@ -19183,10 +19293,10 @@ export class HttpLlmClient implements LlmClient {
     }
   }
 
-  /** fetch yerine http/https: istek bazlı TLS ayarı (self-signed, CA dosyası) için */
-  private post(body: string, signal: AbortSignal): Promise<{ status: number; text: string }> {
+  private post(body: string, signal: AbortSignal): Promise<{ status: number; text: string; ttftMs: number; contentType: string }> {
     const u = new URL(this.cfg.url);
     const mod = u.protocol === 'https:' ? https : http;
+    const t0 = Date.now();
     return new Promise((resolve, reject) => {
       const req = mod.request(
         u,
@@ -19198,8 +19308,14 @@ export class HttpLlmClient implements LlmClient {
         },
         (res) => {
           const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+          let ttft = -1;
+          res.on('data', (c: Buffer) => {
+            if (ttft < 0) ttft = Date.now() - t0;
+            chunks.push(c);
+          });
+          res.on('end', () =>
+            resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8'), ttftMs: ttft < 0 ? Date.now() - t0 : ttft, contentType: String(res.headers['content-type'] ?? '') }),
+          );
           res.on('error', reject);
         },
       );
@@ -19212,6 +19328,11 @@ export class HttpLlmClient implements LlmClient {
     const step = this.cfg.steps?.[opts.step] ?? {};
     const temperature = opts.temperature ?? step.temperature ?? this.cfg.temperature;
     const maxTokens = opts.maxTokens ?? step.maxTokens ?? this.cfg.maxTokens;
+    if (this.cfg.noThinkTag) {
+      const i = messages.map((m) => m.role).lastIndexOf('user');
+      if (i >= 0) messages = messages.map((m, j) => (j === i ? { ...m, content: `${m.content} /no_think` } : m));
+    }
+    const stream = !!this.cfg.stream;
     if (this.cfg.requestFormat === 'template') {
       if (!this.cfg.requestTemplate) throw new ToolError('LLM_CONFIG', "llm.requestFormat='template' için llm.requestTemplate gerekli.");
       const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
@@ -19224,17 +19345,49 @@ export class HttpLlmClient implements LlmClient {
         prompt: system ? `${system}\n\n${user}` : user,
         temperature,
         maxTokens,
+        stream,
+        enableThinking: !this.cfg.disableThinking,
       });
     }
     const body: Record<string, unknown> = { model: this.cfg.model, messages, temperature, max_tokens: maxTokens };
+    if (stream) body.stream = true;
+    if (this.cfg.disableThinking) body.chat_template_kwargs = { enable_thinking: false };
     if (opts.json && this.cfg.jsonMode === 'json_object') body.response_format = { type: 'json_object' };
     return { ...body, ...(this.cfg.extraBody ?? {}) };
   }
 
-  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
-    if (!this.cfg.url) {
-      throw new ToolError('LLM_CONFIG', 'LLM servisi tanımlı değil.', undefined, 'LLM_URL ortam değişkenini veya config.llm.url değerini verin.');
+  /** Ham yanıt gövdesinden metni çıkarır (akış ya da tek JSON; wrapper hata alanları) */
+  readText(raw: string, contentType: string, step: string): { text: string; usage?: unknown } {
+    const looksStream = /event-stream|ndjson|jsonl/i.test(contentType) || /^\s*data:/.test(raw) || (this.cfg.stream && raw.trim().split(/\r?\n/).length > 1);
+    if (looksStream) {
+      const s = parseStreamBody(raw, this.cfg.streamPath || DEFAULT_STREAM_PATH);
+      if (s.errors.length) throw new ToolError('LLM_SERVICE_ERROR', `LLM servisi hata döndü (${step}): ${JSON.stringify(s.errors[0]).slice(0, 300)}`);
+      return { text: s.text, usage: s.usage };
     }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = raw;
+    }
+    if (typeof parsed === 'string') return { text: parsed };
+    if (this.cfg.errorPath) {
+      const err = getPath(parsed, this.cfg.errorPath);
+      if (isErrorValue(err)) {
+        const code = this.cfg.errorCodePath ? getPath(parsed, this.cfg.errorCodePath) : undefined;
+        throw new ToolError('LLM_SERVICE_ERROR', `LLM servisi hata döndü (${step})${code !== undefined && code !== '' ? ` [${String(code)}]` : ''}: ${typeof err === 'string' ? err : JSON.stringify(err)}`.slice(0, 500));
+      }
+    }
+    const out = firstText(parsed, this.cfg.responsePath);
+    if (typeof out !== 'string') {
+      throw new ToolError('LLM_BAD_RESPONSE', `LLM yanıtında '${this.cfg.responsePath}' yolunda metin bulunamadı (${step}).`, { body: raw.slice(0, 500) },
+        'config.llm.responsePath değerini servisin yanıt biçimine göre ayarlayın (virgülle birden çok yol verilebilir).');
+    }
+    return { text: out, usage: getPath(parsed, 'usage') };
+  }
+
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    if (!this.cfg.url) throw new ToolError('LLM_CONFIG', 'LLM servisi tanımlı değil.', undefined, 'LLM_URL ortam değişkenini veya config.llm.url değerini verin.');
     const body = this.buildBody(messages, opts);
     const attempts = Math.max(1, (this.cfg.retries ?? 0) + 1);
     let lastErr: unknown;
@@ -19248,39 +19401,24 @@ export class HttpLlmClient implements LlmClient {
       opts.signal?.addEventListener('abort', onCancel, { once: true });
       try {
         const res = await this.post(JSON.stringify(body), ac.signal);
-        const raw = res.text;
         if (res.status < 200 || res.status >= 300) {
-          throw new ToolError('LLM_HTTP_ERROR', `LLM servisi HTTP ${res.status} döndü (${opts.step}).`, { body: raw.slice(0, 500) });
+          throw new ToolError('LLM_HTTP_ERROR', `LLM servisi HTTP ${res.status} döndü (${opts.step}).`, { body: res.text.slice(0, 500) });
         }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          parsed = raw;
-        }
-        const out = typeof parsed === 'string' ? parsed : getPath(parsed, this.cfg.responsePath);
-        if (typeof out !== 'string') {
-          throw new ToolError('LLM_BAD_RESPONSE', `LLM yanıtında '${this.cfg.responsePath}' yolunda metin bulunamadı (${opts.step}).`, {
-            body: raw.slice(0, 500),
-          }, 'config.llm.responsePath (LLM_RESPONSE_PATH) değerini servisin yanıt biçimine göre ayarlayın.');
-        }
-        const text = opts.json ? out : stripThinking(out);
-        const result: ChatResult = { text, elapsedMs: Date.now() - t0 };
+        const { text: out, usage } = this.readText(res.text, res.contentType, opts.step);
+        const result: ChatResult = { text: opts.json ? out : stripThinking(out), elapsedMs: Date.now() - t0, ttftMs: res.ttftMs, usage };
         if (opts.json) {
           try {
             result.json = extractJson(out);
           } catch (e) {
-            throw new ToolError('LLM_PARSE_ERROR', `LLM yanıtı JSON olarak okunamadı (${opts.step}): ${(e as Error).message}`, {
-              text: out.slice(0, 800),
-            });
+            throw new ToolError('LLM_PARSE_ERROR', `LLM yanıtı JSON olarak okunamadı (${opts.step}): ${(e as Error).message}`, { text: out.slice(0, 800) });
           }
         }
-        this.log.debug(`${opts.step}: ${result.elapsedMs} ms`);
+        this.log.log(`${opts.step}: ${result.elapsedMs} ms (ilk bayt ${res.ttftMs} ms, ${out.length} karakter${usage ? `, usage ${JSON.stringify(usage)}` : ''})`);
         return result;
       } catch (e) {
         if (opts.signal?.aborted) throw cancelled();
         lastErr = e;
-        const retriable = !(e instanceof ToolError) || e.code === 'LLM_HTTP_ERROR' || e.code === 'LLM_PARSE_ERROR';
+        const retriable = !(e instanceof ToolError) || ['LLM_HTTP_ERROR', 'LLM_PARSE_ERROR', 'LLM_SERVICE_ERROR'].includes(e.code);
         if (!retriable || i === attempts - 1) break;
         this.log.warn(`${opts.step} denemesi başarısız, tekrar deneniyor: ${(e as Error).message}`);
       } finally {
@@ -20428,7 +20566,7 @@ export class AssistantService {
       try {
         checkCancel();
         const r = await this.llm.chat(messages, { step, ...opts, signal: req.signal });
-        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text });
+        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text, ...(r.ttftMs !== undefined ? { ttftMs: r.ttftMs } : {}), ...(r.usage ? { usage: r.usage } : {}) });
         return r;
       } catch (e) {
         emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: false, request, error: (e as Error).message });
@@ -24734,6 +24872,51 @@ describe('HttpLlmClient', () => {
     reply = () => ({ status: 200, json: { result: 'x' } });
     await expect(new HttpLlmClient(base()).chat([{ role: 'user', content: 'U' }], { step: 's' })).rejects.toMatchObject({ code: 'LLM_BAD_RESPONSE' });
     await expect(new HttpLlmClient({ ...base(), url: '' }).chat([], { step: 's' })).rejects.toMatchObject({ code: 'LLM_CONFIG' });
+  });
+});
+
+describe('HttpLlmClient: wrapper, akış ve düşünme modu', () => {
+  let srv: http.Server;
+  let u = '';
+  let last: any;
+  let respond: (res: http.ServerResponse) => void = () => undefined;
+  beforeAll(async () => {
+    srv = http.createServer((req, res) => {
+      let d = '';
+      req.on('data', (c) => (d += c));
+      req.on('end', () => {
+        last = JSON.parse(d);
+        respond(res);
+      });
+    });
+    await new Promise<void>((ok) => srv.listen(0, ok));
+    u = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((ok) => srv.close(() => ok())));
+  const base = (o: Partial<LlmConfig>): LlmConfig =>
+    ({ url: u, headers: {}, model: 'm', requestFormat: 'openai', responsePath: 'choices.0.message.content', jsonMode: 'none', temperature: 0, maxTokens: 10, timeoutMs: 5000, retries: 0, steps: {}, ...o }) as LlmConfig;
+
+  it('wrapper: content/result yolu, error doluysa LLM_SERVICE_ERROR (errorcode mesajda)', async () => {
+    const c = new HttpLlmClient(base({ requestFormat: 'template', requestTemplate: { p: '{{prompt}}', t: '{{enableThinking}}' }, responsePath: 'content,result', errorPath: 'error', errorCodePath: 'errorcode', disableThinking: true }));
+    respond = (res) => res.end(JSON.stringify({ result: true, error: '', errorcode: 0, content: 'merhaba' }));
+    expect((await c.chat([{ role: 'user', content: 'x' }], { step: 's' })).text).toBe('merhaba');
+    expect(last).toEqual({ p: 'x', t: false });
+    respond = (res) => res.end(JSON.stringify({ result: false, error: 'meşgul', errorcode: 'E1', content: '' }));
+    await expect(c.chat([{ role: 'user', content: 'x' }], { step: 's' })).rejects.toMatchObject({ code: 'LLM_SERVICE_ERROR', message: expect.stringContaining('E1') });
+  });
+
+  it('openai + stream + enable_thinking=false: SSE birleşir, TTFT ve usage döner', async () => {
+    const c = new HttpLlmClient(base({ stream: true, disableThinking: true }));
+    respond = (res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: {"choices":[{"delta":{"content":"{\\"a\\":"}}]}\n\n');
+      res.end('data: {"choices":[{"delta":{"content":"1}"}}],"usage":{"total_tokens":9}}\n\ndata: [DONE]\n\n');
+    };
+    const r = await c.chat([{ role: 'user', content: 'x' }], { step: 's', json: true });
+    expect(r.json).toEqual({ a: 1 });
+    expect(r.usage).toEqual({ total_tokens: 9 });
+    expect(r.ttftMs).toBeGreaterThanOrEqual(0);
+    expect(last).toMatchObject({ stream: true, chat_template_kwargs: { enable_thinking: false } });
   });
 });
 

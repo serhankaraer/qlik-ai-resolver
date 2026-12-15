@@ -336,14 +336,21 @@ POST /ask {appId, question, conversationId?}
 | `model` | `LLM_MODEL` | `qwen3nextinstruct` | |
 | `requestFormat` | `LLM_REQUEST_FORMAT` | `openai` | `openai`: `{model, messages, temperature, max_tokens}` gövdesi. `template`: aşağıdaki şablon |
 | `requestTemplate` | `LLM_REQUEST_TEMPLATE` | | `template` biçiminde istek gövdesi (JSON) |
-| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`) |
+| `responsePath` | `LLM_RESPONSE_PATH` | `choices.0.message.content` | Yanıt metninin JSON yolu (ör. `output.text`, `data.answer`, `response`). Virgülle birden çok yol: `content,result` |
+| `errorPath`, `errorCodePath` | `LLM_ERROR_PATH` | (boş) | Kurum içi wrapper (`result, error, errorcode, content`): `error` doluysa çağrı `LLM_SERVICE_ERROR` olur (bir kez tekrar denenir), kod mesaja eklenir |
+| `stream` | `LLM_STREAM` | `false` | Yanıt akış olarak istenir (openai: `stream:true`; template: `{{stream}}`). SSE (`data: …`, `[DONE]`) ve satır satır JSON okunur |
+| `streamPath` | | (boş) | Akış parçasındaki metin yolu; boşsa `choices.0.delta.content,choices.0.message.content,content,response,token,result` |
+| `disableThinking` | `LLM_DISABLE_THINKING` | `false` | Düşünme modu kapalı: openai gövdesine `chat_template_kwargs: {enable_thinking:false}`; template'te `{{enableThinking}}` |
+| `noThinkTag` | | `false` | Son kullanıcı mesajına ` /no_think` ekler (Qwen3 hibrit modellerin yumuşak anahtarı) |
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
 | `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
 | `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
 | `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
 
-Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`.
+**Süre ölçümü.** Her LLM çağrısı `splitter: 41230 ms (ilk bayt 40980 ms, 612 karakter, usage {…})` biçiminde loglanır; chat ekranındaki debug panelinde LLM çağrısının ayrıntısında da "toplam · ilk bayt · usage" görünür. Akış açıkken ilk bayt süresi ilk token gelene kadar geçen süredir. İlk bayt ≈ toplam ise model cevabın tamamını üretip öyle gönderiyor demektir (akış kapalı ya da wrapper tamponluyor); çok uzun süreler genelde düşünme modu (çok sayıda gizli token), uzun prompt ya da guided decoding kaynaklıdır. Önce `disableThinking:true`, sonra `stream:true` deneyin ve `usage` içindeki token sayılarına bakın.
+
+Servis OpenAI biçiminde değilse şablon kullanın. Değeri tam olarak `"{{x}}"` olan alanlar tipli değerle (dizi, sayı) doldurulur, metin içindeki `{{x}}` metin olarak eklenir. Yer tutucular: `{{model}}`, `{{messages}}` (`[{role, content}]`), `{{system}}`, `{{user}}`, `{{prompt}}` (system + user birleşik), `{{temperature}}`, `{{maxTokens}}`, `{{stream}}` (true/false), `{{enableThinking}}` (true/false).
 
 ```json
 {
