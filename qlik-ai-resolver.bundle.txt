@@ -124,7 +124,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     },
     "fieldBlacklist": {
       "*": []
-    }
+    },
+    "appVariablePrefix": "vAI_"
   },
   "matching": {
     "accept": 88,
@@ -1778,6 +1779,13 @@ CMD ["node", "dist/main.js"]
           "15.06.2025",
           "30.11.2026"
         ]
+      },
+      "variables": {
+        "vAI_Aktif": "Evet",
+        "vAI_Konu": "Satış",
+        "vAI_Aciklama": "Şirket geneli satış: ciro, adet, bölge, müşteri.",
+        "vAI_AnaApp": "Evet",
+        "vAI_Sahip": "Satış Raporlama"
       }
     },
     "demo-olay": {
@@ -1931,6 +1939,11 @@ CMD ["node", "dist/main.js"]
           "Bursa",
           "Antalya"
         ]
+      },
+      "variables": {
+        "vAI_Aktif": "Evet",
+        "vAI_Konu": "Olay",
+        "vAI_Aciklama": "Olay (incident) kayıtları."
       }
     },
     "demo-kanal": {
@@ -2767,11 +2780,17 @@ CMD ["node", "dist/main.js"]
           "Bütçe",
           "Revize"
         ]
+      },
+      "variables": {
+        "vAI_Aktif": "Evet",
+        "vAI_Konu": "Olay, Talep, İzin, Çalışma",
+        "vAI_Aciklama": "Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım hedefleri.",
+        "vAI_AnaApp": "Olay Sayısı",
+        "vAI_Sahip": "AI ekibi"
       }
     }
   }
 }
-
 <<<<<<<<<< BUNDLE END: fixtures/mock-app.json >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: package-lock.json >>>>>>>>>>
@@ -10942,13 +10961,26 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 ### get_metadata yanıtı (kısaltılmış)
 
 ```json
-{ "ok": true, "appId": "demo-satis", "appTitle": "Satış Analizi", "lastReloadTime": "...", "fieldCount": 14,
+{ "ok": true, "appId": "demo-satis", "appTitle": "Satış Analizi", "lastReloadTime": "...",
+  "appVariables": { "vAI_Aktif": "Evet", "vAI_Konu": "Satış", "vAI_AnaApp": "Evet" }, "fieldCount": 14,
   "fields": [
     { "name": "Satış Tutarı", "label": "Ciro", "role": "measure", "agg": "sum",
       "syn": ["hasılat","gelir"], "desc": "KDV hariç net satış (TL)", "cardinality": 180000, "priority": 1 },
     { "name": "Bölge", "label": "Satış Bölgesi", "role": "dimension", "syn": ["bölge"],
       "cardinality": 7, "samples": ["Marmara","Ege","İç Anadolu"] } ] }
 ```
+
+**Uygulama düzeyi bilgi (`appVariables`).** Script'te `SET` ile tanımlanan ve adı `metadata.appVariablePrefix` (varsayılan `vAI_`) ile başlayan değişkenler ad → tanım olarak döner (Engine: `qVariableListDef` session nesnesi). Metadata ile aynı cache'i (reload zamanı) ve disk indeksini kullanır. qlik-ai-agent kataloğu uygulamayı bunlarla tanır:
+
+```
+SET vAI_Aktif='Evet';            // Hayır: ajan bu uygulamayı kullanmaz (yoksa kullanır)
+SET vAI_Konu='Olay, Talep';      // virgülle birden çok konu
+SET vAI_Aciklama='Olay ve talep kayıtları, çalışan izinleri.';
+SET vAI_AnaApp='Olay Sayısı';    // aynı ölçü birden çok uygulamada: Evet (her soruda) ya da ölçü/konu adları
+SET vAI_Sahip='AI ekibi';
+```
+
+Örnek: `test-app/qlik-test-app.qvs`. Değişken yoksa `appVariables` boş nesnedir. Önek boş verilirse okunmaz.
 
 `format=compact` verilirse `fieldsText` adında satır başına bir alan içeren kısa bir metin döner. Bu, LLM bağlamını küçük tutmak için önerilir.
 
@@ -12575,7 +12607,7 @@ export class ToolsController {
     const md = await this.metadata.getMetadata(this.ctx(req), appId, { includeSamples });
     let fields = md.fields;
     if (roles.length) fields = fields.filter((f) => roles.includes(f.role));
-    const head = { ok: true, appId: md.appId, appTitle: md.appTitle, lastReloadTime: md.lastReloadTime, fieldCount: fields.length };
+    const head = { ok: true, appId: md.appId, appTitle: md.appTitle, lastReloadTime: md.lastReloadTime, appVariables: md.appVariables ?? {}, fieldCount: fields.length };
     if (format === 'compact' || format === 'text') {
       return { ...head, fieldsText: fields.map(compactLine).join('\n') };
     }
@@ -12918,6 +12950,8 @@ export interface AppConfig {
     dictionaryFile?: string | null;
     fieldWhitelist: Record<string, string[]>;
     fieldBlacklist: Record<string, string[]>;
+    /** Uygulama düzeyi değişkenlerin ön eki (boş: okunmaz). get_metadata yanıtında appVariables olarak döner. */
+    appVariablePrefix?: string;
   };
   matching: MatchThresholds & {
     localMaxCardinality: number;
@@ -17167,6 +17201,11 @@ export interface AppMetadata {
   lastReloadTime?: string;
   cacheKey: string;
   fields: FieldMeta[];
+  /**
+   * Uygulama düzeyi bilgi: script'te SET ile tanımlanan, adı metadata.appVariablePrefix (vAI_) ile başlayan değişkenler
+   * (ör. vAI_Aktif, vAI_Konu, vAI_Aciklama, vAI_AnaApp, vAI_Sahip). Ajan kataloğu bunları okur.
+   */
+  appVariables?: Record<string, string>;
   generatedAt: string;
 }
 
@@ -19681,6 +19720,25 @@ export class EnigmaGateway implements QlikGateway {
     });
   }
 
+  async getVariables(ctx: QlikContext, appId: string, prefix: string): Promise<Record<string, string>> {
+    return this.withDoc(ctx, appId, (doc) =>
+      this.withSessionObject(
+        doc,
+        { qInfo: { qType: 'ai-resolver-variables' }, qVariableListDef: { qType: 'variable', qShowReserved: false, qShowConfig: false, qData: {} } },
+        async (obj) => {
+          const layout = await obj.getLayout();
+          const out: Record<string, string> = {};
+          const p = prefix.toLowerCase();
+          for (const v of layout?.qVariableList?.qItems ?? []) {
+            const name = String(v.qName ?? '');
+            if (name.toLowerCase().startsWith(p)) out[name] = String(v.qDefinition ?? '');
+          }
+          return out;
+        },
+      ),
+    );
+  }
+
   async getFieldValues(ctx: QlikContext, appId: string, field: string, max: number, sortBy: 'ascii' | 'load' = 'ascii'): Promise<string[]> {
     return this.withDoc(ctx, appId, (doc) =>
       this.withSessionObject(
@@ -19968,6 +20026,8 @@ interface MockApp {
   lastReloadTime: string;
   tables: TableRecord[];
   values: Record<string, string[]>;
+  /** Script değişkenleri (ör. vAI_Konu) */
+  variables?: Record<string, string>;
 }
 
 /** Basit deterministik sayı üreteci (aynı girdi -> aynı sahte değer). */
@@ -20009,6 +20069,11 @@ export class MockGateway implements QlikGateway {
 
   async getTablesAndKeys(_ctx: QlikContext, appId: string): Promise<TableRecord[]> {
     return this.app(appId).tables;
+  }
+
+  async getVariables(_ctx: QlikContext, appId: string, prefix: string): Promise<Record<string, string>> {
+    const p = prefix.toLowerCase();
+    return Object.fromEntries(Object.entries(this.app(appId).variables ?? {}).filter(([k]) => k.toLowerCase().startsWith(p)));
   }
 
   async getFieldValues(_ctx: QlikContext, appId: string, field: string, max: number): Promise<string[]> {
@@ -20223,6 +20288,8 @@ export interface QlikGateway {
   getFieldValues(ctx: QlikContext, appId: string, field: string, max: number, sortBy?: 'ascii' | 'load'): Promise<string[]>;
   /** Engine arama (yüksek kardinaliteli alanlar için) */
   searchFieldValues(ctx: QlikContext, appId: string, fields: string[], terms: string[], limit: number): Promise<Array<{ field: string; value: string }>>;
+  /** Script'te tanımlı değişkenler (adı prefix ile başlayanlar): ad → tanım (SET ile verilen metin) */
+  getVariables(ctx: QlikContext, appId: string, prefix: string): Promise<Record<string, string>>;
   checkExpression(ctx: QlikContext, appId: string, expression: string): Promise<ExpressionCheck>;
   getFieldsFromExpression(ctx: QlikContext, appId: string, expression: string): Promise<string[]>;
   runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult>;
@@ -22547,12 +22614,23 @@ export class MetadataService {
       });
     }
 
+    let appVariables: Record<string, string> | undefined;
+    const prefix = this.cfg.metadata.appVariablePrefix ?? 'vAI_';
+    if (prefix) {
+      try {
+        appVariables = await this.qlik.getVariables(ctx, info.appId, prefix);
+      } catch (e: any) {
+        this.log.warn(`Uygulama değişkenleri okunamadı ${info.appId}: ${e.message}`);
+      }
+    }
+
     const md: AppMetadata = {
       appId: info.appId,
       appTitle: info.title,
       lastReloadTime: info.lastReloadTime,
       cacheKey: key,
       fields,
+      ...(appVariables ? { appVariables } : {}),
       generatedAt: new Date().toISOString(),
     };
     this.cache.set(key, md);
@@ -23038,6 +23116,10 @@ describe('API (mock Qlik)', () => {
     const g = await request(app.getHttpServer()).get('/apps/demo-satis/metadata').expect(200);
     expect(g.body.ok).toBe(true);
     expect(g.body.fields.find((f: any) => f.name === 'Satış Tutarı')).toMatchObject({ label: 'Ciro', role: 'measure', agg: 'sum' });
+    // uygulama düzeyi bilgi: script'teki vAI_* değişkenleri
+    expect(g.body.appVariables).toMatchObject({ vAI_Aktif: 'Evet', vAI_Konu: 'Satış', vAI_AnaApp: 'Evet' });
+    const k = await request(app.getHttpServer()).get('/apps/demo-kanal/metadata').expect(200);
+    expect(k.body.appVariables).toEqual({});
     const p = await request(app.getHttpServer()).post('/tools/get_metadata').send({ appId: 'demo-satis', roles: 'measure', format: 'compact' }).expect(200);
     expect(p.body.fieldsText).toContain('Satış Tutarı | label=Ciro');
     expect(p.body.fieldsText).not.toContain('Bölge');

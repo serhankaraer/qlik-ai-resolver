@@ -199,13 +199,26 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 ### get_metadata yanıtı (kısaltılmış)
 
 ```json
-{ "ok": true, "appId": "demo-satis", "appTitle": "Satış Analizi", "lastReloadTime": "...", "fieldCount": 14,
+{ "ok": true, "appId": "demo-satis", "appTitle": "Satış Analizi", "lastReloadTime": "...",
+  "appVariables": { "vAI_Aktif": "Evet", "vAI_Konu": "Satış", "vAI_AnaApp": "Evet" }, "fieldCount": 14,
   "fields": [
     { "name": "Satış Tutarı", "label": "Ciro", "role": "measure", "agg": "sum",
       "syn": ["hasılat","gelir"], "desc": "KDV hariç net satış (TL)", "cardinality": 180000, "priority": 1 },
     { "name": "Bölge", "label": "Satış Bölgesi", "role": "dimension", "syn": ["bölge"],
       "cardinality": 7, "samples": ["Marmara","Ege","İç Anadolu"] } ] }
 ```
+
+**Uygulama düzeyi bilgi (`appVariables`).** Script'te `SET` ile tanımlanan ve adı `metadata.appVariablePrefix` (varsayılan `vAI_`) ile başlayan değişkenler ad → tanım olarak döner (Engine: `qVariableListDef` session nesnesi). Metadata ile aynı cache'i (reload zamanı) ve disk indeksini kullanır. qlik-ai-agent kataloğu uygulamayı bunlarla tanır:
+
+```
+SET vAI_Aktif='Evet';            // Hayır: ajan bu uygulamayı kullanmaz (yoksa kullanır)
+SET vAI_Konu='Olay, Talep';      // virgülle birden çok konu
+SET vAI_Aciklama='Olay ve talep kayıtları, çalışan izinleri.';
+SET vAI_AnaApp='Olay Sayısı';    // aynı ölçü birden çok uygulamada: Evet (her soruda) ya da ölçü/konu adları
+SET vAI_Sahip='AI ekibi';
+```
+
+Örnek: `test-app/qlik-test-app.qvs`. Değişken yoksa `appVariables` boş nesnedir. Önek boş verilirse okunmaz.
 
 `format=compact` verilirse `fieldsText` adında satır başına bir alan içeren kısa bir metin döner. Bu, LLM bağlamını küçük tutmak için önerilir.
 
