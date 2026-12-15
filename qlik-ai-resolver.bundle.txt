@@ -10970,14 +10970,14 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
       "cardinality": 7, "samples": ["Marmara","Ege","İç Anadolu"] } ] }
 ```
 
-**Uygulama düzeyi bilgi (`appVariables`).** Script'te `SET` ile tanımlanan ve adı `metadata.appVariablePrefix` (varsayılan `vAI_`) ile başlayan değişkenler ad → tanım olarak döner (Engine: `qVariableListDef` session nesnesi). Metadata ile aynı cache'i (reload zamanı) ve disk indeksini kullanır. qlik-ai-agent kataloğu uygulamayı bunlarla tanır:
+**Uygulama düzeyi bilgi (`appVariables`).** Script'te `LET` (ya da `SET`) ile tanımlanan ve adı `metadata.appVariablePrefix` (varsayılan `vAI_`) ile başlayan değişkenler ad → tanım olarak döner (Engine: `qVariableListDef` session nesnesi). Metadata ile aynı cache'i (reload zamanı) ve disk indeksini kullanır. qlik-ai-agent kataloğu uygulamayı bunlarla tanır:
 
 ```
-SET vAI_Aktif='Evet';            // Hayır: ajan bu uygulamayı kullanmaz (yoksa kullanır)
-SET vAI_Konu='Olay, Talep';      // virgülle birden çok konu
-SET vAI_Aciklama='Olay ve talep kayıtları, çalışan izinleri.';
-SET vAI_AnaApp='Olay Sayısı';    // aynı ölçü birden çok uygulamada: Evet (her soruda) ya da ölçü/konu adları
-SET vAI_Sahip='AI ekibi';
+LET vAI_Aktif = 'Evet';          // Hayır: ajan bu uygulamayı kullanmaz (yoksa kullanır)
+LET vAI_Konu = 'Olay, Talep';    // virgülle birden çok konu
+LET vAI_Aciklama = 'Olay ve talep kayıtları, çalışan izinleri.';
+LET vAI_AnaApp = 'Olay Sayısı';  // aynı ölçü birden çok uygulamada: Evet (her soruda) ya da ölçü/konu adları
+LET vAI_Sahip = 'AI ekibi';
 ```
 
 Örnek: `test-app/qlik-test-app.qvs`. Değişken yoksa `appVariables` boş nesnedir. Önek boş verilirse okunmaz.
