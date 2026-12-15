@@ -58,6 +58,10 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "errorsAsHttp200": true,
     "bodyLimit": "2mb"
   },
+  "ui": {
+    "agentUrl": "",
+    "_aciklama": "Chat ekranı (/ui) için qlik-ai-agent adresi, ör. http://ajan-sunucu:3100. Verilirse stream listesinin başında 'Otomatik (ajan seçer)' çıkar; bu seçiliyken sorular ajana gider, ajan uygulamayı seçip soruyu bu servise iletir. Tarayıcı ajana doğrudan bağlanır (ajanda CORS açık). Ortam: AGENT_URL."
+  },
   "qlik": {
     "mode": "enigma",
     "engineUrl": "wss://qlik-server.sirket.local:4747/app/{appId}",
@@ -9494,6 +9498,9 @@ CMD ["node", "dist/main.js"]
   .badge.endpoint { color: var(--ep); background: var(--ep-soft); }
   .badge.ui { color: var(--ui); background: var(--ui-soft); }
   .badge.stage { color: var(--muted); background: #eef0f3; }
+  .badge.agent { color: #0b6e4f; background: #e3f6ee; }
+  .bar i.agent { background: #0b6e4f; }
+  .app-chip { display: inline-block; margin: 0 0 6px; padding: 2px 8px; border-radius: 10px; background: #e3f6ee; color: #0b6e4f; font-size: 12px; }
   .badge.err { color: var(--err); background: var(--err-soft); }
   .ev-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .ev-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9544,6 +9551,10 @@ CMD ["node", "dist/main.js"]
 (() => {
   const $ = (id) => document.getElementById(id);
   const state = { streams: [], apps: [], conversationId: null, busy: false, ac: null, pending: null };
+  // Ajan (qlik-ai-agent): config ui.agentUrl verilmişse stream listesinde "Otomatik (ajan seçer)" çıkar
+  const AGENT = String((window.QA_CONFIG || {}).agentUrl || '').replace(/\/+$/, '');
+  const AGENT_SID = '__agent__';
+  const agentMode = () => !!AGENT && $('stream').value === AGENT_SID;
   const UNPUBLISHED = '__unpublished__';
   const STAGES = { rewrite: 'Bağlam', metadata: 'Alanlar', split: 'Ayrıştırma', match: 'Değer arama', plan: 'Plan', query: 'Sorgu', summarize: 'Cevap' };
 
@@ -9649,7 +9660,7 @@ CMD ["node", "dist/main.js"]
       return `<div class="ev stage"><div class="ev-row"><span class="badge stage">AŞAMA</span><span class="ev-name"><span>${esc(e.label)}</span></span><span class="ev-ms">+${fmtMs(e.at)}</span></div></div>`;
     }
     const kind = e.kind;
-    const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : 'UI';
+    const label = kind === 'llm' ? 'LLM' : kind === 'endpoint' ? 'ENDPOINT' : kind === 'agent' ? 'AJAN' : 'UI';
     const parts = [];
     if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
     if (e.ttftMs != null) parts.push(`<h4>Süre</h4><pre>toplam ${esc(fmtMs(e.ms))} · ilk bayt ${esc(fmtMs(e.ttftMs))}${e.usage ? ` · usage ${esc(JSON.stringify(e.usage))}` : ''}</pre>`);
@@ -9708,6 +9719,7 @@ CMD ["node", "dist/main.js"]
       const sel = $('stream');
       const opts = data.streams.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`);
       if (data.apps.some((a) => !a.streamId)) opts.push(`<option value="${UNPUBLISHED}">Yayınlanmamış (kişisel)</option>`);
+      if (AGENT) opts.unshift(`<option value="${AGENT_SID}">Otomatik (ajan seçer)</option>`);
       sel.innerHTML = opts.join('');
       const saved = localStorage.getItem('qa.stream');
       if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
@@ -9719,6 +9731,13 @@ CMD ["node", "dist/main.js"]
   }
   function fillApps() {
     const sid = $('stream').value;
+    if (sid === AGENT_SID) {
+      $('app').innerHTML = '<option value="">Soruya göre seçilir</option>';
+      localStorage.setItem('qa.stream', sid);
+      $('appMeta').textContent = '';
+      resetConversation(false);
+      return;
+    }
     const apps = state.apps.filter((a) => (sid === UNPUBLISHED ? !a.streamId : a.streamId === sid));
     $('app').innerHTML = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.title)}</option>`).join('') || '<option value="">(uygulama yok)</option>';
     const saved = localStorage.getItem('qa.app');
@@ -9786,7 +9805,7 @@ CMD ["node", "dist/main.js"]
   async function resetConversation(clearScreen = true) {
     stopRun();
     if (state.conversationId) {
-      fetch('ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
+      fetch(agentMode() ? `${AGENT}/agent/ask/reset` : 'ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
     }
     state.conversationId = null;
     if (clearScreen || !$('messages').children.length) showEmpty();
@@ -9819,7 +9838,8 @@ CMD ["node", "dist/main.js"]
       stopRun();
       return;
     }
-    if (!appId) { showError('Önce bir uygulama seçin.'); return; }
+    const viaAgent = agentMode();
+    if (!appId && !viaAgent) { showError('Önce bir uygulama seçin.'); return; }
     addMsg('user', esc(question));
     const bot = addMsg('bot', '<div class="loading"><div class="spinner" aria-hidden="true"></div><div><div class="stage-now">İstek gönderiliyor…</div><ul class="stage-list"></ul></div></div>');
     // konuşma kimliği istemcide üretilir: ilk soru durdurulsa da düzeltme aynı konuşmaya bağlanır
@@ -9839,10 +9859,10 @@ CMD ["node", "dist/main.js"]
     }, 250);
     let firstEventMs = null;
     try {
-      const res = await fetch('ask/stream', {
+      const res = await fetch(viaAgent ? `${AGENT}/agent/ask/stream` : 'ask/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ appId, question, conversationId: state.conversationId, debug: true }),
+        body: JSON.stringify(viaAgent ? { question, conversationId: state.conversationId, debug: true } : { appId, question, conversationId: state.conversationId, debug: true }),
         signal: ac.signal,
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -9870,6 +9890,12 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
           } else if (ev.type === 'call') {
             addEvent(run, ev);
+          } else if (ev.type === 'app') {
+            // ajan uygulamayı seçti
+            const why = { explicit: 'seçildi', user_choice: 'sizin seçiminiz', context: 'önceki soruyla aynı', score: 'en uygun', preferred: 'ana uygulama', llm: 'LLM seçti', only_app: 'tek uygulama' }[ev.reason] || ev.reason;
+            addEvent(run, { type: 'call', kind: 'agent', name: `Uygulama: ${ev.title} (${why})`, ms: 0, ok: true, response: ev, at: ev.at });
+            const box = bot.querySelector('.loading');
+            if (box && !bot.querySelector('.app-chip')) box.insertAdjacentHTML('beforebegin', `<div class="app-chip">Uygulama: ${esc(ev.title)}</div>`);
           } else if (ev.type === 'question') {
             // tamamlanan soru yalnız debug panelinde (SORU satırı)
             addEvent(run, ev);
@@ -9885,7 +9911,7 @@ CMD ["node", "dist/main.js"]
         }
       }
       const total = performance.now() - t0;
-      addEvent(run, { type: 'call', kind: 'ui', name: 'POST /ask/stream (tarayıcıdan ölçülen)', ms: total, ok: final?.type === 'result',
+      addEvent(run, { type: 'call', kind: 'ui', name: viaAgent ? 'POST /agent/ask/stream (tarayıcıdan ölçülen)' : 'POST /ask/stream (tarayıcıdan ölçülen)', ms: total, ok: final?.type === 'result',
         response: { ilkOlay: fmtMs(firstEventMs), sunucuToplam: final ? fmtMs(final.at) : '–', trace: final?.data?.trace?.timings } });
       run.total = total;
       if (!final) throw new Error('Sunucu yanıtı tamamlanmadı.');
@@ -10385,9 +10411,10 @@ CMD ["node", "dist/main.js"]
   function renderBot(bot, d, question, total) {
     bot._data = d;
     bot._question = question;
-    bot._appId = $('app').value;
+    bot._appId = d.app?.id || $('app').value;
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
+    if (d.app?.title) html += `<div class="app-chip" title="${esc(d.app.detail || d.app.reason || '')}">Uygulama: ${esc(d.app.title)}</div>`;
     if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
     else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     const pivot = d.status === 'answered' && window.QaPivot && QaPivot.eligible(d.result, d.plan);
@@ -11317,6 +11344,15 @@ POST /ask
 ---
 
 ## Chat ekranı (/ui)
+
+**Ajanla kullanım (qlik-ai-agent).** `config/local.json`'a `"ui": { "agentUrl": "http://ajan-sunucu:3100" }` (ya da ortam
+değişkeni `AGENT_URL`) yazılırsa stream listesinin başında **Otomatik (ajan seçer)** çıkar. Bu seçiliyken uygulama
+seçilmez; soru tarayıcıdan ajanın `POST /agent/ask/stream` ucuna gider, ajan uygulamayı seçip soruyu bu servise iletir.
+Cevabın üstünde hangi uygulamada cevaplandığı görünür. Ajan "hangi uygulama?" diye sorarsa seçenekler düğme olarak
+çıkar. Debug panelinde ajan adımları **AJAN** etiketiyle (find_app, uygulama seçimi, ask), resolver adımları her zamanki
+gibi görünür. Grafik ve çapraz tablo cevaptaki uygulamayla çalışır. Tarayıcı ajana doğrudan bağlanır (ajanda CORS açık);
+adres kullanıcının tarayıcısından erişilebilir olmalı.
+
 
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır. Önceden tanımlanmış bir ölçü ya da hesap sonraki cümlede anılınca tanımı yazılır, adı parantez içinde: "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar". Ek, tanımın son kelimesine ünlü uyumuyla taşınır. Gruplar ("Grup 1'deki takımlar") açılmaz. v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
@@ -12750,7 +12786,8 @@ export class ToolsController {
 <<<<<<<<<< BUNDLE END: src/api/tools.controller.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/api/ui.controller.ts >>>>>>>>>>
-import { Controller, Get, Header, Redirect } from '@nestjs/common';
+import { Controller, Get, Header, Inject, Redirect } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -12758,6 +12795,8 @@ import * as path from 'path';
 @Controller()
 export class UiController {
   private html?: string;
+
+  constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
 
   private file(): string {
     const candidates = [path.join(__dirname, '..', '..', 'public', 'chat.html'), path.join(process.cwd(), 'public', 'chat.html')];
@@ -12770,7 +12809,11 @@ export class UiController {
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-cache')
   page() {
-    if (!this.html || process.env.NODE_ENV === 'development') this.html = fs.readFileSync(this.file(), 'utf8');
+    if (!this.html || process.env.NODE_ENV === 'development') {
+      // ekran ayarları (ajan adresi) sayfaya gömülür
+      const conf = JSON.stringify({ agentUrl: this.cfg.ui?.agentUrl ?? '' }).replace(/</g, '\\u003c');
+      this.html = fs.readFileSync(this.file(), 'utf8').replace('<script src="ui/charts.js"></script>', `<script>window.QA_CONFIG = ${conf};</script>\n<script src="ui/charts.js"></script>`);
+    }
     return this.html;
   }
 
@@ -12928,6 +12971,8 @@ export interface QlikAuthConfig {
 
 export interface AppConfig {
   server: { port: number; globalPrefix: string; errorsAsHttp200: boolean; bodyLimit: string };
+  /** Chat ekranı: agentUrl verilirse stream listesinde "Otomatik (ajan seçer)" çıkar ve sorular qlik-ai-agent'a gider */
+  ui?: { agentUrl?: string };
   qlik: {
     mode: 'enigma' | 'mock';
     engineUrl: string;
@@ -13112,6 +13157,8 @@ export function loadConfig(root = process.cwd()): AppConfig {
 
   const env = process.env;
   if (env.PORT) cfg.server.port = Number(env.PORT);
+  cfg.ui = { agentUrl: '', ...(cfg.ui ?? {}) };
+  if (env.AGENT_URL !== undefined) cfg.ui.agentUrl = env.AGENT_URL;
   if (env.QLIK_MODE) cfg.qlik.mode = env.QLIK_MODE as AppConfig['qlik']['mode'];
   if (env.QLIK_ENGINE_URL) cfg.qlik.engineUrl = env.QLIK_ENGINE_URL;
   if (env.QLIK_AUTH_TYPE) cfg.qlik.auth.type = env.QLIK_AUTH_TYPE as QlikAuthConfig['type'];

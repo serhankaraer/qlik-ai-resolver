@@ -556,6 +556,15 @@ POST /ask
 
 ## Chat ekranı (/ui)
 
+**Ajanla kullanım (qlik-ai-agent).** `config/local.json`'a `"ui": { "agentUrl": "http://ajan-sunucu:3100" }` (ya da ortam
+değişkeni `AGENT_URL`) yazılırsa stream listesinin başında **Otomatik (ajan seçer)** çıkar. Bu seçiliyken uygulama
+seçilmez; soru tarayıcıdan ajanın `POST /agent/ask/stream` ucuna gider, ajan uygulamayı seçip soruyu bu servise iletir.
+Cevabın üstünde hangi uygulamada cevaplandığı görünür. Ajan "hangi uygulama?" diye sorarsa seçenekler düğme olarak
+çıkar. Debug panelinde ajan adımları **AJAN** etiketiyle (find_app, uygulama seçimi, ask), resolver adımları her zamanki
+gibi görünür. Grafik ve çapraz tablo cevaptaki uygulamayla çalışır. Tarayıcı ajana doğrudan bağlanır (ajanda CORS açık);
+adres kullanıcının tarayıcısından erişilebilir olmalı.
+
+
 **"Şöyle anladım" iki sekme:** Yanıtta `explain: { natural, technical }` döner. Kod üretir, LLM kullanılmaz. Chat ekranında iki sekme olarak gösterilir; son seçilen sekme hatırlanır.
 - **İş dili:** v2'de ayrıştırma cümleleri kimliksiz ve sözle yazılır. Önceden tanımlanmış bir ölçü ya da hesap sonraki cümlede anılınca tanımı yazılır, adı parantez içinde: "Grup 1: 2026 yılında kritik olay sayısı (Ölçü 1), 2025 yılında yüksek olay sayısından (Ölçü 2) fazla olan takımlar". Ek, tanımın son kelimesine ünlü uyumuyla taşınır. Gruplar ("Grup 1'deki takımlar") açılmaz. v1'de plandan üretilir: ölçü, filtre, dönem, kırılım, sıralama.
 - **Teknik dil:** üst seviye özet: akış (v1/v2), kimlikli ayrıştırma (m1, s1…; önceki tanımlar "tanım (m1)" biçiminde), step, measure, filter, time, dimension satırları. Qlik ifadeleri burada gösterilmez (debug panelinde var).
