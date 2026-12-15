@@ -55,11 +55,11 @@ SET LongDayNames='Pazartesi;Salı;Çarşamba;Perşembe;Cuma;Cumartesi;Pazar';
 //                Evet (her soruda) ya da ölçü/konu adları (yalnız o kelime geçince)
 //  vAI_Sahip   : uygulamadan sorumlu ekip
 // ---------------------------------------------------------------------
-SET vAI_Aktif='Evet';
-SET vAI_Konu='Olay, Talep, İzin, Çalışma';
-SET vAI_Aciklama='Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım hedefleri.';
-SET vAI_AnaApp='Olay Sayısı';
-SET vAI_Sahip='AI ekibi';
+LET vAI_Aktif = 'Evet';
+LET vAI_Konu = 'Olay, Talep, İzin, Çalışma';
+LET vAI_Aciklama = 'Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım hedefleri.';
+LET vAI_AnaApp = 'Olay Sayısı';
+LET vAI_Sahip = 'AI ekibi';
 
 // '%' ile başlayan alanlar gizlenir ($hidden etiketi alır).
 // Servis bunları get_metadata çıktısına koymaz (test: gizli alanlar listede olmamalı).
