@@ -45,6 +45,22 @@ SET LongMonthNames='Ocak;Şubat;Mart;Nisan;Mayıs;Haziran;Temmuz;Ağustos;Eylül
 SET DayNames='Pzt;Sal;Çar;Per;Cum;Cmt;Paz';
 SET LongDayNames='Pazartesi;Salı;Çarşamba;Perşembe;Cuma;Cumartesi;Pazar';
 
+// ---------------------------------------------------------------------
+//  Uygulama düzeyi AI bilgisi (qlik-ai-agent kataloğu okur).
+//  get_metadata yanıtında appVariables olarak döner (ön ek: vAI_).
+//  vAI_Aktif   : Hayır ise ajan bu uygulamayı kullanmaz (yoksa: kullanır)
+//  vAI_Konu    : virgülle birden çok konu
+//  vAI_Aciklama: uygulamanın kısa açıklaması (soru yönlendirmede kullanılır)
+//  vAI_AnaApp  : aynı ölçü birden çok uygulamada varsa tercih edilen uygulama:
+//                Evet (her soruda) ya da ölçü/konu adları (yalnız o kelime geçince)
+//  vAI_Sahip   : uygulamadan sorumlu ekip
+// ---------------------------------------------------------------------
+SET vAI_Aktif='Evet';
+SET vAI_Konu='Olay, Talep, İzin, Çalışma';
+SET vAI_Aciklama='Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım hedefleri.';
+SET vAI_AnaApp='Olay Sayısı';
+SET vAI_Sahip='AI ekibi';
+
 // '%' ile başlayan alanlar gizlenir ($hidden etiketi alır).
 // Servis bunları get_metadata çıktısına koymaz (test: gizli alanlar listede olmamalı).
 SET HidePrefix='%';
