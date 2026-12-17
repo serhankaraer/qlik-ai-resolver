@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 103
+# Dosya sayısı: 106
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -251,6 +251,16 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "namesPrompt": "./config/prompts/grafik-seri-adlari.txt",
     "shortNameLength": 30,
     "_aciklama": "Grafik teması: theme'e ECharts tema nesnesi (color, backgroundColor, textStyle, ...) ya da themeFile'a JSON dosya yolu (ECharts tema oluşturucusundan dışa aktarılan dosya olabilir; ör. ./config/chart-theme.example.json). Boşsa varsayılan palet. Ortam değişkeni: CHART_THEME_FILE. namesPrompt: tek LLM çağrısıyla sorudan grafik başlığı ve ayırt edici kısa seri adları (seriler arasında tekrar eden kısım atılır). shortNameLength: seri adı en çok bu kadar karakter (varsayılan 30); bu uzunluğu aşan kategori değerleri de kısaltılır. Kullanıcı ayar panelinden başlığı ve seri adlarını değiştirebilir."
+  },
+  "qlikExport": {
+    "enabled": true,
+    "hubUrl": "",
+    "sheetTitle": "AI Yanıtları",
+    "sheetDescription": "AI sohbetinden gönderilen grafikler (kişisel sayfa).",
+    "grid": { "columns": 24, "rows": 12, "colspan": 12, "rowspan": 6 },
+    "doSave": true,
+    "verify": true,
+    "_aciklama": "Yanıt grafiğini Qlik'e gönderme (grafik araç çubuğunda 'Qlik'e gönder'). Grafik, bağlanan kullanıcının kimliğiyle uygulamadaki KİŞİSEL (yayınlanmamış) sayfaya yerel Qlik nesnesi olarak eklenir; kullanıcı isterse Qlik'te sayfayı topluluğa yayınlar. Set ifadeleri {$<...>}: Qlik'teki seçimler grafiği süzer. Aynı yanıt tekrar gönderilirse yeni nesne açılmaz, mevcut nesne güncellenir. hubUrl: 'Qlik'te aç' bağlantısının adresi (sanal proxy varsa önekiyle, ör. https://qlik.sirket.local/ai); boşsa engineUrl'deki sunucu adı + https kullanılır. Ortam: QLIK_HUB_URL. grid: sayfa ızgarası (24x12) ve bir grafiğin kapladığı hücre (12x6 = sayfa başına 4 grafik); sayfa dolunca 'AI Yanıtları 2' açılır. doSave: değişiklikten sonra DoSave. verify: nesnenin ilk sayfası okunup yanıttaki sayılarla karşılaştırılır (Qlik'te seçim varsa fark normaldir). Kimlik: şimdilik qlik.auth'taki sabit kullanıcı; grafik o kullanıcının kişisel sayfasına düşer."
   },
   "rejections": {
     "enabled": true,
@@ -9426,6 +9436,13 @@ CMD ["node", "dist/main.js"]
   .ct-note { font-size: 12px; color: var(--muted); width: 100%; }
   .ct-types .sp { flex: 1; }
   .ct-types .ico { font-size: 14px; width: 30px; height: 26px; padding: 0; border-radius: 6px; }
+  .ct-types .qk, .pv-bar .qk { font-size: 12px; padding: 2px 10px; border-radius: 6px; border-color: #2f6fdb; color: #1d4fa8; }
+  .qk-res { font-size: 12px; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #f6f8fa; border: 1px solid var(--border); }
+  .qk-res:empty { display: none; }
+  .qk-res.ok { background: #eef8f0; border-color: #b7dfc0; }
+  .qk-res.err { background: #fdf0f0; border-color: #efc2c2; }
+  .qk-res a { margin-right: 10px; }
+  .qk-res ul { margin: 4px 0 0 16px; padding: 0; color: var(--muted); }
   .chart-box.editing { outline: 2px solid #2f6fdb; outline-offset: 2px; }
   .ct-panel { position: fixed; z-index: 40; width: 330px; max-height: calc(100vh - 40px); display: flex; flex-direction: column; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.18); font-size: 12.5px; }
   .ct-panel[hidden] { display: none; }
@@ -10013,8 +10030,9 @@ CMD ["node", "dist/main.js"]
   function chartToolbar(c) {
     const st = c.st;
     const types = c.cands.map((x) => `<button type="button" data-ct="${x.id}" class="${x.id === st.type ? 'on' : ''}" title="${esc(x.why)}">${esc(x.label)}</button>`).join('');
-    const tools = st.type === 'kpi' ? '' :
-      `<span class="sp"></span><button type="button" class="ico" data-co="settings" title="Grafik ayarları">⚙</button>` +
+    const qk = `<button type="button" class="qk" data-co="qlik" title="Bu grafiği Qlik'te kişisel 'AI Yanıtları' sayfanıza ekler (yalnızca siz görürsünüz)">Qlik'e gönder</button>`;
+    const tools = st.type === 'kpi' ? `<span class="sp"></span>${qk}` :
+      `<span class="sp"></span>${qk}<button type="button" class="ico" data-co="settings" title="Grafik ayarları">⚙</button>` +
       `<button type="button" class="ico" data-co="zoom" title="Büyüt">⤢</button><button type="button" class="ico" data-co="png" title="PNG indir">⇩</button>`;
     return `<div class="ct-types">${types}${tools}</div>`;
   }
@@ -10384,7 +10402,7 @@ CMD ["node", "dist/main.js"]
       st.type = cands.some((x) => x.id === remembered) && remembered !== 'kpi' && cands[0].id !== 'kpi' ? remembered : cands[0].id;
       box = document.createElement('div');
       box.className = 'chart-box';
-      box.innerHTML = '<div class="ct-bar"></div><div class="ct-body"></div>';
+      box.innerHTML = '<div class="ct-bar"></div><div class="ct-body"></div><div class="qk-res"></div>';
       box._c = { p, cands, st, columns: (d.result.columns || []).map((x) => x.name),
         autoTitle: d.resolvedQuestion || bot._question || '', appId: bot._appId, plan: d.plan || null,
         explain: d.explain || { natural: d.understood || [], technical: [] },
@@ -10406,7 +10424,82 @@ CMD ["node", "dist/main.js"]
     if (k === 'settings') return panel && !panel.hidden && panel._box === box ? closePanel() : openPanel(box);
     if (k === 'zoom') return openZoom(c);
     if (k === 'png') return c.chart && savePng(c.chart, chartTitle(c));
+    if (k === 'qlik') return sendToQlik(box.closest('.msg'), box.querySelector('.qk-res'), o, qlikChartSpec(c));
   });
+
+  // ---------- Qlik'e gönder: grafik kullanıcının kişisel "AI Yanıtları" sayfasına yerel Qlik nesnesi olarak eklenir ----------
+  // Sunucu planı {$<…>} ile yeniden derler (LLM yok); aynı yanıt tekrar gönderilirse Qlik'teki nesne güncellenir.
+  /** Grafik panelindeki ayarlar → sunucunun beklediği biçim (görünen adlar ve eksen adları çözülmüş olarak) */
+  function qlikChartSpec(c) {
+    const st = c.st;
+    const o = c.option || {};
+    const user = st.seriesNames || {};
+    const dn = (n) => (typeof user[n] === 'string' && user[n].trim()) || c.shortNames[n] || c.tableNames[n] || n;
+    const axes = [].concat(o.xAxis || [], o.yAxis || []);
+    const catAxis = axes.find((a) => a.type === 'category');
+    const valAxes = axes.filter((a) => a.type === 'value');
+    const dimLabels = {};
+    c.p.dims.forEach((d, i) => { dimLabels[d.name] = (i === 0 && catAxis && catAxis.name) || dn(d.name); });
+    const measureLabels = {};
+    c.p.meas.forEach((m) => { measureLabels[m.label] = dn(m.label); });
+    // Qlik'te değer ekseninin başlığı ölçü adıdır: tek ölçülü grafikte ekrandaki eksen adı ölçü adı olur
+    const vals = c.p.values.length ? c.p.values : c.p.meas;
+    if (['scatter', 'bubble'].includes(st.type)) {
+      if (vals[0] && valAxes[0] && valAxes[0].name) measureLabels[vals[0].label] = valAxes[0].name;
+      if (vals[1] && valAxes[1] && valAxes[1].name) measureLabels[vals[1].label] = valAxes[1].name;
+    } else if (!['pie', 'kpi', 'compare'].includes(st.type) && vals.length === 1 && valAxes[0] && valAxes[0].name) {
+      measureLabels[vals[0].label] = valAxes[0].name;
+    }
+    return {
+      type: st.type,
+      title: st.showTitle === false ? '' : (chartTitle(c) || QaCharts.titleCase(c.llmTitle || c.autoTitle || '')),
+      subtitle: st.subtitle || '',
+      showTitle: st.showTitle !== false,
+      horizontal: !!(o.yAxis && [].concat(o.yAxis).some((a) => a.type === 'category')),
+      labels: !!st.labels, legend: st.legend !== false, legendPos: st.legendPos,
+      catSort: st.catSort || 'auto', maxItems: st.maxItems || 0,
+      decimals: st.decimals, prefix: st.prefix || '', suffix: st.suffix || '',
+      singleColor: st.palette === 'tek' ? st.singleColor : undefined,
+      showSymbols: st.showSymbols !== false,
+      dimLabels, measureLabels,
+    };
+  }
+  function pivotQlikSpec(bot) {
+    const d = bot._data;
+    const names = QaCharts.tableNames(d.answer, d.result) || {};
+    const dimLabels = {}, measureLabels = {};
+    (d.result.columns || []).forEach((col) => { (col.kind === 'dimension' ? dimLabels : measureLabels)[col.name] = names[col.name] || col.name; });
+    return { type: 'pivot', title: QaCharts.titleCase((d.resolvedQuestion || bot._question || '').replace(/\s*\?+\s*$/, '')), showTitle: true, pivot: bot._pv.layout, dimLabels, measureLabels, catSort: 'auto' };
+  }
+  async function sendToQlik(bot, holder, btn, chart) {
+    if (!bot || !holder) return;
+    const d = bot._data;
+    if (!bot._qaKey) bot._qaKey = 'qa-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const body = { appId: bot._appId, key: bot._qaKey, question: d.resolvedQuestion || bot._question || '', plan: d.plan, chart, rows: (d.result && d.result.rows) || [] };
+    holder.className = 'qk-res';
+    holder.textContent = "Qlik'e gönderiliyor…";
+    if (btn) btn.disabled = true;
+    const t0 = performance.now();
+    const r = await fetch('chart/qlik', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((x) => x.json()).catch((e) => ({ ok: false, error: { code: 'NETWORK', message: e.message } }));
+    if (btn) btn.disabled = false;
+    const run = bot._run;
+    if (run) addEvent(run, { type: 'call', kind: 'endpoint', name: "Qlik'e gönder (POST /chart/qlik)", ms: performance.now() - t0, ok: !!r.ok, at: performance.now() - run.start,
+      request: { ...body, rows: `${body.rows.length} satır` }, response: r, error: r.ok ? undefined : (r.error && r.error.message) || 'hata' });
+    if (!r.ok) {
+      holder.className = 'qk-res err';
+      holder.innerHTML = `Qlik'e gönderilemedi: ${esc((r.error && r.error.message) || 'bilinmeyen hata')}`;
+      return;
+    }
+    const head = r.mode === 'created' ? 'Kişisel sayfanıza eklendi:' : 'Kişisel sayfanızdaki grafik güncellendi:';
+    const links = r.links ? `<a href="${esc(r.links.sheet)}" target="_blank" rel="noopener">Qlik'te aç ↗</a><a href="${esc(r.links.object)}" target="_blank" rel="noopener">Yalnızca grafik ↗</a>` : '';
+    const chk = r.check ? (r.check.mismatches.length ? `Kontrol: ${r.check.compared} satırdan ${r.check.mismatches.length} değer farklı. ${r.check.note || ''}` : r.check.compared ? `Kontrol: ${r.check.compared} satır yanıttaki sayılarla aynı.` : '') : '';
+    const notes = [...(r.notes || []), ...(r.warnings || []), chk].filter(Boolean);
+    holder.className = 'qk-res ok';
+    holder.innerHTML = `<b>${head}</b> ${esc(r.sheetTitle)} ${links}` +
+      `<div>Yalnızca siz görürsünüz; isterseniz Qlik'te sayfayı topluluğa yayınlayabilirsiniz. Grafik Qlik'teki seçimlerinize göre süzülür.</div>` +
+      (notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '');
+  }
 
   function renderBot(bot, d, question, total) {
     bot._data = d;
@@ -10461,15 +10554,20 @@ CMD ["node", "dist/main.js"]
       `<div class="pv-zone" data-zone="rows"><span class="pv-lbl">Satırlar</span>${chips(st.layout.rows)}</div>` +
       `<button type="button" data-pv="swap" title="Satır ve sütunları değiştir">⇄</button>` +
       `<div class="pv-zone" data-zone="cols"><span class="pv-lbl">Sütunlar</span>${chips(st.layout.cols)}</div>` +
-      `<button type="button" data-pv="flat">${st.flat ? 'Çapraz tablo' : 'Düz tablo'}</button></div>`;
+      `<button type="button" data-pv="flat">${st.flat ? 'Çapraz tablo' : 'Düz tablo'}</button>` +
+      `<button type="button" class="qk" data-pv="qlik" title="Çapraz tabloyu Qlik'te kişisel 'AI Yanıtları' sayfanıza ekler">Qlik'e gönder</button></div>`;
+    const qkPrev = box.querySelector('.qk-res');
+    const keepQk = () => { if (qkPrev) box.append(qkPrev); else box.insertAdjacentHTML('beforeend', '<div class="qk-res"></div>'); };
     if (st.flat) {
       box.innerHTML = bar.replace(/<div class="pv-zone[\s\S]*?<\/div>|<button type="button" data-pv="swap"[^>]*>⇄<\/button>/g, '') + wrapTables(bot._flat || '');
+      keepQk();
       return;
     }
     const r = QaPivot.render(d.result, d.plan, st.layout, pvFmt);
     const total = d.result.totalRows && d.result.totalRows > (d.result.rows || []).length;
     box.innerHTML = bar + `<div class="tbl">${r.html}</div>` +
       (r.truncated || total ? `<div class="pv-note">${r.truncated ? 'Tablo büyük olduğu için bir kısmı gösteriliyor. ' : ''}${total ? `Sonucun ilk ${(d.result.rows || []).length} satırı kullanıldı (toplam ${d.result.totalRows}).` : ''}</div>` : '');
+    keepQk();
   }
   function pvBot(el) {
     const bot = el.closest('.msg');
@@ -10479,6 +10577,12 @@ CMD ["node", "dist/main.js"]
     const b = ev.target.closest('[data-pv]');
     const bot = b && pvBot(b);
     if (!bot) return;
+    if (b.dataset.pv === 'qlik') {
+      // düz tablo görünümündeyse düz tablo, değilse çapraz tablo (ekrandaki satır / sütun yerleşimiyle)
+      const spec = pivotQlikSpec(bot);
+      if (bot._pv.flat) { spec.type = 'table'; delete spec.pivot; }
+      return sendToQlik(bot, bot.querySelector('.pv-box .qk-res'), b, spec);
+    }
     if (b.dataset.pv === 'swap') bot._pv.layout = QaPivot.swap(bot._pv.layout);
     if (b.dataset.pv === 'flat') bot._pv.flat = !bot._pv.flat;
     drawPivot(bot);
@@ -11418,6 +11522,36 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
 - **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
 
+### Qlik'e gönder
+
+Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo çubuğunda) yanıtı Qlik Sense'e **yerel bir Qlik nesnesi** olarak ekler. Master item ve uzantı kullanılmaz.
+
+- **Nereye:** Bağlanan kullanıcının uygulamadaki **kişisel (yayınlanmamış) "AI Yanıtları" sayfasına** eklenir. Sayfayı yalnızca o kullanıcı görür; isterse Qlik'te sayfayı topluluğa yayınlar. Sayfa yoksa açılır. Bir grafik 24×12 ızgarada 12×6 hücre kaplar, yani sayfa başına 4 grafik sığar. Sayfa dolunca "AI Yanıtları 2", "AI Yanıtları 3" … açılır. Kullanıcının taşıdığı ya da büyüttüğü nesneler dolu sayılır.
+- **Kimlik:** Şimdilik `qlik.auth`'taki sabit kullanıcıdır; grafik o kullanıcının kişisel sayfasına düşer. Kullanıcı kimliği geldiğinde (section access planı) her kullanıcı kendi sayfasına gönderir ve section access Engine'de kendiliğinden uygulanır. Servis kullanıcısı yöneticiyse başkasının kişisel sayfası kullanılmasın diye sayfa sahibi (`qMeta.owner`, varsa) kontrol edilir.
+- **Veri:** LLM çağrılmaz. Yanıtın planı aynı derleyiciyle yeniden derlenir, yalnız set ifadeleri `{$<…>}` olur: Qlik'teki seçimler grafiği süzer, yanıttaki filtreler sabit kalır. Tek adımlı **ilk N** Qlik'in boyut sınırıyla canlı kalır. Değer listesine çevrilen ara adımlar (çok adımlı sorular) gönderim günündeki değerlerle sabit yazılır; bu durumda uyarı çıkar. Alt bilgiye "AI yanıtı, tarih · Soru: …" yazılır.
+- **Tekrar gönderme:** Aynı yanıt tekrar gönderilirse yeni nesne açılmaz, Qlik'teki nesne güncellenir (nesnede `qaKey` olarak saklanan yanıt anahtarıyla bulunur). Tür değiştiyse aynı hücrede yeni türle yeniden oluşturulur.
+- **Tür eşlemesi:**
+
+  | Grafik | Qlik nesnesi |
+  |---|---|
+  | Gösterge (en çok 2 ölçü) | kpi (2'den çok ölçü tek satırlık tablo olur) |
+  | Çubuk, yatay çubuk, gruplu, yığılmış | barchart (yön ve gruplama ayarıyla) |
+  | %100 yığılmış | yığılmış barchart, ölçü `(ifade) / Sum(TOTAL <Boyut1> Aggr(ifade, Boyut1, Boyut2))` (hesaplanmış boyutta düz yığılmış) |
+  | Önceki / bu dönem | iki ölçülü gruplu barchart |
+  | Fark | barchart, renk ifadesi (eksi kırmızı, artı yeşil) |
+  | Çizgi, alan, çoklu çizgi | linechart |
+  | Halka | piechart (donut) |
+  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez) |
+  | Isı haritası | pivot-table, hücre rengi değere göre koyulaşır (ölçek yanıttaki en büyük değer) |
+  | Çapraz tablo / düz tablo | pivot-table (ekrandaki satır/sütun yerleşimi) / table |
+
+- **Taşınan ayarlar:** başlık, alt başlık, görünen boyut ve seri adları (Qlik'te eksen başlığı boyut/ölçü adıdır; tek ölçüde ekrandaki değer ekseni adı ölçü adı olur), yön, veri etiketleri, lejant ve konumu, kategori sırası (ada / değere göre), en fazla kalem, ondalık ve önek/sonek (uygulamanın ayırıcılarıyla), tek renk (tek seride). Değere özel renkler, etiket kısaltma/çakışma ve zoom Qlik temasına bırakılır.
+- **Kontrol:** Nesne oluşturulunca ilk veri sayfası okunur ve boyut değerlerine göre yanıttaki sayılarla karşılaştırılır. Qlik'te seçim varsa fark normaldir (grafik seçimlere duyarlı).
+- **Bağlantılar:** "Qlik'te aç" `<hubUrl>/sense/app/<appId>/sheet/<sheetId>/state/analysis`, "Yalnızca grafik" `<hubUrl>/single/?appid=…&obj=…`. `qlikExport.hubUrl` (ortam `QLIK_HUB_URL`) sanal proxy varsa önekiyle yazılır; boşsa `engineUrl`'deki sunucu adı + https kullanılır.
+- **Uç nokta:** `POST /chart/qlik {appId, key, question?, plan, chart:{type, title, subtitle, showTitle, horizontal, labels, legend, legendPos, catSort, maxItems, decimals, prefix, suffix, singleColor, dimLabels, measureLabels, pivot?}, rows?}` → `{ok, mode: created|updated|replaced, qType, sheetId, sheetTitle, objectId, links{sheet,object}, notes[], warnings[], check?, user}`. Çağrı, sorunun hata ayıklama kaydına da eklenir.
+- **Ayarlar** (`config/default.json` → `qlikExport`): `enabled`, `hubUrl`, `sheetTitle`, `sheetDescription`, `grid {columns, rows, colspan, rowspan}`, `doSave` (değişiklikten sonra DoSave; hata verirse uyarı döner), `verify`.
+- **Qlik tarafında gereken:** Kullanıcının yayınlanmış uygulamada kişisel sayfa oluşturma hakkı (QMC'deki varsayılan Stream kuralı bunu verir; kısıtlandıysa güvenlik kuralına bakın).
+
 ### /ask/stream olay biçimi
 
 Yanıt `text/event-stream`'dir. Her olay `data: {json}` satırıdır:
@@ -12215,6 +12349,10 @@ import { LLM_CLIENT, LlmClient } from '../llm/llm-client';
 import { loadPrompt } from '../services/assistant.service';
 import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
 import { MetadataService } from '../services/metadata.service';
+import { QueryService } from '../services/query.service';
+import { QLIK_GATEWAY, QlikGateway } from '../qlik/qlik-gateway';
+import { ToolError } from '../core/util/errors';
+import { buildViz, compareRows, EXPORT_TYPES, ExportChartSpec, ExportChartType } from '../core/qlik-viz/viz-builder';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: (raw: unknown, allowed: string[]) => Record<string, unknown> };
 
@@ -12238,7 +12376,125 @@ export class ChartController {
     @Inject(LLM_CLIENT) private readonly llm: LlmClient,
     private readonly metadata: MetadataService,
     @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
+    private readonly query: QueryService,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
   ) {}
+
+  /** "Qlik'te aç" bağlantılarının sunucusu: qlikExport.hubUrl, yoksa engineUrl'deki sunucu adı (https) */
+  private hubBase(): string {
+    const h = (this.cfg.qlikExport?.hubUrl ?? '').trim().replace(/\/+$/, '');
+    if (h) return h;
+    try {
+      const u = new URL(this.cfg.qlik.engineUrl.replace('{appId}', 'x').replace('{identity}', 'x').replace(/^ws/, 'http'));
+      return `${u.protocol}//${u.hostname}`;
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * POST /chart/qlik {appId, key, question?, plan, chart: ExportChartSpec, rows?}
+   *   → { ok, mode: created|updated|replaced, qType, sheetId, sheetTitle, objectId, links{sheet,object}, notes[], warnings[], check?, user }
+   * Yanıt grafiğini, bağlanan kullanıcının kişisel "AI Yanıtları" sayfasına yerel Qlik nesnesi olarak ekler.
+   * LLM çağrılmaz: plan aynı derleyiciyle {$<…>} olarak yeniden derlenir (Qlik'teki seçimler grafiği süzer).
+   * Aynı key ile tekrar gönderilirse yeni nesne açılmaz, mevcut nesne güncellenir.
+   */
+  @Post('chart/qlik')
+  @HttpCode(200)
+  async toQlik(@Body() body: Record<string, any>, @Req() req: Request) {
+    const t0 = Date.now();
+    const x = this.cfg.qlikExport ?? {};
+    if (x.enabled === false) throw new ToolError('DISABLED', "Qlik'e gönderme kapalı (qlikExport.enabled=false).");
+    const appId = typeof body?.appId === 'string' ? body.appId.trim() : '';
+    const key = typeof body?.key === 'string' ? body.key.replace(/[^\w.:-]/g, '').slice(0, 120) : '';
+    const c = body?.chart && typeof body.chart === 'object' ? body.chart : {};
+    if (!appId) throw new ToolError('INVALID_INPUT', 'appId gerekli.');
+    if (!key) throw new ToolError('INVALID_INPUT', 'key gerekli (yanıtın kimliği).');
+    if (!body?.plan || typeof body.plan !== 'object') throw new ToolError('INVALID_INPUT', 'plan gerekli.');
+    if (!EXPORT_TYPES.includes(c.type)) throw new ToolError('INVALID_INPUT', `Grafik türü desteklenmiyor: ${String(c.type)}`);
+    const str = (v: unknown, n = 200) => (typeof v === 'string' ? v.replace(/[<>]/g, '').trim().slice(0, n) : undefined);
+    const map = (v: unknown) =>
+      v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, b]) => typeof b === 'string').map(([a, b]) => [a.slice(0, 200), str(b, 120) as string])) : undefined;
+    const spec: ExportChartSpec = {
+      type: c.type as ExportChartType,
+      title: str(c.title),
+      subtitle: str(c.subtitle),
+      showTitle: c.showTitle !== false,
+      horizontal: typeof c.horizontal === 'boolean' ? c.horizontal : undefined,
+      labels: c.labels === true,
+      legend: c.legend !== false,
+      legendPos: ['top', 'bottom', 'right'].includes(c.legendPos) ? c.legendPos : undefined,
+      catSort: ['auto', 'none', 'asc', 'desc', 'vasc', 'vdesc'].includes(c.catSort) ? c.catSort : 'auto',
+      maxItems: Number.isFinite(+c.maxItems) ? Math.max(0, Math.min(1000, Math.floor(+c.maxItems))) : 0,
+      decimals: c.decimals === 'auto' || c.decimals === undefined ? 'auto' : Number.isFinite(+c.decimals) ? +c.decimals : 'auto',
+      prefix: str(c.prefix, 8),
+      suffix: str(c.suffix, 8),
+      singleColor: typeof c.singleColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.singleColor) ? c.singleColor : undefined,
+      showSymbols: c.showSymbols !== false,
+      dimLabels: map(c.dimLabels),
+      measureLabels: map(c.measureLabels),
+      pivot: c.pivot && Array.isArray(c.pivot.rows) && Array.isArray(c.pivot.cols)
+        ? { rows: c.pivot.rows.filter((n: unknown) => typeof n === 'string'), cols: c.pivot.cols.filter((n: unknown) => typeof n === 'string') }
+        : undefined,
+    };
+    const rows: Array<Record<string, unknown>> = Array.isArray(body?.rows) ? body.rows.filter((r: unknown) => r && typeof r === 'object').slice(0, 2000) : [];
+    const ctx = this.identity.resolve(req.headers as any);
+    const { compiled, steps } = await this.query.compileForExport(ctx, appId, body.plan);
+
+    const date = new Date().toLocaleDateString('tr-TR');
+    const q = str(body?.question, 200);
+    const frozen = (steps?.items ?? []).some((i) => i.mode === 'values');
+    const footnote = [`AI yanıtı, ${date}`, q ? `Soru: ${q}` : '', frozen ? 'Ara listeler bu tarihteki değerlerle sabit' : ''].filter(Boolean).join(' · ');
+
+    let built;
+    try {
+      built = buildViz({ compiled, spec, footnote, answerRows: rows });
+    } catch (e) {
+      throw new ToolError('NOT_EXPORTABLE', (e as Error).message);
+    }
+    const g = x.grid ?? { columns: 24, rows: 12, colspan: 12, rowspan: 6 };
+    const r = await this.qlik.upsertSheetObject(ctx, appId, {
+      key,
+      qType: built.qType,
+      properties: built.properties,
+      sheetTitle: x.sheetTitle || 'AI Yanıtları',
+      sheetDescription: x.sheetDescription,
+      grid: g,
+      doSave: x.doSave !== false,
+      readData: x.verify !== false && built.verifiable && rows.length > 0,
+    });
+    const warnings = [...r.warnings];
+    if (r.calcError) warnings.push(`Qlik grafiği hesaplarken hata verdi: ${r.calcError}`);
+    let check: { compared: number; mismatches: unknown[]; note?: string } | undefined;
+    if (r.matrix && rows.length) {
+      check = compareRows(built.columns, r.matrix, rows);
+      if (check.mismatches.length) check.note = 'Qlik\'teki değerler yanıttakinden farklı. Uygulamada seçim varsa bu normaldir (grafik seçimlere duyarlı).';
+    }
+    if (frozen) warnings.push('Soruda ara liste (ör. "ilk 5 takım") vardı; liste bu tarihteki değerlerle sabit yazıldı.');
+    const base = this.hubBase();
+    const enc = encodeURIComponent;
+    const links = base
+      ? {
+          sheet: `${base}/sense/app/${enc(appId)}/sheet/${enc(r.sheetId)}/state/analysis`,
+          object: `${base}/single/?appid=${enc(appId)}&obj=${enc(r.objectId)}&opt=ctxmenu,currsel`,
+        }
+      : undefined;
+    this.log.log(`Qlik'e gönderildi (${r.mode}): ${appId} / ${r.sheetTitle} / ${r.objectId} (${built.qType}) kullanıcı ${ctx.identityKey}`);
+    return {
+      ok: true,
+      mode: r.mode,
+      qType: built.qType,
+      sheetId: r.sheetId,
+      sheetTitle: r.sheetTitle,
+      objectId: r.objectId,
+      links,
+      notes: built.notes,
+      warnings,
+      ...(check ? { check } : {}),
+      user: ctx.identityKey,
+      elapsedMs: Date.now() - t0,
+    };
+  }
 
   /**
    * Başlık için bağlam: "Şöyle anladım" (iş dili + teknik dil), sonuç kolonları ve plandaki alanların metadata'sı
@@ -13094,6 +13350,17 @@ export interface AppConfig {
     /** Bu uzunluğu aşan seri adı için kısa ad istenir (varsayılan 30) */
     shortNameLength?: number;
   };
+  /** Yanıt grafiğini Qlik'e gönderme (POST /chart/qlik) */
+  qlikExport?: {
+    enabled?: boolean;
+    /** Kullanıcının tarayıcıda açtığı hub adresi (ör. https://qlik.sirket.local veya sanal proxy önekiyle). Boşsa engineUrl'deki sunucu adı kullanılır. */
+    hubUrl?: string;
+    sheetTitle?: string;
+    sheetDescription?: string;
+    grid?: { columns: number; rows: number; colspan: number; rowspan: number };
+    doSave?: boolean;
+    verify?: boolean;
+  };
   assistant: {
     prompts: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string };
     /**
@@ -13216,6 +13483,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
     shortNameLength: 30,
     ...(cfg.charts ?? {}),
   };
+  if (env.QLIK_HUB_URL !== undefined) cfg.qlikExport = { ...(cfg.qlikExport ?? {}), hubUrl: env.QLIK_HUB_URL };
   if (env.CHART_THEME_FILE !== undefined) cfg.charts.themeFile = env.CHART_THEME_FILE || null;
   cfg.charts.themeFile = abs(cfg.charts.themeFile) as string | null;
   cfg.charts.editPrompt = abs(cfg.charts.editPrompt) as string;
@@ -17258,6 +17526,447 @@ export interface AppMetadata {
 
 <<<<<<<<<< BUNDLE END: src/core/metadata/types.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/qlik-viz/viz-builder.ts >>>>>>>>>>
+/**
+ * Yanıt grafiğini Qlik Sense yerel nesnesine çevirir (saf fonksiyonlar, Engine çağrısı yok).
+ *
+ * Girdi: derlenmiş plan (aynı alanlar ve set ifadeleri; dışa aktarımda {$<…>} ile, yani Qlik'teki seçimlere duyarlı)
+ * ve grafik panelindeki ayarlar (tür, başlık, görünen adlar, sıralama, etiket, lejant, sayı biçimi, tek renk).
+ * Çıktı: nesne özellikleri (GenericObjectProperties) + kullanıcıya gösterilecek notlar.
+ *
+ * Tür eşlemesi (ECharts kimliği → Qlik):
+ *   kpi → kpi | bar, hbar, grouped, stacked, compare, diverging → barchart | stacked100 → yığılmış barchart (pay ifadesi)
+ *   line, area, multiline → linechart | pie → piechart (halka) | scatter, bubble → scatterplot
+ *   heatmap → renkli pivot-table | pivot → pivot-table | table → table
+ * Değere özel renkler, etiket kısaltma, zoom gibi ECharts ayarlarının Qlik'te karşılığı yoktur; notlarda belirtilir.
+ */
+import { CompiledDimension, CompiledMeasure, CompiledPlan } from '../compiler/plan-types';
+
+export type ExportChartType =
+  | 'kpi' | 'bar' | 'hbar' | 'line' | 'area' | 'compare' | 'diverging' | 'pie' | 'scatter' | 'bubble'
+  | 'stacked' | 'stacked100' | 'grouped' | 'multiline' | 'heatmap' | 'pivot' | 'table';
+
+export const EXPORT_TYPES: ExportChartType[] = [
+  'kpi', 'bar', 'hbar', 'line', 'area', 'compare', 'diverging', 'pie', 'scatter', 'bubble',
+  'stacked', 'stacked100', 'grouped', 'multiline', 'heatmap', 'pivot', 'table',
+];
+
+/** Grafik panelinden gelen (istemcide çözülmüş) ayarlar */
+export interface ExportChartSpec {
+  type: ExportChartType;
+  title?: string;
+  subtitle?: string;
+  showTitle?: boolean;
+  /** Ekranda çubuklar yatay mı (istemci çizimden okur) */
+  horizontal?: boolean;
+  labels?: boolean;
+  legend?: boolean;
+  legendPos?: 'top' | 'bottom' | 'right';
+  catSort?: 'auto' | 'none' | 'asc' | 'desc' | 'vasc' | 'vdesc';
+  maxItems?: number;
+  decimals?: 'auto' | number;
+  prefix?: string;
+  suffix?: string;
+  /** Tek renk paleti seçildiyse renk (#rrggbb) */
+  singleColor?: string;
+  showSymbols?: boolean;
+  /** Görünen adlar: özgün kolon adı → ekranda görünen ad (eksen / seri adı) */
+  dimLabels?: Record<string, string>;
+  measureLabels?: Record<string, string>;
+  /** Çapraz tablo yerleşimi (boyut kolon adları) */
+  pivot?: { rows: string[]; cols: string[] };
+}
+
+export interface VizBuildInput {
+  compiled: CompiledPlan;
+  spec: ExportChartSpec;
+  /** Alt bilgi (soru, tarih, sabit liste notu) */
+  footnote?: string;
+  /** Yanıt satırları: ısı haritası renk ölçeği için en büyük değer buradan alınır (anlık; seçimle değerler küçülürse renk açılır) */
+  answerRows?: Array<Record<string, unknown>>;
+}
+
+export interface VizBuildResult {
+  qType: string;
+  properties: Record<string, any>;
+  /** Kullanıcıya gösterilecek notlar (eşlenemeyen ayarlar, düşürülen boyutlar …) */
+  notes: string[];
+  /** Doğrulama: nesnenin hiperküp kolonları yanıttaki hangi kolonlara karşılık gelir (null = karşılaştırılmaz) */
+  columns: Array<{ kind: 'dimension' | 'measure'; source: string | null }>;
+  /** Çapraz tablo modunda (qMode P) satır verisi okunmaz */
+  verifiable: boolean;
+}
+
+const TIME_NAME = /\((Ay|Hafta|Çeyrek|Yıl|Gün)\)$|^(Yıl-Ay|Yıl|Ay|Çeyrek|Tarih|Hafta|Gün)$/i;
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Sayı biçimi: Qlik biçim kodunda anlamı olan karakterler önek / sonekten atılır */
+const cleanAffix = (s: string | undefined) => String(s ?? '').replace(/[#0,.%;'"\\]/g, '').slice(0, 8);
+
+let seq = 0;
+const cid = () => `qa${Date.now().toString(36).slice(-4)}${(seq++ % 1296).toString(36).padStart(2, '0')}`;
+
+function isTime(d: CompiledDimension): boolean {
+  return !!d.timeGrain || TIME_NAME.test(d.label);
+}
+
+/**
+ * Ölçü sayı biçimi (yerel ayardan bağımsız yazılır: ondalık '.', binlik ','; Engine'e göndermeden önce
+ * localizeFormats ile uygulamanın ayırıcılarına çevrilir).
+ */
+function numFormat(m: CompiledMeasure, spec: ExportChartSpec): Record<string, unknown> | undefined {
+  const pct = m.format === 'percent';
+  const dec = spec.decimals === 'auto' || spec.decimals === undefined || spec.decimals === null ? undefined : Math.max(0, Math.min(6, Number(spec.decimals)));
+  const pre = cleanAffix(spec.prefix);
+  const suf = cleanAffix(spec.suffix);
+  if (!pct && dec === undefined && !pre && !suf) return undefined; // uygulamanın / Qlik'in otomatik biçimi
+  const d = dec ?? (pct ? 1 : 0);
+  const body = `#,##0${d ? '.' + '0'.repeat(d) : ''}${pct ? '%' : ''}`;
+  const fmt = `${pre}${body}${pct ? '' : suf}`;
+  return { qType: 'F', qnDec: d, qUseThou: 1, qFmt: fmt, qDec: '.', qThou: ',' };
+}
+
+/** Biçim kodlarını uygulamanın ondalık / binlik ayırıcısına çevirir (GetLocaleInfo) */
+export function localizeFormats(props: Record<string, any>, locale: { qDecimalSep?: string; qThousandSep?: string } | null | undefined): void {
+  const dsep = locale?.qDecimalSep || ',';
+  const tsep = locale?.qThousandSep || '.';
+  for (const m of props?.qHyperCubeDef?.qMeasures ?? []) {
+    const f = m?.qDef?.qNumFormat;
+    if (!f || f.qDec !== '.' || f.qThou !== ',') continue;
+    f.qFmt = String(f.qFmt).replace(/[.,]/g, (c: string) => (c === '.' ? '\u0000' : tsep)).replace(/\u0000/g, dsep);
+    f.qDec = dsep;
+    f.qThou = tsep;
+  }
+}
+
+function dimDef(d: CompiledDimension, label: string, sort: 'asc' | 'desc' | null) {
+  return {
+    qDef: {
+      qFieldDefs: [d.expression ?? d.field],
+      qFieldLabels: [label],
+      qSortCriterias: [
+        sort ? { qSortByNumeric: sort === 'asc' ? 1 : -1, qSortByAscii: sort === 'asc' ? 1 : -1, qSortByLoadOrder: 1, qExpression: {} } : { qSortByNumeric: 1, qSortByAscii: 1, qSortByLoadOrder: 1, qExpression: {} },
+      ],
+      autoSort: !sort,
+      othersLabel: 'Diğerleri',
+      cId: cid(),
+    },
+    qNullSuppression: false,
+    qOtherLabel: { qv: 'Diğerleri' },
+    qOtherTotalSpec: { qOtherMode: 'OTHER_OFF', qSuppressOther: true, qOtherSortMode: 'OTHER_SORT_DESCENDING', qOtherCounted: { qv: '10' }, qOtherLimitMode: 'OTHER_GE_LIMIT' },
+  };
+}
+
+function measDef(expr: string, label: string, fmt: Record<string, unknown> | undefined, sort: 'asc' | 'desc' | null, extra: Record<string, unknown> = {}) {
+  return {
+    qDef: {
+      qDef: expr,
+      qLabel: label,
+      autoSort: !sort,
+      cId: cid(),
+      ...(fmt ? { qNumFormat: fmt, isCustomFormatted: true, numFormatFromTemplate: false } : { numFormatFromTemplate: true }),
+      ...extra,
+    },
+    qSortBy: sort ? { qSortByNumeric: sort === 'asc' ? 1 : -1 } : { qSortByNumeric: -1 },
+  };
+}
+
+/** Grafik türüne göre kullanılan boyut ve ölçüler (public/charts.js'teki seçimle aynı mantık) */
+function pick(compiled: CompiledPlan, spec: ExportChartSpec, notes: string[]) {
+  const vis = compiled.measures.filter((m) => !m.hidden);
+  const role = (m: CompiledMeasure) => m.role ?? 'value';
+  const values = vis.filter((m) => role(m) === 'value' || role(m) === 'nested');
+  const v = values.length ? values : vis;
+  const prev = vis.find((m) => role(m) === 'previous');
+  const diff = vis.find((m) => role(m) === 'diff');
+  const pct = vis.find((m) => role(m) === 'pct');
+  const dims = compiled.dimensions;
+  const d0 = dims[0];
+  const d1 = dims[1];
+  let type = spec.type;
+  let ds: CompiledDimension[] = [];
+  let ms: CompiledMeasure[] = [];
+  switch (type) {
+    case 'kpi':
+      ms = prev && values[0] ? [values[0], prev] : vis.filter((m) => role(m) !== 'diff');
+      if (ms.length > 2) {
+        type = 'table';
+        notes.push('Qlik KPI nesnesi en çok iki ölçü gösterir; ölçüler tek satırlık tablo olarak gönderildi.');
+      }
+      break;
+    case 'bar': case 'hbar': case 'line': case 'area':
+      ds = d0 ? [d0] : [];
+      ms = d0 ? v.filter((m) => role(m) !== 'diff' && role(m) !== 'pct') : v;
+      if (!ms.length) ms = v;
+      if (prev && (type === 'line' || type === 'area') && !ms.includes(prev)) ms = [...ms, prev];
+      if (!d0 && (type === 'line' || type === 'area')) type = 'bar';
+      break;
+    case 'compare':
+      ds = d0 ? [d0] : [];
+      ms = prev && values[0] ? [prev, values[0]] : v;
+      break;
+    case 'diverging':
+      ds = d0 ? [d0] : [];
+      ms = diff ? [diff] : pct ? [pct] : v.slice(0, 1);
+      break;
+    case 'pie':
+      ds = d0 ? [d0] : [];
+      ms = v.slice(0, 1);
+      break;
+    case 'scatter': case 'bubble':
+      ds = d0 ? [d0] : [];
+      ms = v.slice(0, type === 'bubble' ? 3 : 2);
+      if (d1) notes.push(`Qlik dağılım grafiği tek boyutludur; '${d1.label}' kırılımı gönderilmedi.`);
+      break;
+    case 'stacked': case 'stacked100': case 'grouped': case 'multiline': case 'heatmap':
+      ds = dims.slice(0, 2);
+      ms = v.slice(0, 1);
+      break;
+    case 'pivot': case 'table':
+      ds = dims;
+      ms = vis;
+      break;
+  }
+  return { type, ds, ms, prev, diff, pct };
+}
+
+export function buildViz(input: VizBuildInput): VizBuildResult {
+  const { compiled, spec } = input;
+  const notes: string[] = [];
+  if (!compiled.measures.some((m) => !m.hidden)) {
+    throw new Error('Yanıtta ölçü yok; yalnızca değer listesi olan yanıtlar Qlik\'e gönderilemez.');
+  }
+  const { type, ds, ms } = pick(compiled, spec, notes);
+  const dimLabel = (d: CompiledDimension) => (spec.dimLabels?.[d.label] || '').trim() || d.label;
+  const measLabel = (m: CompiledMeasure) => (spec.measureLabels?.[m.label] || '').trim() || m.label;
+
+  // ---- sıralama: grafikteki kategori ekseni sırası; yoksa planın sırası (ilk N, sıralı listeler) ----
+  let dimSort: 'asc' | 'desc' | null = null;
+  let measSort: 'asc' | 'desc' | null = null;
+  const cs = spec.catSort ?? 'auto';
+  if (cs === 'asc' || cs === 'desc') dimSort = cs;
+  else if (cs === 'vasc') measSort = 'asc';
+  else if (cs === 'vdesc') measSort = 'desc';
+  else if (cs === 'auto' || cs === 'none') {
+    const s = compiled.sort;
+    if (s && s.by === 'measure' && ms.includes(compiled.measures[s.index])) measSort = s.direction;
+    else if (s && s.by === 'dimension' && ds[0] === compiled.dimensions[s.index]) dimSort = s.direction;
+    else if (cs === 'auto' && ds[0] && isTime(ds[0])) dimSort = 'asc';
+  }
+  // değere göre sıralamada sıralayan ölçü: planın sıraladığı ölçü kullanılıyorsa o, yoksa ilk ölçü
+  const sortIdx = measSort ? Math.max(0, compiled.sort?.by === 'measure' ? ms.indexOf(compiled.measures[compiled.sort.index]) : 0) : -1;
+
+  const nd = ds.length;
+  const qDimensions = ds.map((d, i) => dimDef(d, dimLabel(d), i === 0 ? dimSort : null));
+  if (measSort) qDimensions.forEach((d) => (d.qDef.autoSort = false));
+
+  // ---- ilk N (tek adımlı, canlı) ve "en fazla kalem": birinci boyutun sınırı ----
+  const limit = Math.max(compiled.topN && nd === 1 ? compiled.topN : 0, 0);
+  const maxItems = spec.maxItems && spec.maxItems > 0 ? spec.maxItems : 0;
+  const n = limit && maxItems ? Math.min(limit, maxItems) : limit || maxItems;
+  if (n && nd >= 1 && type !== 'pivot' && type !== 'table' && type !== 'heatmap') {
+    const desc = !(compiled.sort?.by === 'measure' && compiled.sort.direction === 'asc');
+    qDimensions[0].qOtherTotalSpec = {
+      ...qDimensions[0].qOtherTotalSpec,
+      qOtherMode: 'OTHER_COUNTED',
+      qOtherCounted: { qv: String(n) },
+      qOtherSortMode: desc ? 'OTHER_SORT_DESCENDING' : 'OTHER_SORT_ASCENDING',
+      qSuppressOther: true,
+    };
+  }
+
+  // ---- ölçüler ----
+  let measures = ms.map((m, i) => measDef(m.expression, measLabel(m), numFormat(m, spec), i === sortIdx ? measSort : null));
+  const columns: VizBuildResult['columns'] = [
+    ...ds.map((d) => ({ kind: 'dimension' as const, source: d.label })),
+    ...ms.map((m) => ({ kind: 'measure' as const, source: m.label as string | null })),
+  ];
+  if (type === 'stacked100' && ds.length === 2 && ms[0]) {
+    // %100 yığılmış: her ilk boyut değeri içinde pay. TOTAL <alan> hesaplanmış boyutla çalışmaz → Aggr ile ilk boyutun alanı
+    const d0 = ds[0];
+    const e = ms[0].expression;
+    if (d0.expression) {
+      notes.push(`'${d0.label}' hesaplanmış bir boyut olduğundan %100 yığılmış yerine yığılmış çubuk gönderildi.`);
+    } else {
+      const f = `[${d0.field.replace(/]/g, ']]')}]`;
+      measures = [measDef(`(${e}) / Sum(TOTAL <${f}> Aggr((${e}), ${f}, ${ds[1].expression ? ds[1].expression.replace(/^=/, '') : `[${ds[1].field.replace(/]/g, ']]')}]`}))`, measLabel(ms[0]), { qType: 'F', qnDec: 0, qUseThou: 0, qFmt: '0%', qDec: '.', qThou: ',' }, null)];
+      columns[nd] = { kind: 'measure', source: null };
+      if (ds[1].expression) {
+        notes.push(`'${ds[1].label}' hesaplanmış bir boyut olduğundan %100 yığılmış yerine yığılmış çubuk gönderildi.`);
+        measures = [measDef(e, measLabel(ms[0]), numFormat(ms[0], spec), null)];
+        columns[nd] = { kind: 'measure', source: ms[0].label };
+      }
+    }
+  }
+  if (type === 'heatmap' && measures[0]) {
+    const e = ms[0].expression;
+    const vals = (input.answerRows ?? []).map((r) => r[ms[0].label]).filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+    const top = vals.length ? Math.max(...vals) : 0;
+    const max = top > 0 ? Number(top.toPrecision(6)) : null;
+    if (max) {
+      const bg = `ColorMix1(RangeMin(1, RangeMax(0, (${e}) / ${max})), RGB(255,255,255), RGB(47,111,219))`;
+      const fg = `If((${e}) / ${max} > 0.6, RGB(255,255,255), RGB(33,33,33))`;
+      (measures[0].qDef as any).qAttributeExpressions = [
+        { qExpression: bg, qLibraryId: '', qAttribute: true, id: 'cellBackgroundColor' },
+        { qExpression: fg, qLibraryId: '', qAttribute: true, id: 'cellForegroundColor' },
+      ];
+      notes.push('Isı haritası, hücre rengi değere göre koyulaşan çapraz tablo olarak gönderildi (renk ölçeği yanıttaki en büyük değere göre).');
+    } else {
+      notes.push('Isı haritası çapraz tablo olarak gönderildi (renk ölçeği için değer yok).');
+    }
+  }
+  if (type === 'diverging' && measures[0]) {
+    (measures[0].qDef as any).qAttributeExpressions = [
+      { qExpression: `If((${ms[0].expression}) < 0, RGB(207,34,46), RGB(26,127,55))`, qLibraryId: '', qAttribute: true, id: 'colorByExpression' },
+    ];
+  }
+
+  // ---- kolon sırası ----
+  let order = Array.from({ length: nd + measures.length }, (_, i) => i);
+  if (measSort && sortIdx >= 0) order = [nd + sortIdx, ...order.filter((i) => i !== nd + sortIdx)];
+
+  const title = spec.showTitle === false ? '' : String(spec.title ?? '').slice(0, 200);
+  const width = nd + measures.length;
+  const common: Record<string, any> = {
+    showTitles: true,
+    title,
+    subtitle: String(spec.subtitle ?? '').slice(0, 200),
+    footnote: String(input.footnote ?? '').slice(0, 300),
+    showDetails: true,
+  };
+  const cube = (extra: Record<string, unknown> = {}) => ({
+    qDimensions,
+    qMeasures: measures,
+    qInterColumnSortOrder: order,
+    qSuppressZero: false,
+    qSuppressMissing: true,
+    qMode: 'S',
+    qInitialDataFetch: [{ qLeft: 0, qTop: 0, qWidth: width, qHeight: Math.max(1, Math.floor(10000 / Math.max(1, width))) }],
+    ...extra,
+  });
+  const legend = { show: spec.legend !== false, dock: spec.legendPos === 'bottom' ? 'bottom' : spec.legendPos === 'right' ? 'right' : spec.legendPos === 'top' ? 'top' : 'auto', showTitle: true };
+  const single = spec.singleColor && COLOR.test(spec.singleColor);
+  const color = (): Record<string, unknown> => {
+    if (type === 'diverging') return { auto: false, mode: 'byExpression', expressionIsColor: true, useBaseColors: 'off', colorExpression: `If((${ms[0].expression}) < 0, RGB(207,34,46), RGB(26,127,55))` };
+    if (single && nd <= 1 && measures.length === 1) return { auto: false, mode: 'primary', paletteColor: { index: -1, color: spec.singleColor } };
+    return { auto: true };
+  };
+  if (spec.singleColor && single && !(nd <= 1 && measures.length === 1)) notes.push('Tek renk ayarı birden çok seride Qlik teması renkleriyle değiştirildi.');
+
+  let qType: string;
+  let props: Record<string, any>;
+  switch (type) {
+    case 'kpi':
+      qType = 'kpi';
+      props = { ...common, qHyperCubeDef: cube({ qDimensions: [], qInterColumnSortOrder: measures.map((_, i) => i) }), showMeasureTitle: true, textAlign: 'center', fontSize: 'M', layoutBehavior: 'responsive' };
+      break;
+    case 'line': case 'area': case 'multiline':
+      qType = 'linechart';
+      props = {
+        ...common, qHyperCubeDef: cube(), lineType: type === 'area' ? 'area' : 'line', stackedArea: false,
+        dataPoint: { show: spec.showSymbols !== false, showLabels: !!spec.labels }, legend, color: color(),
+        dimensionAxis: { show: 'all', dock: 'near', label: 'auto', continuousAuto: false }, measureAxis: { show: 'all', dock: 'near', autoMinMax: true },
+        preferContinuousAxis: false, nullMode: 'gap',
+      };
+      break;
+    case 'pie':
+      qType = 'piechart';
+      props = { ...common, qHyperCubeDef: cube(), donut: { showAsDonut: true }, dimensionTitle: true, dataPoint: { labelMode: spec.labels === false ? 'share' : 'value' }, legend, color: color() };
+      break;
+    case 'scatter': case 'bubble':
+      qType = 'scatterplot';
+      props = { ...common, qHyperCubeDef: cube({ qInterColumnSortOrder: Array.from({ length: width }, (_, i) => i) }), dataPoint: { bubbleSizes: type === 'bubble' ? 5 : 3, labelMode: spec.labels === false ? 'none' : 'auto' }, legend, color: color(), xAxis: { show: 'all', dock: 'near', autoMinMax: true }, yAxis: { show: 'all', dock: 'near', autoMinMax: true } };
+      break;
+    case 'heatmap': case 'pivot': {
+      qType = 'pivot-table';
+      // satırlar / sütunlar: pivot yerleşimi (yoksa ilk boyut satır, kalanlar sütun)
+      const rowNames = type === 'pivot' && spec.pivot?.rows?.length ? spec.pivot.rows : [ds[0]?.label].filter(Boolean) as string[];
+      const rowDims = ds.filter((d) => rowNames.includes(d.label));
+      const colDims = ds.filter((d) => !rowDims.includes(d));
+      const ordered = [...rowDims.sort((a, b) => rowNames.indexOf(a.label) - rowNames.indexOf(b.label)), ...colDims.sort((a, b) => (spec.pivot?.cols ?? []).indexOf(a.label) - (spec.pivot?.cols ?? []).indexOf(b.label))];
+      const byLabel = new Map(ds.map((d, i) => [d.label, qDimensions[i]]));
+      // ara toplamlar ifadenin kendisiyle hesaplanır (oran / ortalama gibi toplanamayan ölçülerde de doğru)
+      for (const d of byLabel.values()) (d.qOtherTotalSpec as Record<string, unknown>).qTotalMode = 'TOTAL_EXPR';
+      props = {
+        ...common,
+        qHyperCubeDef: cube({
+          qMode: 'P',
+          qDimensions: ordered.map((d) => byLabel.get(d.label)),
+          qNoOfLeftDims: rowDims.length || 1,
+          qInterColumnSortOrder: [...ordered.map((_, i) => i), -1],
+          qAlwaysFullyExpanded: true,
+          qIndentMode: false,
+          qShowTotalsAbove: false,
+          qInitialDataFetch: [],
+        }),
+        nullValueRepresentation: { text: '-' },
+      };
+      break;
+    }
+    case 'table':
+      qType = 'table';
+      props = { ...common, qHyperCubeDef: cube({ qColumnOrder: Array.from({ length: width }, (_, i) => i), columnWidths: [] }), totals: { show: true, position: 'noTotals', label: 'Toplam' } };
+      break;
+    default: {
+      // bar, hbar, compare, diverging, grouped, stacked, stacked100
+      qType = 'barchart';
+      const stacked = type === 'stacked' || type === 'stacked100';
+      const horizontal = spec.horizontal ?? type === 'hbar';
+      props = {
+        ...common,
+        qHyperCubeDef: cube(),
+        barGrouping: { grouping: stacked ? 'stacked' : 'grouped' },
+        orientation: horizontal ? 'horizontal' : 'vertical',
+        dataPoint: { showLabels: !!spec.labels },
+        legend,
+        color: color(),
+        gridlines: { auto: true, spacing: 2 },
+        dimensionAxis: { show: 'all', label: 'auto', dock: 'near' },
+        measureAxis: { show: 'all', dock: 'near', spacing: 1, autoMinMax: true },
+      };
+      if (type === 'compare') notes.push('Önceki / bu dönem kıyası iki ölçülü gruplu çubuk olarak gönderildi.');
+      if (type === 'diverging') notes.push('Fark grafiği, eksiler kırmızı artılar yeşil çubuklarla gönderildi.');
+    }
+  }
+  props.qInfo = { qType };
+  props.visualization = qType;
+  return { qType, properties: props, notes, columns, verifiable: qType !== 'pivot-table' };
+}
+
+/** Yanıttaki satırlarla nesnenin ilk sayfasını karşılaştırır (boyut değerlerine göre eşleştirerek) */
+export function compareRows(
+  columns: VizBuildResult['columns'],
+  matrix: Array<Array<{ qText?: string; qNum?: number | string; qIsNull?: boolean; qElemNumber?: number }>>,
+  answerRows: Array<Record<string, unknown>>,
+): { compared: number; mismatches: Array<{ key: string; column: string; answer: unknown; qlik: unknown }> } {
+  const dimIdx = columns.map((c, i) => (c.kind === 'dimension' ? i : -1)).filter((i) => i >= 0);
+  const meas = columns.map((c, i) => ({ c, i })).filter(({ c }) => c.kind === 'measure' && c.source);
+  const norm = (v: unknown) => (v === null || v === undefined || v === '' ? '(boş)' : String(v)).trim().toLocaleLowerCase('tr-TR');
+  const keyOfAnswer = (r: Record<string, unknown>) => dimIdx.map((i) => norm(r[columns[i].source as string])).join('\u0001');
+  const answers = new Map(answerRows.map((r) => [keyOfAnswer(r), r]));
+  let compared = 0;
+  const mismatches: Array<{ key: string; column: string; answer: unknown; qlik: unknown }> = [];
+  for (const row of matrix) {
+    // "Diğerleri" satırı (qElemNumber -3) karşılaştırılmaz
+    if (dimIdx.some((i) => row[i]?.qElemNumber === -3)) continue;
+    const key = dimIdx.map((i) => norm(row[i]?.qIsNull ? null : row[i]?.qText)).join('\u0001');
+    const a = answers.get(key);
+    if (!a) continue;
+    compared++;
+    for (const { c, i } of meas) {
+      const want = a[c.source as string];
+      const got = row[i]?.qNum;
+      const g = typeof got === 'number' && Number.isFinite(got) ? got : null;
+      const w = typeof want === 'number' && Number.isFinite(want) ? want : null;
+      const same = g === null || w === null ? g === w : Math.abs(g - w) <= 1e-6 * Math.max(1, Math.abs(w));
+      if (!same && mismatches.length < 10) mismatches.push({ key: key.split('\u0001').join(' · '), column: c.source as string, answer: w, qlik: g });
+    }
+  }
+  return { compared, mismatches };
+}
+
+<<<<<<<<<< BUNDLE END: src/core/qlik-viz/viz-builder.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/structure/context-chain.ts >>>>>>>>>>
 /**
  * Bağlam zinciri (Serhan kuralı, 2026-12-11): ilişkili soru parçacıkları, aksi söylenmedikçe dayandıkları
@@ -19568,7 +20277,11 @@ import {
   TableRecord,
   AppList,
   AppListEntry,
+  SheetObjectRequest,
+  SheetObjectResult,
 } from './qlik-gateway';
+import { findFreeCell, sheetTitleMatches, SheetCell } from './sheet-layout';
+import { localizeFormats } from '../core/qlik-viz/viz-builder';
 
 const enigma = require('enigma.js');
 
@@ -19943,6 +20656,135 @@ export class EnigmaGateway implements QlikGateway {
     );
   }
 
+  /**
+   * Kişisel "AI Yanıtları" sayfası + yerel grafik nesnesi.
+   * - Sayfalar SheetList ile bulunur; yalnızca yayınlanmamış (kişisel) ve adı eşleşen sayfalar kullanılır.
+   *   Servis kullanıcısı yönetici olsa bile başka kullanıcının sayfası kullanılmasın diye qMeta.owner (varsa) kontrol edilir.
+   * - Aynı anahtar (qaKey) daha önce gönderildiyse nesne yerinde güncellenir; tür değiştiyse aynı hücrede yeniden oluşturulur.
+   * - Yeni nesne ilk boş hücreye; sayfa doluysa "<ad> 2" … sayfası açılır.
+   */
+  async upsertSheetObject(ctx: QlikContext, appId: string, req: SheetObjectRequest): Promise<SheetObjectResult> {
+    return this.withDoc(ctx, appId, async (doc) => {
+      const warnings: string[] = [];
+      try {
+        localizeFormats(req.properties, await doc.getLocaleInfo());
+      } catch {
+        localizeFormats(req.properties, null);
+      }
+      const props = { ...req.properties, qaKey: req.key, qaSource: 'qlik-ai-resolver' };
+      const me = (ctx.userId ?? this.cfg.qlik.auth.userId ?? '').toLowerCase();
+      const meDir = (ctx.userDirectory ?? this.cfg.qlik.auth.userDirectory ?? '').toLowerCase();
+
+      // 1) kişisel AI sayfaları
+      const items: any[] = await this.withSessionObject(
+        doc,
+        { qInfo: { qType: 'SheetList' }, qAppObjectListDef: { qType: 'sheet', qData: { title: '/qMetaDef/title', cells: '/cells', columns: '/columns', rows: '/rows' } } },
+        async (o) => (await o.getLayout())?.qAppObjectList?.qItems ?? [],
+      );
+      const sheets = items
+        .filter((it) => !it.qMeta?.published && !it.qMeta?.approved)
+        .filter((it) => {
+          const ow = it.qMeta?.owner;
+          if (!ow || !me) return true;
+          const uid = String(ow.userId ?? '').toLowerCase();
+          const dir = String(ow.userDirectory ?? '').toLowerCase();
+          return !uid || (uid === me && (!dir || !meDir || dir === meDir));
+        })
+        .map((it) => ({ id: String(it.qInfo.qId), title: String(it.qData?.title ?? it.qMeta?.title ?? ''), n: sheetTitleMatches(String(it.qData?.title ?? it.qMeta?.title ?? ''), req.sheetTitle) }))
+        .filter((x) => x.n > 0)
+        .sort((a, b) => a.n - b.n);
+
+      // 2) aynı anahtarla gönderilmiş nesne var mı
+      for (const sh of sheets) {
+        const sheet = await doc.getObject(sh.id);
+        const infos: any[] = (await sheet.getChildInfos()) ?? [];
+        for (const info of infos) {
+          const child = await doc.getObject(info.qId);
+          const cp = await child.getProperties();
+          if (cp?.qaKey !== req.key) continue;
+          if (cp.qInfo?.qType === req.qType) {
+            await child.setProperties({ ...props, qInfo: { qId: info.qId, qType: req.qType } });
+            const res = await this.finishObject(doc, child, req, warnings);
+            return { sheetId: sh.id, sheetTitle: sh.title, objectId: info.qId, mode: 'updated' as const, ...res, warnings };
+          }
+          // tür değişti: aynı hücrede yeni nesne
+          const newChild = await sheet.createChild({ ...props, qInfo: { qType: req.qType } }, null);
+          const newId = newChild.id;
+          await sheet.destroyChild(info.qId);
+          const sp = await sheet.getProperties();
+          sp.cells = (sp.cells ?? []).map((c: SheetCell) => (c.name === info.qId ? { ...c, name: newId, type: req.qType } : c));
+          await sheet.setProperties(sp);
+          const res = await this.finishObject(doc, newChild, req, warnings);
+          return { sheetId: sh.id, sheetTitle: sh.title, objectId: newId, mode: 'replaced' as const, ...res, warnings };
+        }
+      }
+
+      // 3) boş hücre: mevcut AI sayfalarında ya da yeni sayfada
+      let target: { id: string; title: string; cell: SheetCell } | undefined;
+      for (const sh of sheets) {
+        const sheet = await doc.getObject(sh.id);
+        const sp = await sheet.getProperties();
+        const cell = findFreeCell(sp.cells ?? [], { ...req.grid, columns: sp.columns ?? req.grid.columns, rows: sp.rows ?? req.grid.rows });
+        if (cell) {
+          target = { id: sh.id, title: sh.title, cell };
+          break;
+        }
+      }
+      if (!target) {
+        const n = sheets.length ? Math.max(...sheets.map((x) => x.n)) + 1 : 1;
+        const title = n === 1 ? req.sheetTitle : `${req.sheetTitle} ${n}`;
+        const sheet = await doc.createObject({
+          qInfo: { qType: 'sheet' },
+          qMetaDef: { title, description: req.sheetDescription ?? '' },
+          rank: -1,
+          thumbnail: { qStaticContentUrlDef: {} },
+          columns: req.grid.columns,
+          rows: req.grid.rows,
+          cells: [],
+          qChildListDef: { qData: { title: '/title' } },
+        });
+        const cell = findFreeCell([], req.grid)!;
+        target = { id: sheet.id, title, cell };
+      }
+      const sheet = await doc.getObject(target.id);
+      const child = await sheet.createChild({ ...props, qInfo: { qType: req.qType } }, null);
+      const sp = await sheet.getProperties();
+      const cols = sp.columns ?? req.grid.columns;
+      const rows = sp.rows ?? req.grid.rows;
+      const c = target.cell;
+      sp.cells = [
+        ...(sp.cells ?? []),
+        { name: child.id, type: req.qType, col: c.col, row: c.row, colspan: c.colspan, rowspan: c.rowspan,
+          bounds: { x: (c.col / cols) * 100, y: (c.row / rows) * 100, width: (c.colspan / cols) * 100, height: (c.rowspan / rows) * 100 } },
+      ];
+      await sheet.setProperties(sp);
+      const res = await this.finishObject(doc, child, req, warnings);
+      return { sheetId: target.id, sheetTitle: target.title, objectId: child.id, mode: 'created' as const, ...res, warnings };
+    });
+  }
+
+  /** Kaydet + (istenirse) ilk veri sayfasını oku */
+  private async finishObject(doc: any, obj: any, req: SheetObjectRequest, warnings: string[]): Promise<{ matrix?: any[][]; calcError?: string }> {
+    if (req.doSave) {
+      try {
+        await doc.doSave();
+      } catch (e: any) {
+        warnings.push(`DoSave çağrısı hata verdi (${e?.message ?? e}); Qlik Sense Enterprise nesneyi kendisi kaydediyor olabilir, sayfayı yenileyip kontrol edin.`);
+      }
+    }
+    if (!req.readData) return {};
+    try {
+      const layout = await obj.getLayout();
+      const hc = layout?.qHyperCube;
+      if (hc?.qError) return { calcError: JSON.stringify(hc.qError) };
+      if (hc?.qMode === 'P') return {};
+      return { matrix: hc?.qDataPages?.[0]?.qMatrix ?? [] };
+    } catch (e: any) {
+      warnings.push(`Nesnenin verisi okunamadı: ${e?.message ?? e}`);
+      return {};
+    }
+  }
+
   async listApps(ctx: QlikContext): Promise<AppList> {
     const session = this.createSession('engineData', ctx);
     try {
@@ -20066,7 +20908,10 @@ import {
   TableRecord,
   AppList,
   AppListEntry,
+  SheetObjectRequest,
+  SheetObjectResult,
 } from './qlik-gateway';
+import { findFreeCell, sheetTitleMatches, SheetCell } from './sheet-layout';
 
 interface MockApp {
   title: string;
@@ -20097,6 +20942,45 @@ export class MockGateway implements QlikGateway {
 
   constructor(fixtureFile: string) {
     this.apps = JSON.parse(fs.readFileSync(fixtureFile, 'utf8')).apps;
+  }
+
+  /** Qlik'e gönderilen grafikler (bellekte): appId → kişisel sayfalar */
+  readonly sheets = new Map<string, Array<{ id: string; title: string; owner: string; columns: number; rows: number; cells: SheetCell[]; objects: Map<string, Record<string, any>> }>>();
+  private nextId = 1;
+
+  async upsertSheetObject(ctx: QlikContext, appId: string, req: SheetObjectRequest): Promise<SheetObjectResult> {
+    this.app(appId);
+    const owner = ctx.identityKey;
+    const all = this.sheets.get(appId) ?? [];
+    this.sheets.set(appId, all);
+    const mine = all.filter((s) => s.owner === owner && sheetTitleMatches(s.title, req.sheetTitle) > 0).sort((a, b) => sheetTitleMatches(a.title, req.sheetTitle) - sheetTitleMatches(b.title, req.sheetTitle));
+    const props = { ...req.properties, qaKey: req.key };
+    const warnings = ['Mock modu: nesne yalnızca bellekte tutulur, veri doğrulaması yapılmaz.'];
+    for (const sh of mine) {
+      for (const [id, p] of sh.objects) {
+        if (p.qaKey !== req.key) continue;
+        if (p.qInfo?.qType === req.qType) {
+          sh.objects.set(id, { ...props, qInfo: { qId: id, qType: req.qType } });
+          return { sheetId: sh.id, sheetTitle: sh.title, objectId: id, mode: 'updated', warnings };
+        }
+        const nid = `obj-${this.nextId++}`;
+        sh.objects.delete(id);
+        sh.objects.set(nid, { ...props, qInfo: { qId: nid, qType: req.qType } });
+        sh.cells = sh.cells.map((c) => (c.name === id ? { ...c, name: nid, type: req.qType } : c));
+        return { sheetId: sh.id, sheetTitle: sh.title, objectId: nid, mode: 'replaced', warnings };
+      }
+    }
+    let sh = mine.find((s) => findFreeCell(s.cells, { ...req.grid, columns: s.columns, rows: s.rows }));
+    if (!sh) {
+      const n = mine.length ? Math.max(...mine.map((x) => sheetTitleMatches(x.title, req.sheetTitle))) + 1 : 1;
+      sh = { id: `sheet-${this.nextId++}`, title: n === 1 ? req.sheetTitle : `${req.sheetTitle} ${n}`, owner, columns: req.grid.columns, rows: req.grid.rows, cells: [], objects: new Map() };
+      all.push(sh);
+    }
+    const cell = findFreeCell(sh.cells, { ...req.grid, columns: sh.columns, rows: sh.rows })!;
+    const id = `obj-${this.nextId++}`;
+    sh.objects.set(id, { ...props, qInfo: { qId: id, qType: req.qType } });
+    sh.cells.push({ ...cell, name: id, type: req.qType });
+    return { sheetId: sh.id, sheetTitle: sh.title, objectId: id, mode: 'created', warnings };
   }
 
   private app(appId: string): MockApp {
@@ -20327,6 +21211,35 @@ export interface HyperCubeResult {
   grandTotals?: Array<number | null>;
 }
 
+/** Yanıt grafiğini kullanıcının kişisel sayfasına ekleme / güncelleme isteği */
+export interface SheetObjectRequest {
+  /** Yanıtın anahtarı: aynı yanıt tekrar gönderilirse yeni nesne açılmaz, mevcut nesne güncellenir (nesnede qaKey olarak saklanır) */
+  key: string;
+  qType: string;
+  properties: Record<string, any>;
+  /** Kişisel sayfa adı; dolunca "<ad> 2", "<ad> 3" … */
+  sheetTitle: string;
+  sheetDescription?: string;
+  /** Sayfa ızgarası ve nesnenin kapladığı hücre */
+  grid: { columns: number; rows: number; colspan: number; rowspan: number };
+  /** Değişiklikten sonra DoSave çağrılsın mı (hata verirse uyarı olarak döner) */
+  doSave: boolean;
+  /** Doğrulama için nesnenin ilk sayfası okunsun mu */
+  readData: boolean;
+}
+
+export interface SheetObjectResult {
+  sheetId: string;
+  sheetTitle: string;
+  objectId: string;
+  mode: 'created' | 'updated' | 'replaced';
+  /** Nesnenin ilk veri sayfası (readData ve qMode S ise) */
+  matrix?: Array<Array<{ qText?: string; qNum?: number | string; qIsNull?: boolean; qElemNumber?: number }>>;
+  /** Hesaplama hatası (ör. ifade hatası) */
+  calcError?: string;
+  warnings: string[];
+}
+
 export interface QlikGateway {
   readonly kind: 'enigma' | 'mock';
   getAppInfo(ctx: QlikContext, appId: string): Promise<AppInfo>;
@@ -20342,6 +21255,8 @@ export interface QlikGateway {
   runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult>;
   /** Kullanıcının erişebildiği stream ve uygulamalar (Global.GetDocList + GetStreamList) */
   listApps(ctx: QlikContext): Promise<AppList>;
+  /** Grafiği kullanıcının kişisel (yayınlanmamış) "AI Yanıtları" sayfasına ekler ya da günceller */
+  upsertSheetObject(ctx: QlikContext, appId: string, req: SheetObjectRequest): Promise<SheetObjectResult>;
   /** Engine bağlantı testi */
   ping(ctx: QlikContext): Promise<{ ok: boolean; version?: string; error?: string }>;
   closeApp(appId?: string): Promise<void>;
@@ -20360,6 +21275,49 @@ export function extractBracketFields(expr: string): string[] {
 }
 
 <<<<<<<<<< BUNDLE END: src/qlik/qlik-gateway.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/qlik/sheet-layout.ts >>>>>>>>>>
+/** Kişisel AI sayfası yerleşimi (saf fonksiyonlar; Engine ve mock aynı kuralı kullanır) */
+export interface SheetCell {
+  name: string;
+  type?: string;
+  col: number;
+  row: number;
+  colspan: number;
+  rowspan: number;
+  bounds?: Record<string, number>;
+}
+
+/**
+ * İlk boş hücre (satır satır, nesne boyutu adımlarıyla). Sayfa doluysa undefined.
+ * Kullanıcının sonradan taşıdığı / büyüttüğü nesneler de dolu sayılır.
+ */
+export function findFreeCell(cells: SheetCell[], g: { columns: number; rows: number; colspan: number; rowspan: number }): SheetCell | undefined {
+  const cs = Math.max(1, Math.min(g.colspan, g.columns));
+  const rs = Math.max(1, Math.min(g.rowspan, g.rows));
+  const busy = (c: number, r: number) =>
+    cells.some((x) => c < x.col + x.colspan && x.col < c + cs && r < x.row + x.rowspan && x.row < r + rs);
+  for (let r = 0; r + rs <= g.rows; r += rs) {
+    for (let c = 0; c + cs <= g.columns; c += cs) {
+      if (!busy(c, r)) return { name: '', col: c, row: r, colspan: cs, rowspan: rs };
+    }
+  }
+  return undefined;
+}
+
+/** "AI Yanıtları" → 1, "AI Yanıtları 3" → 3, başka ad → 0 */
+export function sheetTitleMatches(title: string, base: string): number {
+  // büyük / küçük harf ve I-ı / İ-i farkı gözetilmez
+  const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+  const t = norm(title);
+  const b = norm(base);
+  if (t === b) return 1;
+  const m = t.match(/^(.*)\s+(\d+)$/);
+  if (m && m[1].trim() === b) return Math.max(1, Number(m[2]));
+  return 0;
+}
+
+<<<<<<<<<< BUNDLE END: src/qlik/sheet-layout.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/services/assistant.service.ts >>>>>>>>>>
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -22748,6 +23706,15 @@ export class QueryService {
 
   async compile(ctx: QlikContext, appId: string, planInput: unknown): Promise<CompiledPlan> {
     return (await this.prepare(ctx, appId, planInput)).compiled;
+  }
+
+  /**
+   * Qlik'e gönderilecek grafik için derleme: aynı plan, ama set ifadeleri {$<…>} (Qlik'teki seçimlere duyarlı).
+   * Adım (ara küme) değerleri bugünkü sonuçla yazılır: steps.items içinde mode=values olanlar anlık listedir.
+   */
+  async compileForExport(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport }> {
+    const raw = planInput && typeof planInput === 'object' ? { ...(planInput as Record<string, unknown>), ignoreSelections: false } : planInput;
+    return this.prepare(ctx, appId, raw);
   }
 
   /** Planı ayrıştırır; adımlar varsa çözer (gerekirse ara sorguları çalıştırır), derler ve Engine ile doğrular. */
@@ -25595,6 +26562,208 @@ describe('boş (NULL) / dolu filtresi ve açık uçlu dönem', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/plan-compiler.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/qlik-export.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { CompiledPlan } from '../src/core/compiler/plan-types';
+import { buildViz, compareRows, localizeFormats } from '../src/core/qlik-viz/viz-builder';
+import { MockGateway } from '../src/qlik/mock-gateway';
+import { QLIK_GATEWAY } from '../src/qlik/qlik-gateway';
+import { findFreeCell, sheetTitleMatches } from '../src/qlik/sheet-layout';
+
+const plan1 = (over: Partial<CompiledPlan> = {}): CompiledPlan => ({
+  setExpression: "{$<[Yıl]={2026}>}",
+  measures: [{ label: 'Olay Sayısı', expression: "Count({$<[Yıl]={2026}>} DISTINCT [OlayNo])", role: 'value' }],
+  dimensions: [{ field: 'Takım', label: 'Takım' }],
+  queryTypes: ['grouped'],
+  warnings: [],
+  fieldsUsed: ['Takım', 'OlayNo', 'Yıl'],
+  ...over,
+});
+
+describe('Qlik\'e gönder: nesne özellikleri', () => {
+  it('çubuk: boyut / ölçü, görünen adlar, yön, etiket, değere göre sıralama', () => {
+    const r = buildViz({
+      compiled: plan1(),
+      spec: { type: 'hbar', title: '2026 Olay Sayısının Takım Dağılımı', horizontal: true, labels: true, catSort: 'vdesc', dimLabels: { Takım: 'Takımlar' }, measureLabels: { 'Olay Sayısı': 'Olay' } },
+      footnote: 'AI yanıtı',
+    });
+    expect(r.qType).toBe('barchart');
+    const p = r.properties;
+    expect(p.qInfo).toEqual({ qType: 'barchart' });
+    expect(p.orientation).toBe('horizontal');
+    expect(p.dataPoint.showLabels).toBe(true);
+    expect(p.title).toBe('2026 Olay Sayısının Takım Dağılımı');
+    expect(p.footnote).toBe('AI yanıtı');
+    const hc = p.qHyperCubeDef;
+    expect(hc.qDimensions[0].qDef.qFieldDefs).toEqual(['Takım']);
+    expect(hc.qDimensions[0].qDef.qFieldLabels).toEqual(['Takımlar']);
+    expect(hc.qMeasures[0].qDef.qDef).toBe("Count({$<[Yıl]={2026}>} DISTINCT [OlayNo])");
+    expect(hc.qMeasures[0].qDef.qLabel).toBe('Olay');
+    expect(hc.qMeasures[0].qSortBy).toEqual({ qSortByNumeric: -1 });
+    expect(hc.qInterColumnSortOrder).toEqual([1, 0]);
+    expect(hc.qDimensions[0].qDef.autoSort).toBe(false);
+  });
+
+  it('ilk N tek adımda canlı kalır: boyut sınırı', () => {
+    const r = buildViz({ compiled: plan1({ topN: 5, sort: { by: 'measure', index: 0, direction: 'desc' } }), spec: { type: 'bar' } });
+    const d = r.properties.qHyperCubeDef.qDimensions[0];
+    expect(d.qOtherTotalSpec).toMatchObject({ qOtherMode: 'OTHER_COUNTED', qOtherCounted: { qv: '5' }, qSuppressOther: true, qOtherSortMode: 'OTHER_SORT_DESCENDING' });
+    expect(r.properties.qHyperCubeDef.qInterColumnSortOrder).toEqual([1, 0]);
+  });
+
+  it('zaman boyutu otomatik sırada eskiden yeniye; çizgi', () => {
+    const r = buildViz({ compiled: plan1({ dimensions: [{ field: 'Tarih', label: 'Tarih (Ay)', expression: '=MonthName([Tarih])', timeGrain: 'month' }] }), spec: { type: 'line' } });
+    expect(r.qType).toBe('linechart');
+    const d = r.properties.qHyperCubeDef.qDimensions[0];
+    expect(d.qDef.qFieldDefs).toEqual(['=MonthName([Tarih])']);
+    expect(d.qDef.qSortCriterias[0]).toMatchObject({ qSortByNumeric: 1, qSortByAscii: 1 });
+    expect(r.properties.lineType).toBe('line');
+  });
+
+  it('yüzde biçimi uygulamanın ayırıcılarına çevrilir', () => {
+    const r = buildViz({ compiled: plan1({ measures: [{ label: 'Pay', expression: 'Sum(A)/Sum(TOTAL A)', role: 'ratio', format: 'percent' }] }), spec: { type: 'bar', decimals: 1 } });
+    const f = r.properties.qHyperCubeDef.qMeasures[0].qDef.qNumFormat;
+    expect(f).toMatchObject({ qFmt: '#,##0.0%', qDec: '.', qThou: ',' });
+    localizeFormats(r.properties, { qDecimalSep: ',', qThousandSep: '.' });
+    expect(f).toMatchObject({ qFmt: '#.##0,0%', qDec: ',', qThou: '.' });
+  });
+
+  it('KPI: ikiden çok ölçü tek satırlık tabloya döner', () => {
+    const ms = ['A', 'B', 'C'].map((l) => ({ label: l, expression: `Sum(${l})`, role: 'value' as const }));
+    const r = buildViz({ compiled: plan1({ dimensions: [], measures: ms }), spec: { type: 'kpi' } });
+    expect(r.qType).toBe('table');
+    expect(r.notes.join(' ')).toMatch(/KPI/);
+    const k = buildViz({ compiled: plan1({ dimensions: [], measures: ms.slice(0, 1) }), spec: { type: 'kpi' } });
+    expect(k.qType).toBe('kpi');
+    expect(k.properties.qHyperCubeDef.qDimensions).toEqual([]);
+  });
+
+  it('ısı haritası: renkli çapraz tablo (renk ölçeği yanıttaki en büyük değer)', () => {
+    const r = buildViz({
+      compiled: plan1({ dimensions: [{ field: 'Takım', label: 'Takım' }, { field: 'Bölge', label: 'Bölge' }] }),
+      spec: { type: 'heatmap' },
+      answerRows: [{ Takım: 'A', Bölge: 'X', 'Olay Sayısı': 40 }, { Takım: 'B', Bölge: 'Y', 'Olay Sayısı': 80 }],
+    });
+    expect(r.qType).toBe('pivot-table');
+    expect(r.verifiable).toBe(false);
+    const hc = r.properties.qHyperCubeDef;
+    expect(hc.qMode).toBe('P');
+    expect(hc.qNoOfLeftDims).toBe(1);
+    const attr = hc.qMeasures[0].qDef.qAttributeExpressions;
+    expect(attr[0].id).toBe('cellBackgroundColor');
+    expect(attr[0].qExpression).toContain('/ 80)');
+  });
+
+  it('çapraz tablo: ekrandaki satır / sütun yerleşimi', () => {
+    const r = buildViz({
+      compiled: plan1({ dimensions: [{ field: 'Takım', label: 'Takım' }, { field: 'Bölge', label: 'Bölge' }, { field: 'Yıl', label: 'Yıl' }] }),
+      spec: { type: 'pivot', pivot: { rows: ['Bölge', 'Takım'], cols: ['Yıl'] } },
+    });
+    const hc = r.properties.qHyperCubeDef;
+    expect(hc.qDimensions.map((d: any) => d.qDef.qFieldDefs[0])).toEqual(['Bölge', 'Takım', 'Yıl']);
+    expect(hc.qNoOfLeftDims).toBe(2);
+    expect(hc.qInterColumnSortOrder).toEqual([0, 1, 2, -1]);
+  });
+
+  it('%100 yığılmış: ilk boyut içinde pay ifadesi; fark grafiği renk ifadesi', () => {
+    const r = buildViz({ compiled: plan1({ dimensions: [{ field: 'Takım', label: 'Takım' }, { field: 'Bölge', label: 'Bölge' }] }), spec: { type: 'stacked100' } });
+    expect(r.properties.barGrouping.grouping).toBe('stacked');
+    expect(r.properties.qHyperCubeDef.qMeasures[0].qDef.qDef).toBe('(Count({$<[Yıl]={2026}>} DISTINCT [OlayNo])) / Sum(TOTAL <[Takım]> Aggr((Count({$<[Yıl]={2026}>} DISTINCT [OlayNo])), [Takım], [Bölge]))');
+    expect(r.columns[2].source).toBeNull();
+    const d = buildViz({
+      compiled: plan1({ measures: [{ label: 'Olay', expression: 'X', role: 'value' }, { label: 'Olay – önceki', expression: 'Y', role: 'previous' }, { label: 'Olay – fark', expression: '(X) - (Y)', role: 'diff' }] }),
+      spec: { type: 'diverging' },
+    });
+    expect(d.properties.qHyperCubeDef.qMeasures.map((m: any) => m.qDef.qLabel)).toEqual(['Olay – fark']);
+    expect(d.properties.color.mode).toBe('byExpression');
+  });
+
+  it('ölçüsüz yanıt gönderilemez', () => {
+    expect(() => buildViz({ compiled: plan1({ measures: [{ label: 'h', expression: 'Count(x)', hidden: true }] }), spec: { type: 'table' } })).toThrow(/ölçü yok/);
+  });
+
+  it('doğrulama: boyut değerine göre eşleştirip sayıları karşılaştırır, "Diğerleri" atlanır', () => {
+    const cols = [{ kind: 'dimension' as const, source: 'Takım' }, { kind: 'measure' as const, source: 'Olay' }];
+    const m = [
+      [{ qText: 'A' }, { qNum: 10 }],
+      [{ qText: 'B' }, { qNum: 7 }],
+      [{ qText: 'Diğerleri', qElemNumber: -3 }, { qNum: 99 }],
+    ];
+    const r = compareRows(cols, m, [{ Takım: 'A', Olay: 10 }, { Takım: 'B', Olay: 8 }]);
+    expect(r.compared).toBe(2);
+    expect(r.mismatches).toEqual([{ key: 'b', column: 'Olay', answer: 8, qlik: 7 }]);
+  });
+
+  it('sayfa yerleşimi: ilk boş hücre, dolunca yok; ad eşleşmesi', () => {
+    const g = { columns: 24, rows: 12, colspan: 12, rowspan: 6 };
+    expect(findFreeCell([], g)).toMatchObject({ col: 0, row: 0 });
+    const c1 = [{ name: 'a', col: 0, row: 0, colspan: 12, rowspan: 6 }];
+    expect(findFreeCell(c1, g)).toMatchObject({ col: 12, row: 0 });
+    const full = [0, 12].flatMap((col) => [0, 6].map((row) => ({ name: `${col}${row}`, col, row, colspan: 12, rowspan: 6 })));
+    expect(findFreeCell(full, g)).toBeUndefined();
+    expect(sheetTitleMatches('AI Yanıtları', 'AI Yanıtları')).toBe(1);
+    expect(sheetTitleMatches('ai yanıtları 3', 'AI Yanıtları')).toBe(3);
+    expect(sheetTitleMatches('Satış', 'AI Yanıtları')).toBe(0);
+  });
+});
+
+describe('POST /chart/qlik (mock Qlik)', () => {
+  let app: INestApplication;
+  let mock: MockGateway;
+  beforeAll(async () => {
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    cfg.qlikExport = { ...(cfg.qlikExport ?? {}), hubUrl: 'https://qlik.ornek.local/' };
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+    mock = app.get(QLIK_GATEWAY);
+  });
+  afterAll(async () => {
+    await app.close();
+    delete process.env.QLIK_MODE;
+  });
+
+  const plan = { measures: [{ field: 'Satış Tutarı', agg: 'sum', label: 'Ciro' }], dimensions: [{ field: 'Bölge' }], filters: [{ field: 'Kanal', op: 'in', values: ['Online'] }] };
+
+  it('kişisel sayfaya ekler, aynı yanıtı günceller, tür değişince yerine koyar, sayfa dolunca yenisini açar', async () => {
+    const send = (key: string, type: string) =>
+      request(app.getHttpServer()).post('/chart/qlik').send({ appId: 'demo-satis', key, question: 'online ciro bölgelere göre', plan, chart: { type, title: 'Bölgelere Göre Online Ciro' } }).expect(200);
+    const a = await send('k1', 'bar');
+    expect(a.body).toMatchObject({ ok: true, mode: 'created', qType: 'barchart', sheetTitle: 'AI Yanıtları' });
+    expect(a.body.links.sheet).toBe(`https://qlik.ornek.local/sense/app/demo-satis/sheet/${a.body.sheetId}/state/analysis`);
+    const obj = mock.sheets.get('demo-satis')![0].objects.get(a.body.objectId)!;
+    // set ifadesi Qlik'teki seçimlere duyarlı ($), soru alt bilgide
+    expect(obj.qHyperCubeDef.qMeasures[0].qDef.qDef).toContain("{$<[Kanal]={'Online'}>}");
+    expect(obj.footnote).toContain('Soru: online ciro bölgelere göre');
+    expect(obj.qaKey).toBe('k1');
+
+    const b = await send('k1', 'bar');
+    expect(b.body).toMatchObject({ mode: 'updated', objectId: a.body.objectId });
+    const c = await send('k1', 'pie');
+    expect(c.body).toMatchObject({ mode: 'replaced', qType: 'piechart', sheetId: a.body.sheetId });
+    for (const k of ['k2', 'k3', 'k4']) await send(k, 'bar');
+    const e = await send('k5', 'bar');
+    expect(e.body.sheetTitle).toBe('AI Yanıtları 2');
+  });
+
+  it('geçersiz tür ve eksik plan', async () => {
+    const r = await request(app.getHttpServer()).post('/chart/qlik').send({ appId: 'demo-satis', key: 'x', plan, chart: { type: 'radar' } }).expect(200);
+    expect(r.body).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    const r2 = await request(app.getHttpServer()).post('/chart/qlik').send({ appId: 'demo-satis', key: 'x', chart: { type: 'bar' } }).expect(200);
+    expect(r2.body.ok).toBe(false);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/qlik-export.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/query-types.spec.ts >>>>>>>>>>
 import { PlanCompiler } from '../src/core/compiler/plan-compiler';

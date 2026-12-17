@@ -629,6 +629,36 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
 - **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
 
+### Qlik'e gönder
+
+Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo çubuğunda) yanıtı Qlik Sense'e **yerel bir Qlik nesnesi** olarak ekler. Master item ve uzantı kullanılmaz.
+
+- **Nereye:** Bağlanan kullanıcının uygulamadaki **kişisel (yayınlanmamış) "AI Yanıtları" sayfasına** eklenir. Sayfayı yalnızca o kullanıcı görür; isterse Qlik'te sayfayı topluluğa yayınlar. Sayfa yoksa açılır. Bir grafik 24×12 ızgarada 12×6 hücre kaplar, yani sayfa başına 4 grafik sığar. Sayfa dolunca "AI Yanıtları 2", "AI Yanıtları 3" … açılır. Kullanıcının taşıdığı ya da büyüttüğü nesneler dolu sayılır.
+- **Kimlik:** Şimdilik `qlik.auth`'taki sabit kullanıcıdır; grafik o kullanıcının kişisel sayfasına düşer. Kullanıcı kimliği geldiğinde (section access planı) her kullanıcı kendi sayfasına gönderir ve section access Engine'de kendiliğinden uygulanır. Servis kullanıcısı yöneticiyse başkasının kişisel sayfası kullanılmasın diye sayfa sahibi (`qMeta.owner`, varsa) kontrol edilir.
+- **Veri:** LLM çağrılmaz. Yanıtın planı aynı derleyiciyle yeniden derlenir, yalnız set ifadeleri `{$<…>}` olur: Qlik'teki seçimler grafiği süzer, yanıttaki filtreler sabit kalır. Tek adımlı **ilk N** Qlik'in boyut sınırıyla canlı kalır. Değer listesine çevrilen ara adımlar (çok adımlı sorular) gönderim günündeki değerlerle sabit yazılır; bu durumda uyarı çıkar. Alt bilgiye "AI yanıtı, tarih · Soru: …" yazılır.
+- **Tekrar gönderme:** Aynı yanıt tekrar gönderilirse yeni nesne açılmaz, Qlik'teki nesne güncellenir (nesnede `qaKey` olarak saklanan yanıt anahtarıyla bulunur). Tür değiştiyse aynı hücrede yeni türle yeniden oluşturulur.
+- **Tür eşlemesi:**
+
+  | Grafik | Qlik nesnesi |
+  |---|---|
+  | Gösterge (en çok 2 ölçü) | kpi (2'den çok ölçü tek satırlık tablo olur) |
+  | Çubuk, yatay çubuk, gruplu, yığılmış | barchart (yön ve gruplama ayarıyla) |
+  | %100 yığılmış | yığılmış barchart, ölçü `(ifade) / Sum(TOTAL <Boyut1> Aggr(ifade, Boyut1, Boyut2))` (hesaplanmış boyutta düz yığılmış) |
+  | Önceki / bu dönem | iki ölçülü gruplu barchart |
+  | Fark | barchart, renk ifadesi (eksi kırmızı, artı yeşil) |
+  | Çizgi, alan, çoklu çizgi | linechart |
+  | Halka | piechart (donut) |
+  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez) |
+  | Isı haritası | pivot-table, hücre rengi değere göre koyulaşır (ölçek yanıttaki en büyük değer) |
+  | Çapraz tablo / düz tablo | pivot-table (ekrandaki satır/sütun yerleşimi) / table |
+
+- **Taşınan ayarlar:** başlık, alt başlık, görünen boyut ve seri adları (Qlik'te eksen başlığı boyut/ölçü adıdır; tek ölçüde ekrandaki değer ekseni adı ölçü adı olur), yön, veri etiketleri, lejant ve konumu, kategori sırası (ada / değere göre), en fazla kalem, ondalık ve önek/sonek (uygulamanın ayırıcılarıyla), tek renk (tek seride). Değere özel renkler, etiket kısaltma/çakışma ve zoom Qlik temasına bırakılır.
+- **Kontrol:** Nesne oluşturulunca ilk veri sayfası okunur ve boyut değerlerine göre yanıttaki sayılarla karşılaştırılır. Qlik'te seçim varsa fark normaldir (grafik seçimlere duyarlı).
+- **Bağlantılar:** "Qlik'te aç" `<hubUrl>/sense/app/<appId>/sheet/<sheetId>/state/analysis`, "Yalnızca grafik" `<hubUrl>/single/?appid=…&obj=…`. `qlikExport.hubUrl` (ortam `QLIK_HUB_URL`) sanal proxy varsa önekiyle yazılır; boşsa `engineUrl`'deki sunucu adı + https kullanılır.
+- **Uç nokta:** `POST /chart/qlik {appId, key, question?, plan, chart:{type, title, subtitle, showTitle, horizontal, labels, legend, legendPos, catSort, maxItems, decimals, prefix, suffix, singleColor, dimLabels, measureLabels, pivot?}, rows?}` → `{ok, mode: created|updated|replaced, qType, sheetId, sheetTitle, objectId, links{sheet,object}, notes[], warnings[], check?, user}`. Çağrı, sorunun hata ayıklama kaydına da eklenir.
+- **Ayarlar** (`config/default.json` → `qlikExport`): `enabled`, `hubUrl`, `sheetTitle`, `sheetDescription`, `grid {columns, rows, colspan, rowspan}`, `doSave` (değişiklikten sonra DoSave; hata verirse uyarı döner), `verify`.
+- **Qlik tarafında gereken:** Kullanıcının yayınlanmış uygulamada kişisel sayfa oluşturma hakkı (QMC'deki varsayılan Stream kuralı bunu verir; kısıtlandıysa güvenlik kuralına bakın).
+
 ### /ask/stream olay biçimi
 
 Yanıt `text/event-stream`'dir. Her olay `data: {json}` satırıdır:
