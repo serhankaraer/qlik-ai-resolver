@@ -121,6 +121,7 @@ steps ve filterFrom çok adımlı değilse [].
 2) measures: SPLIT.measures'tan gelir.
    - field "" ise ölçü metnini (text) ALANLAR'ın label/syn/desc'i ile eşleyip role=measure veya role=key bir alan seç.
    - agg "" ise alanın agg değerini kullan; o da yoksa role=key → countDistinct, role=measure → sum.
+   - agg "only" (alanın tek değerini gösterir) yalnızca SPLIT'te ya da ALANLAR'da agg "only" ise yazılır; sum'a ÇEVİRME.
    - label: kullanıcının diliyle kısa Türkçe başlık ("Olay Sayısı").
 3) dimensions: SPLIT.dimensions'tan; field ve timeGrain aynen. timeGrain "" ise "".
 4) FİLTRELER (filters): YALNIZCA MATCH sonuçlarından kurulur. value'yu MATCH'teki "value" alanından BİREBİR kopyala (büyük/küçük harf, Türkçe karakter, boşluk). Kullanıcının yazdığını değil.
@@ -343,7 +344,7 @@ Workflow aracının planlayıcı LLM node'una girilecek şema. İzin verilen de�
     "options": {"type": "array", "items": {"type": "string"}, "description": "clarify seçenekleri; yoksa []"},
     "plan": {"type": "object", "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested", "check", "steps", "filterFrom"], "properties": {
       "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested|steps"},
-      "measures": {"type": "array", "items": {"type": "object", "required": ["field", "agg", "label"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}}},
+      "measures": {"type": "array", "items": {"type": "object", "required": ["field", "agg", "label"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only"}, "label": {"type": "string", "description": "yoksa \"\""}}}},
       "dimensions": {"type": "array", "items": {"type": "object", "required": ["field", "timeGrain"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}}},
       "filters": {"type": "array", "items": {"type": "object", "required": ["field", "op", "values"], "properties": {"field": {"type": "string", "description": "AlanAdı"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "match sonucundaki value'lar; sayılar da metin"}}}},
       "time": {"type": "object", "required": ["type", "field", "n", "unit", "year", "month", "from", "to"], "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "role=date AlanAdı; yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}},
