@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 107
+# Dosya sayısı: 109
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -145,6 +145,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "includeFieldMatches": true,
     "phraseSpotting": true,
     "crossFieldCheck": true,
+    "fieldWordPriority": true,
     "fieldMatchMinScore": 80,
     "maxTerms": 20,
     "aliasesFile": "./config/aliases.json"
@@ -11178,6 +11179,7 @@ Yanıttaki anahtarlar:
 3. LLM yine de bölerse/kelime atarsa kod düzeltir (`applyPhrases`): ifadenin parçası olan değerler ("Bireysel" + Segment, ya da ayrı "artıpara") ifadenin tamamıyla (fieldHint = Ürün) değiştirilir, kalan parçalar silinir, v2 cümlesi de düzeltilir ("bireysel segment talep sayısı" → "bireysel artıpara talep sayısı"). Parça soruda ifadenin dışında da geçiyorsa ("bireysel segmentte bireysel artıpara") ya da `family` ise dokunulmaz. Hiçbir değerde geçmeyen ifade eklenmez (kırılım/alan adı olarak anılmış olabilir).
 4. "Şöyle anladım"a `↳ 'bireysel artıpara' tek değer olarak alındı: Ürün = Bireysel Artıpara` satırı eklenir; yanlışsa kullanıcı durdurup düzeltir. Debug trace: `phrases`, `phraseNotes`.
 - Kapatmak için `matching.phraseSpotting: false`. Yüksek kardinaliteli alanlar (ör. müşteri adı) taranmaz.
+- Aynı değer birden çok alandaysa (KPI Adı ve KPI Grubu'nda `Tahsilat Hacimleri`) sağındaki alan kelimesi alanı seçer; kelime yoksa ipucu satırında alanların tümü yazılır, tek alan dayatılmaz.
 
 **Alan adı ≠ dönem ("son gün bakiyesi").** Zaman kelimesi (son, ilk, gün, ay, yıl, hafta, çeyrek, dönem, bu, geçen…) içeren 2+ kelimeli alan adları (`son_gun_bakiye` → "son gun bakiye"), etiketleri ve eş anlamlıları soruda aranır (`spotFieldPhrases`, ekli yazım dahil: "bakiyesi"). Bulunursa:
 1. LLM'lere `ALAN ADI OLAN İFADELER (dönem/tarih DEĞİL…): "son gün bakiyesi" = son_gun_bakiye (Son Gün Bakiyesi)` satırı gider; promptlarda "alan adı ≠ dönem" kuralı var.
@@ -12027,6 +12029,9 @@ Planı Tool'a verirken `JSON.stringify(plan)` ile string'e çevirin (`plan` para
 6. **Kapsam:** Varsayılan olarak yalnızca `dimension` alanlarında arama yapılır. `fieldHints` ile kapsam daraltılabilir; ipucu verilen alanlarda sonuç yoksa diğer alanlara düşülür.
 7. **Ortak kelime önerisi:** Birbirine yakın adaylar aynı kelimeyi paylaşıyorsa (`Nolimit 20GB…` ve `Nolimit Gençlik…` gibi) sonuçta `suggestedFilter: {field, op:"like", values:["*Nolimit*"]}` döner. Kullanıcı ailenin tamamını kastediyorsa planlayıcı bu filtreyi doğrudan kullanabilir.
 8. **Değer birden çok alanda (fieldHint kontrolü):** LLM'in tahmin ettiği `fieldHint` alanında bulunan değer diğer boyut alanlarında da aranır (`matching.crossFieldCheck`, varsayılan açık). Bellekteki alanlar için ters dizin (değer → alanlar), `localMaxCardinality` üstündeki alanlar için tüm yüksek kardinaliteli boyutları kapsayan **tek** Engine araması kullanılır. İkisi paralel çalışır, süre `alsoInMs` alanında görünür. Değer başka alanda da varsa ölçünün tablosuna anahtarlar üzerinden en yakın alan seçilir. Başka bir fact tablosunun alanları sona kalır. En yakın birden çok alan varsa sonuç `ambiguous` olur, ölçü bilgisi yoksa ipucu korunur. Seçilen alan ipucundan farklıysa `hintReplaced` döner ve "Şöyle anladım" altına ↳ satırı eklenir. Kullanıcının kendi alan kelimesi ("ekibinin", "olay önceliği") tek bir alanı gösteriyorsa (`hintSource: "user"`) bu kontrol yapılmaz ve hızlı yol aynen çalışır. `match_values` çağıranlar `measureFields` gönderebilir. Belirsizlikte seçenekler `Değer (Alan etiketi)` biçimindedir. Kullanıcı birini seçince bu biçim (terim metninde ya da `/ask` mesajında) ya da `pins: [{value, field}]` parametresi değeri yalnız o alanda arar ve kontrolü atlar. `/ask` seçimi konuşma boyunca (takip sorularında) taşır.
+   - **Kullanıcının alan kelimesi LLM'in tahmininden önce gelir** (`matching.fieldWordPriority`, varsayılan açık): "tahsilat hacimleri kpi" dendiğinde "kpi" yalnızca `KPI_ADI`'nın adı/etiketi/eş anlamlısıysa ve değer orada birebir varsa, LLM `KPI_GRUBU` ya da başka bir alan tahmin etse de `KPI_ADI` alınır. Kelime önce soru metninde değerin hemen yanında (sağ, sonra sol) aranır, orada yoksa LLM'in `fieldWord`'üne bakılır. En uzun ad kazanır: "kpi grubu" → `KPI_GRUBU`. Yanıtta `decidedByWord` (kelime), alan değiştiyse `hintReplaced` döner. `priority` bu seçimi etkilemez.
+   - Bu kural şu durumlarda çalışmaz, yukarıdaki alan kontrolü sürer: kelime birden çok alanın eş anlamlısı, değer o alanda birebir yok, kelime çoğul ("kpi'ları": grubun üyeleri de olabilir), kırılım ("kpi bazında"), yazım hatası ("kpi gurubu"), niceleyicili terim ("tüm …"). `pins` ve `fieldHints` her zaman önceliklidir.
+   - `match_values` çağıranlar `question` (soru metni) gönderebilir; göndermezlerse yalnızca `fieldWord` kullanılır.
 
 | Ayar | Varsayılan | Etki |
 |---|---|---|
@@ -12939,7 +12944,8 @@ export class ToolsController {
     // kullanıcının netleştirmede seçtiği alanlar: [{value, field}] (field = alan adı ya da etiketi)
     const pr = tryParseJson(p.pins);
     const pins = Array.isArray(pr) ? pr.filter((x: any) => x && x.value && x.field).map((x: any) => ({ value: String(x.value), field: String(x.field) })) : undefined;
-    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields, pins });
+    const question = p.question === undefined ? undefined : String(p.question);
+    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields, pins, question });
     return { ok: true, ...res };
   }
 
@@ -13017,7 +13023,7 @@ export class ToolsController {
       return { ok: true, action: 'retry', issues, issuesText: issuesText(issues), retryStage: issues.some((x) => x.stage === 'decompose') ? 'decompose' : 'structure', understood };
     }
     const { terms, refs } = collectTerms(st);
-    const match = terms.length ? (await this.matcher.matchValues(this.ctx(req), { appId, terms })).results : [];
+    const match = terms.length ? (await this.matcher.matchValues(this.ctx(req), { appId, terms, question })).results : [];
     const resultItem = dec.items.find((x) => x.kind === 'result');
     const texts = Object.fromEntries([...dec.items.map((x) => [x.id, x.text]), ...(resultItem ? [['result', resultItem.text]] : [])]);
     const built = buildPlan(st, match as never, refs, md.fields, { fuzzyClarifyBelow: 80, texts });
@@ -13278,6 +13284,8 @@ export interface AppConfig {
      * (düşük kardinalitede ters dizin, yüksekte tek Engine araması). Kullanıcının kendi alan kelimesinden gelen ipucunda yapılmaz.
      */
     crossFieldCheck?: boolean;
+    /** Kullanıcının alan kelimesi ("… kpi") tek alanı gösteriyorsa LLM'in alan tahmininin önüne geçer (varsayılan açık) */
+    fieldWordPriority?: boolean;
     fieldMatchMinScore: number;
     maxTerms: number;
     aliasesFile?: string | null;
@@ -18537,6 +18545,8 @@ export interface PhraseHit {
   value: string;
   start: number;
   length: number;
+  /** Aynı değer birkaç alanda var ve soru hangisi olduğunu söylemiyor */
+  fields?: string[];
 }
 
 /** Değiştirilen parça: cümle düzeltmesi için ilk yazım, alan kelimesi ve alan ipucu */
@@ -18561,7 +18571,9 @@ const sameWord = (a: string, b: string) => a === b || (a.length >= 3 && b.length
 /** LLM'e giden ipucu satırı (boşsa '') */
 export function phraseHintText(hits: PhraseHit[], label: (f: string) => string = (f) => f): string {
   if (!hits.length) return '';
-  return `ÇOK KELİMELİ DEĞERLER (veride birebir var; bölme, kelime atma, tek değer olarak kullan): ${hits.map((h) => `"${h.text}" = ${label(h.field)}: ${h.value}`).join('; ')}`;
+  return `ÇOK KELİMELİ DEĞERLER (veride birebir var; bölme, kelime atma, tek değer olarak kullan): ${hits
+    .map((h) => (h.fields ? `"${h.text}" = ${h.value} (birden çok alanda var: ${h.fields.map(label).join(', ')}; alanı kullanıcının kelimesine göre seç, kullanıcının alan kelimesini fieldWord'e yaz)` : `"${h.text}" = ${label(h.field)}: ${h.value}`))
+    .join('; ')}`;
 }
 
 /**
@@ -18607,13 +18619,16 @@ export function applyPhrases<T extends PhraseValue>(
       const first = g[parts[0]];
       first.text = h.value;
       first.variants = [];
-      first.fieldHint = h.field;
-      first.fieldWord = '';
+      // değer birkaç alandaysa LLM'in alanı bunlardan biri olduğu sürece ve alan kelimesi korunur
+      const own = parts.map((i) => g[i]).find((v) => v.fieldHint && h.fields?.includes(v.fieldHint));
+      const word = parts.map((i) => g[i].fieldWord).find((w) => !!w);
+      first.fieldHint = own?.fieldHint ?? h.field;
+      first.fieldWord = h.fields ? (word ?? '') : '';
       for (const i of parts.slice(1).reverse()) g.splice(i, 1);
       changed = true;
       onChange?.(gi, orig, h);
     }
-    if (changed) notes.push(`'${h.text}' tek değer olarak alındı: ${label(h.field)} = ${h.value}`);
+    if (changed) notes.push(`'${h.text}' tek değer olarak alındı: ${h.fields ? '' : `${label(h.field)} = `}${h.value}`);
   }
   return notes;
 }
@@ -21655,6 +21670,21 @@ export class AssistantService {
       }));
   }
 
+  /** Eşleştirmede alanı değişen değerlerin fieldHint'i, eşleşen alanla güncellenmiş splitter çıktısı */
+  static withMatchedFields(split: Json, match: Json[]): Json {
+    if (!Array.isArray(split.values) || !match.some((r) => r.hintReplaced)) return split;
+    // match sırası toTerms sırasıdır; aynı metin iki kez geçebilir (farklı alanlarda), bu yüzden sırayla eşlenir
+    let i = 0;
+    return {
+      ...split,
+      values: (split.values as Json[]).map((v) => {
+        if (!AssistantService.toTerms([v]).length) return v;
+        const r = match[i++];
+        return r?.hintReplaced && r.matches?.[0] ? { ...v, fieldHint: r.matches[0].field } : v;
+      }),
+    };
+  }
+
   /** Değer başka alanlarda da varsa "Şöyle anladım" altına yazılacak ↳ notları */
   static crossFieldNotes(match: Json[], fieldLabel: (f: string) => string): string[] {
     const out: string[] = [];
@@ -22144,7 +22174,7 @@ export class AssistantService {
       if (terms.length) {
         stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
         const measureFields = st.measures.map((x) => x.field).filter(Boolean);
-        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins }), (r) => r);
+        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins, question }), (r) => r);
         match = m.results as unknown as Json[];
         phraseNotes = [...phraseNotes, ...AssistantService.crossFieldNotes(match, fieldLabel)];
         turnValues = match.map((r) => ({
@@ -22244,7 +22274,7 @@ export class AssistantService {
     if (terms.length) {
       stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
       const measureFields = (Array.isArray(split.measures) ? split.measures : []).map((x: Json) => String(x?.field ?? '')).filter(Boolean);
-      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins }), (r) => r);
+      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins, question }), (r) => r);
       match = m.results as unknown as Json[];
       const cf = AssistantService.crossFieldNotes(match, fieldLabel);
       if (cf.length) trace.phraseNotes = phraseNotes = [...phraseNotes, ...cf];
@@ -22271,6 +22301,9 @@ export class AssistantService {
       }
     }
 
+    // alan değiştirildiyse planlayıcı LLM'in ilk tahminini (SPLIT.fieldHint) görüp ona dönmesin
+    const plannerSplit = AssistantService.withMatchedFields(split, match);
+
     // 4) planlayıcı (+ hata olursa tekrar)
     const plannerSystem = fill(prompts.planner, { today: this.today(), 'metadata.fields': fieldsJson });
     const attempts: Json[] = [];
@@ -22280,7 +22313,7 @@ export class AssistantService {
       t = Date.now();
       const user = [
         `SORU: ${question}`,
-        `SPLIT: ${JSON.stringify(split)}`,
+        `SPLIT: ${JSON.stringify(plannerSplit)}`,
         `MATCH: ${JSON.stringify(match)}`,
         `ÖNCEKİ HATA: ${lastError}`,
         ...(phraseHint ? [phraseHint] : []),
@@ -22854,6 +22887,7 @@ import { IndexReader } from '../core/index/types';
 import { exactElsewhere, familyCandidates, phraseCandidates, termCandidates } from '../core/index/value-index';
 import { IndexBuilderService } from './index-builder.service';
 import { IndexStoreService } from './index-store.service';
+import { fieldWordsNear, questionTokens, wordPointsTo, wordsBeside } from '../core/structure/field-word';
 import { normalize } from '../core/text/normalize';
 import { ToolError } from '../core/util/errors';
 import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
@@ -22886,6 +22920,8 @@ export interface SpottedPhrase {
   start: number;
   /** Kaç kelime */
   length: number;
+  /** Aynı değer başka alanlarda da var ve sorudaki kelime alanı belirlemiyor: tüm alanlar (field dahil) */
+  fields?: string[];
 }
 
 /**
@@ -22952,6 +22988,8 @@ export interface MatchRequest {
   fieldHints?: string[] | Record<string, string[]>;
   /** Sorudaki ölçü alanları (terimde measureFields yoksa kullanılır) */
   measureFields?: string[];
+  /** Soru metni: değerin yanındaki alan kelimesi ("tahsilat hacimleri kpi") LLM aktarmasa da buradan okunur */
+  question?: string;
   /**
    * Kullanıcının netleştirmede seçtiği alan-değer çiftleri ("Düşük (Talep Önceliği)"): bu değere eşit terimler yalnız bu
    * alanda aranır, kullanıcı ipucu sayılır (alan kontrolü yapılmaz).
@@ -22978,6 +23016,8 @@ export interface TermResultOut extends TermResult {
   alsoInMs?: number;
   /** İpucu alanı yerine ölçünün tablosundaki alan seçildi: önceki alan */
   hintReplaced?: string;
+  /** Alanı belirleyen kullanıcı kelimesi ("kpi"); LLM'in tahmini yerine bu kelimenin gösterdiği alan alındı */
+  decidedByWord?: string;
   fieldMatches?: Array<{ field: string; label: string; role: string; score: number; via: string }>;
   searchedFields?: string[];
   /**
@@ -23208,9 +23248,24 @@ export class MatchService {
         const key = `${c.field}|${c.value}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        if (best && n === best.length && c.field !== best.field && normalize(c.value) === normalize(best.value)) {
+          best.fields = [...(best.fields ?? [best.field]), c.field];
+          continue;
+        }
         if (!best || n > best.length) best = { text: raw.slice(i, i + n).join(' ').replace(/[.,;:!?]+$/, ''), field: c.field, value: c.value, start: i, length: n };
       }
       if (best) {
+        // aynı değer birkaç alanda: yanındaki alan kelimesi ("… kpi") birini gösteriyorsa o alan
+        if (best.fields) {
+          // yalnız sağa bakılır; soldaki kelime önceki bir değerin alanı olabilir ("Nolimit takımında …")
+          const len = questionTokens(raw.slice(i, i + best.length).join(' ')).length;
+          const p = wordsBeside(questionTokens(raw.slice(i).join(' ')), fields, 0, len)[0];
+          if (p?.field && best.fields.includes(p.field)) {
+            const f = p.field;
+            const v = (byFirst.get(qt[i]) ?? []).find((c) => c.field === f && normalize(c.value) === normalize(best!.value));
+            best = { text: best.text, field: f, value: v?.value ?? best.value, start: best.start, length: best.length };
+          }
+        }
         out.push(best);
         i += best.length;
       } else i++;
@@ -23380,7 +23435,8 @@ export class MatchService {
     const exact = dims.filter((x) => normalize(x.name) === nw || normalize(x.label) === nw || x.syn.some((y) => normalize(y) === nw));
     if (exact.length) return exact.length === 1 ? exact[0].name : undefined;
     // Türkçe ek: "statüsü" → Statü, "önceliğine" → (tek kelimelik ad/etiket/eş anlamlı ön ek, en çok 5 harf fazlası)
-    const pre = dims.filter((x) =>
+    // (birden çok kelimede atlanır: "kpi grupları" → "kpi" sanılmasın)
+    const pre = nw.includes(' ') ? [] : dims.filter((x) =>
       [x.name, x.label, ...x.syn].some((y) => {
         const ny = normalize(y);
         if (ny.length < 3 || ny.includes(' ')) return false;
@@ -23393,6 +23449,40 @@ export class MatchService {
     const fm = matchFieldNames(word, dims, this.cfg.matching.fieldMatchMinScore, 3);
     if (!fm.length) return undefined;
     return fm.length === 1 || fm[1].score < fm[0].score - 5 ? fm[0].field : undefined;
+  }
+
+  /**
+   * Alanı kullanıcının kelimesiyle seçer: önce soruda değere bitişik kelime, yoksa LLM'in aktardığı fieldWord.
+   * Kelime tek alan göstermiyorsa ya da değer o alanda birebir yoksa undefined (önceki davranış sürer).
+   */
+  private async byFieldWord(req: MatchRequest, ti: TermInput, r: TermResultOut, dims: FieldMeta[], search: (texts: string[], onlyField?: string) => Promise<TermResultOut>): Promise<TermResultOut | undefined> {
+    const top = r.matches[0];
+    const texts = [ti.text, ...(ti.variants ?? []), ...(top && r.status !== 'ambiguous' ? [top.value] : [])];
+    const points: Array<{ field: string; word: string }> = [];
+    let unclear = false;
+    if (req.question) {
+      const others = req.terms.map((t) => (typeof t === 'string' ? t : t.text)).filter((t) => normalize(t) !== normalize(ti.text));
+      const near = fieldWordsNear(req.question, texts, others, dims);
+      points.push(...near.points);
+      unclear = near.unclear;
+    }
+    if (!unclear && ti.fieldWord) {
+      const f = wordPointsTo(ti.fieldWord, dims, req.question);
+      if (f && !points.some((p) => p.field === f)) points.push({ field: f, word: ti.fieldWord });
+    }
+    for (const p of points) {
+      if (r.status === 'matched' && top?.field === p.field && DIRECT_TYPES.includes(top.matchType)) return r;
+      const x = await search(texts, p.field);
+      if (x.status !== 'matched' || !DIRECT_TYPES.includes(x.matches[0]?.matchType)) continue;
+      const label = (n: string) => dims.find((d) => d.name === n)?.label || n;
+      return {
+        ...x,
+        decidedByWord: p.word,
+        ...(top && r.status !== 'ambiguous' && top.field !== p.field ? { hintReplaced: top.field } : {}),
+        note: `'${x.matches[0].value}' ${label(p.field)} alanından alındı: kullanıcının '${p.word}' kelimesi bu alanı gösteriyor.`,
+      };
+    }
+    return undefined;
   }
 
   private static RANK: Record<string, number> = { matched: 3, fuzzy: 2, ambiguous: 1, not_found: 0 };
@@ -23432,13 +23522,14 @@ export class MatchService {
         : ti.fieldWord ? [ti.fieldWord] : undefined;
       const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
       const hintSource: TermResultOut['hintSource'] = !hintNames?.length ? undefined : pinned ? 'user' : !ownHint?.length ? 'request' : ti.fieldHint ? 'llm' : 'user';
-      const search = async (textsIn: string[]): Promise<TermResultOut> => {
+      const search = async (textsIn: string[], onlyField?: string): Promise<TermResultOut> => {
       const texts = textsIn.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
       let best: TermResultOut | undefined;
       for (const term of texts) {
       let scope = searchable;
       let hintNote: string | undefined;
-      if (hintNames?.length) {
+      if (onlyField) scope = searchable.filter((f) => f.name === onlyField);
+      else if (hintNames?.length) {
         const hinted = this.resolveHints(md.fields, hintNames).filter((f) => f.role !== 'measure');
         if (hinted.length) scope = hinted;
         else hintNote = `fieldHints (${hintNames.join(', ')}) uygun alan bulunamadı; tüm boyut alanlarında arandı.`;
@@ -23453,7 +23544,7 @@ export class MatchService {
 
       let r: TermResultOut = matchTerm(term, fvs, aliases, th);
       // Alan ipucuyla bulunamadıysa tüm alanlarda tekrar dene
-      if (r.status === 'not_found' && hintNames?.length && scope !== searchable) {
+      if (r.status === 'not_found' && !onlyField && hintNames?.length && scope !== searchable) {
         const rest = searchable.filter((f) => !scope.includes(f));
         const lowR = rest.filter((f) => f.cardinality <= th.localMaxCardinality);
         const highR = rest.filter((f) => f.cardinality > th.localMaxCardinality);
@@ -23490,6 +23581,14 @@ export class MatchService {
         if (source === 'llm' && ti.fieldWord && r.matches[0] && this.fieldWordPoints(md.fields, ti.fieldWord) === r.matches[0].field) source = 'user';
         if (source === 'user' && !pinned && this.fieldWordPoints(md.fields, ti.fieldWord ?? '') === undefined) source = 'llm';
         if (pinned && r.status !== 'not_found') r.note = [r.note, 'Kullanıcının seçtiği alan.'].filter(Boolean).join(' ');
+        // kullanıcının alan kelimesi tek bir alanı gösteriyor ve değer orada birebir varsa LLM'in tahmini yerine o alan
+        if (!pinned && source !== 'request' && th.fieldWordPriority !== false) {
+          const w = await this.byFieldWord(req, ti, r, searchable, search);
+          if (w) {
+            r = w;
+            source = 'user';
+          }
+        }
         if (source) r.hintSource = source;
         if (source && source !== 'user' && th.crossFieldCheck !== false && r.searchedFields?.length && !/başka alanda bulundu|uygun alan bulunamadı/.test(r.note ?? '')) {
           r = await this.crossCheck(ctx, req.appId, md.cacheKey, md.fields, r, ti.measureFields ?? req.measureFields ?? [], reader);
@@ -28762,4 +28861,373 @@ const ms = (t: bigint) => Number(process.hrtime.bigint() - t) / 1e6;
 }
 
 <<<<<<<<<< BUNDLE END: tsconfig.json >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/structure/field-word.ts >>>>>>>>>>
+import { combinedScore } from '../text/fuzzy';
+import { normalize, stemToken } from '../text/normalize';
+
+/**
+ * Değerin yanındaki alan kelimesi (Serhan, 2026-12-25): "tahsilat hacimleri kpi" → "kpi" yalnız KPI Adı alanının eş
+ * anlamlısıysa, aynı değer KPI Grubu'nda da olsa kullanıcı KPI Adı'nı kastediyordur. LLM'in alan tahmini ya da alan
+ * kelimesini aktarmaması bunu değiştirmemeli; kelime soru metninden kodla okunur.
+ */
+export interface WordField {
+  name: string;
+  label: string;
+  syn: string[];
+}
+
+/**
+ * field: kelime tek bir alanı gösteriyor. unclear: yanında bir alan kelimesi var ama tek alanı göstermiyor ("öncelik" iki
+ * alanda; "kpi gurubu" yazım hatası; "kpi'ları" çoğul: grubun üyeleri de olabilir) → alan bu kelimeyle seçilmez.
+ */
+export interface WordPoint {
+  field?: string;
+  word: string;
+  unclear?: boolean;
+}
+
+export interface QToken {
+  norm: string;
+  raw: string;
+}
+
+/** Katlanmış Türkçe çekim eklerinin birleşimi ("larindan", "sinin", "li") */
+const SUFFIX = /^(?:l[ae]r|[iu]m[iu]z|[iu]|s[iu]|n?[iu]n|n?[dt][ae](?:n|ki)?|n?[ae]|n[iu]|y[iuae]|l[iu])*$/;
+/** Kelimeden sonra gelirse kelime kırılımdır, değerin alanı değildir ("kpi bazında") */
+const BREAKDOWN = /^(?:baz(?:inda|li|da)|gore|kirilim\w*|dagilim\w*|basina|ayriminda|duzeyinde|seviyesinde)$/;
+/** Değer ile alan kelimesi arasında geçebilen kelimeler ("tahsilat hacimleri adlı kpi") */
+const LINK = new Set(['adli', 'isimli', 'adindaki', 'ismindeki']);
+
+/** Soru → kelimeler. Kesme işareti atılır, ek korunur ("kpi'ları" → "kpilari"). */
+export function questionTokens(question: string): QToken[] {
+  return question
+    .split(/\s+/)
+    .flatMap((raw) => normalize(raw.replace(/['’‘`´]/g, '')).split(' ').filter(Boolean).map((norm, i, a) => ({ norm, raw: i === a.length - 1 ? raw : norm })));
+}
+
+const soften = (s: string) => s.replace(/p$/, 'b').replace(/t$/, 'd').replace(/k$/, 'g');
+
+/** Sorudaki kelime, alias kelimesinin çekimli hali mi; öyleyse ek ("" = yalın), değilse undefined */
+function inflection(q: string, t: string): string | undefined {
+  if (q === t) return '';
+  if (t.length < 3) return undefined;
+  const st = stemToken(t);
+  for (const base of [t, soften(t), st, soften(st), st.replace(/b$/, 'p').replace(/g$/, 'k')]) {
+    if (q.startsWith(base) && SUFFIX.test(q.slice(base.length))) return q.slice(base.length);
+  }
+  return undefined;
+}
+
+const aliasesOf = (f: WordField): string[][] =>
+  [f.name, f.label, ...f.syn].map((x) => normalize(x).split(' ').filter(Boolean)).filter((x) => x.length);
+
+/** qt[at] konumunda başlayan (ya da end verilirse orada biten) en uzun alan ifadesi */
+function phraseAt(qt: QToken[], fields: WordField[], at: number, endsHere = false): (WordPoint & { start: number; length: number; suffix: string }) | undefined {
+  let best: { length: number; suffix: string; fields: Set<string> } | undefined;
+  for (const f of fields) {
+    for (const al of aliasesOf(f)) {
+      const s = endsHere ? at - al.length : at;
+      if (s < 0 || s + al.length > qt.length || (best && al.length < best.length)) continue;
+      const infl = al.map((t, j) => inflection(qt[s + j].norm, t));
+      if (infl.some((x) => x === undefined)) continue;
+      const suffix = infl[infl.length - 1] as string;
+      if (!best || al.length > best.length) best = { length: al.length, suffix, fields: new Set([f.name]) };
+      else best.fields.add(f.name);
+    }
+  }
+  if (!best) return undefined;
+  const start = endsHere ? at - best.length : at;
+  const end = start + best.length;
+  const word = qt.slice(start, end).map((t) => t.raw).join(' ').replace(/[.,;:!?()]+$/, '');
+  const out = { word, start, length: best.length, suffix: best.suffix };
+  if (best.fields.size > 1) return { ...out, unclear: true };
+  const field = [...best.fields][0];
+  // devamı başka bir alanın daha uzun adına benziyor ("kpi gurubu" ~ KPI Grubu): kısa kelimeyle karar verilmez
+  const next = qt[end]?.norm;
+  if (next && !endsHere) {
+    const n = best.length;
+    const longer = fields.some((f) => f.name !== field && aliasesOf(f).some((al) => al.length > n && al.slice(0, n).every((t, j) => inflection(qt[start + j].norm, t) !== undefined) && (next.slice(0, 3) === al[n].slice(0, 3) || combinedScore(next, al[n]) >= 75)));
+    if (longer) return { ...out, unclear: true };
+  }
+  return { ...out, field };
+}
+
+const isBreak = (qt: QToken[], end: number) => BREAKDOWN.test(qt[end]?.norm ?? '');
+const isPlural = (suffix: string) => /l[ae]r/.test(suffix);
+
+/** Değerin sorudaki yerleri ([başlangıç, kelime sayısı]); kelimeler çekimli olabilir */
+export function valueSpans(qt: QToken[], texts: string[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const text of texts) {
+    const vt = normalize(text).split(' ').filter(Boolean);
+    if (!vt.length) continue;
+    for (let i = 0; i + vt.length <= qt.length; i++) {
+      if (vt.every((t, j) => inflection(qt[i + j].norm, t) !== undefined) && !out.some(([s, n]) => s === i && n === vt.length)) out.push([i, vt.length]);
+    }
+  }
+  // iç içe yerlerden uzun olan kalır ("tahsilat" ⊂ "tahsilat hacimleri")
+  return out.filter(([s, n]) => !out.some(([s2, n2]) => n2 > n && s2 <= s && s2 + n2 >= s + n));
+}
+
+/**
+ * [start, start+length) aralığındaki değere bitişik alan kelimeleri, öncelik sırasıyla: sağ ("X kpi", "X adlı kpi"),
+ * sonra sol ("kpi'sı X olan"). Soldaki kelime başka bir değerin alanıysa ("Nolimit takımı X") sayılmaz.
+ * Sağdaki belirsizse sola bakılmaz.
+ */
+export function wordsBeside(qt: QToken[], fields: WordField[], start: number, length: number, others: Array<[number, number]> = []): WordPoint[] {
+  const out: WordPoint[] = [];
+  let r = start + length;
+  if (!/[,;:.!?]$/.test(qt[r - 1].raw)) {
+    if (LINK.has(qt[r]?.norm)) r++;
+    const p = r < qt.length ? phraseAt(qt, fields, r) : undefined;
+    if (p && !isBreak(qt, r + p.length)) {
+      if (p.unclear || isPlural(p.suffix)) return [{ word: p.word, unclear: true }];
+      out.push({ field: p.field, word: p.word });
+    }
+  }
+  if (start > 0 && !/[,;.!?]$/.test(qt[start - 1].raw)) {
+    const p = phraseAt(qt, fields, start, true);
+    const owned = p && others.some(([s, n]) => s + n === p.start);
+    if (p && !owned && !/[iu]n$/.test(p.suffix) && (!isPlural(p.suffix) || /[dt][ae](n|ki)?$/.test(p.suffix))) {
+      out.push(p.unclear ? { word: p.word, unclear: true } : { field: p.field, word: p.word });
+    }
+  }
+  return out;
+}
+
+/** LLM'in aktardığı alan kelimesi tek bir alanı mı gösteriyor. question verilirse kelime soruda da aynı anlamda geçmeli. */
+export function wordPointsTo(word: string, fields: WordField[], question?: string): string | undefined {
+  const wt = questionTokens(word);
+  if (!wt.length) return undefined;
+  const p = phraseAt(wt, fields, 0);
+  if (!p?.field || p.length !== wt.length) return undefined;
+  if (question === undefined) return p.field;
+  const qt = questionTokens(question);
+  for (let i = 0; i < qt.length; i++) {
+    const q = phraseAt(qt, fields, i);
+    if (q?.field === p.field && !isPlural(q.suffix) && !isBreak(qt, i + q.length)) return p.field;
+  }
+  return undefined;
+}
+
+/**
+ * Değerin alanını sorudan okur. Değer soruda birkaç kez farklı alan kelimeleriyle geçiyorsa karar verilmez.
+ * Dönen adaylar sırayla denenir; unclear ise LLM'in alan kelimesine de güvenilmez.
+ */
+export function fieldWordsNear(question: string, texts: string[], others: string[], fields: WordField[]): { points: Array<{ field: string; word: string }>; unclear: boolean } {
+  const qt = questionTokens(question);
+  const spans = valueSpans(qt, texts);
+  const otherSpans = valueSpans(qt, others).filter(([s]) => !spans.some(([a, n]) => s >= a && s < a + n));
+  const per = spans.map(([s, n]) => wordsBeside(qt, fields, s, n, otherSpans)).filter((x) => x.length);
+  if (!per.length) return { points: [], unclear: false };
+  if (new Set(per.map((x) => x[0].field ?? '')).size > 1) return { points: [], unclear: false };
+  const points = per[0].filter((x): x is { field: string; word: string } => !!x.field);
+  return { points, unclear: per.some((x) => x[0].unclear === true) };
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/field-word.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/field-word.spec.ts >>>>>>>>>>
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { AppModule } from '../src/app.module';
+import { loadConfig } from '../src/config/app-config';
+import { fieldWordsNear, wordPointsTo } from '../src/core/structure/field-word';
+import { applyPhrases, phraseHintText } from '../src/core/structure/phrases';
+import { AssistantService } from '../src/services/assistant.service';
+import { MatchRequest, MatchService, TermInput } from '../src/services/match.service';
+
+/** Serhan'ın sözlüğü (2026-12-25): "Tahsilat Hacimleri" KPI Adı, KPI Grubu ve Organizasyon alanlarında birebir var */
+const F = [
+  { name: 'KPI_GRUBU', label: 'KPI Grubu', syn: ['kpi grubu', 'rapor başlığı', 'gösterge grubu', 'ürün grubu'] },
+  { name: 'KPI_ADI', label: 'KPI Adı', syn: ['kpi', 'gösterge', 'rapor kalemi', 'ürün göstergesi'] },
+  { name: 'ORGANIZASYON', label: 'Organizasyon', syn: ['organizasyon', 'birim'] },
+];
+const V = 'Tahsilat Hacimleri';
+
+describe('değerin yanındaki alan kelimesi', () => {
+  const near = (q: string, others: string[] = []) => fieldWordsNear(q, [V], others, F);
+  it.each([
+    ['tahsilat hacimleri kpi değeri', 'KPI_ADI'],
+    ['2026 tahsilat hacimleri KPI için gerçekleşen', 'KPI_ADI'],
+    ["tahsilat hacimleri kpi'sının gerçekleşeni", 'KPI_ADI'],
+    ['tahsilat hacimleri kpi adı', 'KPI_ADI'],
+    ['tahsilat hacimleri adlı kpi', 'KPI_ADI'],
+    ["kpi'sı tahsilat hacimleri olan kayıtlar", 'KPI_ADI'],
+    ['tahsilat hacimleri göstergesinin değeri', 'KPI_ADI'],
+    ['tahsilat hacimleri kpi grubu', 'KPI_GRUBU'],
+    ['tahsilat hacimleri kpi grubundaki sonuçlar', 'KPI_GRUBU'],
+    ['tahsilat hacimleri ürün grubunun toplamı', 'KPI_GRUBU'],
+    ['kpi grubu tahsilat hacimleri olanlar', 'KPI_GRUBU'],
+    ['tahsilat hacimleri organizasyonunda gerçekleşen', 'ORGANIZASYON'],
+  ])('%s → %s', (q, field) => expect(near(q)).toMatchObject({ points: [{ field }], unclear: false }));
+
+  it.each([
+    'tahsilat hacimleri kpi bazında', // kırılım
+    'tahsilat hacimleri, kpi listesi',
+    'tahsilat hacimleri toplamı',
+    'kpi bazında tahsilat hacimleri',
+  ])('alan kelimesi sayılmaz: %s', (q) => expect(near(q)).toEqual({ points: [], unclear: false }));
+
+  it.each([
+    "tahsilat hacimleri kpi'larını listele", // çoğul: grubun üyeleri de olabilir
+    'tahsilat hacimleri kpi gurubu', // yazım hatası: "kpi" sanılmaz
+  ])('belirsiz: %s', (q) => expect(near(q)).toEqual({ points: [], unclear: true }));
+
+  it('soldaki kelime başka değerin alanıysa sayılmaz', () => {
+    expect(near('Krediler kpi tahsilat hacimleri', ['Krediler']).points).toEqual([]);
+    expect(near('Krediler kpi tahsilat hacimleri').points[0].field).toBe('KPI_ADI');
+  });
+
+  it('değer iki farklı alan kelimesiyle geçiyorsa karar verilmez', () => {
+    expect(near('tahsilat hacimleri kpi ile tahsilat hacimleri kpi grubu')).toEqual({ points: [], unclear: false });
+  });
+
+  it("LLM'in alan kelimesi soruda aynı anlamda geçmeli", () => {
+    expect(wordPointsTo('kpi', F)).toBe('KPI_ADI');
+    expect(wordPointsTo('kpi grupları', F)).toBe('KPI_GRUBU');
+    expect(wordPointsTo('kpi', F, 'tahsilat hacimleri için kpi değeri')).toBe('KPI_ADI');
+    expect(wordPointsTo('kpi', F, 'tahsilat hacimleri için kpi grubu değeri')).toBeUndefined();
+    expect(wordPointsTo('kpi', F, 'tahsilat hacimleri toplamı')).toBeUndefined();
+    expect(wordPointsTo('kpi', [...F, { name: 'X', label: 'X', syn: ['kpi'] }])).toBeUndefined();
+  });
+});
+
+/** KPI uygulaması: ölçü, KPI_GRUBU ve ORGANIZASYON ile aynı tabloda; KPI_ADI uzakta (eski kural onu hiç seçmezdi) */
+function fixture(extraSyn = ''): string {
+  const f = (qName: string, qComment: string, n: number, tags = ['$text']) => ({ qName, qTags: tags, qComment, qnTotalDistinctValues: n, qnRows: 100 });
+  const app = {
+    title: 'KPI', stream: 'T', lastReloadTime: '2026-12-25T05:00:00.000Z',
+    tables: [
+      { qName: 'Olgu', qNoOfRows: 100, qFields: [
+        f('GERCEKLESEN', 'label=Gerçekleşen; role=measure; agg=sum', 90, ['$numeric']),
+        f('%KPI', 'role=key', 3, ['$key']),
+        f('KPI_GRUBU', 'label=KPI Grubu; syn=kpi grubu,rapor başlığı,gösterge grubu,ürün grubu; role=dimension; priority=1', 2),
+        f('ORGANIZASYON', `label=Organizasyon; syn=organizasyon,birim${extraSyn}; role=dimension`, 2),
+      ] },
+      { qName: 'Kpi', qNoOfRows: 3, qFields: [f('%KPI', 'role=key', 3, ['$key']), f('KPI_ADI', 'label=KPI Adı; syn=kpi,gösterge,rapor kalemi,ürün göstergesi; role=dimension; priority=1', 3)] },
+    ],
+    values: { KPI_GRUBU: [V, 'Krediler'], ORGANIZASYON: [V, 'Şube'], KPI_ADI: [V, 'Kart Hacmi', 'Müşteri Adedi'] },
+  };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kpi-')), 'mock.json');
+  fs.writeFileSync(file, JSON.stringify({ apps: { kpi: app } }));
+  return file;
+}
+
+async function load(file: string, llm?: unknown, edit?: (cfg: ReturnType<typeof loadConfig>) => void) {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.qlik.mockFixture = file;
+  edit?.(cfg);
+  return Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm as never)] }).compile();
+}
+
+describe('match_values: kullanıcının alan kelimesi LLM tahmininden önce gelir', () => {
+  const ctx = { identityKey: 't' } as never;
+  let m: MatchService;
+  beforeAll(async () => {
+    m = (await load(fixture())).get(MatchService);
+  });
+  const one = async (t: TermInput, question?: string, extra: Partial<MatchRequest> = {}, svc = m) =>
+    (await svc.matchValues(ctx, { appId: 'kpi', terms: [t], measureFields: ['GERCEKLESEN'], question, ...extra })).results[0];
+  const T = 'tahsilat hacimleri';
+
+  it.each(['KPI_GRUBU', 'ORGANIZASYON'])('LLM %s tahmin etse de "kpi" → KPI_ADI', async (hint) => {
+    const r = await one({ text: T, fieldHint: hint, fieldWord: 'kpi' }, `${T} kpi gerçekleşen`);
+    expect(r).toMatchObject({ status: 'matched', hintSource: 'user', hintReplaced: hint, decidedByWord: 'kpi' });
+    expect(r.matches).toEqual([expect.objectContaining({ field: 'KPI_ADI', value: V })]);
+  });
+
+  it('LLM alan kelimesini aktarmasa da soru metninden bulunur (ipucu olsun olmasın)', async () => {
+    expect((await one({ text: T, fieldHint: 'KPI_GRUBU' }, `${T} kpi gerçekleşen`)).matches[0].field).toBe('KPI_ADI');
+    const r = await one({ text: T }, `${T} kpi gerçekleşen`);
+    expect(r).toMatchObject({ status: 'matched', matches: [expect.objectContaining({ field: 'KPI_ADI' })] });
+    expect(r.hintReplaced).toBeUndefined();
+  });
+
+  it('"kpi grubu" KPI_GRUBU\'na gider, LLM kelimeyi "kpi" diye kısaltsa da', async () => {
+    const r = await one({ text: T, fieldHint: 'KPI_ADI', fieldWord: 'kpi' }, `${T} kpi grubu gerçekleşen`);
+    expect(r.matches[0].field).toBe('KPI_GRUBU');
+  });
+
+  it('soru gönderilmezse (dış akış) fieldWord yeterli', async () => {
+    expect((await one({ text: T, fieldHint: 'KPI_GRUBU', fieldWord: 'kpi' })).matches[0].field).toBe('KPI_ADI');
+  });
+
+  it('alan kelimesi yoksa önceki davranış: ölçüye en yakın; eşitse ambiguous', async () => {
+    const r = await one({ text: T, fieldHint: 'KPI_ADI' }, `${T} gerçekleşen`);
+    expect(r.status).toBe('ambiguous');
+    expect(r.matches.map((x) => x.field).sort()).toEqual(['KPI_GRUBU', 'ORGANIZASYON']);
+  });
+
+  it('değer kelimenin gösterdiği alanda birebir yoksa LLM alanı kalır', async () => {
+    const r = await one({ text: 'krediler', fieldHint: 'KPI_GRUBU', fieldWord: 'kpi' }, 'krediler kpi gerçekleşen');
+    expect(r.matches[0].field).toBe('KPI_GRUBU');
+    expect(r.decidedByWord).toBeUndefined();
+  });
+
+  it('seçilen alan (pins) ve çağıranın fieldHints\'i kelimeden önce gelir', async () => {
+    expect((await one({ text: T }, `${T} kpi`, { pins: [{ value: V, field: 'KPI_GRUBU' }] })).matches[0].field).toBe('KPI_GRUBU');
+    expect((await one({ text: T }, `${T} kpi`, { fieldHints: ['KPI_GRUBU'] })).decidedByWord).toBeUndefined();
+  });
+
+  it('kelime iki alanın eş anlamlısıysa ya da ayar kapalıysa önceki davranış', async () => {
+    const two = (await load(fixture(',kpi'))).get(MatchService);
+    expect((await one({ text: T, fieldHint: 'KPI_GRUBU', fieldWord: 'kpi' }, `${T} kpi`, {}, two)).decidedByWord).toBeUndefined();
+    const off = (await load(fixture(), undefined, (c) => (c.matching.fieldWordPriority = false))).get(MatchService);
+    expect((await one({ text: T, fieldHint: 'KPI_GRUBU', fieldWord: 'kpi' }, `${T} kpi`, {}, off)).decidedByWord).toBeUndefined();
+  });
+
+  it('spotPhrases: aynı değer birkaç alandaysa yanındaki kelime seçer, yoksa alanların tümü döner', async () => {
+    expect(await m.spotPhrases(ctx, 'kpi', `2026 ${T} kpi`)).toEqual([{ text: T, field: 'KPI_ADI', value: V, start: 1, length: 2 }]);
+    expect((await m.spotPhrases(ctx, 'kpi', `${T} kpi grubu`))[0]).toMatchObject({ field: 'KPI_GRUBU' });
+    const [h] = await m.spotPhrases(ctx, 'kpi', `${T} toplamı`);
+    expect(h.fields?.slice().sort()).toEqual(['KPI_ADI', 'KPI_GRUBU', 'ORGANIZASYON']);
+    expect(phraseHintText([h])).toContain('birden çok alanda var');
+    const g = [{ text: 'tahsilat', fieldHint: 'KPI_ADI', fieldWord: 'kpi' }];
+    applyPhrases([g], [h], `${T} toplamı`);
+    expect(g[0]).toMatchObject({ text: V, fieldHint: 'KPI_ADI', fieldWord: 'kpi' });
+  });
+});
+
+describe('/ask: alan kelimesi uçtan uca', () => {
+  const T0 = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+  const value = { text: 'tahsilat hacimleri', variants: [], fieldWord: '', fieldHint: 'KPI_GRUBU', negate: false };
+  const ask = async (pipeline: 'v1' | 'v2') => {
+    const users: Record<string, string> = {};
+    const measure = { text: 'gerçekleşen', field: 'GERCEKLESEN', agg: 'sum' };
+    const out: Record<string, unknown> = {
+      splitter: { intent: 'query', multiPart: false, queryType: ['kpi'], steps: [], filterFrom: [], dimensions: [], measures: [measure], values: [{ ...value, step: '' }], time: T0 },
+      planner: { action: 'run', question: '', options: [], plan: { measures: [{ field: 'GERCEKLESEN', agg: 'sum' }], dimensions: [], filters: [{ field: 'KPI_ADI', op: 'in', values: [V] }] } },
+      decomposer: { intent: 'query', items: [{ id: 'm1', kind: 'measure', text: 'tahsilat hacimleri kpi gerçekleşen' }, { id: 'r', kind: 'result', text: 'm1' }], reject: '', rejectWhy: '' },
+      structurer: { measures: [{ id: 'm1', ...measure, text: 'tahsilat hacimleri kpi gerçekleşen', base: '', time: T0, values: [{ ...value, family: false }] }], sets: [], calcs: [], result: { show: ['m1'], dimensions: [], values: [], time: T0, from: [], sort: { by: '', direction: '', topN: 0 } } },
+    };
+    const llm = {
+      async chat(messages: Array<{ content: string }>, o: { step: string; json?: boolean }) {
+        users[o.step] = messages[messages.length - 1].content;
+        const x = out[o.step] ?? 'tamam';
+        return o.json ? { text: JSON.stringify(x), json: x, elapsedMs: 1 } : { text: String(x), elapsedMs: 1 };
+      },
+    };
+    const mod = await load(fixture(), llm, (c) => (c.assistant.pipeline = pipeline));
+    const r = (await mod.get(AssistantService).ask({ identityKey: 't' } as never, { appId: 'kpi', question: 'tahsilat hacimleri kpi gerçekleşen', debug: true })) as any;
+    return { r, users };
+  };
+
+  it.each(['v1', 'v2'] as const)('%s: LLM KPI_GRUBU dese de filtre KPI_ADI', async (p) => {
+    const { r, users } = await ask(p);
+    expect(r.status).toBe('answered');
+    expect(JSON.stringify(r.plan)).toContain('KPI_ADI');
+    expect(JSON.stringify(r.plan)).not.toContain('KPI_GRUBU');
+    expect(r.trace.match[0]).toMatchObject({ hintSource: 'user', hintReplaced: 'KPI_GRUBU' });
+    expect(r.trace.phraseNotes.join(' ')).toContain("KPI Adı alanından alındı (KPI Grubu değil)");
+    if (p === 'v1') expect(users.planner.split('\nMATCH: ')[0]).toContain('"fieldHint":"KPI_ADI"');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/field-word.spec.ts >>>>>>>>>>
 
