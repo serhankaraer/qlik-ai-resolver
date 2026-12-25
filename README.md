@@ -123,7 +123,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `label` | Kullanıcı dostu ad | Yoksa alan adı kullanılır |
 | `syn` | Virgülle ayrılmış eş anlamlılar | Terim ve alan eşleştirmede kullanılır |
 | `role` | `measure`, `dimension`, `date`, `key` (Türkçe: `ölçü`, `boyut`, `tarih`, `anahtar`) | Yoksa sezgisel tahmin yapılır |
-| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct` | Ölçünün varsayılan aggregation'ı |
+| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only` | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `median`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
 | `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
@@ -131,6 +131,13 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
+
+**`agg=only` (tek değer).** Kur, birim fiyat, sorumlu kişi gibi toplanması anlamsız alanlar içindir; ifade `Only({set} [Alan])` olur (eş yazımlar: `tekdeger`, `tekdeğer`). Örnek: `label=Kur; role=measure; agg=only`.
+
+- `Only`, seçilen kırılımda birden fazla farklı değer varsa NULL döner. Servis bunu "veri yok" durumundan ayırmak için aynı kırılımda ek bir sorgu çalıştırır. Birden fazla farklı değer varsa `warnings` listesine "Bu kırılımda tek değer yok…" açıklaması, `multiValue` alanına satır sayısı ve örnekler (`[{measure, rows, examples:[{label, distinct}]}]`) yazılır. Chat cevabında bu açıklama yoksa kod ekler.
+- Alan metin ya da tarihse sonuç sayı yerine metin olarak döner.
+- `Only` toplanabilir sayılmaz: pivotta toplam satırı, grafikte yığma ve pasta önerilmez.
+- Ara adım ve koşullarda ("kuru 30'dan büyük olan ürünler") birden fazla farklı değeri olan kayıtlar koşula girmez; bu da `warnings` ile bildirilir.
 
 **Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
 
@@ -232,7 +239,8 @@ Yanıttaki anahtarlar:
 | `fields[].name` | Modeldeki gerçek alan adı. Plan ve ifadeler yalnızca bunu kullanır |
 | `fields[].label` | Yorumdaki `label=`; yoksa alan adı. Kullanıcıya gösterilen ad |
 | `fields[].role` | `measure` (sayısal ölçü), `dimension` (kırılım/filtre), `date` (tarih), `key` (ilişki anahtarı: birden çok tabloda geçen, `%`/`_` önekli ya da `$key` etiketli alan; sayım için `countDistinct`). Yorumdaki `role=` ya da etiket/kardinaliteye göre tahmin |
-| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`); yorumdaki `agg=` |
+| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`, `only`); yorumdaki `agg=` |
+| `fields[].unknownAgg` | Yorumda yazılı ama tanınmayan `agg=` değeri; varsa üst düzey `warnings` listesinde açıklaması da bulunur |
 | `fields[].syn` | Eş anlamlılar (`syn=` + aliases.json + merkezi sözlük). LLM alan seçerken bunlara bakar |
 | `fields[].desc` | Serbest açıklama (`desc=`) |
 | `fields[].cardinality` | Farklı değer sayısı (`qnTotalDistinctValues`) |
@@ -1055,7 +1063,7 @@ Structured output şeması:
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
 Kurallar:
 - Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
-- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct) kullan; agg belirtilmemişse alanın agg'ı.
+- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct, only) kullan; only yalnızca alanın agg'ı only ise; agg belirtilmemişse alanın agg'ı.
 - Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
 - Eşleştirme sonucunda "suggestedFilter" varsa ve kullanıcı o ailenin tamamını kastediyorsa (ör. "nolimit paketleri") onu filters içine aynen koy.
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
@@ -1082,7 +1090,7 @@ Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`
   "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested", "check"],
   "properties": {
     "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
-    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
+    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
     "dimensions": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}, "required": ["field", "timeGrain"]}},
     "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "sayılar da metin olarak yazılır: [\"100\"]"}}, "required": ["field", "op", "values"]}},
     "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]},

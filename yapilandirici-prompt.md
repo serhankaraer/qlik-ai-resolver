@@ -60,7 +60,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
    "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
    AÇIK UÇLU: "Mart 2026'dan beri / itibaren" → range from "2026-03-01", to "". "Haziran 2026 sonuna kadar" → range from "", to "2026-06-30". "15 Mart'tan önce" → to bir önceki gün ("2026-03-14"); "15 Mart'tan sonra" → from ertesi gün.
-5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct ("" ise alanın varsayılanı). text = cümle metni (sütun başlığı olur).
+5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct|only ("" ise alanın varsayılanı; only = tek değer, yalnızca ALANLAR'da agg=only olan alanda). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
@@ -158,7 +158,7 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           },
           "agg": {
             "type": "string",
-            "description": "sum | avg | min | max | count | countDistinct | \"\""
+            "description": "sum | avg | min | max | count | countDistinct | only | \"\""
           },
           "base": {
             "type": "string",
