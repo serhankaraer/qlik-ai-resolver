@@ -124,7 +124,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `label` | Kullanıcı dostu ad | Yoksa alan adı kullanılır |
 | `syn` | Virgülle ayrılmış eş anlamlılar | Terim ve alan eşleştirmede kullanılır |
 | `role` | `measure`, `dimension`, `date`, `key` (Türkçe: `ölçü`, `boyut`, `tarih`, `anahtar`) | Yoksa sezgisel tahmin yapılır |
-| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only` | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `median`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
+| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only`, `median`, `stdev`, `pNN` (yüzdelik, ör. `p90`) | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `mode`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
 | `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
@@ -240,7 +240,7 @@ Yanıttaki anahtarlar:
 | `fields[].name` | Modeldeki gerçek alan adı. Plan ve ifadeler yalnızca bunu kullanır |
 | `fields[].label` | Yorumdaki `label=`; yoksa alan adı. Kullanıcıya gösterilen ad |
 | `fields[].role` | `measure` (sayısal ölçü), `dimension` (kırılım/filtre), `date` (tarih), `key` (ilişki anahtarı: birden çok tabloda geçen, `%`/`_` önekli ya da `$key` etiketli alan; sayım için `countDistinct`). Yorumdaki `role=` ya da etiket/kardinaliteye göre tahmin |
-| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`, `only`); yorumdaki `agg=` |
+| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`, `only`, `median`, `stdev`, `pNN`); yorumdaki `agg=` |
 | `fields[].unknownAgg` | Yorumda yazılı ama tanınmayan `agg=` değeri; varsa üst düzey `warnings` listesinde açıklaması da bulunur |
 | `fields[].syn` | Eş anlamlılar (`syn=` + aliases.json + merkezi sözlük). LLM alan seçerken bunlara bakar |
 | `fields[].desc` | Serbest açıklama (`desc=`) |
@@ -526,7 +526,7 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, aralıklara dağılım, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
 
 **Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
 - **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
@@ -718,7 +718,7 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "measures":   [{ "field": "Satış Tutarı", "agg": "sum", "label": "Ciro" }],   // agg yoksa alanın varsayılanı
   // isimli ölçü: kendi filtresi ve dönemi ana filtre/döneme eklenir (ölçünün time'ı ana time'ın yerine geçer)
   //   { "id": "m1", "field": "TalepNo", "agg": "countDistinct", "filters": [{ "field": "TalepOnceligi", "op": "in", "values": ["Düşük"] }], "time": { "type": "year", "year": 2026 } }
-  "calcs": [{ "id": "c1", "kind": "pct", "left": "m1", "right": "m2", "label": "Değişim %" }],  // ratio|diff|pct|share|sum
+  "calcs": [{ "id": "c1", "kind": "pct", "left": "m1", "right": "m2", "label": "Değişim %" }],  // ratio|diff|pct|share|sum|contrib|rank + dönem sırası (bkz. Sorgu tipleri 8-9)
   "show":  ["c1"],                                                                // gösterilecek ölçü/hesap id'leri (adımda/hesapta kullanılan ölçüler varsayılan gizli)
   "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur; trend: {"field":"Tarih","timeGrain":"month"}
   "filters": [
@@ -727,10 +727,11 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
     { "field": "Adet",  "op": ">=",      "values": [10] },
     { "field": "Tarih", "op": "between", "values": ["2025-01-01", "2025-03-31"] },
     { "field": "Müşteri Adı", "op": "like", "values": ["Yıldız"] }               // *Yıldız*
+    // aynı "or" etiketli filtreler VEYA ile bağlanır: { "field": "Kanal", …, "or": "g1" }, { "field": "Şehir", …, "or": "g1" }
   ],
   "time": { "type": "YTD", "field": "Tarih", "anchor": "max" },                  // field yoksa en öncelikli tarih alanı
   "sort": { "by": "measure", "index": 0, "direction": "desc", "on": "value" },   // on: value|previous|diff|pct|ratio
-  "topN": 10,
+  "topN": 10,                                                                     // grup içinde: "topNPer": "Bölge"
   "ignoreSelections": true,                                                       // {1}: seçimleri yok say (varsayılan)
   "rawExpression": "Sum($(SET) [Satış Tutarı]) / Sum($(SET) [Adet])",             // deneysel
   "rawLabel": "Ortalama birim fiyat",
@@ -943,6 +944,7 @@ Benzer sorular:
 | `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın zamanı**, kendi `time`'ı olmayan adıma otomatik aktarılır (`steps.inheritTime`). **Ana filtreler aktarılmaz** (`steps.inheritFilters: false`): "yüksek öncelikli talepler" gibi ana filtreler son sorgunun nesnesini niteler, izin adımına aktarılırsa kümeyi boşaltır. Adıma ait değerleri terim ayırıcı `values[].step` ile adıma yazar. `independent: true` zaman aktarımını da kapatır |
 | `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
 | `measure` + `topN` + `direction` | "En çok olay açan 3" |
+| `measure` / `measureRef` + `sequence` | "Talebi art arda 3 ay artan" (bkz. 8. başlık) |
 | (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
 | `filterFrom` | Önceki adımların kümeleri: `in` veya `not_in` ("… olmayan takımlar") |
 
@@ -974,6 +976,73 @@ Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1
 > Gerçek Engine'de doğrulanmadı: `P()` ve gelişmiş aramanın parantezli öğe kümesi içinde (``({`=…`}*P(…))``) birlikte kullanımı Qlik belgelerindeki sözdizimine göre yazıldı. İlk gerçek testte `EXPRESSION_INVALID` alırsanız `steps.mode: "values"` ile değer listesi moduna geçebilirsiniz.
 
 ---
+
+### 8) calcs: dönem sırası hesapları (kümülatif, hareketli ortalama, art arda)
+
+Hesapların tamamı Qlik ifadesidir (`src/core/compiler/window.ts`); servis sonuç satırları üzerinde hesap yapmaz. Bu yüzden bu kolonlar sıralanabilir, ilk N ile kullanılabilir ve "Qlik'e gönder" ile grafik olarak gönderilebilir.
+
+```json
+{ "measures": [{ "id": "m1", "field": "TalepNo", "agg": "countDistinct" }],
+  "calcs": [{ "id": "c1", "kind": "cumulative", "left": "m1" }, { "id": "c2", "kind": "movingAvg", "left": "m1", "n": 3 }],
+  "dimensions": [{ "field": "YilAy" }], "time": { "type": "year", "year": 2026 }, "show": ["m1", "c1", "c2"] }
+```
+
+| `kind` | Sonuç |
+|---|---|
+| `cumulative` / `cumulativePct` | Baştan bu döneme kadar toplam / toplamın yüzdesi. Dönem kırılımı yoksa ve tek boyut varsa büyükten küçüğe birikir (Pareto). `limit: 80` yalnızca toplamın %80'ini oluşturan değerleri gösterir |
+| `movingAvg` | Son `n` dönemin ortalaması (varsayılan 3). İlk `n-1` dönem boştur |
+| `change` / `changePct` | Bir önceki döneme göre fark / yüzde değişim |
+| `streakUp` / `streakDown` | O dönemde `n` kez üst üste artış / azalış tamamlandıysa 1. `check` varsa `n` eşikten alınır |
+
+**Nasıl çalışır:** `Only(Aggr(…Above(ölçü)…, [Takim], ([YilAy], (NUMERIC, ASCENDING))))`. Sıra `Aggr` içinde sabitlenir, tablonun sıralaması sonucu değiştirmez. Kaydı olmayan ay `Aggr` tablosunda bulunmaz ve düz `Above()` bir ay kayar. Bu yüzden her satırın dönem numarası (`12*Year([Tarih])+Month([Tarih])`) da hesaplanır; `Above()` değeri ancak numara gerçekten bir önceki dönemse kullanılır, değilse toplam ve adette 0, ortalama gibi ölçülerde boş sayılır. Hiç kaydı olmayan dönem tabloda satır olarak görünmeyebilir.
+
+**Denetim:** İfadenin dayandığı varsayımlar ana sorgudan önce Qlik'te ayrı bir sorguyla (`__denetim…`) denetlenir. Sağlanmıyorsa kaymış sayı dönmek yerine soru reddedilir.
+
+| Ret nedeni | Ne zaman |
+|---|---|
+| `WINDOW_PERIOD_FIELD` | Dönem alanı tek tek dönemlere karşılık gelmiyor (ör. birden fazla yıl varken yılı olmayan `Ay`) ya da tarih alanıyla aynı tabloda değil |
+| `WINDOW_NEEDS_PERIOD_FIELD` | Uygulamada hazır ay/çeyrek/hafta alanı yok, yalnızca tarih var. `timeGrain: month` istenirse hazır alana kendiliğinden geçilir; gün için tarih alanı yeter |
+| `CUMULATIVE_DISTINCT` | Tekil sayımda aynı kayıt birden fazla dönemde sayılıyor (her ay talep açan aynı çalışan) |
+| `CUMULATIVE_NON_ADDITIVE` | Ortalama, medyan ya da oranın kümülatifi |
+| `WINDOW_STREAK_LENGTH` | "En uzun artış serisi kaç ay": uzunluk sayılamaz, belirli bir uzunluk aranır |
+| `WINDOW_ZERO_LEVEL` | Kaydı olmayan dönemin de sağladığı düzey koşulu ("art arda 3 ay 5'ten az") |
+| `WINDOW_NEGATIVE` | Eksi değer alan toplamda art arda artış / azalış |
+| `WINDOW_TOO_LONG` | 12 dönemden uzun hareketli ortalama ya da seri |
+
+Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(Tarih), 'MMM YYYY') as YilAy`) tarih alanıyla aynı takvim tablosunda olmalıdır.
+
+**"Art arda 3 ay artan çalışanlar"** bir adımdır: çalışan başına 1 ya da 0 dönen tek bir ifade çalıştırılır, 1 dönenler sonraki sorguya liste olarak yazılır.
+
+```json
+{ "id": "s1", "field": "CalisanNo", "measureRef": "m1", "sequence": { "per": { "field": "YilAy" }, "length": 3, "direction": "up", "at": "any" } }
+```
+
+"Art arda 3 ay artan" = üst üste **3 artış**, yani 4 ay boyunca her ay bir öncekinden yüksek. Kapsamdaki ay sayısı baştan belliyse ("son 3 ayda") ve yetmiyorsa bir eksik artış aranır, bu `warnings` ile söylenir. `at: "last"` seriyi verideki son döneme bağlar ("son 3 aydır artan"). `direction` yerine `op` + `value` yazılırsa düzey koşulu olur ("art arda 3 ay 100'ün üzerinde").
+
+### 9) Medyan, standart sapma, yüzdelik ve "… başına"
+
+`agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
+
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+
+### 10) "Diğerleri" satırı
+
+`topN` ile birlikte `"others": true`: ilk N dışında kalanlar tablonun sonunda tek "Diğerleri" satırında gelir. Satırı Engine hesaplar (`qOtherTotalSpec`); bu yüzden ortalama, oran ve tekil sayımda da satırlar toplanmaz, ifade kalanlar için yeniden hesaplanır. En fazla iki kırılımda çalışır; kırılımlardan biri dönemse N diğerine uygulanır.
+
+### 11) Diğer soru türleri
+
+| Soru | Planda | Qlik ifadesi |
+|---|---|---|
+| "Her bölgede en çok talep açan 3 takım" | `topN: 3, topNPer: "Bolge"` | Boyut: `=Aggr(If(Rank(…, 1) <= 3, [Takim]), [Bolge], [Takim])`. Eşitlikte grupta 3'ten fazla satır olabilir |
+| "Nolimit olay sayısında kaçıncı?" | `calcs: [{kind: "rank", left: "m1", over: "Takim"}]` | `Max(Aggr(If(…, Rank(…, 1)), [Takim]))`. Sıra için takım filtresi kaldırılır; kaç takım arasında olduğu ek kolondur |
+| "Kritik öncelikli veya Nolimit'e ait olaylar" | Filtrelerde aynı `or` etiketi | `{1<[Oncelik]={'Kritik'}>+1<[Takim]={'Nolimit'}>}`. En fazla 8 birleşim (`OR_TOO_MANY`) |
+| "s1'de veya s2'de olan çalışanlar" | `filterFrom[].op: "or"` | `[CalisanNo]=(P(…)+P(…))` |
+| "Açılıştan kapanışa ortalama kaç gün" | `measures: [{field: "Kapanis", since: "Acilis", unit: "day", agg: "avg"}]` | `Avg([Kapanis] - [Acilis])`. İki tarih aynı tabloda olmalı (`DURATION_TABLES`); biri boş olan kayıt hesaba girmez |
+| "En çok hangi gün / saatte" | `timeGrain: "weekday"`, `"hour"`, `"monthOfYear"` | `WeekDay()`, `Hour()`, `Month()`. Saat için alanda saat bilgisi gerekir (`NO_TIME_OF_DAY`) |
+| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. `measure` yoksa alanın kendisi bölünür. Sınır söylenmezse chat sorar |
+| "Her müşterinin son talebinin durumu" | `agg: "last"` (ya da `first`), `by: "Tarih"` | `FirstSortedValue(DISTINCT [Statu], -[Tarih])`. Aynı tarihte iki farklı değer varsa hücre boş kalır |
+| "Taleplerin %80'i hangi ürünlerden" | `cumulativePct` + `limit: 80` | Bkz. 8 |
+| "Artış en çok hangi takımlardan geldi" | `calcs: [{kind: "contrib", left: "m1", right: "m2"}]` | `(m1 - m2) / (m1 TOTAL - m2 TOTAL)` |
 
 ## Dinamik Tool tanımları (Admin UI)
 
@@ -1088,7 +1157,7 @@ Structured output şeması:
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
 Kurallar:
 - Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
-- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct, only) kullan; only yalnızca alanın agg'ı only ise; agg belirtilmemişse alanın agg'ı.
+- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct, only, median, stdev, pNN) kullan; only yalnızca alanın agg'ı only ise; agg belirtilmemişse alanın agg'ı.
 - Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
 - Eşleştirme sonucunda "suggestedFilter" varsa ve kullanıcı o ailenin tamamını kastediyorsa (ör. "nolimit paketleri") onu filters içine aynen koy.
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
@@ -1115,7 +1184,7 @@ Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`
   "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested", "check"],
   "properties": {
     "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
-    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
+    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only|median|stdev|pNN"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
     "dimensions": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}, "required": ["field", "timeGrain"]}},
     "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "sayılar da metin olarak yazılır: [\"100\"]"}}, "required": ["field", "op", "values"]}},
     "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]},
@@ -1352,6 +1421,6 @@ src/
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
-- **Satır sırası soruları** (ardışık aylar, bir önceki kayda göre, kümülatif) henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`).
+- **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
-- Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
+- Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.

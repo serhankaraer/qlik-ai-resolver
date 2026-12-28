@@ -49,7 +49,9 @@ Bugünün tarihi: {{today}}
     * "why": neden / sebep / niçin soruları ("talepler neden arttı"). Veri sebebi göstermez.
     * "forecast": gelecek tahmini ("2027'de kaç talep gelir", "gelecek ay ne olur").
     * "scenario": varsayım ("5 kişi eklesek ne olurdu", "fiyat %10 artsaydı").
-    * "sequence": satır sırasına dayalı ilişki ("art arda 3 ay artan", "bir önceki kayda göre", "ilk talebinden sonraki", "kümülatif sıra").
+    * "sequence": TEK TEK KAYITLARIN sırasına dayalı ilişki ("bir önceki kayda göre", "ilk talebinden sonraki talebi", "iki talep arasında geçen süre").
+      AYNI kaydın iki tarihi arasındaki süre ("açılıştan kapanışa kaç gün") ve "son talebinin durumu" bu tür DEĞİLDİR, cevaplanır (bkz. h5, h9).
+      DÖNEM sırası bu tür DEĞİLDİR, cevaplanır: kümülatif, hareketli ortalama, "her ay bir önceki aya göre", "art arda 3 ay artan" → "query" (bkz. DÖNEM SIRASI).
     * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a YALNIZCA eksik kavramı kullanıcının kelimeleriyle yaz ("müşteri memnuniyeti puanı"); sistem bu kavramı alan adlarında bir kez daha arar, yakın bir alan bulursa kullanıcıya sorar.
     * "unsupported": aşağıdaki İLİŞKİ SÖZLÜĞÜ ile kurulamayan başka her ilişki.
 - "query": diğer her durum.
@@ -64,9 +66,12 @@ Bugünün tarihi: {{today}}
     "s1: m1'i en yüksek 5 takım"            (ilk N)
     "s1: m1 > kendi takımının ortalaması olan çalışanlar"   (grup içi kıyas)
     "s1: 2025 yılında hastalık izni kullanan çalışanlar"     (yalnız filtreyle küme)
-    "s3: s1'de olup s2'de olmayan çalışanlar" / "s3: hem s1'de hem s2'de olan çalışanlar"   (fark / kesişim)
+    "s1: m1'i art arda 3 ay artan çalışanlar"   (dönem sırası; "azalan", "son 3 aydır artan", "art arda 3 ay 100'ün üzerinde" da olur)
+    "s3: s1'de olup s2'de olmayan çalışanlar" / "s3: hem s1'de hem s2'de olan çalışanlar" / "s3: s1'de veya s2'de olan çalışanlar"   (fark / kesişim / birleşim)
 - calc (c1, …): İki ölçüden hesap.
     "c1: m1 / m2" (oran) · "c1: m1 - m2" (fark) · "c1: m1'in m2'ye göre değişim yüzdesi" · "c1: m1'in toplam içindeki payı" · "c1: m1 + m2"
+    DÖNEM SIRASI (tek ölçüden): "c1: m1'in kümülatifi" · "c1: m1'in kümülatif payı" · "c1: m1'in 3 aylık hareketli ortalaması" · "c1: m1'in bir önceki aya göre farkı" · "c1: m1'in bir önceki aya göre değişim yüzdesi" · "c1: m1'in art arda artış sayısı"
+    SIRA: "c1: m1'e göre takımlar arasındaki sırası" · KATKI: "c1: m1 - m2'nin toplam değişime katkısı" · PARETO: "c1: m1'in kümülatif payı, %80'e kadar"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
     "r: s1'deki çalışanların bölgeleri" · "r: takımlara göre c1" · "r: Nolimit takımı için 2026 yılında m1"
 - check (id "k1", en fazla bir): Evet/hayır sorusu. "k1: m1 > m2 mi?" · "k1: m1 > 100 mü?"
@@ -97,11 +102,27 @@ f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ v
 f9) ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır. Cümleye alan ifadesini aynen yaz ("m1: web kanalı son gün bakiyesi toplamı"), dönem cümlesi kurma.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
+h2) DÖNEM SIRASI: Kullanıcı DÖNEM DÖNEM hesap istiyorsa (kümülatif/birikimli, hareketli ortalama, her ay bir önceki aya göre) tek ölçü + bir calc yaz; dönem kırılımını r cümlesine yaz ("aylara göre m1 ve c1"). Dönem türü yazılmamışsa ay kabul et.
+   "Art arda / üst üste N ay artan <varlık>" → set cümlesi (yukarıdaki kalıp), sayıyı aynen yaz. "Art arda 3 ay arttı mı?" (varlık kümesi yok) → "c1: m1'in art arda artış sayısı" + "k1: c1 >= 3 mü?" + r cümlesinde aylara göre m1 ve c1.
+   İki belirli dönemin kıyası ("Mart'ta Şubat'a göre") dönem sırası değildir: iki ölçü yaz.
+h3) DAĞILIM ÖLÇÜLERİ: "medyan", "standart sapma", "90. yüzdelik" kelimesini ölçü cümlesine aynen yaz ("m1: çözüm süresinin medyanı"). "Çalışan başına ortalama/medyan talep sayısı" → "m1: çalışan başına talep sayısının medyanı" ("başına" kısmını atma, kırılım sayma).
+h4) DİĞERLERİ: "en çok 5 takım ve diğerleri", "ilk 5, kalanlar diğer" → küme açma; r cümlesine yaz: "r: takımlara göre m1, en yüksek 5 ve diğerleri".
+h5) SÜRE: Aynı kaydın iki tarihi arasındaki süre ölçüdür: "olaylar açılıştan kapanışa ortalama kaç gün sürüyor" → "m1: açılış tarihinden kapanış tarihine ortalama süre (gün)". ALANLAR'da süreyi zaten tutan bir ölçü varsa ("çözüm süresi") onu kullan.
+h6) GRUP İÇİNDE İLK N: "her bölgede en çok talep açan 3 takım" → küme açma; "m1: talep sayısı" + "r: her bölgede m1'i en yüksek 3 takım".
+h7) SIRA SORMA: "Nolimit olay sayısında kaçıncı sırada?" → "m1: olay sayısı" + "c1: m1'e göre takımlar arasındaki sırası" + "r: Nolimit takımı için m1 ve c1".
+h8) ARALIKLAR: "0-5, 6-10, 10+ gün izin kullananların dağılımı" → "m1: izin günü toplamı" + "r: çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" (sayıları aynen yaz). Sınır söylenmemişse uydurma: "aralıklara göre dağılımı" yaz.
+h9) İLK / SON KAYIT: "her müşterinin son talebinin durumu" → "m1: son talebin durumu" + "r: müşterilere göre m1".
+h10) PARETO: "taleplerin %80'i hangi ürünlerden geliyor" → "m1: talep sayısı" + "c1: m1'in kümülatif payı, %80'e kadar" + "r: ürünlere göre m1 ve c1".
+h11) DEĞİŞİME KATKI: "artış en çok hangi takımlardan geldi" → iki dönem için m1, m2 + "c1: m1 - m2" + "c2: m1 - m2'nin toplam değişime katkısı" + "r: takımlara göre m1, m2, c1 ve c2, c1'e göre en yüksekten". Soru düşüşü soruyorsa "c1'e göre en düşükten". Bu "neden" sorusu DEĞİLDİR; "neden arttı" yine reject "why".
+   Dönemler yazılmamışsa bu yıl ile geçen yılın aynı dönemini kullan: "m1: bu yıl başından bugüne …", "m2: geçen yılın aynı döneminde …".
+h12) ALANLAR ARASI VEYA: "kritik öncelikli veya Nolimit takımına ait olaylar" → tek cümlede "veya" kelimesiyle AYNEN yaz: "m1: kritik öncelikli veya Nolimit takımına ait olay sayısı". İki ölçüye bölme, toplama yazma.
+h13) HAFTANIN GÜNÜ / SAAT: "en çok hangi gün", "günün hangi saatinde" → kırılımdır: "r: haftanın gününe göre m1", "r: günün saatine göre m1".
+h14) BAŞINA ORTALAMA: "takım başına ortalama talep", "aylık ortalama talep sayısı" → ölçü cümlesine aynen yaz: "m1: takım başına ortalama talep sayısı", "m1: ay başına ortalama talep sayısı".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · kırılım (r cümlesi) · evet/hayır (check).
-Bunların dışındaki ilişki → intent "reject", reject "unsupported" (sıra ilişkisi ise "sequence").
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · aralıklara dağılım · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
+Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
 ## ÖRNEKLER
@@ -158,7 +179,25 @@ S: "2027'de kaç talep gelir?"
 {"intent":"reject","reject":"forecast","rejectWhy":"gelecek dönem tahmini","items":[]}
 
 S: "Art arda 3 ay talep sayısı artan çalışanlar"
-{"intent":"reject","reject":"sequence","rejectWhy":"ardışık aylar arası artış (satır sırası)","items":[]}
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"s1","kind":"set","text":"m1'i art arda 3 ay artan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
+
+S: "2026'da aylık kümülatif talep sayısı ve 3 aylık hareketli ortalaması"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"c1","kind":"calc","text":"m1'in kümülatifi"},{"id":"c2","kind":"calc","text":"m1'in 3 aylık hareketli ortalaması"},{"id":"r","kind":"result","text":"2026 yılında aylara göre m1, c1 ve c2"}]}
+
+S: "Her bölgede en çok kritik olayı olan 3 takım"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"kritik öncelikli olay sayısı"},{"id":"r","kind":"result","text":"her bölgede m1'i en yüksek 3 takım"}]}
+
+S: "Nolimit olay sayısında kaçıncı sırada?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olay sayısı"},{"id":"c1","kind":"calc","text":"m1'e göre takımlar arasındaki sırası"},{"id":"r","kind":"result","text":"Nolimit takımı için m1 ve c1"}]}
+
+S: "Taleplerin %80'i hangi ürünlerden geliyor?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"c1","kind":"calc","text":"m1'in kümülatif payı, %80'e kadar"},{"id":"r","kind":"result","text":"ürünlere göre m1 ve c1"}]}
+
+S: "2026'da 2025'e göre artış en çok hangi takımlardan geldi?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2025 yılındaki değeri"},{"id":"c1","kind":"calc","text":"m1 - m2"},{"id":"c2","kind":"calc","text":"m1 - m2'nin toplam değişime katkısı"},{"id":"r","kind":"result","text":"takımlara göre m1, m2, c1 ve c2, c1'e göre en yüksekten"}]}
+
+S: "Her müşterinin ilk talebinden sonraki talebine kadar geçen süre"
+{"intent":"reject","reject":"sequence","rejectWhy":"tek tek taleplerin sırası","items":[]}
 
 S: "Müşteri memnuniyeti puanı en düşük takım hangisi?"
 {"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı","items":[]}
