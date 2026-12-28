@@ -63,6 +63,7 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 - "Eşleşen değerler: "nolmit" → Takim = Nolimit; …": kullanıcının yazdığı terimin Qlik'teki GERÇEK değeri ve alanı.
 - "Asistan: …" veya "Asistan (soru soruyor): … Seçenekler: …": asistanın cevabı veya sorusu.
 - "Veri (… satır):" ve altında "| kolon | … |" tablosu: o turda kullanıcıya gösterilen sonuç (ilk satırlar).
+- "Tablo sırası: <sütun>, artan | azalan": tablonun o anki sırası.
 - "Asistanın anladığı ("Şöyle anladım"): …": cevaplanan soruyu asistanın nasıl anladığı (cevabın neye göre hesaplandığı).
 - "Asistan: (cevap verilmedi: kullanıcı bu soruyu … DURDURDU)" ve "Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": …": kullanıcı cevabı beklemeden süreci durdurdu. Genelde asistanın soruyu yanlış anladığını görmüştür.
 
@@ -85,6 +86,12 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    - Çok satır (10'dan fazla) veya "hepsi/bunların tamamı" işaret ediliyorsa değerleri listeleme; onun yerine o tabloyu üreten sorunun koşullarını yaz:
      Önceki: "2025'te 5 günden fazla izin kullanan çalışanlar" · Yeni: "bunların takımlarını göster" → "2025'te 5 günden fazla izin kullanan çalışanların takımları"
    - Yeni boyut ekleme ("bunları kanala göre kır"), filtreleme ("bunlardan sadece Marmara'dakiler"), sıralama ("bunları çoktan aza sırala") isteklerinde önceki soruyu koru ve isteneni ekle.
+5b) Görünüm isteği (yeni soru DEĞİLDİR, followUp = true): önceki sorunun ölçü, filtre, dönem ve kırılımını AYNEN koru, isteneni sona ekle.
+   - "tüm listeyi göster", "hepsini listele", "20 değil tamamı" → önceki soru + "(tüm liste)". Önceki sorudaki "ilk 5" gibi satır sayısını kaldır. Buradaki "tüm" hiçbir filtreyi kaldırmaz.
+   - Sıralama: önceki soru + hangi sütuna göre ve hangi yönde olduğu: "azdan çoğa", "çoktan aza", "A'dan Z'ye", "Z'den A'ya", "eskiden yeniye", "yeniden eskiye".
+     Sütun söylenmediyse "Tablo sırası" satırındaki sütunu kullan; yalnızca "sıralamayı değiştir" / "tersten" dendiyse o yönün TERSİNİ yaz. Eski sıralama ifadesini soruda bırakma.
+     Önceki: "2026'da takım bazında olay sayısı" · Tablo sırası: Olay Sayısı, azalan · Yeni: "sıralamayı değiştir, sadece kritikler olsun" → "2026'da takım bazında kritik olay sayısı (Olay Sayısı sütununa göre azdan çoğa)"
+     Yeni: "takım adına göre dizsene" → "2026'da takım bazında olay sayısı (Takım sütununa göre A'dan Z'ye)"
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.

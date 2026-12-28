@@ -450,6 +450,11 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   YENİ MESAJ: bu çalışanların takımları ne?
   ```
   → `"Şule Doğan, Emre Aydın ve Çağrı Kurt çalışanlarının takımları"`. Tabloya işaret eden sorular ("bunlar", "ilk 3'ü", "en yüksek olan") az sayıda satırda değerler yazılarak, çok satırda tabloyu üreten sorunun koşulları korunarak tamamlanır. Yeni kırılım ekleme, filtreleme ve sıralama istekleri önceki soruya eklenir. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
+- **Görünüm komutları** (`core/structure/view-command.ts`): "tüm listeyi göster", "hepsini listele", "sıralamayı değiştir", "tersten sırala", "azdan çoğa sırala", "takıma göre sırala", "tarihe göre yeniden eskiye" gibi mesajlar yeni soru sayılmaz. Mesajın tamamı tanınıyorsa LLM'e hiç gidilmez: önceki cevabın planı (ölçü, filtre, dönem, kırılım) aynen kullanılır, yalnızca satır sınırı ya da sıra değiştirilip Qlik'te yeniden çalıştırılır. Mesajda tanınmayan bir kelime varsa ("sıralamayı değiştir, 2025 olsun") normal akış çalışır.
+  - "sıralamayı değiştir" (sütun ve yön yoksa) mevcut sırayı tersine çevirir. Sütun söylenip yön söylenmezse ölçüde çoktan aza, metinde A'dan Z'ye, tarihte eskiden yeniye sıralanır.
+  - "En çok 5" listesinde sıralama aynı 5 satırı dizer (`plan.order`), "en az 5"i getirmez. "Tüm listeyi göster" ilk N sınırını kaldırır.
+  - Plan yalnızca aynı `conversationId` ve aynı uygulamada kullanılır; `history` parametresiyle gelen konuşmada bu mesajlar LLM akışından geçer.
+- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. `tableRows`'tan uzun sonuçta tabloyu LLM değil kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar. Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
 - **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
   - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
@@ -837,7 +842,7 @@ Trend için tarih alanı periyoda çevrilir. `timeGrain` değerleri `year`, `qua
 { "queryType": ["grouped", "topN"], "measures": ["IzinGun"], "dimensions": ["Takim"], "topN": 5 }
 ```
 
-Sıralama ve limit ifadeye `Rank()` yazılmadan hiperküpün sıralama ayarıyla yapılır. Sıralama varsayılan olarak ilk ölçüye göre azalandır. `"sort": {"by":"measure","direction":"asc"}` ile "en az" sorulabilir. `topN` tipi seçilip sayı verilmezse 10 kullanılır.
+Sıralama ve limit ifadeye `Rank()` yazılmadan hiperküpün sıralama ayarıyla yapılır. Sıralama varsayılan olarak ilk ölçüye göre azalandır. `"sort": {"by":"measure","direction":"asc"}` ile "en az" sorulabilir. `topN` tipi seçilip sayı verilmezse 10 kullanılır. Kırılıma göre: `"sort": {"by":"dimension","index":0,"direction":"asc"}`; sonuç kolonunun adıyla: `{"by":"measure","column":"Olay Sayısı – fark","direction":"asc"}`. `order` aynı biçimdedir ve yalnızca `topN` ile gelen satırların gösterim sırasını belirler.
 
 ### 4) timeCompare
 

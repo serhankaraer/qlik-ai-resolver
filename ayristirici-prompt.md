@@ -73,6 +73,7 @@ Bugünün tarihi: {{today}}
     DÖNEM SIRASI (tek ölçüden): "c1: m1'in kümülatifi" · "c1: m1'in kümülatif payı" · "c1: m1'in 3 aylık hareketli ortalaması" · "c1: m1'in bir önceki aya göre farkı" · "c1: m1'in bir önceki aya göre değişim yüzdesi" · "c1: m1'in art arda artış sayısı"
     SIRA: "c1: m1'e göre takımlar arasındaki sırası" · KATKI: "c1: m1 - m2'nin toplam değişime katkısı" · PARETO: "c1: m1'in kümülatif payı, %80'e kadar"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
+    Gösterim isteği ("azdan çoğa", "takım adına göre sıralı", "(tüm liste)") yalnızca r cümlesine yazılır; ayrı ölçü ya da küme yapma.
     "r: s1'deki çalışanların bölgeleri" · "r: takımlara göre c1" · "r: Nolimit takımı için 2026 yılında m1"
 - check (id "k1", en fazla bir): Evet/hayır sorusu. "k1: m1 > m2 mi?" · "k1: m1 > 100 mü?"
 

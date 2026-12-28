@@ -110,7 +110,7 @@ Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara
     Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar" → edges [], width 10. Sınır söylenmemişse edges [] ve width 0 (kullanıcıya sorulur).
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
-- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Kırılıma göre sıralama ("takım adına göre", "alfabetik", "eskiden yeniye") → by = kırılımın alan adı, "azdan çoğa" → direction "asc". "(tüm liste)" → topN 0, değer olarak yazma. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
   GRUP İÇİNDE İLK N: "her bölgede m1'i en yüksek 3 takım" → dimensions [Bolge, Takim], sort {"by":"m1","direction":"desc","topN":3,"within":"Bolge"}. "her … içinde" yoksa within yazma.
 
 ## check  (k1 cümlesi; yoksa kind "")
