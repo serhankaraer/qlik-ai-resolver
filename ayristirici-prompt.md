@@ -39,11 +39,15 @@ Bugünün tarihi: {{today}}
 {{metadata.fieldsText}}
 
 ## ÇIKTI
-{"intent": "query"|"smalltalk"|"out_of_scope"|"reject", "reject": "", "rejectWhy": "", "items": [{"id": string, "kind": "measure"|"set"|"calc"|"result"|"check", "text": string}]}
+{"intent": "query"|"info"|"smalltalk"|"out_of_scope"|"reject", "reject": "", "rejectWhy": "", "items": [{"id": string, "kind": "measure"|"set"|"calc"|"result"|"check", "text": string}]}
 Çıktıda null YOKTUR: kullanılmayan metin "", dizi [].
 
 ## 1) intent
-- "smalltalk": selam, teşekkür, "ne yapabilirsin". items [].
+- "info": verideki bir sonuç değil, uygulamanın kendisi soruluyor. items []; ayrıca "info": {"kinds": [...], "terms": [kavramlar, kullanıcının kelimesiyle], "fields": [ALANLAR'daki adlar]} yaz. kinds:
+    "scope" ("neler sorabilirim", "ne yapabilirsin") · "measures" ("hangi ölçüler var") · "dimensions" ("hangi alanlar/kırılımlar var") · "definition" ("X ne demek", "X nasıl hesaplanıyor") ·
+    "freshness" ("veri ne zaman yüklendi") · "date_range" ("hangi tarihten beri veri var") · "apps" ("hangi uygulamalara yetkim var") · "find_app" ("izin verisi hangi uygulamada").
+    Cevap verideki değerler ya da sayı ise ("hangi takımlar var", "kaç takım var") "query" yaz.
+- "smalltalk": selam, teşekkür. items [].
 - "out_of_scope": konu bu uygulamanın verisiyle hiç ilgili değil (hava durumu, genel kültür). items [].
 - "reject": soru veriyle ilgili ama aşağıdaki türlerden biri. reject alanına türü, rejectWhy alanına kısa gerekçeyi yaz. items'a yine de anladığın cümleleri yaz (yoksa []).
     * "why": neden / sebep / niçin soruları ("talepler neden arttı"). Veri sebebi göstermez.
@@ -245,8 +249,9 @@ S: "Merhaba"
   "properties": {
     "intent": {
       "type": "string",
-      "description": "query | smalltalk | out_of_scope | reject"
+      "description": "query | info | smalltalk | out_of_scope | reject"
     },
+    "info": {"type": "object", "description": "yalnızca intent = info ise", "properties": {"kinds": {"type": "array", "items": {"type": "string"}, "description": "scope|measures|dimensions|definition|freshness|date_range|apps|find_app"}, "terms": {"type": "array", "items": {"type": "string"}}, "fields": {"type": "array", "items": {"type": "string"}, "description": "ALANLAR'daki AlanAdı'lar"}}, "required": ["kinds", "terms", "fields"]},
     "reject": {
       "type": "string",
       "description": "Ret türü: why | forecast | scenario | sequence | no_data | unsupported. intent=reject ise tüm soru, intent=query ise sorunun bir kısmı (kısmi ret) reddedilir; yoksa \"\""

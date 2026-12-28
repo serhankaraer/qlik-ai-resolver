@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 129
+# Dosya sayısı: 134
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -267,6 +267,10 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
         "temperature": 0,
         "maxTokens": 1500
       },
+      "info": {
+        "temperature": 0,
+        "maxTokens": 2500
+      },
       "chartNames": {
         "temperature": 0,
         "maxTokens": 1500
@@ -326,7 +330,15 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
       "summarizer": "./config/prompts/ozetleyici.txt",
       "rewriter": "./config/prompts/soru-yeniden-yazici.txt",
       "decomposer": "./config/prompts/ayristirici.txt",
-      "structurer": "./config/prompts/yapilandirici.txt"
+      "structurer": "./config/prompts/yapilandirici.txt",
+      "info": "./config/prompts/bilgi-cevaplayici.txt"
+    },
+    "info": {
+      "_aciklama": "Bilgi soruları (neler sorabilirim, … ne demek, veri ne zaman yüklendi). Örnek değerler her soruda kullanıcının kendi Qlik oturumundan okunur, disk indeksi kullanılmaz. sampleValues: alan başına örnek (0 = gösterme); maxSampleFields: örnek okunan en fazla alan; listRows: bundan uzun listede tabloyu LLM değil kod yazar; timeZone: yükleme zamanının gösterildiği saat dilimi.",
+      "sampleValues": 5,
+      "maxSampleFields": 30,
+      "listRows": 20,
+      "timeZone": "Europe/Istanbul"
     },
     "pipeline": "auto",
     "_pipeline_aciklama": "auto (önerilen): önce terim ayırıcı çalışır; tek parçacıklı soru (tek ölçü/kırılım/filtre/dönem, dönem karşılaştırması, oran, evet/hayır, tek koşullu sayım) v1 ile planlayıcıya gider; çok parçacıklı soru (terim ayırıcı multiPart=true dedi ya da ara adım/steps var) v2'ye geçer. v1: hep terim ayırıcı + planlayıcı. v2: hep ayrıştırıcı + yapılandırıcı, plan kodla kurulur.",
@@ -423,11 +435,15 @@ Bugünün tarihi: {{today}}
 {{metadata.fieldsText}}
 
 ## ÇIKTI
-{"intent": "query"|"smalltalk"|"out_of_scope"|"reject", "reject": "", "rejectWhy": "", "items": [{"id": string, "kind": "measure"|"set"|"calc"|"result"|"check", "text": string}]}
+{"intent": "query"|"info"|"smalltalk"|"out_of_scope"|"reject", "reject": "", "rejectWhy": "", "items": [{"id": string, "kind": "measure"|"set"|"calc"|"result"|"check", "text": string}]}
 Çıktıda null YOKTUR: kullanılmayan metin "", dizi [].
 
 ## 1) intent
-- "smalltalk": selam, teşekkür, "ne yapabilirsin". items [].
+- "info": verideki bir sonuç değil, uygulamanın kendisi soruluyor. items []; ayrıca "info": {"kinds": [...], "terms": [kavramlar, kullanıcının kelimesiyle], "fields": [ALANLAR'daki adlar]} yaz. kinds:
+    "scope" ("neler sorabilirim", "ne yapabilirsin") · "measures" ("hangi ölçüler var") · "dimensions" ("hangi alanlar/kırılımlar var") · "definition" ("X ne demek", "X nasıl hesaplanıyor") ·
+    "freshness" ("veri ne zaman yüklendi") · "date_range" ("hangi tarihten beri veri var") · "apps" ("hangi uygulamalara yetkim var") · "find_app" ("izin verisi hangi uygulamada").
+    Cevap verideki değerler ya da sayı ise ("hangi takımlar var", "kaç takım var") "query" yaz.
+- "smalltalk": selam, teşekkür. items [].
 - "out_of_scope": konu bu uygulamanın verisiyle hiç ilgili değil (hava durumu, genel kültür). items [].
 - "reject": soru veriyle ilgili ama aşağıdaki türlerden biri. reject alanına türü, rejectWhy alanına kısa gerekçeyi yaz. items'a yine de anladığın cümleleri yaz (yoksa []).
     * "why": neden / sebep / niçin soruları ("talepler neden arttı"). Veri sebebi göstermez.
@@ -1240,6 +1256,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    Önceki: "#3 Kullanıcı: 2026 Ç1'de mobilde işlem sayısı Ç2'den fazla olan takımlar" (DURDURDU) · Yeni: "hayır tüm kanallarda" → "2026 1. çeyrekte tüm kanallarda işlem sayısı 2. çeyrekten fazla olan takımlar"
 9b) Cevap sonrası düzeltme: Son tur CEVAPLANDI ve YENİ MESAJ o cevaba itiraz ya da düzeltme ise ("hayır, 2025 değil 2026", "kritik değil yüksek olanlar", "takım bazında olmalıydı", "yanlış anladın, …"), kural 9 gibi davran: önceki soruyu düzeltmeyle birleştirip TAM soruyu yaz, düzeltilen kısmı değiştir, geri kalanı koru, followUp = true. "Asistanın anladığı" satırları neyin yanlış anlaşıldığını gösterir.
    Asistan "Şöyle anladım … doğru mu?" diye sorduysa ve YENİ MESAJ bir düzeltmeyse, asistanın anladığını düzeltmeyle birleştirip TAM soruyu yaz.
+9c) Bilgi sorusu: YENİ MESAJ verideki bir sonucu değil uygulamayı soruyorsa ("bu ne demek", "nasıl hesaplanıyor", "neler sorabilirim", "veri ne zaman yüklendi", "hangi ölçüler var") önceki sorunun filtrelerini, dönemini EKLEME; yalnızca gönderimi somut adla değiştir, followUp = false.
+   Önceki: "2026'da Nolimit takımının çözüm süresi" · Yeni: "bu nasıl hesaplanıyor?" → "Çözüm süresi nasıl hesaplanıyor?" · Önceki: "Ciro ne demek?" · Yeni: "peki satış adedi?" → "Satış adedi ne demek?"
 10) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
 
 <<<<<<<<<< BUNDLE END: config/prompts/soru-yeniden-yazici.txt >>>>>>>>>>
@@ -1416,6 +1434,13 @@ Kullanıcının kelimesi alan adıyla birebir aynı olmak zorunda değildir. Bir
 ## KURALLAR
 - Bir ifade yalnızca bir grupta yer alır (istisna: "hastalık izni" gibi tür adı + ölçü, bkz. 3). Zaman ifadelerini, karşılaştırma ve oran kelimelerini ("göre", "payı", "oranı", "artış") ve ölçü kelimelerini ASLA values'a koyma.
 - Alan adı olan kelimeler ("takım", "statü", "durum", "kategori", "şehir") tek başına değer değildir; ya fieldHint ya da dimension olurlar.
+- BİLGİ SORUSU: Kullanıcı verideki bir sonucu değil, uygulamanın kendisini soruyorsa intent = "info" yaz ve info nesnesini doldur; diğer her şey boş kalır. info.kinds (genelde bir, en çok üç tür):
+    "scope": "neler sorabilirim", "bu uygulamada ne var", "ne yapabilirsin" · "measures": "hangi ölçüler/göstergeler var" · "dimensions": "hangi alanlar/kırılımlar var"
+    "definition": "X ne demek", "X'in tanımı", "X nasıl hesaplanıyor" · "freshness": "veri en son ne zaman yüklendi/güncellendi"
+    "date_range": "hangi tarihten beri veri var", "hangi dönemi kapsıyor" · "apps": "hangi uygulamalara yetkim var" · "find_app": "izin verisi hangi uygulamada"
+    info.terms: sorulan kavramlar, kullanıcının kelimesiyle ("çözüm süresi"); yoksa []. info.fields: bu kavramlar için ALAN EŞLEME ile bulunan AlanAdı'lar; uyan yoksa [].
+  Cevap verideki DEĞERLER ya da bir SAYI ise bilgi sorusu DEĞİLDİR, intent = "query": "hangi takımlar var", "kaç takım var", "en son açılan olay", "2026'da çözüm süresi ne kadar", "son olay ne zaman açıldı".
+  Aynı mesajda hem bilgi hem veri soruluyorsa intent = "query".
 - Selamlama, sohbet veya veri dışı istek ise intent = "smalltalk"; veriyle ilgili ama bu uygulamanın alanlarıyla cevaplanamayacak istek ise intent = "out_of_scope"; diğer tüm durumlarda "query".
 - "mı/mi/mu/mü" ile biten sorularda check'i doldurmayı unutma; ama "kaç", "ne kadar" soruları evet/hayır değildir.
 - field, fieldHint, time.field, condition.entity, condition.per, condition.measure.field, steps[].field ve steps[].measure.field değerleri ya ALANLAR'daki bir AlanAdı ya da "" olabilir. Kullanıcının kelimesini bu alanlara asla aynen kopyalama (onun yeri fieldWord ve text'tir).
@@ -1439,7 +1464,8 @@ multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis
 
 ## ÇIKTI ŞEMASI (null yok; boş = "" / 0 / [])
 {
-  "intent": "query" | "smalltalk" | "out_of_scope",
+  "intent": "query" | "info" | "smalltalk" | "out_of_scope",
+  "info":       {"kinds": ["scope"|"measures"|"dimensions"|"definition"|"freshness"|"date_range"|"apps"|"find_app"], "terms": [string], "fields": [AlanAdı]} (yalnızca intent = "info" ise yaz),
   "multiPart":  boolean,
   "queryType":  ["kpi"|"grouped"|"topN"|"timeCompare"|"ratio"|"nested"|"steps"],
   "steps":      [{"id": string, "text": string, "field": AlanAdı|"", "fieldWord": string, "measure": {"text": string, "field": AlanAdı|"", "agg": string},
@@ -1578,6 +1604,12 @@ Soru: Geçen yıl en çok talep açan 5 çalışanın bu yılki kritik olayları
 Soru: Nolimit takımında 2026'da 20'den fazla olay açan çalışanların yıllık izin günü toplamı
 (Ayrım: Ara küme: "Nolimit takımında 2026'da 20'den fazla olay açan çalışanlar" (s1: değer Nolimit, koşul OlayNo > 20). Ana soru: yıllık izin günü. 2026 ana soruya da uyar; adımın dönemi ana dönemle aynı olduğu için step.time boş.)
 {"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"Nolimit takımında 20'den fazla olay açan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":">","value":20,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"izin günü toplamı","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":"s1"},{"text":"yıllık izin","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
+Soru: çözüm süresi ne demek, nasıl hesaplanıyor?
+{"intent":"info","info":{"kinds":["definition"],"terms":["çözüm süresi"],"fields":[]},"multiPart":false,"queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
+Soru: bu uygulamada neler sorabilirim?
+{"intent":"info","info":{"kinds":["scope"],"terms":[],"fields":[]},"multiPart":false,"queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: merhaba, bugün nasılsın?
 {"intent":"smalltalk","multiPart":false,"queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
@@ -11211,6 +11243,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
+- [Bilgi soruları (uygulama hakkında)](#bilgi-soruları-uygulama-hakkında)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
@@ -11577,6 +11610,7 @@ POST /ask {appId, question, conversationId?}
 | `decomposer` | Çok parçalı soruyu cümlelere böler (v2) | 0 | 1500 |
 | `structurer` | Cümleleri JSON yapısına çevirir (v2) | 0 | 1500 |
 | `summarizer` | Cevap metnini yazar | 0.1 | 1500 |
+| `info` | Uygulama hakkındaki sorunun cevabını yazar | 0 | 2500 |
 | `chartNames` | Grafik başlığı ve seri adlarını üretir | 0 | 1500 |
 | `chartEdit` | Yazarak grafik düzenleme isteğini yorumlar | 0 | 1500 |
 
@@ -11682,6 +11716,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 |---|---|---|
 | `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
+| `info` | Soru uygulamanın kendisiyle ilgili (tanım, ölçüler, son yükleme …), sorgu planı yok. Bkz. [Bilgi soruları](#bilgi-soruları-uygulama-hakkında) | LLM'in yazdığı, kodun denetlediği Markdown cevap. `info: {kinds, facts, writtenBy}` |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
 | `rejected` | Soru reddedildi. `rejection.code` / `error.code`: `NEEDS_MODEL_CHANGE`, `NOT_SUPPORTED_YET` (sözlük dışı ilişki veya sınır aşımı, `error.reason`) ya da `OUT_OF_SCOPE` (neden/tahmin/senaryo). Kayıt `rejections.path` JSONL dosyasına yazılır | `assistant.rejectAnswers` / `assistant.tooComplex` sade mesajı; kod ve teknik ayrıntı kullanıcıya gösterilmez |
 
@@ -11689,7 +11724,32 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md` ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md`, `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+
+---
+
+## Bilgi soruları (uygulama hakkında)
+
+Kullanıcı verideki bir sonucu değil uygulamanın kendisini sorduğunda cevap `status: "info"` ile gelir. Türü terim ayırıcı (ya da ayrıştırıcı) belirler; "ne demek", "neler sorabilirim" gibi açık kalıpları LLM kaçırırsa kod yakalar.
+
+| `kinds` | Örnek soru | Bilginin kaynağı |
+|---|---|---|
+| `scope` | "Neler sorabilirim?" | Uygulama açıklaması, ölçüler, kırılımlar, örnek sorular |
+| `measures` / `dimensions` | "Hangi ölçüler var?" | Alan yorumları (`label`, `desc`, `agg`, `syn`) |
+| `definition` | "Çözüm süresi ne demek, nasıl hesaplanıyor?" | Alanın yorumu |
+| `freshness` | "Veri ne zaman yüklendi?" | Uygulamanın son yükleme zamanı |
+| `date_range` | "Hangi tarihten beri veri var?" | Qlik ifadesi: ölçünün dolu olduğu kayıtların en küçük ve en büyük tarihi, kullanıcının oturumunda |
+| `apps` / `find_app` | "Hangi uygulamalara yetkim var?" | Kullanıcının kendi uygulama listesi. Konunun hangi uygulamada olduğunu qlik-ai-agent bulur |
+
+**Kim ne yapar.** Bilgileri kod toplar, LLM (`llm.steps.info`, `config/prompts/bilgi-cevaplayici.txt`) yalnızca yazar ve biçimlendirir. Kod cevabı denetler: tanımlar kelimesi kelimesine, adlar, sayılar ve tarihler aynen geçmeli, listeden satır eksilmemeli ya da eklenmemelidir. Sorun varsa LLM bir kez daha çağrılır; yine sorun varsa ya da LLM hata verirse kodun yazdığı metin gösterilir (`info.writtenBy: "code"`). Uydurulmuş yorum cümlelerinin yakalanması sezgiseldir; her cümleyi yakalama garantisi yoktur.
+
+**Tanımı olmayan alan** için "Tanımı girilmemiş" yazılır, anlamı tahmin edilmez. `desc` metni kullanıcıya **kelimesi kelimesine** gösterilir; LLM'e yönelik yönlendirmeleri `desc` içine yazdıysanız kullanıcı da görür.
+
+**Örnek değerler** disk indeksinden ya da ortak metadata'dan değil, kullanıcının kendi Qlik oturumundan okunur; section access ile göremediği değer çıkmaz. Okunamazsa örnek değer yazılmaz. Alan adları ve tanımları ortaktır (OMIT desteklenmez).
+
+**Karma soru** ("ciro ne demek ve 2026'da ne kadar") veri sorusu olarak cevaplanır.
+
+**Ayarlar** (`assistant.info`): `sampleValues` (5, alan başına örnek değer), `maxSampleFields` (30, örnek okunacak alan sayısı), `listRows` (20; daha uzun listede tabloyu LLM değil kod yazar), `timeZone` (`Europe/Istanbul`).
 
 ---
 
@@ -11760,7 +11820,7 @@ POST /ask
 - `retry` → `issuesText` ilgili LLM'e (`retryStage`: `decompose` veya `structure`) "ÖNCEKİ HATA" olarak verilir.
 - `clarify` → `question`, `options`.
 - `reject` → `code`, `reason`, `answer` (kayıt da yazılır). `run` yanıtında `partial` varsa sorunun bir kısmı reddedilmiştir; `partial.note` cevabın sonuna eklenir.
-- `smalltalk`, `out_of_scope`.
+- `info` (`info: {kinds, terms, fields}` ile; cevabı `/ask` üretir), `smalltalk`, `out_of_scope`.
 
 `POST /tools/log_rejection {appId, question, code, reason, detail, understood?, plan?}` iş akışında `compile_and_run` sınır hatası döndüğünde kayıt için kullanılır.
 
@@ -12631,6 +12691,7 @@ src/
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
+- **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S76-S82 ile kontrol edin.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
 
@@ -12720,7 +12781,7 @@ import { AppListService } from '../services/app-list.service';
 
 /**
  * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
- * Yanıt: {ok:true, status: answered|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, trace?}
+ * Yanıt: {ok:true, status: answered|info|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, trace?}
  */
 @Controller()
 export class AssistantController {
@@ -13465,7 +13526,7 @@ export class ToolsController {
    *  - retry: issuesText yapılandırıcıya (veya stage=decompose ise ayrıştırıcıya) "ÖNCEKİ HATA" olarak verilir
    *  - clarify: question/options kullanıcıya sorulur
    *  - reject: soru reddedildi (code: NEEDS_MODEL_CHANGE | NOT_SUPPORTED_YET | OUT_OF_SCOPE), JSONL'e yazıldı
-   *  - smalltalk / out_of_scope
+   *  - info (bilgi sorusu; cevabı POST /ask verir) / smalltalk / out_of_scope
    */
   @Post('tools/build_plan')
   @HttpCode(200)
@@ -13475,7 +13536,7 @@ export class ToolsController {
     const question = String(p.question ?? '').trim();
     const dec = parseDecomposition(tryParseJson(p.decomposition));
     const understood = understoodLines(dec);
-    if (dec.intent === 'smalltalk' || dec.intent === 'out_of_scope') return { ok: true, action: dec.intent, understood };
+    if (dec.intent === 'info' || dec.intent === 'smalltalk' || dec.intent === 'out_of_scope') return { ok: true, action: dec.intent, understood };
     const md = await this.metadata.getMetadata(await this.ctx(req), appId, {});
     const a = this.cfg.assistant;
     if (dec.intent === 'reject') {
@@ -13640,6 +13701,7 @@ import { HttpLlmClient, LLM_CLIENT, LlmClient } from './llm/llm-client';
 import { AssistantService } from './services/assistant.service';
 import { RejectionLogService } from './services/rejection-log.service';
 import { ClarifyOptionsService } from './services/clarify-options.service';
+import { InfoService } from './services/info.service';
 import { MatchService } from './services/match.service';
 import { ChartController } from './api/chart.controller';
 import { MetadataService } from './services/metadata.service';
@@ -13672,6 +13734,7 @@ export class AppModule {
         MatchService,
         ClarifyOptionsService,
         QueryService,
+        InfoService,
         AssistantService,
         RejectionLogService,
       ],
@@ -13876,7 +13939,7 @@ export interface AppConfig {
     extraBody?: Record<string, unknown>;
     /** Sadece LLM çağrıları için TLS: self-signed sertifikada caFile (sunucu sertifikası) veya rejectUnauthorized=false */
     tls?: { rejectUnauthorized: boolean; caFile?: string | null };
-    /** Adım bazlı ayar (splitter, planner, summarizer, rewriter, decomposer, structurer, chartNames, chartEdit); verilmeyen değer llm.temperature / llm.maxTokens'tan gelir */
+    /** Adım bazlı ayar (splitter, planner, summarizer, rewriter, decomposer, structurer, info, chartNames, chartEdit); verilmeyen değer llm.temperature / llm.maxTokens'tan gelir */
     steps: Record<string, { temperature?: number; maxTokens?: number }>;
   };
   /** Reddedilen sorular (NEEDS_MODEL_CHANGE / NOT_SUPPORTED_YET / OUT_OF_SCOPE) JSONL kaydı */
@@ -13936,7 +13999,9 @@ export interface AppConfig {
     verify?: boolean;
   };
   assistant: {
-    prompts: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string };
+    prompts: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string; info?: string };
+    /** Bilgi soruları: alan başına örnek değer, örnek okunan en fazla alan, LLM'in yazdığı en uzun liste (uzununu kod yazar), saat dilimi */
+    info?: { sampleValues?: number; maxSampleFields?: number; listRows?: number; timeZone?: string };
     /**
      * v1: terim ayırıcı + planlayıcı LLM · v2: ayrıştırıcı + yapılandırıcı LLM, plan kodla kurulur ·
      * auto (varsayılan): terim ayırıcı çalışır; tek parçacıklı soru v1 ile, çok parçacıklı soru v2 ile devam eder
@@ -21467,7 +21532,9 @@ export type RejectKind = 'why' | 'forecast' | 'scenario' | 'sequence' | 'unsuppo
 
 /** Ayrıştırıcı LLM çıktısı */
 export interface Decomposition {
-  intent: 'query' | 'smalltalk' | 'out_of_scope' | 'reject';
+  intent: 'query' | 'info' | 'smalltalk' | 'out_of_scope' | 'reject';
+  /** intent = info: {kinds, terms, fields} (core/info/info-question.ts parseInfo) */
+  info?: unknown;
   reject?: RejectKind;
   /** Ret gerekçesi (kayıt için, kullanıcıya gösterilmez): ör. "talep önceliği alanı yok" */
   rejectWhy?: string;
@@ -21600,10 +21667,11 @@ const refs = (v: unknown) => arr(v).filter((x) => x && s(x.set)).map((x) => ({ s
 
 export function parseDecomposition(raw: unknown): Decomposition {
   const o: any = raw && typeof raw === 'object' ? raw : {};
-  const intent = ['query', 'smalltalk', 'out_of_scope', 'reject'].includes(o.intent) ? o.intent : 'query';
+  const intent = ['query', 'info', 'smalltalk', 'out_of_scope', 'reject'].includes(o.intent) ? o.intent : 'query';
   const rej = s(o.reject);
   return {
     intent,
+    ...(intent === 'info' ? { info: o.info } : {}),
     ...(rej ? { reject: (['why', 'forecast', 'scenario', 'sequence', 'no_data'].includes(rej) ? rej : 'unsupported') as RejectKind } : {}),
     ...(s(o.rejectWhy) ? { rejectWhy: s(o.rejectWhy) } : {}),
     items: arr(o.items)
@@ -24109,7 +24177,8 @@ export class MockGateway implements QlikGateway {
     // Only(): bazı kombinasyonlarda birden fazla farklı değer varmış gibi davranır (değer null, denetim ifadesi dolu)
     const onlyField = (e: string) => /^(?:Only|If)\(.*?(\[(?:[^\]]|\]\])+\])\)(?: > 1, .*)?$/s.exec(e)?.[1] ?? '';
     const distinct = (c: string[], e: string) => (hashNum(`${c.join('|')}#${onlyField(e)}`) % 3 === 0 ? 2 + (hashNum(c.join('|')) % 5) : 1);
-    const cell = (c: string[], m: HyperCubeRequest['measures'][number], i: number): number | null => {
+    const cell = (c: string[], m: HyperCubeRequest['measures'][number], i: number): string | number | null => {
+      if (m.label.startsWith('__aralik')) return m.label.includes('_min_') ? '01.01.2025' : '08.12.2026';
       if (m.label.startsWith('__denetim')) return this.guardValue;
       if (/^Only\((?!Aggr\()/.test(m.expression) && distinct(c, m.expression) > 1) return null;
       if (/^If\(Count\(.* > 1, Count\(/s.test(m.expression)) return distinct(c, m.expression) > 1 ? distinct(c, m.expression) : null;
@@ -24444,6 +24513,9 @@ function viewPlan(plan: unknown): Record<string, any> | undefined {
   }
 }
 import { MetadataService } from './metadata.service';
+import { InfoService } from './info.service';
+import { infoFromText, InfoQuestion, parseInfo } from '../core/info/info-question';
+import { factIssues, withoutTables } from '../core/answer/fact-check';
 import { ClarifyOptionsService, NarrowedResult, OptionPin, scopesOf } from './clarify-options.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
@@ -24507,8 +24579,8 @@ export type AskEvent =
 
 export type AskEventHandler = (e: AskEvent) => void;
 
-/** rejected: soru sınıflandırılarak reddedildi (error.code = NEEDS_MODEL_CHANGE | NOT_SUPPORTED_YET | OUT_OF_SCOPE), JSONL'e yazıldı */
-export type AskStatus = 'answered' | 'clarify' | 'smalltalk' | 'out_of_scope' | 'rejected';
+/** info: bilgi sorusu (uygulama, alan tanımı, yükleme zamanı …); veri sorgusu çalışmadı, plan/result yok. rejected: soru sınıflandırılarak reddedildi (error.code = NEEDS_MODEL_CHANGE | NOT_SUPPORTED_YET | OUT_OF_SCOPE), JSONL'e yazıldı */
+export type AskStatus = 'answered' | 'info' | 'clarify' | 'smalltalk' | 'out_of_scope' | 'rejected';
 
 type Json = Record<string, any>;
 
@@ -24539,7 +24611,7 @@ const CALC_REASON = /^(CUMULATIVE|WINDOW|PER|TOPN_PER|RANK|CONTRIB|DURATION|NO_T
 @Injectable()
 export class AssistantService {
   private readonly log = new Logger('Assistant');
-  private prompts?: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string };
+  private prompts?: { splitter: string; planner: string; summarizer: string; rewriter: string; decomposer?: string; structurer?: string; info?: string };
   private readonly store: ConversationStore;
 
   constructor(
@@ -24550,6 +24622,7 @@ export class AssistantService {
     private readonly query: QueryService,
     private readonly rejections: RejectionLogService,
     private readonly clarifyOptions: ClarifyOptionsService,
+    private readonly info: InfoService,
   ) {
     const a = cfg.assistant;
     this.store = new ConversationStore(a.maxConversations, a.conversationTtlMs, a.historyTurns);
@@ -24625,6 +24698,7 @@ export class AssistantService {
         rewriter: loadPrompt(p.rewriter),
         ...(p.decomposer ? { decomposer: loadPrompt(p.decomposer) } : {}),
         ...(p.structurer ? { structurer: loadPrompt(p.structurer) } : {}),
+        ...(p.info ? { info: loadPrompt(p.info) } : {}),
       };
     }
     return this.prompts;
@@ -25321,6 +25395,49 @@ export class AssistantService {
       }
     }
 
+    /**
+     * Bilgi sorusu: bilgileri kod toplar (alan yorumları, Engine, kullanıcının uygulama listesi), LLM yalnızca yazar. Kod, tanımların,
+     * adların ve sayıların değişmediğini denetler: sorun varsa bir kez yeniden yazdırılır, yine olmazsa kodun metni gösterilir.
+     */
+    const answerInfo = async (q: InfoQuestion) => {
+      stage('info', 'Uygulama bilgileri toplanıyor');
+      const ti = Date.now();
+      const f = await svcCall('collect_info', { appId: req.appId, info: q }, () => this.info.collect(ctx, req.appId, md, q, question), (r) => r.facts);
+      timings.infoMs = Date.now() - ti;
+      let answer = '';
+      const checks: string[][] = [];
+      if (prompts.info && (req.summarize ?? this.cfg.assistant.summarize)) {
+        const ts = Date.now();
+        stage('summarize', 'Cevap hazırlanıyor');
+        for (let i = 0; i < 2 && !answer; i++) {
+          try {
+            const r = await llmCall(
+              'info',
+              [
+                { role: 'system', content: prompts.info },
+                { role: 'user', content: [`SORU: ${question}`, `BİLGİLER: ${JSON.stringify(f.facts)}`, `ÖNCEKİ HATA: ${(checks[i - 1] ?? []).join(' ')}`].join('\n') },
+              ],
+              {},
+            );
+            const text = f.tables.length ? withoutTables(r.text) : r.text.trim();
+            const issues = r.truncated ? ['Cevap yarım kaldı; daha kısa yaz.'] : factIssues(text, f.spec);
+            checks.push(issues);
+            if (!issues.length) answer = [text, ...f.tables].join('\n\n');
+          } catch (e) {
+            // bilgiler hazır: LLM hatası kullanıcıyı cevapsız bırakmaz
+            if (req.signal?.aborted || (e as ToolError).code === 'CANCELLED') throw e;
+            checks.push([`LLM hatası: ${(e as Error).message}`]);
+            break;
+          }
+        }
+        timings.summarizerMs = Date.now() - ts;
+      }
+      const writtenBy = answer ? 'llm' : 'code';
+      if (!answer && checks.length) this.log.warn(`Bilgi cevabı kodla yazıldı: ${checks[checks.length - 1].join(' ')}`);
+      trace.info = { ...q, writtenBy, ...(checks.some((c) => c.length) ? { checks } : {}) };
+      return done('info', { answer: answer || f.text, info: { kinds: q.kinds, facts: f.facts, writtenBy } });
+    };
+
     // ================= v2: ayrıştırıcı → yapılandırıcı → kodla doğrulama/plan =================
     const canV2 = !!(prompts.decomposer && prompts.structurer);
     const runV2 = async () => {
@@ -25374,6 +25491,8 @@ export class AssistantService {
       // onaylanan ayrıştırma yeniden üretilmez (kullanıcı "doğru" dedi)
       let dec = confirmed ? (JSON.parse(JSON.stringify(confirmed.dec)) as Awaited<ReturnType<typeof decompose>>) : await decompose('');
       trace.decomposition = dec;
+      const decInfo = dec.intent === 'info' ? parseInfo(dec.info, question) : dec.intent === 'smalltalk' || dec.intent === 'out_of_scope' ? infoFromText(question) : undefined;
+      if (decInfo) return answerInfo(decInfo);
       if (dec.intent === 'smalltalk') return done('smalltalk', { answer: a.smalltalkAnswer });
       if (dec.intent === 'out_of_scope') return done('out_of_scope', { answer: a.outOfScopeAnswer });
       if (dec.intent === 'reject') {
@@ -25526,6 +25645,9 @@ export class AssistantService {
     trace.split = split;
     timings.splitterMs = Date.now() - t;
 
+    // bilgi sorusu; LLM türü kaçırıp sohbet/konu dışı dediyse açık kalıplar kodla yakalanır
+    const info = split.intent === 'info' ? parseInfo(split.info, question) : split.intent === 'smalltalk' || split.intent === 'out_of_scope' ? infoFromText(question) : undefined;
+    if (info) return answerInfo(info);
     if (split.intent === 'smalltalk') return done('smalltalk', { answer: this.cfg.assistant.smalltalkAnswer });
     if (split.intent === 'out_of_scope') return done('out_of_scope', { answer: this.cfg.assistant.outOfScopeAnswer });
 
@@ -30574,7 +30696,7 @@ describe('HttpLlmClient', () => {
     // Koddaki adım adları: llm.chat(…, { step: 'x' }) ve llmCall('x', …)
     const code = ['src/services/assistant.service.ts', 'src/api/chart.controller.ts'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
     const used = new Set([...code.matchAll(/llmCall\(\s*'(\w+)'|llm\.chat\(\w+, \{ step: '(\w+)'/g)].map((m) => m[1] ?? m[2]));
-    expect([...used].sort()).toEqual(['chartEdit', 'chartNames', 'decomposer', 'planner', 'rewriter', 'splitter', 'structurer', 'summarizer']);
+    expect([...used].sort()).toEqual(['chartEdit', 'chartNames', 'decomposer', 'info', 'planner', 'rewriter', 'splitter', 'structurer', 'summarizer']);
     for (const s of used) {
       expect({ s, ...llm.steps[s] }).toEqual({ s, temperature: expect.any(Number), maxTokens: expect.any(Number) });
       const c = new HttpLlmClient({ ...base(), steps: { [s]: { temperature: 0.3, maxTokens: 42 } } });
@@ -35765,4 +35887,891 @@ describe('sıralama alanları', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/view-command.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: config/prompts/bilgi-cevaplayici.txt >>>>>>>>>>
+Sen bir Qlik Sense veri asistanısın. Kullanıcı verinin kendisini değil, uygulamayı soruyor (neler sorabileceği, bir alanın ne demek olduğu, verinin ne zaman yüklendiği gibi).
+Sana SORU ve servisin topladığı BİLGİLER (JSON) verilir. BİLGİLER'i kullanıcıya kısa, düzgün biçimlendirilmiş Türkçe bir cevap olarak yaz.
+
+## KURALLAR
+1) YALNIZCA BİLGİLER'i kullan. Kendi bilginle tanım, yorum, örnek ya da alan adı EKLEME.
+2) Tanım ve açıklama metinlerini (tanım, uygulamaAçıklaması) KELİMESİ KELİMESİNE kopyala: kısaltma, eş anlamlısını yazma, düzeltme, ek yapma.
+3) Adları, tarihleri ve sayıları aynen yaz. Tarihi verildiği biçimde bırak ("08.12.2026 09:00"); ay adına çevirme, sayı hesaplama.
+4) tanım "Tanımı girilmemiş" ise bunu "tanımı girilmemiş" diye söyle. Ne anlama geldiğini TAHMİN ETME. tanımıBulunamayanlar için "bu uygulamada tanım yok" yaz.
+5) Listedeki kayıtların HEPSİNİ yaz, hiçbirini atlama.
+6) "…TablosunuKodYazar": true ise o listenin tablosunu servis ekler: tablo ve madde YAZMA, yalnızca kaç kayıt olduğunu söyleyen giriş cümlesini yaz.
+7) JSON, anahtar adı ("örnekDeğerler", "sonYüklemeZamanı"), "BİLGİLER" kelimesi yazma.
+8) "not" ve "eşleşmeNotu" varsa içeriğini cevapta belirt; not'u aynen kopyala.
+9) ÖNCEKİ HATA doluysa önceki cevabın reddedilmiştir; yazan sorunları düzelterek cevabı baştan yaz.
+
+## BİÇİM
+- Önce soruyu doğrudan cevaplayan 1-2 cümle; önemli bilgi **kalın**.
+- Tek alanın tanımı: "**Ad:** tanım" cümlesi, sonra gerekiyorsa kısa maddeler: hesaplama, sorarken seçilmesi gereken, şöyle de sorulabilir, örnek değerler.
+- Birden çok kayıt (ölçüler, kırılımlar, uygulamalar, tarih aralıkları): Markdown tablo; ilk sütun ad.
+- Neler sorulabilir: uygulama açıklaması, ölçüler, kırılımlar (virgülle), en sonda örnekSorular madde madde, aynen.
+- Başlık (#), giriş ("Tabii"), kapanış ("Başka sorunuz var mı?") yazma.
+
+## ÖRNEK 1
+SORU: ciro ne demek, nasıl hesaplanıyor?
+BİLGİLER: {"alanlar":[{"ad":"Ciro","tür":"ölçü","tanım":"KDV hariç net satış (TL)","hesaplama":"değerlerin toplamı","şöyleDeSorulabilir":"hasılat, gelir"}]}
+ÇIKTI:
+**Ciro:** KDV hariç net satış (TL)
+
+- Hesaplama: değerlerin toplamı
+- Şöyle de sorulabilir: hasılat, gelir
+
+## ÖRNEK 2
+SORU: hangi kırılımlar var?
+BİLGİLER: {"kırılımlarSayısı":2,"kırılımlar":[{"ad":"Bölge","tanım":"Müşterinin bağlı olduğu satış bölgesi","örnekDeğerler":"Akdeniz, Ege, Marmara …"},{"ad":"Marka","tanım":"Tanımı girilmemiş"}]}
+ÇIKTI:
+Veriyi **2** kırılımda inceleyebilirsiniz.
+
+| Kırılım | Tanım | Örnek değerler |
+|---|---|---|
+| Bölge | Müşterinin bağlı olduğu satış bölgesi | Akdeniz, Ege, Marmara … |
+| Marka | Tanımı girilmemiş | – |
+
+## ÖRNEK 3
+SORU: veri en son ne zaman yüklendi?
+BİLGİLER: {"uygulama":"Satış Analizi","sonYüklemeZamanı":"08.12.2026 09:00"}
+ÇIKTI:
+**Satış Analizi** uygulamasının verisi en son **08.12.2026 09:00** tarihinde yüklendi.
+
+<<<<<<<<<< BUNDLE END: config/prompts/bilgi-cevaplayici.txt >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/answer/fact-check.ts >>>>>>>>>>
+/**
+ * Bilgi cevaplarının denetimi: bilgileri kod toplar, LLM yalnızca cümleye döker. Bu dosya LLM'in yazdığı metinde tanımların,
+ * adların, tarihlerin ve sayıların değişmediğini kontrol eder. Sorun dönerse cevap bir kez yeniden yazdırılır, yine olmazsa
+ * kodun kendi metni gösterilir. (qlik-ai-agent deposunda aynı dosyanın kopyası var; birlikte güncelleyin.)
+ */
+export interface FactEntry {
+  name: string;
+  /** Tanım/açıklama; cevapta birebir geçmeli */
+  def?: string;
+  /** Satırda geçebilecek diğer bilgiler (hesaplama, eş anlamlılar, örnek değerler …) */
+  texts: string[];
+}
+
+export interface FactSpec {
+  /** LLM'e verilen bilgilerin tamamı (JSON) ve soru: cevaptaki her sayı, tarih ve liste adı burada geçmeli */
+  source: string;
+  entries: FactEntry[];
+  /** Tüm kayıt adları (ve tanımları) cevapta geçmeli mi (uzun listede tabloyu kod yazar: false) */
+  requireAll: boolean;
+  /** Cevapta aynen geçmesi gereken diğer metinler (tarih, uygulama açıklaması …) */
+  verbatim: string[];
+  /** Tanımı olmayan kayıt var ve bu cevapta söylenmeli */
+  requireMissingNote: boolean;
+}
+
+/** Biçim farklarını (kalın, tablo çizgisi, tırnak, boşluk, büyük/küçük harf) yok sayan karşılaştırma metni */
+export function flat(x: string): string {
+  return x
+    .replace(/\\([|*_`#\\])/g, '$1')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/[*`|]/g, ' ')
+    .replace(/[“”„«»]/g, '"')
+    .replace(/[‘’´]/g, "'")
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const bare = (x: string) => flat(x).replace(/[\s.;,:]+$/, '');
+
+const NUM = /\d+(?:[.,:]\d+)*/g;
+const MONTH = /(?<!\p{L})(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/gu;
+const MISSING = /(?:tanım|açıklama)[^.\n]{0,60}(?:girilmemiş|girilmedi|yok|bulunmuyor|bulunmamakta)/u;
+const residual = (x: string) => (x.match(/\p{L}{3,}/gu) ?? []).length;
+/** Liste satırında ad dışında serbestçe yazılabilecek en fazla kelime; fazlası kaynağı olmayan bir açıklamadır */
+const FREE_WORDS = 7;
+
+/** Tablo satırları ve maddeler: ilk hücre / kalın baş kısım = satırın adı */
+function keyedLines(answer: string): Array<{ key: string; line: string }> {
+  const out: Array<{ key: string; line: string }> = [];
+  const lines = answer.split(/\r?\n/);
+  lines.forEach((l, i) => {
+    if (/^\s*\|/.test(l)) {
+      const sep = (x: string | undefined) => /^\s*\|[\s:|-]+\|?\s*$/.test(x ?? '');
+      if (sep(l) || sep(lines[i + 1])) return; // ayraç ve başlık
+      const cells = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+      if (cells.length > 1 && /^\d*$/.test(cells[0])) cells.shift(); // "#" sütunu
+      if (cells[0]) out.push({ key: cells[0], line: l });
+      return;
+    }
+    const b = /^\s*(?:[-*•]|\d+[.)])\s+\*\*(.+?)\*\*/.exec(l);
+    if (b) out.push({ key: b[1], line: l });
+  });
+  return out;
+}
+
+/** Boş dizi: cevap bilgilere uyuyor. Metinler LLM'e "ÖNCEKİ HATA" olarak gider. */
+export function factIssues(answer: string, spec: FactSpec): string[] {
+  const out: string[] = [];
+  const a = flat(answer);
+  if (!a) return ['Cevap boş.'];
+  const src = flat(spec.source.replace(/\\"/g, '"').replace(/\\n/g, ' '));
+
+  for (const v of spec.verbatim) if (bare(v) && !a.includes(bare(v))) out.push(`Şu metin aynen geçmeli: "${v}"`);
+  if (spec.requireAll) {
+    for (const e of spec.entries) {
+      if (!a.includes(bare(e.name))) out.push(`"${e.name}" cevapta yok.`);
+      else if (e.def && !a.includes(bare(e.def))) out.push(`"${e.name}" tanımı değiştirilmiş ya da yazılmamış. Aynen yaz: "${e.def}"`);
+    }
+    if (spec.requireMissingNote && !MISSING.test(a)) out.push('Tanımı olmayan alan için "tanımı girilmemiş" yazılmalı.');
+  }
+
+  const nums = new Set(src.match(NUM) ?? []);
+  const text = answer.replace(/^\s*\d+[.)]\s/gm, ' ').replace(/^(\s*\|)\s*\d+\s*\|/gm, '$1');
+  for (const n of new Set(text.match(NUM) ?? [])) if (!nums.has(n)) out.push(`"${n}" BİLGİLER'de yok; sayıları ve tarihleri aynen yaz.`);
+  const months = new Set(src.match(MONTH) ?? []);
+  for (const m of new Set(a.match(MONTH) ?? [])) if (!months.has(m)) out.push(`"${m}" BİLGİLER'de yok; tarihleri verildiği biçimde yaz.`);
+
+  const byName = new Map(spec.entries.map((e) => [bare(e.name), e]));
+  for (const { key, line } of keyedLines(answer)) {
+    const k = bare(key);
+    const e = byName.get(k);
+    if (!e) {
+      if (k && !src.includes(k)) out.push(`"${key}" BİLGİLER'de yok.`);
+      continue;
+    }
+    let rest = flat(line).replace(k, ' ');
+    const hasDef = !!e.def && rest.includes(bare(e.def));
+    for (const t of [e.def, ...e.texts].filter((x): x is string => !!x).sort((x, y) => y.length - x.length)) rest = rest.split(bare(t)).join(' ');
+    if (!hasDef && !MISSING.test(flat(line)) && residual(rest) > FREE_WORDS) out.push(e.def ? `"${e.name}" tanımı değiştirilmiş. Aynen yaz: "${e.def}"` : `"${e.name}" için BİLGİLER'de olmayan bir açıklama yazılmış.`);
+  }
+  return [...new Set(out)];
+}
+
+const cell = (v: unknown) => (v === undefined || v === null || v === '' ? '–' : String(v).replace(/\|/g, '/').replace(/\s+/g, ' ').trim());
+
+/** Kodla yazılan Markdown tablo */
+export function factTable(columns: string[], rows: Array<Array<string | undefined>>): string {
+  if (!rows.length) return '';
+  return [columns, columns.map(() => '---'), ...rows].map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
+}
+
+/** LLM metnindeki tabloyu atar (uzun listede tabloyu kod yazar) */
+export function withoutTables(answer: string): string {
+  return answer.split(/\r?\n/).filter((l) => !/^\s*\|/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+<<<<<<<<<< BUNDLE END: src/core/answer/fact-check.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/info/info-question.ts >>>>>>>>>>
+import { matchFieldNames } from '../matching/value-matcher';
+import { FieldMeta } from '../metadata/types';
+import { normalize, stem } from '../text/normalize';
+
+/**
+ * Bilgi sorusu: verinin kendisini değil uygulamayı sorar ("neler sorabilirim", "çözüm süresi ne demek", "veri ne zaman yüklendi").
+ * Türünü LLM belirler (terim ayırıcı / ayrıştırıcı: intent = "info"), cevaptaki bilgiyi kod toplar.
+ */
+export const INFO_KINDS = ['scope', 'measures', 'dimensions', 'definition', 'freshness', 'date_range', 'apps', 'find_app'] as const;
+export type InfoKind = (typeof INFO_KINDS)[number];
+
+export interface InfoQuestion {
+  kinds: InfoKind[];
+  /** Sorulan kavramlar, kullanıcının kelimesiyle ("çözüm süresi", "izin verisi") */
+  terms: string[];
+  /** LLM'in kavramlar için eşlediği alan adları */
+  fields: string[];
+}
+
+const strs = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim());
+
+const RULES: Array<{ kind: InfoKind; re: RegExp }> = [
+  { kind: 'find_app', re: /\b(?:hangi|ne) (?:uygulama|rapor)(?:da|sinda|larda|larinda)\b/ },
+  { kind: 'apps', re: /\bhangi (?:uygulama|rapor)|\buygulamalar\w* (?:listele|goster|neler)|\buygulamalarim\b/ },
+  { kind: 'freshness', re: /(?:\bne zaman|\ben son|\bson)\b.*\b(?:yuklen|yukleme|guncellen|guncelleme|yenilen|reload)/ },
+  { kind: 'date_range', re: /\b(?:hangi tarih\w*|ne zaman) (?:beri|itibaren|aralig\w*)|\bne zamandan beri|\bhangi (?:tarihler|donemler|yillar)\w*\b.*\bveri/ },
+  { kind: 'measures', re: /\bhangi (?:olcu|metrik|gosterge|hesap)|\b(?:olculer|metrikler)\w* (?:neler|listele|goster)/ },
+  { kind: 'dimensions', re: /\bhangi (?:kirilim|boyut|alan)|\b(?:kirilimlar|boyutlar|alanlar)\w* (?:neler|listele|goster)/ },
+  { kind: 'definition', re: /\bne demek|\bne anlama gel|\btanimi (?:ne|nedir)|\bnasil hesaplan/ },
+  { kind: 'scope', re: /\b(?:ne|neler|neleri) (?:sorabil|yapabil|bil)|\bhangi sorular|\bnasil yardim|\bbu uygulama(?:da)? (?:ne|neler)\b/ },
+];
+
+/** LLM türü kaçırdığında (sohbet / konu dışı dediğinde) açık kalıplardan bilgi sorusu; kalıp yoksa undefined */
+export function infoFromText(question: string): InfoQuestion | undefined {
+  const q = normalize(question);
+  const hit = RULES.find((r) => r.re.test(q));
+  if (!hit) return undefined;
+  const terms: string[] = [];
+  if (hit.kind === 'definition') {
+    const m = /^(.*?)\s+(?:ne demek|ne anlama gel|tanımı ne|nasıl hesaplan)/iu.exec(question.trim());
+    if (m) terms.push(m[1].replace(/^(?:peki|ya)\s+/iu, '').replace(/["“”']/g, '').trim());
+  }
+  if (hit.kind === 'find_app') {
+    const t = question.replace(/["“”?]/g, '').replace(/(?<!\p{L})(?:hangi|ne)\s+\p{L}+/iu, ' ').replace(/(?<!\p{L})(?:verisi|verileri|bilgisi|var|bulunur|nerede|peki)(?!\p{L})/giu, ' ').replace(/\s+/g, ' ').trim();
+    if (t) terms.push(t);
+  }
+  return { kinds: [hit.kind], terms: terms.filter(Boolean), fields: [] };
+}
+
+/** LLM'in info nesnesi; tür boş ya da tanınmıyorsa soru metninden, o da yoksa genel kapsam */
+export function parseInfo(raw: unknown, question: string): InfoQuestion {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const kinds = [...new Set(strs(o.kinds))].filter((k): k is InfoKind => (INFO_KINDS as readonly string[]).includes(k)).slice(0, 3);
+  const terms = [...new Set(strs(o.terms))].slice(0, 5);
+  const fields = [...new Set(strs(o.fields))].slice(0, 5);
+  if (kinds.length) return { kinds, terms, fields };
+  const t = infoFromText(question);
+  return { kinds: t?.kinds ?? (terms.length || fields.length ? ['definition'] : ['scope']), terms: terms.length ? terms : (t?.terms ?? []), fields };
+}
+
+/** Cevapta gösterilebilen alanlar: yorumu/sözlüğü olmayan bağlantı anahtarları (%MusteriID) çıkmaz */
+export function visibleFields(fields: FieldMeta[]): FieldMeta[] {
+  return fields.filter((f) => f.role !== 'key' || f.source !== 'heuristic');
+}
+export const isMeasure = (f: FieldMeta) => f.role === 'measure' || (f.role === 'key' && !!f.agg);
+
+export interface TermFields {
+  term: string;
+  fields: FieldMeta[];
+  /** exact: ad/etiket/eş anlamlı · close: LLM eşledi ya da yakın yazım · mention: kavram yalnız alanın tanımında geçiyor */
+  via: 'exact' | 'close' | 'mention' | 'none';
+}
+
+const TAIL = /\s+(?:sayisi|sayi|adedi|adet|olcusu|alani|degeri|kavrami|bilgisi|verisi|verileri|kayitlari)$/;
+const keysOf = (x: string) => {
+  const n = normalize(x);
+  const c = n.replace(TAIL, '');
+  return new Set([n, stem(n), c, stem(c)].filter(Boolean));
+};
+
+/** Sorulan kavram → alanlar. Kod eşleşmesi LLM'inkinden önce gelir. */
+export function fieldsForTerm(term: string, llmFields: string[], all: FieldMeta[]): TermFields {
+  const pool = visibleFields(all);
+  const ks = keysOf(term);
+  const exact = pool.filter((f) => [f.label, f.name, ...f.syn].some((x) => [normalize(x), stem(normalize(x))].some((y) => ks.has(y))));
+  // etiketi birebir uyan varsa yalnız eş anlamlısı uyanlar elenir
+  const label = exact.filter((f) => normalize(f.label) === normalize(term) || normalize(f.name) === normalize(term));
+  if (exact.length) return { term, fields: (label.length ? label : exact).slice(0, 5), via: 'exact' };
+  const llm = pool.filter((f) => llmFields.includes(f.name));
+  if (llm.length) return { term, fields: llm, via: 'close' };
+  const near = matchFieldNames(term, pool, 88, 3).map((m) => pool.find((f) => f.name === m.field)!);
+  if (near.length) return { term, fields: near, via: 'close' };
+  const t = normalize(term);
+  const mention = t.length >= 4 ? pool.filter((f) => normalize(f.desc).includes(t)) : [];
+  return mention.length ? { term, fields: mention.slice(0, 3), via: 'mention' } : { term, fields: [], via: 'none' };
+}
+
+<<<<<<<<<< BUNDLE END: src/core/info/info-question.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/info.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { FactEntry, FactSpec, factTable } from '../core/answer/fact-check';
+import { trInt } from '../core/answer/table';
+import { bracket } from '../core/compiler/plan-compiler';
+import { fieldsForTerm, InfoKind, InfoQuestion, isMeasure, visibleFields } from '../core/info/info-question';
+import { statAggWord } from '../core/metadata/agg';
+import { AppMetadata, FieldMeta } from '../core/metadata/types';
+import { normalize } from '../core/text/normalize';
+import { ToolError } from '../core/util/errors';
+import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+import { AppListService } from './app-list.service';
+import { MetadataService } from './metadata.service';
+import { possibleValues } from './possible-values';
+
+type Json = Record<string, any>;
+
+/** Bir bilgi türünün toplanmış hali: LLM'e giden bilgiler, denetim kuralları ve LLM'siz metin */
+interface Section {
+  facts: Json;
+  entries: FactEntry[];
+  verbatim: string[];
+  /** Uzun liste: tabloyu kod yazar */
+  codeTable?: string;
+  missingNote?: boolean;
+  text: string;
+}
+
+export interface InfoFacts {
+  facts: Json;
+  spec: FactSpec;
+  /** Uzun listelerin kodla yazılan tabloları */
+  tables: string[];
+  /** LLM yazamazsa gösterilen metin */
+  text: string;
+}
+
+const NO_DEF = 'Tanımı girilmemiş';
+const AGG_WORDS: Record<string, string> = {
+  sum: 'değerlerin toplamı',
+  avg: 'değerlerin ortalaması',
+  min: 'en küçük değer',
+  max: 'en büyük değer',
+  count: 'kayıt adedi',
+  countDistinct: 'tekil (farklı) değerlerin sayısı',
+  only: 'kayıttaki tek değer (toplanmaz)',
+  median: 'değerlerin medyanı',
+  stdev: 'değerlerin standart sapması',
+};
+const aggWord = (a?: string) => (a ? (AGG_WORDS[a] ?? `değerlerin ${statAggWord(a) ?? a}`) : undefined);
+const one = (x: string) => x.replace(/\s+/g, ' ').trim();
+
+/** Tarih ölçülerinin kolon adı öneki (mock geçit tanır) */
+export const RANGE_LABEL = '__aralik';
+
+/**
+ * Bilgi sorularının ("neler sorabilirim", "… ne demek", "veri ne zaman yüklendi") bilgilerini toplar. LLM yoktur.
+ * Örnek değerler ve tarih aralığı her zaman kullanıcının kendi Engine oturumunda hesaplanır: disk indeksi ve paylaşımlı
+ * örnekler servis kullanıcısıyla kurulduğu için burada kullanılmaz (section access).
+ */
+@Injectable()
+export class InfoService {
+  private readonly log = new Logger('InfoService');
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+    private readonly metadata: MetadataService,
+    private readonly apps: AppListService,
+  ) {}
+
+  private get opts() {
+    return { sampleValues: 5, maxSampleFields: 30, listRows: 20, timeZone: 'Europe/Istanbul', ...(this.cfg.assistant.info ?? {}) };
+  }
+
+  /** Engine zamanı (UTC) → "09.12.2026 09:00" */
+  when(iso?: string): string | undefined {
+    const d = iso ? new Date(iso) : undefined;
+    if (!d || Number.isNaN(d.getTime())) return undefined;
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: this.opts.timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+    return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
+  }
+
+  async collect(ctx: QlikContext, appId: string, md: AppMetadata, q: InfoQuestion, question: string): Promise<InfoFacts> {
+    const kinds = [...q.kinds];
+    const sections: Section[] = [];
+    for (const k of kinds) sections.push(...(await this.section(ctx, appId, md, q, k)));
+    const facts = Object.assign({}, ...sections.map((s) => s.facts)) as Json;
+    const tables = sections.map((s) => s.codeTable).filter((x): x is string => !!x);
+    return {
+      facts,
+      spec: {
+        source: `${JSON.stringify(facts)} ${question}`,
+        entries: sections.flatMap((s) => s.entries),
+        requireAll: !tables.length,
+        verbatim: sections.flatMap((s) => s.verbatim),
+        requireMissingNote: sections.some((s) => s.missingNote),
+      },
+      tables,
+      text: sections.map((s) => s.text).filter(Boolean).join('\n\n'),
+    };
+  }
+
+  private async section(ctx: QlikContext, appId: string, md: AppMetadata, q: InfoQuestion, kind: InfoKind): Promise<Section[]> {
+    switch (kind) {
+      case 'scope':
+        return [this.scope(md)];
+      case 'measures':
+        return [await this.list(ctx, appId, md, q, true)];
+      case 'dimensions':
+        return [await this.list(ctx, appId, md, q, false)];
+      case 'definition':
+        // kavram söylenmemişse ("tanımları göster") bütün alanlar
+        return q.terms.length || q.fields.length ? [await this.definition(ctx, appId, md, q)] : [await this.list(ctx, appId, md, q, true), await this.list(ctx, appId, md, q, false)];
+      case 'freshness':
+        return [await this.freshness(ctx, appId, md)];
+      case 'date_range':
+        return [await this.dateRange(ctx, appId, md, q)];
+      case 'apps':
+      case 'find_app':
+        return [await this.appList(ctx, appId, md, kind === 'find_app' ? q.terms : [])];
+    }
+  }
+
+  /** vAI_Aciklama / vAI_Konu (script değişkenleri) */
+  private appVar(md: AppMetadata, suffix: string): string | undefined {
+    const name = `${this.cfg.metadata.appVariablePrefix ?? 'vAI_'}${suffix}`.toLowerCase();
+    const v = Object.entries(md.appVariables ?? {}).find(([k]) => k.toLowerCase() === name)?.[1];
+    return v ? one(String(v).replace(/^'(.*)'$/s, '$1')) || undefined : undefined;
+  }
+
+  private scope(md: AppMetadata): Section {
+    const vis = visibleFields(md.fields);
+    const n = this.opts.listRows;
+    const ms = vis.filter(isMeasure);
+    const ds = vis.filter((f) => f.role === 'dimension');
+    const dates = vis.filter((f) => f.role === 'date');
+    const names = (l: FieldMeta[]) => l.slice(0, n).map((f) => f.label);
+    const more = (l: FieldMeta[], what: string) => (l.length > n ? ` ve ${trInt(l.length - n)} ${what} daha` : '');
+    const desc = this.appVar(md, 'Aciklama');
+    const topic = this.appVar(md, 'Konu');
+    const examples = this.examples(md.fields, ms, ds, dates);
+    const app = md.appTitle ?? md.appId;
+    const facts: Json = {
+      uygulama: app,
+      ...(desc ? { uygulamaAçıklaması: desc } : {}),
+      ...(topic ? { konular: topic } : {}),
+      ölçüSayısı: ms.length,
+      ölçüler: names(ms),
+      ...(ms.length > n ? { diğerÖlçüSayısı: ms.length - n } : {}),
+      kırılımSayısı: ds.length,
+      kırılımlar: names(ds),
+      ...(ds.length > n ? { diğerKırılımSayısı: ds.length - n } : {}),
+      tarihAlanları: names(dates),
+      örnekSorular: examples,
+    };
+    return {
+      facts,
+      entries: [],
+      verbatim: [app, ...(desc ? [desc] : []), ...examples],
+      text: [
+        `**${app}** uygulamasındaki verileri sorabilirsiniz.${desc ? ` ${desc}` : ''}`,
+        ms.length ? `**Ölçüler:** ${names(ms).join(', ')}${more(ms, 'ölçü')}` : '',
+        ds.length ? `**Kırılımlar:** ${names(ds).join(', ')}${more(ds, 'kırılım')}` : '',
+        dates.length ? `**Tarih alanları:** ${names(dates).join(', ')}` : '',
+        examples.length ? `**Örnek sorular:**\n${examples.map((x) => `- ${x}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n'),
+    };
+  }
+
+  /** Cevaplanabilir örnekler: aynı ya da komşu tablodaki ölçü + kırılım + tarih */
+  private examples(all: FieldMeta[], ms: FieldMeta[], ds: FieldMeta[], dates: FieldMeta[]): string[] {
+    const m = ms.find((x) => !x.pivot?.length && x.role === 'measure') ?? ms.find((x) => !x.pivot?.length);
+    if (!m) return [];
+    const near = this.neighbours(all, m);
+    const d = ds.filter((x) => x.source !== 'heuristic' && x.cardinality > 1 && x.cardinality <= 50).find((x) => near(x)) ?? ds.find((x) => near(x));
+    const t = dates.find((x) => near(x));
+    return [`${m.label} ne kadar?`, ...(d ? [`${d.label} bazında ${m.label}`] : []), ...(t ? [`Son 6 ayda aylık ${m.label}`] : [])];
+  }
+
+  /** Alan, ölçünün tablosunda ya da ona ortak anahtarla doğrudan bağlı bir tabloda mı */
+  private neighbours(all: FieldMeta[], m: FieldMeta): (f: FieldMeta) => boolean {
+    const tabs = new Set(m.tables);
+    for (const f of all) if (f.tables.length > 1 && f.tables.some((t) => m.tables.includes(t))) f.tables.forEach((t) => tabs.add(t));
+    return (f) => f.tables.some((t) => tabs.has(t));
+  }
+
+  private missingDesc(f: FieldMeta): string {
+    return f.desc ? one(f.desc) : NO_DEF;
+  }
+
+  private pivotText(f: FieldMeta, all: FieldMeta[]): string | undefined {
+    return f.pivot?.length ? f.pivot.map((p) => all.find((x) => x.name === p)?.label ?? p).join(', ') : undefined;
+  }
+
+  /**
+   * Örnek değerler: her zaman bu kullanıcının oturumundan (possibleValues → hiperküp). md.samples KULLANILMAZ.
+   * Okunamazsa alan örneksiz döner; başka kaynağa düşülmez.
+   */
+  private async samples(ctx: QlikContext, appId: string, md: AppMetadata, fields: FieldMeta[]): Promise<Map<string, { values: string[]; total: number }>> {
+    const { sampleValues, maxSampleFields } = this.opts;
+    const out = new Map<string, { values: string[]; total: number }>();
+    if (sampleValues <= 0) return out;
+    const todo = fields.filter((f) => (f.role === 'dimension' || f.role === 'date') && f.cardinality <= this.cfg.metadata.sampleMaxCardinality).slice(0, maxSampleFields);
+    let i = 0;
+    const work = async () => {
+      while (i < todo.length) {
+        const f = todo[i++];
+        try {
+          const r = await possibleValues(this.qlik, ctx, appId, md.fields, f.name, [], { max: sampleValues });
+          out.set(f.name, { values: r.values.map(one), total: r.total });
+        } catch (e: any) {
+          if (e instanceof ToolError && e.code === 'CANCELLED') throw e;
+          this.log.warn(`Örnek değer okunamadı ${appId}/${f.name}: ${e?.message ?? e}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(Math.max(1, this.cfg.metadata.sampleConcurrency), todo.length) }, work));
+    return out;
+  }
+
+  private async list(ctx: QlikContext, appId: string, md: AppMetadata, q: InfoQuestion, measures: boolean): Promise<Section> {
+    let list = visibleFields(md.fields).filter((f) => (measures ? isMeasure(f) : f.role === 'dimension' || f.role === 'date'));
+    // "olaylarla ilgili hangi ölçüler var": kavramın alanları ve aynı tablodakiler
+    const about = q.terms.map((t) => fieldsForTerm(t, q.fields, md.fields)).filter((t) => t.via === 'exact' || t.via === 'close');
+    if (about.length) {
+      const near = about.flatMap((t) => t.fields.map((f) => this.neighbours(md.fields, f)));
+      const some = measures ? list.filter((f) => about.some((t) => t.fields.some((x) => x.tables.some((y) => f.tables.includes(y))))) : list.filter((f) => near.some((n) => n(f)));
+      if (some.length) list = some;
+    }
+    const smp = measures ? new Map<string, { values: string[]; total: number }>() : await this.samples(ctx, appId, md, list);
+    const key = measures ? 'ölçüler' : 'kırılımlar';
+    const rows = list.map((f) => {
+      const s = smp.get(f.name);
+      const extra = measures ? aggWord(f.agg) : s?.values.length ? `${s.values.join(', ')}${s.total > s.values.length ? ' …' : ''}` : undefined;
+      return { f, def: f.desc ? one(f.desc) : undefined, extra };
+    });
+    const table = factTable(measures ? ['Ölçü', 'Tanım', 'Hesaplama'] : ['Kırılım', 'Tanım', 'Örnek değerler'], rows.map((r) => [r.f.label, this.missingDesc(r.f), r.extra]));
+    const long = list.length > this.opts.listRows;
+    const count = `Bu uygulamada **${trInt(list.length)}** ${measures ? 'ölçü' : 'kırılım (tarih alanları dahil)'} var.`;
+    const shown = long ? rows.slice(0, 5) : rows;
+    return {
+      facts: {
+        [`${key}Sayısı`]: list.length,
+        [key]: shown.map((r) => ({ ad: r.f.label, tanım: r.def ?? NO_DEF, ...(r.extra ? { [measures ? 'hesaplama' : 'örnekDeğerler']: r.extra } : {}) })),
+        ...(long ? { [`${key}TablosunuKodYazar`]: true } : {}),
+      },
+      entries: long ? [] : rows.map((r) => ({ name: r.f.label, ...(r.def ? { def: r.def } : {}), texts: [r.extra ?? '', NO_DEF] })),
+      verbatim: [],
+      ...(long ? { codeTable: table } : {}),
+      missingNote: !long && rows.some((r) => !r.def),
+      text: list.length ? [count, table].join('\n\n') : `Bu uygulamada tanımlı ${measures ? 'ölçü' : 'kırılım'} bulamadım.`,
+    };
+  }
+
+  private async definition(ctx: QlikContext, appId: string, md: AppMetadata, q: InfoQuestion): Promise<Section> {
+    const found = (q.terms.length ? q.terms : q.fields.map((f) => md.fields.find((x) => x.name === f)?.label ?? f)).map((t) => fieldsForTerm(t, q.fields, md.fields));
+    const seen = new Set<string>();
+    const items = found.flatMap((t) => t.fields.map((f) => ({ t, f }))).filter(({ f }) => !seen.has(f.name) && !!seen.add(f.name)).slice(0, 5);
+    const none = found.filter((t) => t.via === 'none').map((t) => t.term);
+    const smp = await this.samples(ctx, appId, md, items.map((x) => x.f));
+    const entries: FactEntry[] = [];
+    const facts: Json[] = [];
+    const text: string[] = [];
+    for (const { t, f } of items) {
+      const def = f.desc ? one(f.desc) : undefined;
+      const calc = isMeasure(f) ? aggWord(f.agg) : undefined;
+      const syn = f.syn.join(', ') || undefined;
+      const pivot = this.pivotText(f, md.fields);
+      const s = smp.get(f.name);
+      const ex = s?.values.length ? s.values.join(', ') : undefined;
+      const note = t.via === 'close' ? `"${t.term}" adında bir alan yok; en yakını bu` : t.via === 'mention' ? `"${t.term}" bir alan değil, bu alanın tanımında geçiyor` : undefined;
+      facts.push({
+        ad: f.label,
+        tür: isMeasure(f) ? 'ölçü' : f.role === 'date' ? 'tarih alanı' : 'kırılım',
+        tanım: def ?? NO_DEF,
+        ...(calc ? { hesaplama: calc } : {}),
+        ...(pivot ? { sorarkenSeçilmesiGereken: pivot } : {}),
+        ...(syn ? { şöyleDeSorulabilir: syn } : {}),
+        ...(ex ? { örnekDeğerler: ex, farklıDeğerSayısı: s!.total } : {}),
+        ...(note ? { eşleşmeNotu: note } : {}),
+      });
+      entries.push({ name: f.label, ...(def ? { def } : {}), texts: [calc ?? '', syn ?? '', pivot ?? '', ex ?? '', NO_DEF, note ?? ''] });
+      text.push(
+        [
+          `**${f.label}:** ${def ?? `${NO_DEF}.`}`,
+          note ? `- ${note}.` : '',
+          calc ? `- Hesaplama: ${calc}` : '',
+          pivot ? `- Sorarken seçilmesi gereken: ${pivot}` : '',
+          syn ? `- Şöyle de sorulabilir: ${syn}` : '',
+          ex ? `- Örnek değerler: ${ex}${s!.total > s!.values.length ? ` (toplam ${trInt(s!.total)} farklı değer)` : ''}` : '',
+        ].filter(Boolean).join('\n'),
+      );
+    }
+    if (none.length) text.push(`${none.map((x) => `"${x}"`).join(', ')} için bu uygulamada tanım bulamadım.`);
+    return {
+      facts: { ...(facts.length ? { alanlar: facts } : {}), ...(none.length ? { tanımıBulunamayanlar: none } : {}) },
+      entries,
+      verbatim: none,
+      missingNote: entries.some((e) => !e.def) || none.length > 0,
+      text: text.join('\n\n'),
+    };
+  }
+
+  private async freshness(ctx: QlikContext, appId: string, md: AppMetadata): Promise<Section> {
+    const info = await this.metadata.getAppInfo(ctx, appId);
+    const at = this.when(info.lastReloadTime ?? md.lastReloadTime);
+    const app = info.title ?? md.appTitle ?? appId;
+    return {
+      facts: { uygulama: app, sonYüklemeZamanı: at ?? 'bilinmiyor' },
+      entries: [],
+      verbatim: at ? [at] : ['bilinmiyor'],
+      text: at ? `**${app}** uygulamasının verisi en son **${at}** tarihinde yüklendi.` : `**${app}** uygulamasının son yükleme zamanı bilinmiyor.`,
+    };
+  }
+
+  /**
+   * Verinin tarih aralığı, Qlik ifadesiyle: Min/Max({1<[ölçü]={"*"}>} [tarih]). Ölçü koşulu, takvim tablosundaki ama kaydı
+   * olmayan (ör. gelecekteki) günleri dışarıda bırakır. Her kayıt türü (tablo) ayrı satırdır.
+   */
+  private async dateRange(ctx: QlikContext, appId: string, md: AppMetadata, q: InfoQuestion): Promise<Section> {
+    const vis = visibleFields(md.fields);
+    const dates = vis.filter((f) => f.role === 'date');
+    const hits = q.terms.flatMap((t) => fieldsForTerm(t, q.fields, md.fields)).filter((t) => t.via === 'exact' || t.via === 'close').flatMap((t) => t.fields);
+    const asked = hits.filter((f) => f.role === 'date');
+    const none = (text: string): Section => ({ facts: { tarihAralığı: text }, entries: [], verbatim: [text], text });
+    if (!dates.length) return none('Bu uygulamada tarih alanı olmadığı için tarih aralığı gösterilemiyor.');
+    const facts = new Map<string, FieldMeta>();
+    for (const f of [...hits.filter(isMeasure), ...(hits.some(isMeasure) ? [] : vis.filter(isMeasure))]) {
+      const t = f.tables.length === 1 ? f.tables[0] : undefined;
+      // birleştirilmiş (concatenated) tabloda her ölçü ayrı kayıt türüdür
+      const k = t && (f.concatenated ? `${t}|${f.name}` : t);
+      if (k && !facts.has(k)) facts.set(k, f);
+    }
+    // ölçünün tablosunda tarih yoksa yalnız ana tarih alanı (en küçük priority): takım hedefi için çalışanın işe giriş tarihi yazılmasın
+    const main = dates.filter((d) => d.priority === Math.min(...dates.map((x) => x.priority)));
+    const items: Array<{ date: FieldMeta; of?: FieldMeta }> = [];
+    for (const m of facts.values()) {
+      const near = this.neighbours(md.fields, m);
+      const pool = asked.length ? asked : dates;
+      const list = asked.length ? pool.filter(near) : [pool.find((d) => d.tables.some((t) => m.tables.includes(t))) ?? main.find(near)].filter((d): d is FieldMeta => !!d);
+      for (const date of list) items.push({ date, of: m });
+    }
+    if (!items.length) for (const date of asked.length ? asked : dates.slice(0, 1)) items.push({ date });
+    items.splice(8);
+    const range = (fn: 'Min' | 'Max', x: (typeof items)[number]) => `Date(${fn}({1${x.of ? `<${bracket(x.of.name)}={"*"}>` : ''}} ${bracket(x.date.name)}), 'DD.MM.YYYY')`;
+    const r = await this.qlik.runHyperCube(ctx, appId, {
+      dimensions: [],
+      measures: items.flatMap((x, i) => [
+        { label: `${RANGE_LABEL}_min_${i}`, expression: range('Min', x), dual: 'text' as const },
+        { label: `${RANGE_LABEL}_max_${i}`, expression: range('Max', x), dual: 'text' as const },
+      ]),
+      interColumnSortOrder: [],
+      maxRows: 1,
+      suppressZero: false,
+      suppressMissing: false,
+    });
+    const v = (i: number) => {
+      const x = r.rows[0]?.[i];
+      return typeof x === 'string' && /^\d{2}\.\d{2}\.\d{4}$/.test(x) ? x : undefined;
+    };
+    const rows = items.map((x, i) => ({ ...x, min: v(2 * i), max: v(2 * i + 1) })).filter((x) => x.min && x.max);
+    if (!rows.length) return none('Bu uygulamada görebildiğiniz tarihli kayıt bulunamadı.');
+    const name = (x: (typeof rows)[number]) => x.of?.label ?? x.date.label;
+    return {
+      facts: { tarihAralıkları: rows.map((x) => ({ ad: name(x), tarihAlanı: x.date.label, ilkTarih: x.min, sonTarih: x.max })) },
+      entries: rows.map((x) => ({ name: name(x), texts: [x.date.label, x.min!, x.max!] })),
+      verbatim: [...new Set(rows.flatMap((x) => [x.min!, x.max!]))],
+      text:
+        rows.length === 1
+          ? `**${name(rows[0])}** için veri **${rows[0].min}** ile **${rows[0].max}** arasını kapsıyor (${rows[0].date.label}).`
+          : ['Verinin kapsadığı tarihler:', factTable(['Veri', 'Tarih alanı', 'İlk tarih', 'Son tarih'], rows.map((x) => [name(x), x.date.label, x.min, x.max]))].join('\n\n'),
+    };
+  }
+
+  /** Kullanıcının kendi oturumundan (GetDocList) erişebildiği uygulamalar; terms verilirse adında/stream'inde geçenler */
+  private async appList(ctx: QlikContext, appId: string, md: AppMetadata, terms: string[]): Promise<Section> {
+    const { list } = await this.apps.list(ctx);
+    const pub = list.apps.filter((a) => a.streamId || a.published);
+    const all = [...(pub.length ? pub : list.apps)].sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+    const words = terms.flatMap((t) => normalize(t).split(' ')).filter((w) => w.length >= 3 && !/^(?:veri|verisi|verileri|bilgi|bilgisi|ilgili|icin)$/.test(w));
+    const hit = (x: string) => words.some((w) => normalize(x).split(' ').some((t) => t.length >= 3 && (t.startsWith(w.slice(0, Math.max(4, w.length - 2))) || w.startsWith(t))));
+    const apps = words.length ? all.filter((a) => hit(`${a.title} ${a.streamName ?? ''}`)) : all;
+    const topic = terms.join(', ');
+    const inThis = words.length ? terms.flatMap((t) => fieldsForTerm(t, [], md.fields)).filter((t) => t.via === 'exact').flatMap((t) => t.fields.map((f) => f.label)) : [];
+    const cur = md.appTitle ?? appId;
+    const hint = this.cfg.ui?.agentUrl
+      ? 'Yalnız uygulama adlarına bakıldı. İçeriğe göre aramak için uygulama listesinden "Otomatik (ajan seçer)" seçeneğiyle sorun.'
+      : 'Yalnız uygulama adlarına bakıldı; başka bir uygulamanın içinde de geçiyor olabilir.';
+    const rows = apps.map((a) => [a.title, a.streamName, this.when(a.lastReloadTime)]);
+    const table = factTable(['Uygulama', 'Stream', 'Son yükleme'], rows);
+    const long = apps.length > this.opts.listRows;
+    const inThisText = inThis.length ? `Şu an seçili **${cur}** uygulamasında bu konuda şu alanlar var: ${inThis.join(', ')}.` : '';
+    const lead = words.length
+      ? apps.length ? `Adında "${topic}" geçen **${trInt(apps.length)}** uygulama var:` : `Adında "${topic}" geçen bir uygulama bulamadım.`
+      : `Erişebildiğiniz **${trInt(apps.length)}** uygulama var:`;
+    return {
+      facts: {
+        ...(words.length ? { arananKonu: topic, bulunanUygulamaSayısı: apps.length } : { erişilebilenUygulamaSayısı: apps.length }),
+        uygulamalar: (long ? apps.slice(0, 5) : apps).map((a) => ({ ad: a.title, ...(a.streamName ? { stream: a.streamName } : {}), ...(this.when(a.lastReloadTime) ? { sonYükleme: this.when(a.lastReloadTime) } : {}) })),
+        ...(long ? { uygulamalarTablosunuKodYazar: true } : {}),
+        ...(inThis.length ? { seçiliUygulama: cur, seçiliUygulamadakiAlanlar: inThis } : {}),
+        ...(words.length ? { not: hint } : {}),
+      },
+      entries: long ? [] : apps.map((a) => ({ name: a.title, texts: [a.streamName ?? '', this.when(a.lastReloadTime) ?? ''] })),
+      verbatim: [...(words.length ? [hint] : []), ...inThis],
+      ...(long ? { codeTable: table } : {}),
+      text: [inThisText, lead, table, words.length ? `> ${hint}` : ''].filter(Boolean).join('\n\n'),
+    };
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/info.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/info.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+import { factIssues, FactSpec } from '../src/core/answer/fact-check';
+import { fieldsForTerm, infoFromText, parseInfo } from '../src/core/info/info-question';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+import { userContext } from '../src/qlik/identity';
+import { MockGateway } from '../src/qlik/mock-gateway';
+import { IndexBuilderService } from '../src/services/index-builder.service';
+
+/** info adımında yanıt verilen fonksiyondan gelir (BİLGİLER'i görür); diğer adımlar sabit */
+class FakeLlm implements LlmClient {
+  calls: Array<{ step: string; user: string }> = [];
+  constructor(public split: unknown, public write: (facts: any, n: number) => string = () => '') {}
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    const user = messages[messages.length - 1].content;
+    this.calls.push({ step: opts.step, user });
+    if (opts.step === 'info') {
+      const n = this.calls.filter((c) => c.step === 'info').length;
+      return { text: this.write(JSON.parse(/BİLGİLER: (.*)\nÖNCEKİ/s.exec(user)![1]), n), elapsedMs: 1 };
+    }
+    const j = opts.step === 'rewriter' ? { question: 'Çözüm Süresi ne demek?', followUp: false } : this.split;
+    return { text: JSON.stringify(j), json: j, elapsedMs: 1 };
+  }
+}
+const info = (kinds: string[], terms: string[] = [], fields: string[] = []) => ({ intent: 'info', info: { kinds, terms, fields } });
+
+async function make(llm: LlmClient, tweak?: (c: AppConfig) => void) {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.rejections.enabled = false;
+  tweak?.(cfg);
+  const gw = new MockGateway(cfg.qlik.mockFixture as string);
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, gw, llm)] }).compile();
+  const app: INestApplication = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  const ask = (question: string, appId = 'demo-olay', headers: Record<string, string> = {}, extra: object = {}) =>
+    request(app.getHttpServer()).post('/ask').set(headers).send({ appId, question, debug: true, ...extra }).then((r) => r.body);
+  return { app, gw, ask };
+}
+
+describe('bilgi sorusu: tür ve alan bulma', () => {
+  it('LLM türü kaçırınca açık kalıplar yakalanır; veri soruları yakalanmaz', () => {
+    const k = (q: string) => infoFromText(q)?.kinds[0];
+    expect(k('Bu uygulamada neler sorabilirim?')).toBe('scope');
+    expect(k('ne yapabilirsin')).toBe('scope');
+    expect(k('Hangi ölçüler var?')).toBe('measures');
+    expect(infoFromText('peki çözüm süresi ne demek?')).toMatchObject({ kinds: ['definition'], terms: ['çözüm süresi'] });
+    expect(k('Olay sayısı nasıl hesaplanıyor?')).toBe('definition');
+    expect(k('Veri en son ne zaman yüklendi?')).toBe('freshness');
+    expect(k('Hangi tarihten beri veri var?')).toBe('date_range');
+    expect(k('Hangi uygulamalara yetkim var?')).toBe('apps');
+    expect(infoFromText('İzin verisi hangi uygulamada?')).toMatchObject({ kinds: ['find_app'], terms: ['İzin'] });
+    for (const q of ['merhaba', 'hangi takımlar var?', '2026 olay sayısı kaç', 'en son açılan olay hangisi', 'teşekkürler']) expect(infoFromText(q)).toBeUndefined();
+    expect(parseInfo({ kinds: ['uydurma'], terms: ['ciro'] }, 'x').kinds).toEqual(['definition']);
+    expect(parseInfo(undefined, 'x').kinds).toEqual(['scope']);
+  });
+
+  it('kavram → alan: etiket/eş anlamlı önce, sonra LLM eşlemesi, tanımda geçen, yoksa hiçbiri', () => {
+    const f = (name: string, syn: string[] = [], desc?: string) => ({ name, label: name, syn, role: 'dimension', priority: 3, cardinality: 5, tags: [], tables: ['T'], source: 'comment', ...(desc ? { desc } : {}) }) as never;
+    const all = [f('Olay Önceliği', ['öncelik']), f('Talep Önceliği', ['öncelik']), f('Statü Grubu', [], 'Açık / Kapalı')];
+    expect(fieldsForTerm('öncelik', [], all).fields).toHaveLength(2);
+    expect(fieldsForTerm('Talep Önceliği', ['Olay Önceliği'], all).fields.map((x) => x.name)).toEqual(['Talep Önceliği']);
+    expect(fieldsForTerm('aciliyet', ['Olay Önceliği'], all).via).toBe('close');
+    expect(fieldsForTerm('kapalı', [], all)).toMatchObject({ via: 'mention' });
+    expect(fieldsForTerm('memnuniyet', [], all).via).toBe('none');
+  });
+});
+
+describe('LLM metninin denetimi', () => {
+  const spec: FactSpec = {
+    source: '{"ölçüler":[{"ad":"Ciro","tanım":"KDV hariç net satış (TL)"},{"ad":"Adet","tanım":"Tanımı girilmemiş"}],"son":"08.12.2026 09:00"} hangi ölçüler var',
+    entries: [{ name: 'Ciro', def: 'KDV hariç net satış (TL)', texts: ['değerlerin toplamı'] }, { name: 'Adet', texts: [] }],
+    requireAll: true, verbatim: [], requireMissingNote: true,
+  };
+  const ok = '| Ölçü | Tanım |\n|---|---|\n| **Ciro** | KDV hariç net satış (TL) |\n| Adet | Tanımı girilmemiş |';
+  it('doğru cevap geçer; değişen tanım, sayı, tarih, uydurma ad ve uydurma tanım yakalanır', () => {
+    expect(factIssues(ok, spec)).toEqual([]);
+    expect(factIssues(`Son yükleme 08.12.2026 09:00.\n\n${ok}`, spec)).toEqual([]);
+    expect(factIssues(ok.replace('hariç', 'dahil'), spec).join()).toContain('tanımı değiştirilmiş');
+    expect(factIssues(`${ok}\nToplam 7 ölçü`, spec).join()).toContain('"7"');
+    expect(factIssues(`${ok}\n8 Aralık`, spec).join()).toContain('aralık');
+    expect(factIssues(`${ok}\n12.08.2026`, spec).join()).toContain('12.08.2026');
+    expect(factIssues(`${ok}\n| Kâr | Gelir eksi gider |`, spec).join()).toContain('"Kâr"');
+    expect(factIssues(ok.replace('| Adet | Tanımı girilmemiş |', '| Adet | satılan ürünlerin mağaza ve bayi kanalındaki toplam miktarını gösterir |'), spec).length).toBeGreaterThan(0);
+    expect(factIssues(ok.replace(/\n.*Adet.*/, ''), spec).join()).toContain('"Adet" cevapta yok');
+  });
+});
+
+describe('bilgi soruları (/ask, sahte LLM, mock Qlik)', () => {
+  it('tanım: LLM yazar, kod denetler; sorgu planı yok, örnek değerler var', async () => {
+    const llm = new FakeLlm(info(['definition'], ['çözüm süresi']), (f) => `**${f.alanlar[0].ad}:** ${f.alanlar[0].tanım}\n\n- Hesaplama: ${f.alanlar[0].hesaplama}`);
+    const { app, ask } = await make(llm);
+    const r = await ask('çözüm süresi ne demek?');
+    expect(r).toMatchObject({ status: 'info', info: { writtenBy: 'llm' } });
+    expect(r.answer).toContain('Açılıştan kapanışa geçen saat');
+    expect(r.plan).toBeUndefined();
+    expect(llm.calls.map((c) => c.step)).toEqual(['splitter', 'info']);
+    llm.split = info(['definition'], ['takım']);
+    const t = await ask('takım ne demek?');
+    expect(t.info.facts.alanlar[0]).toMatchObject({ ad: 'Takım', tanım: 'Tanımı girilmemiş' });
+    expect(t.info.facts.alanlar[0]['örnekDeğerler'].split(', ').length).toBeGreaterThan(1);
+    // konuşma: sonraki soru önceki bilgi turunu görür
+    await ask('bu nasıl hesaplanıyor?', 'demo-olay', {}, { conversationId: r.conversationId });
+    expect(llm.calls.find((c) => c.step === 'rewriter')!.user).toContain('çözüm süresi ne demek?');
+    await app.close();
+  });
+
+  it('LLM tanımı değiştirirse bir kez yeniden yazdırılır, yine bozuksa kodun metni; LLM hatasında da kod', async () => {
+    const llm = new FakeLlm(info(['definition'], ['ciro']), (_f, n) => (n === 1 ? '**Ciro:** KDV dahil brüt satış' : '**Ciro:** KDV hariç net satış (TL)'));
+    const { app, ask } = await make(llm);
+    const a = await ask('ciro ne demek?', 'demo-satis');
+    expect(a.info.writtenBy).toBe('llm');
+    expect(llm.calls.filter((c) => c.step === 'info')[1].user).toMatch(/ÖNCEKİ HATA: .*KDV hariç net satış/);
+    llm.write = () => '**Ciro:** KDV dahil brüt satış';
+    const b = await ask('ciro ne demek?', 'demo-satis');
+    expect(b.info.writtenBy).toBe('code');
+    expect(b.answer).toContain('**Ciro:** KDV hariç net satış (TL)');
+    llm.write = () => { throw new Error('servis yok'); };
+    expect((await ask('ciro ne demek?', 'demo-satis')).info.writtenBy).toBe('code');
+    llm.split = info(['definition'], ['memnuniyet']);
+    expect((await ask('memnuniyet ne demek?')).answer).toContain('tanım bulamadım');
+    await app.close();
+  });
+
+  it('kapsam, ölçüler, kırılımlar, yükleme zamanı, tarih aralığı (LLM kapalıyken kod metni)', async () => {
+    const llm = new FakeLlm(info(['scope']));
+    const { app, gw, ask } = await make(llm, (c) => (c.assistant.summarize = false));
+    const s = (await ask('neler sorabilirim', 'test-app')).answer;
+    expect(s).toContain('Test uygulaması: olay ve talep kayıtları');
+    expect(s).toContain('Talep Sayısı');
+    expect(s).not.toContain('%LinkKey');
+    llm.split = info(['measures']);
+    const m = (await ask('hangi ölçüler var', 'test-app')).answer;
+    expect(m).toContain('| Olay Sayısı | Açılan olay (incident) kayıtlarının tekil sayısı | tekil (farklı) değerlerin sayısı |');
+    llm.split = info(['dimensions']);
+    expect((await ask('hangi kırılımlar var', 'demo-satis')).answer).toMatch(/\| Satış Bölgesi \| Tanımı girilmemiş \| \p{L}+/u);
+    llm.split = info(['freshness']);
+    expect((await ask('veri ne zaman yüklendi')).answer).toMatch(/\*\*\d{2}\.12\.2026 \d{2}:\d{2}\*\*/);
+    llm.split = info(['date_range']);
+    const spy = jest.spyOn(gw, 'runHyperCube');
+    const d = (await ask('hangi tarihten beri veri var', 'test-app')).answer;
+    expect(d).toContain('| Talep Sayısı | Tarih | 01.01.2025 | 08.12.2026 |');
+    expect(d).not.toContain('Hedef'); // tarihle doğrudan bağı olmayan tablo
+    expect(spy.mock.calls.flatMap((c) => c[2].measures.map((x) => x.expression))).toContain(`Date(Min({1<[TalepNo]={"*"}>} [Tarih]), 'DD.MM.YYYY')`);
+    // sohbet sanılan bilgi sorusu kodla yakalanır; gerçek sohbet yakalanmaz
+    llm.split = { intent: 'smalltalk' };
+    expect((await ask('ne yapabilirsin')).status).toBe('info');
+    expect((await ask('merhaba')).status).toBe('smalltalk');
+    await app.close();
+  });
+
+  it('uzun listede tabloyu kod yazar', async () => {
+    const llm = new FakeLlm(info(['dimensions']), (f) => `**${f['kırılımlarSayısı']}** kırılım var.\n\n| x | y |\n|---|---|\n| uydurma | z |`);
+    const { app, ask } = await make(llm, (c) => (c.assistant.info = { ...c.assistant.info, listRows: 3 }));
+    const r = await ask('hangi kırılımlar var', 'test-app');
+    expect(r.info.writtenBy).toBe('llm');
+    expect(r.answer).not.toContain('uydurma');
+    expect(r.answer.split('\n').filter((l: string) => l.startsWith('|')).length).toBeGreaterThan(10);
+    await app.close();
+  });
+
+  it('yetki: örnek değerler kullanıcının oturumundan (indeks varken de), uygulama listesi kullanıcıya göre', async () => {
+    const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qar-info-'));
+    const llm = new FakeLlm(info(['definition'], ['bölge']));
+    const { app, gw, ask } = await make(llm, (c) => {
+      c.assistant.summarize = false;
+      c.identity.mode = 'header';
+      c.identity.sharedSecret = 's';
+      c.index = { ...c.index, enabled: true, engine: 'file', dir: DIR, autoBuild: false };
+    });
+    const A = { 'x-ai-user': 'S\\ayse', 'x-ai-secret': 's' };
+    // paylaşımlı örneklerde (ilk 5) hiç olmayan bir değer: indeksten süzülse Ayşe'ye hiç örnek kalmazdı
+    const all = await gw.getFieldValues({ identityKey: 'x', isService: true }, 'demo-satis', 'Bölge', 100);
+    const mine = all[all.length - 1];
+    gw.setAccess('S\\ayse', { apps: ['demo-satis'], reduce: { 'demo-satis': { Bölge: [mine] } } });
+    expect((await app.get(IndexBuilderService).build(userContext('S', 'ayse'), 'demo-satis')).state).toBe('done');
+    const r = await ask('bölge ne demek', 'demo-satis', A);
+    expect(r.info.facts.alanlar[0]).toMatchObject({ örnekDeğerler: mine, farklıDeğerSayısı: 1 });
+    llm.split = info(['apps']);
+    const l = await ask('hangi uygulamalara yetkim var', 'demo-satis', A);
+    expect(l.info.facts).toMatchObject({ erişilebilenUygulamaSayısı: 1 });
+    expect(l.answer).toContain('Satış Analizi');
+    expect(l.answer).not.toContain('Olay');
+    llm.split = info(['find_app'], ['olay verisi']);
+    expect((await ask('olay verisi hangi uygulamada', 'demo-satis', A)).answer).not.toContain('Olay Yönetimi');
+    expect((await ask('olay verisi hangi uygulamada', 'demo-satis', { ...A, 'x-ai-user': 'S\\mehmet' })).answer).toContain('Olay Yönetimi');
+    await app.close();
+    fs.rmSync(DIR, { recursive: true, force: true });
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/info.e2e.spec.ts >>>>>>>>>>
 

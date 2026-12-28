@@ -101,6 +101,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    Önceki: "#3 Kullanıcı: 2026 Ç1'de mobilde işlem sayısı Ç2'den fazla olan takımlar" (DURDURDU) · Yeni: "hayır tüm kanallarda" → "2026 1. çeyrekte tüm kanallarda işlem sayısı 2. çeyrekten fazla olan takımlar"
 9b) Cevap sonrası düzeltme: Son tur CEVAPLANDI ve YENİ MESAJ o cevaba itiraz ya da düzeltme ise ("hayır, 2025 değil 2026", "kritik değil yüksek olanlar", "takım bazında olmalıydı", "yanlış anladın, …"), kural 9 gibi davran: önceki soruyu düzeltmeyle birleştirip TAM soruyu yaz, düzeltilen kısmı değiştir, geri kalanı koru, followUp = true. "Asistanın anladığı" satırları neyin yanlış anlaşıldığını gösterir.
    Asistan "Şöyle anladım … doğru mu?" diye sorduysa ve YENİ MESAJ bir düzeltmeyse, asistanın anladığını düzeltmeyle birleştirip TAM soruyu yaz.
+9c) Bilgi sorusu: YENİ MESAJ verideki bir sonucu değil uygulamayı soruyorsa ("bu ne demek", "nasıl hesaplanıyor", "neler sorabilirim", "veri ne zaman yüklendi", "hangi ölçüler var") önceki sorunun filtrelerini, dönemini EKLEME; yalnızca gönderimi somut adla değiştir, followUp = false.
+   Önceki: "2026'da Nolimit takımının çözüm süresi" · Yeni: "bu nasıl hesaplanıyor?" → "Çözüm süresi nasıl hesaplanıyor?" · Önceki: "Ciro ne demek?" · Yeni: "peki satış adedi?" → "Satış adedi ne demek?"
 10) Selamlama veya teşekkür ("teşekkürler", "merhaba") ise mesajı aynen döndür, followUp = false.
 ````
 
