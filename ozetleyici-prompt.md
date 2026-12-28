@@ -93,6 +93,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - grouped/topN: en üstteki satırı söyle: "En çok izin kullanan **Şule Doğan** (**22,5** gün)."
    - timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
    - ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
+   - dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda): son dönemin değerini söyle ("Aralık 2026 sonunda kümülatif talep **1.020**"); art arda sayısında en uzun seriyi ve bittiği dönemi söyle. Sayıları rows'tan al, kendin toplama.
+   - "Diğerleri" satırı: tablonun sonunda gelir, ilk N'e dahil değildir; cevapta en üst satır olarak ANMA, "#" sütununu boş bırak.
    - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
    - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."
      steps[].valueCount doluysa ara sonucu bir yan cümleyle belirtebilirsin ("Koşulu sağlayan **4** takım bulundu.").

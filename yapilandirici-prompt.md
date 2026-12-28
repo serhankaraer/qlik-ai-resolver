@@ -60,11 +60,12 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
    "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
    AÇIK UÇLU: "Mart 2026'dan beri / itibaren" → range from "2026-03-01", to "". "Haziran 2026 sonuna kadar" → range from "", to "2026-06-30". "15 Mart'tan önce" → to bir önceki gün ("2026-03-14"); "15 Mart'tan sonra" → from ertesi gün.
-5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct|only ("" ise alanın varsayılanı; only = tek değer, yalnızca ALANLAR'da agg=only olan alanda). text = cümle metni (sütun başlığı olur).
+5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct|only|median|stdev|p90 ("medyan" → median, "standart sapma" → stdev, "90. yüzdelik" → p90, "95. yüzdelik" → p95; "" ise alanın varsayılanı; only = tek değer, yalnızca ALANLAR'da agg=only olan alanda). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
+- per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
 - KIYAS: "m1 > m2" kıyasında m2'nin filtre ve dönemi, aksi yazılmadıkça m1 ile aynıdır; sistem m1'in filtrelerini m2'ye kendisi aktarır. m1'in değerlerini m2'ye KOPYALAMA, yalnızca m2 cümlesinde geçenleri yaz.
 - KADEMELİ DÖNEM: Cümlede yalnızca çeyrek/ay söylenmişse ("2. çeyrekteki") time.text'e kullanıcının kelimesini yaz, from/to'da yıl olarak bugünün yılını kullan; sistem yılı dayanılan ölçüden alır. Yalnızca yıl söylenmişse ("2025 yılındaki") type "year" yaz; sistem çeyrek/ayı dayanılan ölçüden alır.
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
@@ -80,6 +81,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
       Seviye YAZILMAMIŞSA ("m1 > ortalama", "tüm şirket ortalaması") group = "" bırak: boyutsuz, tüm veri üzerinden hesaplanır. Seviye uydurma.
       Ortalama m1 ile aynı filtre ve dönemle hesaplanır.
+  * "sequence": "m1'i art arda 3 ay artan" → measure "m1", topN 3 (kaç dönem), direction "up" (azalan → "down"). "art arda 3 ay 100'ün üzerinde" → direction "", op ">", value 100, topN 3.
+      Dönem ay değilse per = dönem alanı (ör. "Ceyrek"); hazır alan yoksa per = tarih alanı, perGrain = "quarter"|"week"|"day"|"year". Ay ise per yazma.
+      "son 3 aydır artan", "hâlâ artan" → at "last"; yoksa at yazma. measure her zaman bir m'dir.
   * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in".
 - Diğer kurallarda da önceki bir kümeye bağlıysa ("s1'deki çalışanlar arasında …") from'a yaz. from yalnızca ÖNCEKİ kümeleri gösterebilir.
 - Kullanılmayan: measure "", op "", value 0, right "", topN 0, direction "", group "", groupAgg "", from [].
@@ -87,6 +91,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 ## calcs[]  (c cümleleri)
 {"id","kind","left","right","label"}
 kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim yüzdesi), "share" (m1'in toplam içindeki payı; right "" ya da payda ölçüsü), "sum" (m1 + m2). label = kısa Türkçe başlık.
+DÖNEM SIRASI (left = ölçü, right ""): "cumulative" (kümülatif/birikimli), "cumulativePct" (kümülatif pay, Pareto), "movingAvg" (hareketli ortalama; n = dönem sayısı, ör. "3 aylık" → "n":3), "change" (bir önceki döneme göre fark), "changePct" (bir önceki döneme göre değişim yüzdesi), "streakUp" (art arda artış sayısı), "streakDown" (art arda azalış sayısı).
+Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara göre" → YilAy) ve show'a hem ölçü hem hesap yazılır.
 
 ## result  (r cümlesi)
 {"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
@@ -94,7 +100,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
-- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
 
 ## check  (k1 cümlesi; yoksa kind "")
 {"kind","left","op","right","value","subject"}
@@ -134,6 +140,12 @@ CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "m1'in 202
 
 CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > ortalama olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "talep sayısı", c1 "m1'in kümülatifi", c2 "m1'in 3 aylık hareketli ortalaması", r "2026 yılında aylara göre m1, c1 ve c2"
+{"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"cumulative","left":"m1","right":"","label":"Kümülatif Talep"},{"id":"c2","kind":"movingAvg","left":"m1","right":"","n":3,"label":"3 Aylık Hareketli Ortalama"}],"result":{"show":["m1","c1","c2"],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i art arda 3 ay artan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"sequence","measure":"m1","op":"","value":0,"right":"","topN":3,"direction":"up","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 ````
 
 ## 4. Structured output şeması
@@ -158,7 +170,11 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           },
           "agg": {
             "type": "string",
-            "description": "sum | avg | min | max | count | countDistinct | only | \"\""
+            "description": "sum | avg | min | max | count | countDistinct | only | median | stdev | pNN (ör. p90) | \"\""
+          },
+          "per": {
+            "type": "string",
+            "description": "isteğe bağlı: \"… başına\" alanı"
           },
           "base": {
             "type": "string",
@@ -286,7 +302,7 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           },
           "rule": {
             "type": "string",
-            "description": "filter | condition | compare | top | group | combine"
+            "description": "filter | condition | compare | top | group | combine | sequence"
           },
           "measure": {
             "type": "string"
@@ -310,7 +326,19 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           },
           "direction": {
             "type": "string",
-            "description": "asc | desc | \"\""
+            "description": "asc | desc; sequence için up | down; \"\""
+          },
+          "per": {
+            "type": "string",
+            "description": "isteğe bağlı (sequence): dönem alanı"
+          },
+          "perGrain": {
+            "type": "string",
+            "description": "isteğe bağlı (sequence, per tarih alanıysa): year | quarter | month | week | day"
+          },
+          "at": {
+            "type": "string",
+            "description": "isteğe bağlı (sequence): last | any"
           },
           "group": {
             "type": "string",
@@ -462,13 +490,17 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
           },
           "kind": {
             "type": "string",
-            "description": "ratio | diff | pct | share | sum"
+            "description": "ratio | diff | pct | share | sum | cumulative | cumulativePct | movingAvg | change | changePct | streakUp | streakDown"
           },
           "left": {
             "type": "string"
           },
           "right": {
             "type": "string"
+          },
+          "n": {
+            "type": "integer",
+            "description": "isteğe bağlı: movingAvg dönem sayısı"
           },
           "label": {
             "type": "string"
@@ -637,6 +669,10 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
             },
             "topN": {
               "type": "integer"
+            },
+            "others": {
+              "type": "boolean",
+              "description": "isteğe bağlı: ilk N dışındakiler \"Diğerleri\" satırında"
             }
           },
           "required": [

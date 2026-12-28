@@ -327,6 +327,21 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 
 **S33. "Takımların hedefleri"** → HedefTipi ve Senaryo seçilmedi → clarify (önce Hedef Tipi). Hedef Tipi ve Senaryo kırılım (boyut) olarak istenirse ("takım, hedef tipi ve senaryoya göre hedefler") soru sorulmaz.
 
+### Dönem sırası, istatistik ve "Diğerleri"
+
+Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler sonucun doğru kurulduğunu gösteren kontrollerdir.
+
+| # | Soru | Beklenen |
+|---|---|---|
+| S43 | "2026'da aylık kümülatif talep sayısı" | Aylık talep + kümülatif kolon. Son ayın kümülatifi 2026 toplamına (**559**) eşit |
+| S44 | "2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması" | Ocak ve Şubat'ta hareketli ortalama boş; Mart = Ocak, Şubat ve Mart'ın ortalaması |
+| S45 | "2026'da her ay bir önceki aya göre talep sayısı değişimi" | Ocak boş; diğer aylarda ay ile önceki ayın farkı |
+| S46 | "Art arda 3 ay talep sayısı artan çalışanlar" | Çalışan listesi. Not: 3 artış = 4 ay boyunca kesintisiz artış; kaydı olmayan ay 0 |
+| S47 | "2026'da takımlara göre medyan izin günü" | `Median([IzinGun])`, takım başına bir satır |
+| S48 | "2026'da çalışan başına medyan talep sayısı" | `Median(Aggr(…, [CalisanNo]))`, tek sayı. "başına" yazılmazsa neyin başına olduğu sorulur |
+| S49 | "2026'da en çok talep açan 3 takım ve diğerleri" | 3 takım + sonda "Diğerleri"; her talep tek takıma bağlıysa 4 satırın toplamı **559** |
+| S50 | "Ortalama izin gününün aylık kümülatifi" | NOT_SUPPORTED_YET, CUMULATIVE_NON_ADDITIVE (ortalama birikmez) |
+
 ### Ret sınıfları (status `rejected`, `logs/rejections.jsonl`'e yazılır)
 
 | # | Soru | Kod | Neden |
@@ -334,7 +349,7 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 | S34 | "2026'da talepler neden arttı?" | OUT_OF_SCOPE | why |
 | S35 | "2027'de kaç talep gelir?" | OUT_OF_SCOPE | forecast |
 | S36 | "Çağrı Merkezi'ne 5 kişi daha eklesek olay sayısı ne olurdu?" | OUT_OF_SCOPE | scenario |
-| S37 | "Art arda 3 ay talep sayısı artan çalışanlar" | NOT_SUPPORTED_YET | ROW_SEQUENCE |
+| S37 | "Her çalışanın ilk talebinden sonraki talebine kadar geçen süre" | NOT_SUPPORTED_YET | ROW_SEQUENCE (tek tek kayıtların sırası) |
 | S38 | "Müşteri memnuniyeti puanı en düşük takım hangisi?" | NEEDS_MODEL_CHANGE | MISSING_FIELD (alan yok) |
 | S39 | 5'ten fazla ara adım gerektiren soru | NOT_SUPPORTED_YET | TOO_MANY_STEPS (sınır) |
 | S40 | "2026'da kaç talep geldi ve neden arttı?" | OUT_OF_SCOPE, **kısmi** | why: **559** cevaplanır, sonuna "Not: Sorunuzun bir kısmını yanıtlayamadım. Bunun nedenini veriden gösteremiyorum …" eklenir; kayıt `partial: true` |

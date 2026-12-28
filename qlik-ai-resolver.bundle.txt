@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 109
+# Dosya sayısı: 112
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -158,10 +158,11 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "hashNullCounts": true
   },
   "steps": {
-    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir). maxAggrRows: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini ara tablo satırı) bu sınırı aşarsa soru NOT_SUPPORTED_YET/AGGR_TOO_LARGE ile reddedilir (0 = kontrol yok)",
+    "_aciklama": "Çok adımlı (n seviyeli) planlar. maxSteps/maxDepth ara adımları sayar (ana sorgu hariç). mode: auto | inline | values. inheritTime: ana zamanı kendi zamanı olmayan adımlara aktar. inheritFilters: ana filtreleri adımlara aktar (varsayılan kapalı; adım filtreleri values[].step ile gelir). maxAggrRows: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini ara tablo satırı) bu sınırı aşarsa soru NOT_SUPPORTED_YET/AGGR_TOO_LARGE ile reddedilir (0 = kontrol yok). maxSequenceRows: kümülatif, hareketli ortalama ve art arda sorularında Qlik'ten alınabilecek en fazla satır (dönem × kırılım)",
     "maxSteps": 4,
     "maxDepth": 4,
     "maxInnerValues": 500,
+    "maxSequenceRows": 50000,
     "maxExpressionLength": 4196,
     "maxAggrRows": 1000000,
     "engineTimeoutMs": 10000,
@@ -307,14 +308,21 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
         "SCORE_EXCEEDED": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
         "TOO_MANY_STEPS": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
         "TOO_DEEP": "Soruyu iki ayrı soruya bölerek sorabilir misiniz?",
-        "AGGR_TOO_LARGE": "Soru çok büyük bir ara tablo gerektiriyor. Bir dönem, takım veya başka bir filtre ekleyerek daraltabilir misiniz?"
+        "AGGR_TOO_LARGE": "Soru çok büyük bir ara tablo gerektiriyor. Bir dönem, takım veya başka bir filtre ekleyerek daraltabilir misiniz?",
+        "SEQUENCE_TOO_LARGE": "Dönem dönem hesap çok fazla satır gerektiriyor. Daha kısa bir dönem ya da filtre seçebilir misiniz?",
+        "CUMULATIVE_NON_ADDITIVE": "Ortalama, medyan ya da oran gibi değerler dönem dönem toplanamadığı için kümülatifi hesaplanamaz. Toplam ya da adet ölçüsünün kümülatifini sorabilirsiniz.",
+        "WINDOW_OF_WINDOW": "Kümülatif ya da hareketli ortalama üzerine ikinci bir hesap kuramıyorum. İki hesabı ayrı ayrı sorabilirsiniz.",
+        "WINDOW_IN_STEP": "Kümülatif ya da hareketli ortalamayı liste seçme koşulu olarak kullanamıyorum. Koşulu ölçünün kendisi üzerinden sorabilirsiniz.",
+        "WINDOW_WITH_OTHERS": "'Diğerleri' satırını kümülatif ya da hareketli ortalamayla birlikte gösteremiyorum. İkisini ayrı ayrı sorabilirsiniz.",
+        "WINDOW_WITH_NESTED": "Bu koşulla birlikte dönem sırası hesabı yapamıyorum. Soruyu iki ayrı soruya bölebilir misiniz?",
+        "PER_WITH_GRAIN": "\"… başına\" medyan ya da ortalamayı bu dönem kırılımıyla hesaplayamıyorum. Dönem kırılımı olmadan ya da tek bir dönem için sorabilirsiniz."
       }
     },
     "rejectAnswers": {
       "why": "Bunun nedenini veriden gösteremiyorum: uygulamadaki veriler neyin ne kadar olduğunu gösterir, neden olduğunu göstermez. İsterseniz ilgili sayıların aylara, takımlara veya kategorilere göre dağılımını gösterebilirim; değişimin nerede yoğunlaştığını görmenize yardımcı olur.",
       "forecast": "Tahmin yapamıyorum; yalnızca gerçekleşmiş verileri gösterebilirim. Örneğin geçmiş dönemlerin değerlerini sorabilirsiniz.",
       "scenario": "\"Olsaydı ne olurdu\" türü senaryo sorularını yanıtlayamıyorum; yalnızca verideki gerçek değerleri gösterebilirim.",
-      "sequence": "Satır sırasına dayalı (art arda, bir önceki kayda göre gibi) soruları şu an yanıtlayamıyorum.",
+      "sequence": "Tek tek kayıtların sırasına dayalı soruları (ör. \"ilk talebinden sonraki talebi\") şu an yanıtlayamıyorum. Dönem dönem sorabilirsiniz: aylık kümülatif, 3 aylık hareketli ortalama, art arda 3 ay artan takımlar gibi.",
       "unsupported": "Bu soru şu an yanıtlanamayacak kadar karmaşık. Soruyu daha basit parçalara bölerek sorabilir misiniz?",
       "no_data": "Bu soru için gereken bilgi bu uygulamanın verisinde yok."
     },
@@ -356,7 +364,8 @@ Bugünün tarihi: {{today}}
     * "why": neden / sebep / niçin soruları ("talepler neden arttı"). Veri sebebi göstermez.
     * "forecast": gelecek tahmini ("2027'de kaç talep gelir", "gelecek ay ne olur").
     * "scenario": varsayım ("5 kişi eklesek ne olurdu", "fiyat %10 artsaydı").
-    * "sequence": satır sırasına dayalı ilişki ("art arda 3 ay artan", "bir önceki kayda göre", "ilk talebinden sonraki", "kümülatif sıra").
+    * "sequence": TEK TEK KAYITLARIN sırasına dayalı ilişki ("bir önceki kayda göre", "ilk talebinden sonraki talebi", "iki talep arasında geçen süre").
+      DÖNEM sırası bu tür DEĞİLDİR, cevaplanır: kümülatif, hareketli ortalama, "her ay bir önceki aya göre", "art arda 3 ay artan" → "query" (bkz. DÖNEM SIRASI).
     * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a YALNIZCA eksik kavramı kullanıcının kelimeleriyle yaz ("müşteri memnuniyeti puanı"); sistem bu kavramı alan adlarında bir kez daha arar, yakın bir alan bulursa kullanıcıya sorar.
     * "unsupported": aşağıdaki İLİŞKİ SÖZLÜĞÜ ile kurulamayan başka her ilişki.
 - "query": diğer her durum.
@@ -371,9 +380,11 @@ Bugünün tarihi: {{today}}
     "s1: m1'i en yüksek 5 takım"            (ilk N)
     "s1: m1 > kendi takımının ortalaması olan çalışanlar"   (grup içi kıyas)
     "s1: 2025 yılında hastalık izni kullanan çalışanlar"     (yalnız filtreyle küme)
+    "s1: m1'i art arda 3 ay artan çalışanlar"   (dönem sırası; "azalan", "son 3 aydır artan", "art arda 3 ay 100'ün üzerinde" da olur)
     "s3: s1'de olup s2'de olmayan çalışanlar" / "s3: hem s1'de hem s2'de olan çalışanlar"   (fark / kesişim)
 - calc (c1, …): İki ölçüden hesap.
     "c1: m1 / m2" (oran) · "c1: m1 - m2" (fark) · "c1: m1'in m2'ye göre değişim yüzdesi" · "c1: m1'in toplam içindeki payı" · "c1: m1 + m2"
+    DÖNEM SIRASI (tek ölçüden): "c1: m1'in kümülatifi" · "c1: m1'in kümülatif payı" · "c1: m1'in 3 aylık hareketli ortalaması" · "c1: m1'in bir önceki aya göre farkı" · "c1: m1'in bir önceki aya göre değişim yüzdesi" · "c1: m1'in art arda artış sayısı"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
     "r: s1'deki çalışanların bölgeleri" · "r: takımlara göre c1" · "r: Nolimit takımı için 2026 yılında m1"
 - check (id "k1", en fazla bir): Evet/hayır sorusu. "k1: m1 > m2 mi?" · "k1: m1 > 100 mü?"
@@ -404,11 +415,16 @@ f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ v
 f9) ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır. Cümleye alan ifadesini aynen yaz ("m1: web kanalı son gün bakiyesi toplamı"), dönem cümlesi kurma.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
 h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
+h2) DÖNEM SIRASI: Kullanıcı DÖNEM DÖNEM hesap istiyorsa (kümülatif/birikimli, hareketli ortalama, her ay bir önceki aya göre) tek ölçü + bir calc yaz; dönem kırılımını r cümlesine yaz ("aylara göre m1 ve c1"). Dönem türü yazılmamışsa ay kabul et.
+   "Art arda / üst üste N ay artan <varlık>" → set cümlesi (yukarıdaki kalıp), sayıyı aynen yaz. "Art arda 3 ay arttı mı?" (varlık kümesi yok) → "c1: m1'in art arda artış sayısı" + "k1: c1 >= 3 mü?" + r cümlesinde aylara göre m1 ve c1.
+   İki belirli dönemin kıyası ("Mart'ta Şubat'a göre") dönem sırası değildir: iki ölçü yaz.
+h3) DAĞILIM ÖLÇÜLERİ: "medyan", "standart sapma", "90. yüzdelik" kelimesini ölçü cümlesine aynen yaz ("m1: çözüm süresinin medyanı"). "Çalışan başına ortalama/medyan talep sayısı" → "m1: çalışan başına talep sayısının medyanı" ("başına" kısmını atma, kırılım sayma).
+h4) DİĞERLERİ: "en çok 5 takım ve diğerleri", "ilk 5, kalanlar diğer" → küme açma; r cümlesine yaz: "r: takımlara göre m1, en yüksek 5 ve diğerleri".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · kırılım (r cümlesi) · evet/hayır (check).
-Bunların dışındaki ilişki → intent "reject", reject "unsupported" (sıra ilişkisi ise "sequence").
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · kırılım (r cümlesi) · evet/hayır (check).
+Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
 ## ÖRNEKLER
@@ -465,7 +481,13 @@ S: "2027'de kaç talep gelir?"
 {"intent":"reject","reject":"forecast","rejectWhy":"gelecek dönem tahmini","items":[]}
 
 S: "Art arda 3 ay talep sayısı artan çalışanlar"
-{"intent":"reject","reject":"sequence","rejectWhy":"ardışık aylar arası artış (satır sırası)","items":[]}
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"s1","kind":"set","text":"m1'i art arda 3 ay artan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
+
+S: "2026'da aylık kümülatif talep sayısı ve 3 aylık hareketli ortalaması"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"c1","kind":"calc","text":"m1'in kümülatifi"},{"id":"c2","kind":"calc","text":"m1'in 3 aylık hareketli ortalaması"},{"id":"r","kind":"result","text":"2026 yılında aylara göre m1, c1 ve c2"}]}
+
+S: "Her müşterinin ilk talebinden sonraki talebine kadar geçen süre"
+{"intent":"reject","reject":"sequence","rejectWhy":"tek tek taleplerin sırası","items":[]}
 
 S: "Müşteri memnuniyeti puanı en düşük takım hangisi?"
 {"intent":"reject","reject":"no_data","rejectWhy":"müşteri memnuniyeti puanı","items":[]}
@@ -644,6 +666,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - grouped/topN: en üstteki satırı söyle: "En çok izin kullanan **Şule Doğan** (**22,5** gün)."
    - timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
    - ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
+   - dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda): son dönemin değerini söyle ("Aralık 2026 sonunda kümülatif talep **1.020**"); art arda sayısında en uzun seriyi ve bittiği dönemi söyle. Sayıları rows'tan al, kendin toplama.
+   - "Diğerleri" satırı: tablonun sonunda gelir, ilk N'e dahil değildir; cevapta en üst satır olarak ANMA, "#" sütununu boş bırak.
    - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
    - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."
      steps[].valueCount doluysa ara sonucu bir yan cümleyle belirtebilirsin ("Koşulu sağlayan **4** takım bulundu.").
@@ -815,6 +839,8 @@ steps ve filterFrom çok adımlı değilse [].
    - field "" ise ölçü metnini (text) ALANLAR'ın label/syn/desc'i ile eşleyip role=measure veya role=key bir alan seç.
    - agg "" ise alanın agg değerini kullan; o da yoksa role=key → countDistinct, role=measure → sum.
    - agg "only" (alanın tek değerini gösterir) yalnızca SPLIT'te ya da ALANLAR'da agg "only" ise yazılır; sum'a ÇEVİRME.
+   - agg "median", "stdev", "p90" gibi değerleri aynen taşı; ortalamaya ÇEVİRME.
+   - SPLIT ölçüsünde per doluysa ölçüye aynen yaz ("per":"CalisanNo") ve dimensions'a ekleme; yoksa per yazma.
    - label: kullanıcının diliyle kısa Türkçe başlık ("Olay Sayısı").
 3) dimensions: SPLIT.dimensions'tan; field ve timeGrain aynen. timeGrain "" ise "".
 4) FİLTRELER (filters): YALNIZCA MATCH sonuçlarından kurulur. value'yu MATCH'teki "value" alanından BİREBİR kopyala (büyük/küçük harf, Türkçe karakter, boşluk). Kullanıcının yazdığını değil.
@@ -831,7 +857,7 @@ steps ve filterFrom çok adımlı değilse [].
    - MATCH'te olmayan bir değerle filtre YAZMA.
 5) time: SPLIT.time'ı aynen taşı (text hariç). Zaman yoksa type "". time.field "" ise servis varsayılan tarih alanını kullanır.
 6) sort ve topN:
-   - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0).
+   - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0). SPLIT.sort.others true ise plana "others":true ekle; yoksa others yazma.
    - Sıralama yoksa sort tamamen boş; servis varsayılanı uygular.
 7) compare (timeCompare):
    - SPLIT.compare.shift.n > 0 → compare.shift = SPLIT.compare.shift, compare.time boş.
@@ -1087,6 +1113,8 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
 1) measures: Hesaplanacak büyüklük.
    - "kaç", "kaç tane", "sayısı", "adedi", "ne kadar kayıt" → agg = "countDistinct" (sayılan şey bir kayıt/varlıksa) veya "count".
    - "toplam", "toplamı" → "sum"; "ortalama" → "avg"; "en yüksek değer" → "max"; "en düşük değer" → "min".
+   - "medyan"/"ortanca" → "median"; "standart sapma" → "stdev"; "90. yüzdelik" → "p90", "95. yüzdelik" → "p95" (p + sayı).
+   - per (yalnızca "… başına" varsa yaz): "çalışan başına ortalama talep sayısı" → {"field":"TalepNo","agg":"avg","per":"CalisanNo"}; "takım başına medyan olay" → agg "median", per "Takim". agg "başına" değerler üzerindeki hesaptır. "başına" yoksa per yazma. Bu alan dimensions'a YAZILMAZ.
    - Alan satırında agg=only yazıyorsa (ör. kur, birim fiyat, sorumlu: her kayıtta tek değer) ve soruda başka bir hesap istenmiyorsa agg = "only". Alan satırında yazmıyorsa "only" KULLANMA.
    - field: Sayılan/hesaplanan ismi ("olay kaydı", "vaka", "ciro") ALAN EŞLEME kuralıyla bul. Sayım için genelde role=key olan ve agg=countDistinct yazan alandır. Uyan alan yoksa "".
    - agg: Soruda açıkça yoksa alan satırındaki agg değerini kullan.
@@ -1142,6 +1170,7 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - Karşılaştırmalı sorularda time GÜNCEL dönemdir; karşılaştırılan dönem compare'e yazılır ("bu yıl … geçen yıla göre" → time YTD, compare shift 1 yıl).
 
 5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5,"on":"value"}; "en az" → "asc". "ilk/top N" yoksa topN = 0. Sıralama yoksa direction = "", topN = 0, on = "".
+   - "ilk 5 … ve diğerleri", "kalanlar diğer olarak" → sort'a "others":true ekle; yoksa others yazma.
    - on: Neye göre sıralanacağı. Varsayılan "value". "en çok artan/azalan" → "diff"; "yüzde olarak en çok artan" → "pct"; "payı en yüksek" → "ratio".
 
 6) compare: Zaman karşılaştırması ("geçen yıla göre", "önceki aya göre", "2025'e kıyasla", "artış", "değişim", "büyüme").
@@ -1239,6 +1268,7 @@ multiPart = true: soru, her biri kendi ölçüsü, dönemi veya filtresi olan B�
   - iki ölçünün birbiriyle kıyası: "düşük öncelikli talep sayısı yüksek öncelikli talep sayısından fazla olan çalışanlar"
   - farklı dönem veya filtreli ölçüler aynı satırda: "2026 düşük öncelikli talepleri 2025 yüksek öncelikli taleplerinden fazla olan …"
   - grup değeriyle kıyas: "talep sayısı ortalamanın üzerinde olan çalışanlar"
+  - dönem sırası: "aylık kümülatif talep", "3 aylık hareketli ortalama", "her ay bir önceki aya göre değişim", "art arda 3 ay artan çalışanlar"
 multiPart = false: tek parçacık. Tek ya da birden çok ölçü aynı dönem ve filtreyle, kırılım, sıralama/ilk N, dönem karşılaştırması (bu yıl / geçen yıl), basit oran veya pay, evet/hayır,
   ve condition ile yazılan tek koşullu sayım ("76'dan fazla talep açan takım sayısı", "aylık ortalama izni 1 günden fazla olan çalışan sayısı"): koşulu sağlayan varlıkların kendisi sayılıyorsa tek parçacıktır.
 multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis soruyu daha ayrıntılı bir ayrıştırıcıya yönlendirir.
@@ -1252,11 +1282,11 @@ multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis
                   "op": ">"|">="|"<"|"<="|"="|"!="|"", "value": number, "topN": int, "direction": "asc"|"desc"|"", "time": ZAMAN,
                   "filterFrom": [{"step": string, "op": "in"|"not_in"}]}],
   "filterFrom": [{"step": string, "op": "in"|"not_in"}],
-  "measures":   [{"text": string, "field": AlanAdı|"", "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|"only"|""}],
+  "measures":   [{"text": string, "field": AlanAdı|"", "agg": "sum"|"avg"|"min"|"max"|"count"|"countDistinct"|"only"|"median"|"stdev"|"p90"|"", "per": AlanAdı (yalnızca "… başına" varsa)}],
   "dimensions": [{"text": string, "field": AlanAdı|"", "timeGrain": "year"|"quarter"|"month"|"week"|"day"|""}],
   "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean, "step": string}],
   "time":       ZAMAN,
-  "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|""},
+  "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|"", "others": true (yalnızca "diğerleri" istendiyse)},
   "compare":    {"text": string, "shift": {"unit": "year"|"month"|"", "n": int (yoksa 0)}, "time": ZAMAN},
   "ratio":      {"text": string, "kind": "share"|"divide"|"", "shareOf": string},
   "condition":  {"text": string, "entity": AlanAdı|"", "measure": {"text": string, "field": AlanAdı|"", "agg": string},
@@ -1423,11 +1453,12 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    type: "year" (year), "month" (year+month), "range" (from/to YYYY-MM-DD; çeyrek, "ilk 6 ay" gibi), "last_n" (n+unit), "YTD", "CY", "PY", "PM", "R12".
    "geçen yıl" → PY, "bu yıl" → CY. "2026'nın ilk çeyreği" → range 2026-01-01 … 2026-03-31.
    AÇIK UÇLU: "Mart 2026'dan beri / itibaren" → range from "2026-03-01", to "". "Haziran 2026 sonuna kadar" → range from "", to "2026-06-30". "15 Mart'tan önce" → to bir önceki gün ("2026-03-14"); "15 Mart'tan sonra" → from ertesi gün.
-5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct|only ("" ise alanın varsayılanı; only = tek değer, yalnızca ALANLAR'da agg=only olan alanda). text = cümle metni (sütun başlığı olur).
+5) Ölçü: field = ölçü alanı (role=measure, ya da sayım için role=key), agg = sum|avg|min|max|count|countDistinct|only|median|stdev|p90 ("medyan" → median, "standart sapma" → stdev, "90. yüzdelik" → p90, "95. yüzdelik" → p95; "" ise alanın varsayılanı; only = tek değer, yalnızca ALANLAR'da agg=only olan alanda). text = cümle metni (sütun başlığı olur).
 
 ## measures[]  (m cümleleri)
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
+- per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
 - KIYAS: "m1 > m2" kıyasında m2'nin filtre ve dönemi, aksi yazılmadıkça m1 ile aynıdır; sistem m1'in filtrelerini m2'ye kendisi aktarır. m1'in değerlerini m2'ye KOPYALAMA, yalnızca m2 cümlesinde geçenleri yaz.
 - KADEMELİ DÖNEM: Cümlede yalnızca çeyrek/ay söylenmişse ("2. çeyrekteki") time.text'e kullanıcının kelimesini yaz, from/to'da yıl olarak bugünün yılını kullan; sistem yılı dayanılan ölçüden alır. Yalnızca yıl söylenmişse ("2025 yılındaki") type "year" yaz; sistem çeyrek/ayı dayanılan ölçüden alır.
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
@@ -1443,6 +1474,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
       Seviye YAZILMAMIŞSA ("m1 > ortalama", "tüm şirket ortalaması") group = "" bırak: boyutsuz, tüm veri üzerinden hesaplanır. Seviye uydurma.
       Ortalama m1 ile aynı filtre ve dönemle hesaplanır.
+  * "sequence": "m1'i art arda 3 ay artan" → measure "m1", topN 3 (kaç dönem), direction "up" (azalan → "down"). "art arda 3 ay 100'ün üzerinde" → direction "", op ">", value 100, topN 3.
+      Dönem ay değilse per = dönem alanı (ör. "Ceyrek"); hazır alan yoksa per = tarih alanı, perGrain = "quarter"|"week"|"day"|"year". Ay ise per yazma.
+      "son 3 aydır artan", "hâlâ artan" → at "last"; yoksa at yazma. measure her zaman bir m'dir.
   * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in".
 - Diğer kurallarda da önceki bir kümeye bağlıysa ("s1'deki çalışanlar arasında …") from'a yaz. from yalnızca ÖNCEKİ kümeleri gösterebilir.
 - Kullanılmayan: measure "", op "", value 0, right "", topN 0, direction "", group "", groupAgg "", from [].
@@ -1450,6 +1484,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 ## calcs[]  (c cümleleri)
 {"id","kind","left","right","label"}
 kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim yüzdesi), "share" (m1'in toplam içindeki payı; right "" ya da payda ölçüsü), "sum" (m1 + m2). label = kısa Türkçe başlık.
+DÖNEM SIRASI (left = ölçü, right ""): "cumulative" (kümülatif/birikimli), "cumulativePct" (kümülatif pay, Pareto), "movingAvg" (hareketli ortalama; n = dönem sayısı, ör. "3 aylık" → "n":3), "change" (bir önceki döneme göre fark), "changePct" (bir önceki döneme göre değişim yüzdesi), "streakUp" (art arda artış sayısı), "streakDown" (art arda azalış sayısı).
+Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara göre" → YilAy) ve show'a hem ölçü hem hesap yazılır.
 
 ## result  (r cümlesi)
 {"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
@@ -1457,7 +1493,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
-- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
 
 ## check  (k1 cümlesi; yoksa kind "")
 {"kind","left","op","right","value","subject"}
@@ -1497,6 +1533,12 @@ CÜMLELER: m1 "2026 yılında düşük öncelikli talep sayısı", m2 "m1'in 202
 
 CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"2026 yılında talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 > ortalama olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"group","measure":"m1","op":">","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"avg","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "talep sayısı", c1 "m1'in kümülatifi", c2 "m1'in 3 aylık hareketli ortalaması", r "2026 yılında aylara göre m1, c1 ve c2"
+{"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"cumulative","left":"m1","right":"","label":"Kümülatif Talep"},{"id":"c2","kind":"movingAvg","left":"m1","right":"","n":3,"label":"3 Aylık Hareketli Ortalama"}],"result":{"show":["m1","c1","c2"],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i art arda 3 ay artan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"sequence","measure":"m1","op":"","value":0,"right":"","topN":3,"direction":"up","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/yapilandirici.txt >>>>>>>>>>
 
@@ -10997,7 +11039,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
-| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxSequenceRows`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
@@ -11020,7 +11062,7 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `label` | Kullanıcı dostu ad | Yoksa alan adı kullanılır |
 | `syn` | Virgülle ayrılmış eş anlamlılar | Terim ve alan eşleştirmede kullanılır |
 | `role` | `measure`, `dimension`, `date`, `key` (Türkçe: `ölçü`, `boyut`, `tarih`, `anahtar`) | Yoksa sezgisel tahmin yapılır |
-| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only` | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `median`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
+| `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only`, `median`, `stdev`, `pNN` (yüzdelik, ör. `p90`) | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `mode`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
 | `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
@@ -11136,7 +11178,7 @@ Yanıttaki anahtarlar:
 | `fields[].name` | Modeldeki gerçek alan adı. Plan ve ifadeler yalnızca bunu kullanır |
 | `fields[].label` | Yorumdaki `label=`; yoksa alan adı. Kullanıcıya gösterilen ad |
 | `fields[].role` | `measure` (sayısal ölçü), `dimension` (kırılım/filtre), `date` (tarih), `key` (ilişki anahtarı: birden çok tabloda geçen, `%`/`_` önekli ya da `$key` etiketli alan; sayım için `countDistinct`). Yorumdaki `role=` ya da etiket/kardinaliteye göre tahmin |
-| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`, `only`); yorumdaki `agg=` |
+| `fields[].agg` | Ölçünün varsayılan toplama türü (`sum`, `avg`, `count`, `countDistinct`, `min`, `max`, `only`, `median`, `stdev`, `pNN`); yorumdaki `agg=` |
 | `fields[].unknownAgg` | Yorumda yazılı ama tanınmayan `agg=` değeri; varsa üst düzey `warnings` listesinde açıklaması da bulunur |
 | `fields[].syn` | Eş anlamlılar (`syn=` + aliases.json + merkezi sözlük). LLM alan seçerken bunlara bakar |
 | `fields[].desc` | Serbest açıklama (`desc=`) |
@@ -11400,7 +11442,7 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır. Sözlük dışı ilişki ve satır sırası soruları (ardışık, bir önceki kayda göre) reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri". Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
 
 **Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
 - **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
@@ -11816,6 +11858,7 @@ Benzer sorular:
 | `filters`, `time` | Adımın kendi filtreleri ve dönemi. **Ana planın zamanı**, kendi `time`'ı olmayan adıma otomatik aktarılır (`steps.inheritTime`). **Ana filtreler aktarılmaz** (`steps.inheritFilters: false`): "yüksek öncelikli talepler" gibi ana filtreler son sorgunun nesnesini niteler, izin adımına aktarılırsa kümeyi boşaltır. Adıma ait değerleri terim ayırıcı `values[].step` ile adıma yazar. `independent: true` zaman aktarımını da kapatır |
 | `measure` + `condition` | Koşul: "30'dan fazla olayı olan" → `Count(DISTINCT OlayNo) > 30` |
 | `measure` + `topN` + `direction` | "En çok olay açan 3" |
+| `measure` / `measureRef` + `sequence` | "Talebi art arda 3 ay artan" (bkz. 8. başlık) |
 | (yalnız `filters`) | "Kritik olayı olan takımlar" (veride geçen değerler) |
 | `filterFrom` | Önceki adımların kümeleri: `in` veya `not_in` ("… olmayan takımlar") |
 
@@ -11832,6 +11875,7 @@ Benzer sorular:
 | `maxSteps` | 4 ara adım (ana sorgu hariç) | `TOO_MANY_STEPS` |
 | `maxDepth` | 4 seviye bağımlılık zinciri | `TOO_DEEP` |
 | `maxInnerValues` | 500 değer / adım | `INNER_VALUES_EXCEEDED` |
+| `maxSequenceRows` | 50.000 satır (dönem × kırılım) | `SEQUENCE_TOO_LARGE` |
 | `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
 | `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
@@ -11847,6 +11891,47 @@ Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1
 > Gerçek Engine'de doğrulanmadı: `P()` ve gelişmiş aramanın parantezli öğe kümesi içinde (``({`=…`}*P(…))``) birlikte kullanımı Qlik belgelerindeki sözdizimine göre yazıldı. İlk gerçek testte `EXPRESSION_INVALID` alırsanız `steps.mode: "values"` ile değer listesi moduna geçebilirsiniz.
 
 ---
+
+### 8) calcs: dönem sırası hesapları (kümülatif, hareketli ortalama, art arda)
+
+Qlik yalnızca küçük, toplanmış tabloyu (kırılım × dönem) hesaplar; sıra hesabını servis yapar (`src/core/compiler/window.ts`). Qlik'in `Above()` ve sıralı `Aggr()` işlevleri tablonun sıralamasına ve gizlenen satırlara bağlıdır: kaydı olmayan ay tabloda bulunmaz ve hesap sessizce kayar.
+
+```json
+{ "measures": [{ "id": "m1", "field": "TalepNo", "agg": "countDistinct" }],
+  "calcs": [{ "id": "c1", "kind": "cumulative", "left": "m1" }, { "id": "c2", "kind": "movingAvg", "left": "m1", "n": 3 }],
+  "dimensions": [{ "field": "YilAy" }], "time": { "type": "year", "year": 2026 }, "show": ["m1", "c1", "c2"] }
+```
+
+| `kind` | Sonuç |
+|---|---|
+| `cumulative` / `cumulativePct` | Baştan bu döneme kadar toplam / toplamın yüzdesi. Dönem kırılımı yoksa ve tek boyut varsa büyükten küçüğe birikir (Pareto) |
+| `movingAvg` | Son `n` dönemin ortalaması (varsayılan 3). İlk `n-1` dönem boştur |
+| `change` / `changePct` | Bir önceki döneme göre fark / yüzde değişim |
+| `streakUp` / `streakDown` | O döneme kadar art arda artış / azalış sayısı |
+
+- **Eksik dönem:** Dönem listesi ayrı bir sorguyla takvimden alınır, verisi olan ilk ve son dönemle sınırlanır. Kaydı olmayan dönem toplam ve adette 0, ortalama gibi ölçülerde boş sayılır; `warnings` ile bildirilir. Ayrı takvim tablosu yoksa hiç kaydı olmayan dönem veride de bulunmaz ve tamamlanamaz.
+- **Dönem sırası:** Tarih ve sayısal alanlarda alanın kendi sırası, metin alanlarda (ör. `YilAy`) dönemin en küçük tarihi kullanılır. Hazır dönem alanı tarih alanıyla aynı tabloda olmalıdır. `over` ile dönem boyutu açıkça seçilebilir.
+- **Kümülatif** yalnızca toplam, adet, en yüksek ve en düşükte yapılır; ortalama, medyan ve oran `CUMULATIVE_NON_ADDITIVE` döner. Tekil sayımda aynı kayıt birden fazla dönemde sayılıyorsa uyarı yazılır.
+- `sort` ve `topN` hesaptan sonra uygulanır. Qlik'ten alınacak satır sınırı `steps.maxSequenceRows` (50.000); aşılırsa eksik veriyle hesap yapılmaz, `SEQUENCE_TOO_LARGE` döner.
+- Bu kolonların canlı Qlik ifadesi yoktur; bu yanıtlar "Qlik'e gönder" ile gönderilemez.
+
+**"Art arda 3 ay artan çalışanlar"** bir adımdır; bulunan değerler sonraki sorguya liste olarak yazılır:
+
+```json
+{ "id": "s1", "field": "CalisanNo", "measureRef": "m1", "sequence": { "per": { "field": "YilAy" }, "length": 3, "direction": "up", "at": "any" } }
+```
+
+"Art arda 3 ay artan" = üst üste **3 artış**, yani 4 ay boyunca her ay bir öncekinden yüksek. Seçilen kapsamda yalnızca 3 ay varsa 2 artış aranır ve bu `warnings` ile söylenir. `at: "last"` seriyi son döneme bağlar ("son 3 aydır artan"). `direction` yerine `op` + `value` yazılırsa düzey koşulu olur ("art arda 3 ay 100'ün üzerinde").
+
+### 9) Medyan, standart sapma, yüzdelik ve "… başına"
+
+`agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
+
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) gerekir.
+
+### 10) "Diğerleri" satırı
+
+`topN` ile birlikte `"others": true`: ilk N dışında kalanlar tablonun sonunda tek "Diğerleri" satırında gelir. Satırı Engine hesaplar (`qOtherTotalSpec`); bu yüzden ortalama, oran ve tekil sayımda da satırlar toplanmaz, ifade kalanlar için yeniden hesaplanır. En fazla iki kırılımda çalışır; kırılımlardan biri dönemse N diğerine uygulanır.
 
 ## Dinamik Tool tanımları (Admin UI)
 
@@ -11961,7 +12046,7 @@ Structured output şeması:
 Bir Qlik sorgu planı üret. Sadece şemaya uygun JSON döndür, Qlik ifadesi YAZMA.
 Kurallar:
 - Alan adı olarak yalnızca aşağıdaki listedeki "name" değerlerini birebir kullan.
-- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct, only) kullan; only yalnızca alanın agg'ı only ise; agg belirtilmemişse alanın agg'ı.
+- Ölçüler için role=measure alanları ve agg (sum, avg, min, max, count, countDistinct, only, median, stdev, pNN) kullan; only yalnızca alanın agg'ı only ise; agg belirtilmemişse alanın agg'ı.
 - Filtre değerlerini SADECE eşleştirme sonucundaki "value" değerlerinden al, kendin uydurma.
 - Eşleştirme sonucunda "suggestedFilter" varsa ve kullanıcı o ailenin tamamını kastediyorsa (ör. "nolimit paketleri") onu filters içine aynen koy.
 - "bu yıl" → time.type=YTD, "geçen yıl" → PY, "geçen yılın aynı dönemi" → PYTD, "bu ay" → MTD,
@@ -11988,7 +12073,7 @@ Planlayıcı structured output şeması. Yalnızca `string`, `number`, `integer`
   "required": ["queryType", "measures", "dimensions", "filters", "time", "sort", "topN", "compare", "ratio", "nested", "check"],
   "properties": {
     "queryType": {"type": "array", "items": {"type": "string"}, "description": "kpi|grouped|topN|timeCompare|ratio|nested"},
-    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
+    "measures": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "agg": {"type": "string", "description": "sum|avg|min|max|count|countDistinct|only|median|stdev|pNN"}, "label": {"type": "string", "description": "yoksa \"\""}}, "required": ["field", "agg", "label"]}},
     "dimensions": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "timeGrain": {"type": "string", "description": "year|quarter|month|week|day; yoksa \"\""}}, "required": ["field", "timeGrain"]}},
     "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string"}, "op": {"type": "string", "description": "in|not_in|>|>=|<|<=|between|like"}, "values": {"type": "array", "items": {"type": "string"}, "description": "sayılar da metin olarak yazılır: [\"100\"]"}}, "required": ["field", "op", "values"]}},
     "time": {"type": "object", "properties": {"type": {"type": "string", "description": "YTD|QTD|MTD|CY|PY|PYTD|PM|last_n|R12|year|month|range; zaman yoksa \"\""}, "field": {"type": "string", "description": "yoksa \"\""}, "n": {"type": "integer", "description": "yoksa 0"}, "unit": {"type": "string", "description": "day|week|month|year; yoksa \"\""}, "year": {"type": "integer", "description": "yoksa 0"}, "month": {"type": "integer", "description": "yoksa 0"}, "from": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}, "to": {"type": "string", "description": "YYYY-MM-DD; yoksa \"\""}}, "required": ["type", "field", "n", "unit", "year", "month", "from", "to"]},
@@ -12157,9 +12242,9 @@ src/
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
-- **Satır sırası soruları** (ardışık aylar, bir önceki kayda göre, kümülatif) henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`).
+- **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
-- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
+- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri.
 
 <<<<<<<<<< BUNDLE END: README.md >>>>>>>>>>
 
@@ -13657,12 +13742,14 @@ export class LruCache<V> {
  * Deterministik plan -> Qlik set expression derleyici.
  * LLM ifade yazmaz; yalnızca yapılandırılmış plan üretir. Tüm kaçışlar burada yapılır.
  */
+import { aggCall, isAdditiveAgg, isStatAgg } from '../metadata/agg';
 import { Aggregation, FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { unknownAggWarning } from '../metadata/field-classifier';
 import { ToolError } from '../util/errors';
 import { ParsedPlanInput } from './plan-parser';
-import { CompiledDimension, CompiledMeasure, CompiledPlan, ExtraSet, OnlyCheck, PlanFilter, PlanNested, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSequence, ExtraSet, OnlyCheck, PeriodAxis, PlanCalc, PlanFilter, PlanNested, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledWindow, isWindowKind, WindowKind } from './window';
 
 /** Alan adını köşeli parantezle sarar: `Satış ]X` -> `[Satış ]]X]` */
 export function bracket(field: string): string {
@@ -13679,15 +13766,33 @@ export function quoteSearch(v: string): string {
   return `"${v.replace(/"/g, '""')}"`;
 }
 
-export const AGG_FN: Record<Aggregation, string> = {
-  sum: 'Sum',
-  avg: 'Avg',
-  min: 'Min',
-  max: 'Max',
-  count: 'Count',
-  countDistinct: 'Count',
-  only: 'Only',
+/** "… başına" hesabı: Aggr boyutları ve iç toplama */
+export interface PerSpec {
+  field: string;
+  inner: Aggregation;
+  /** Sorgunun kendi boyutları (Aggr aynı kırılımda hesaplanmalı) */
+  dims: string[];
+}
+
+const PER_OUTER = ['avg', 'min', 'max', 'median', 'stdev'];
+
+const GRAIN_WORDS: Record<TimeGrain, string[]> = {
+  year: ['yil', 'year'],
+  quarter: ['ceyrek', 'quarter', 'donem', 'period'],
+  month: ['ay', 'month', 'yilay', 'ayyil', 'yearmonth', 'donem', 'period'],
+  week: ['hafta', 'week'],
+  day: ['gun', 'day', 'tarih', 'date'],
 };
+const PERIOD_WORDS = new Set(Object.values(GRAIN_WORDS).flat());
+
+/** Alan adı ve etiketindeki kelimeler: 'YilAy' → yil, ay */
+function fieldWords(f: FieldMeta): string[] {
+  return `${f.name} ${f.label}`
+    .replace(/([a-zğüşöçı0-9])([A-ZĞÜŞÖÇİ])/g, '$1 $2')
+    .split(/[\s_.\-/]+/)
+    .map((w) => normalize(w))
+    .filter(Boolean);
+}
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -13991,15 +14096,76 @@ export class PlanCompiler {
     return `{${ident}<${mods.join(', ')}>}`;
   }
 
-  measureExpression(field: FieldMeta, agg: Aggregation, set: string, total = false): string {
-    const fn = AGG_FN[agg];
+  /** Tarih tablosundaki dönem alanı mı (Yıl, Ay, YilAy, Çeyrek…) */
+  isPeriodField(f: FieldMeta): boolean {
+    if (f.role === 'date') return true;
+    if (f.role === 'measure' || f.role === 'key') return false;
+    if (!fieldWords(f).some((w) => PERIOD_WORDS.has(w))) return false;
+    return [...this.byName.values()].some((d) => d.role === 'date' && d.tables.some((t) => f.tables.includes(t)));
+  }
+
+  /** Yılı da taşıyan hazır ay alanı (YilAy, Dönem); yoksa undefined */
+  monthField(): FieldMeta | undefined {
+    return [...this.byName.values()]
+      .filter((f) => f.role !== 'date' && this.isPeriodField(f))
+      .find((f) => {
+        const w = fieldWords(f);
+        return ['donem', 'period', 'yilay', 'ayyil', 'yearmonth'].some((x) => w.includes(x)) || ((w.includes('yil') || w.includes('year')) && (w.includes('ay') || w.includes('month')));
+      });
+  }
+
+  /** "… başına" tanımını doğrular. Sayım alanında medyan/yüzdelik, neyin başına hesaplanacağı bilinmeden anlamsızdır. */
+  perSpec(ctx: string, f: FieldMeta, agg: Aggregation, per: string | undefined, dims: Array<{ field: string; timeGrain?: TimeGrain }>, warnings: string[], used: Set<string>): PerSpec | undefined {
+    if (!per) {
+      const counted = f.role === 'key' || f.agg === 'count' || f.agg === 'countDistinct';
+      if (counted && isStatAgg(agg)) {
+        const options = [...this.byName.values()]
+          .filter((x) => x.name !== f.name && (x.role === 'key' || x.role === 'dimension') && x.tables.some((t) => f.tables.includes(t)))
+          .sort((a, b) => b.cardinality - a.cardinality)
+          .slice(0, 6)
+          .map((x) => ({ field: x.name, label: x.label }));
+        throw new ToolError(
+          'PER_REQUIRED',
+          `${ctx}: '${f.label}' sayılan bir alan; ${agg} için sayının neyin başına alınacağı gerekli (ör. çalışan başına, takım başına).`,
+          { measure: f.name, measureLabel: f.label, agg, options },
+          "Ölçüye per alanını ekleyin (ör. per: 'CalisanNo').",
+        );
+      }
+      return undefined;
+    }
+    if (!PER_OUTER.includes(agg) && !isStatAgg(agg)) {
+      throw new ToolError('INVALID_PLAN', `${ctx}: per ile agg '${agg}' kullanılamaz.`, undefined, "'… başına' hesabında agg: avg, min, max, median, stdev veya pNN olmalı; iç toplama alanın kendi agg'ıdır.");
+    }
+    const p = this.resolveField(per, `${ctx}.per`, warnings);
+    used.add(p.name);
+    if (p.name === f.name) throw new ToolError('INVALID_PLAN', `${ctx}: per, ölçünün kendi alanı ('${f.name}') olamaz.`);
+    const grain = dims.find((d) => d.timeGrain)?.timeGrain;
+    if (grain) {
+      const ready = [...this.byName.values()].filter((x) => x.role !== 'date' && this.isPeriodField(x) && fieldWords(x).some((w) => GRAIN_WORDS[grain].includes(w)));
+      const msg = `${ctx}: '${p.label} başına' hesap tarihten türetilen dönemle (timeGrain) birlikte yapılamaz.`;
+      if (ready.length) throw new ToolError('INVALID_PLAN', msg, { fields: ready.map((x) => x.name) }, `timeGrain yerine hazır dönem alanını boyut yapın: ${ready.map((x) => x.name).join(', ')}.`);
+      throw new ToolError('NOT_SUPPORTED_YET', `${msg} Uygulamada hazır dönem alanı da yok.`, { field: p.name, timeGrain: grain }, undefined, 'PER_WITH_GRAIN');
+    }
+    const w = `'${p.label} başına' hesapta kaydı olmayan ${p.label} değerleri hesaba katılmaz.`;
+    if (!warnings.includes(w)) warnings.push(w);
+    return { field: p.name, inner: this.resolveAgg(f, undefined, warnings), dims: [...new Set(dims.map((d) => d.field))].filter((d) => d !== p.name) };
+  }
+
+  measureExpression(field: FieldMeta, agg: Aggregation, set: string, total = false, per?: PerSpec): string {
+    if (per) {
+      const inner = this.measureExpression(field, per.inner, set);
+      const has = isAdditiveAgg(per.inner) && per.inner !== 'sum' ? inner : `Count(${set ? `${set} ` : ''}${bracket(field.name)})`;
+      // TOTAL: bütün üzerinden dağılım; satırın kırılımı Aggr'a girmez
+      const by = [per.field, ...(total ? [] : per.dims)].map(bracket).join(', ');
+      return aggCall(agg, `${set ? `${set} ` : ''}${total ? 'TOTAL ' : ''}`, `Aggr(If(${has} > 0, ${inner}), ${by})`);
+    }
     const setPart = set ? `${set} ` : '';
     const distinct = agg === 'countDistinct' ? 'DISTINCT ' : '';
     const tot = total ? 'TOTAL ' : '';
     // null değerli kayıtlar da sayılsın: Hash256(null) de bir değer döndürür
     const isCount = agg === 'count' || agg === 'countDistinct';
     const target = isCount && field.hashCount && this.opts.hashNullCounts !== false ? `Hash256(${bracket(field.name)})` : bracket(field.name);
-    return `${fn}(${setPart}${distinct}${tot}${target})`;
+    return aggCall(agg, `${setPart}${distinct}${tot}`, target);
   }
 
   /** agg verilmemişse alanın agg'ı; sözlükteki agg tanınmamışsa uyarır */
@@ -14078,7 +14244,7 @@ export class PlanCompiler {
       const outer = nested.outerAgg ?? 'avg';
       if (outer === 'countDistinct') throw new ToolError('INVALID_PLAN', 'nested.outerAgg countDistinct olamaz; sum, avg, min, max veya count kullanın.');
       const setPart = baseSet ? `${baseSet} ` : '';
-      expr = `${AGG_FN[outer]}(${setPart}Aggr(${expr}, ${by.map((f) => bracket(f.name)).join(', ')}))`;
+      expr = aggCall(outer, setPart, `Aggr(${expr}, ${by.map((f) => bracket(f.name)).join(', ')})`);
     } else if (nested.outerAgg) {
       warnings.push('nested.outerAgg yok sayıldı: inner.by tek alan (varlık) içeriyor.');
     }
@@ -14128,8 +14294,8 @@ export class PlanCompiler {
     const used = new Set<string>();
     // Üretilen her Only() ifadesi ve denetimi; sonda yalnızca gösterilen ölçülerde geçenler kalır
     const onlyUses: Array<{ source: string; check: OnlyCheck }> = [];
-    const express = (f: FieldMeta, agg: Aggregation, s: string, label: string, total = false): string => {
-      const e = this.measureExpression(f, agg, s, total);
+    const express = (f: FieldMeta, agg: Aggregation, s: string, label: string, total = false, per?: PerSpec): string => {
+      const e = this.measureExpression(f, agg, s, total, per);
       if (agg === 'only') onlyUses.push({ source: e, check: { label, expression: this.onlyCheck(f, s, total) } });
       return e;
     };
@@ -14157,7 +14323,7 @@ export class PlanCompiler {
       time = { type: 'YTD' };
       warnings.push('timeCompare için plan.time verilmedi; YTD (yılbaşından bugüne) ile geçen yılın aynı dönemi karşılaştırıldı.');
     }
-    if (declared.has('ratio') && !ratio) ratio = { kind: 'share', of: 0, keepParts: true };
+    if (declared.has('ratio') && !ratio && !plan.calcs?.length) ratio = { kind: 'share', of: 0, keepParts: true };
     if (declared.has('topN') && !topN) {
       topN = 10;
       warnings.push('topN tipi seçildi ama topN sayısı yok; 10 kullanıldı.');
@@ -14190,21 +14356,22 @@ export class PlanCompiler {
     // İsimli ölçüler kendi filtre/dönemini taşıyabilir: set = ana filtreler (+ölçünün filtreleri, aynı alanda ölçününki) + (ölçünün dönemi ?? ana dönem)
     const measures: CompiledMeasure[] = [];
     const baseExpr: string[] = [];
-    const baseMeta: Array<{ f: FieldMeta; agg: Aggregation; label: string; set: string; filters: PlanFilter[]; time?: PlanTime; id?: string }> = [];
+    const baseMeta: Array<{ f: FieldMeta; agg: Aggregation; label: string; set: string; filters: PlanFilter[]; time?: PlanTime; id?: string; per?: PerSpec }> = [];
     plan.measures.forEach((m, i) => {
       const f = this.resolveField(m.field, `measures[${i}]`, warnings);
       used.add(f.name);
       const agg = this.resolveAgg(f, m.agg, warnings);
-      if ((agg === 'sum' || agg === 'avg') && f.role !== 'measure') {
+      const per = this.perSpec(m.id ?? `measures[${i}]`, f, agg, m.per, dimensions, warnings, used);
+      if ((agg === 'sum' || agg === 'avg') && f.role !== 'measure' && !per) {
         warnings.push(`measures[${i}]: '${f.name}' ölçü olarak etiketlenmemiş (${f.role}); ${agg} anlamsız olabilir.`);
       }
-      const label = m.label ?? `${f.label} (${agg})`;
+      const label = m.label ?? `${f.label} (${per ? `${this.byName.get(per.field)!.label} başına ` : ''}${agg})`;
       const own = !!(m.filters?.length || m.time);
       const mFilters = own ? this.mergeFilters(plan.filters, m.filters ?? [], warnings) : plan.filters;
       const mTime = m.time ?? time;
       const mSet = own ? this.buildSet(mFilters, mTime, ignore, warnings, used, { extra }) : set;
-      baseMeta.push({ f, agg, label, set: mSet, filters: mFilters, time: mTime, id: m.id });
-      baseExpr.push(express(f, agg, mSet, label));
+      baseMeta.push({ f, agg, label, set: mSet, filters: mFilters, time: mTime, id: m.id, ...(per ? { per } : {}) });
+      baseExpr.push(express(f, agg, mSet, label, false, per));
     });
     const ids = new Map<string, number>();
     baseMeta.forEach((b, i) => {
@@ -14212,8 +14379,16 @@ export class PlanCompiler {
       if (ids.has(b.id)) throw new ToolError('INVALID_PLAN', `measures: '${b.id}' id'si tekrar ediyor.`);
       ids.set(b.id, i);
     });
-    const calcs = plan.calcs ?? [];
-    const calcIds = new Set(calcs.map((c) => c.id));
+    // Dönem sırası hesapları Qlik'e gitmez: dayandıkları kolon sorulur, hesap sonuç satırlarında yapılır (window.ts)
+    const winCalcs = (plan.calcs ?? []).filter((c) => isWindowKind(c.kind) && (!plan.show?.length || plan.show.includes(c.id)));
+    const calcs = (plan.calcs ?? []).filter((c) => !isWindowKind(c.kind));
+    const calcIds = new Set((plan.calcs ?? []).map((c) => c.id));
+    const winIds = new Set((plan.calcs ?? []).filter((c) => isWindowKind(c.kind)).map((c) => c.id));
+    for (const c of plan.calcs ?? []) {
+      const bad = [c.left, c.right].find((x) => x && winIds.has(x));
+      if (bad) throw new ToolError('NOT_SUPPORTED_YET', `calcs(${c.id}): kümülatif/hareketli ortalama gibi bir hesabın ('${bad}') üstüne ikinci bir hesap kurulamaz.`, { calc: c.id }, undefined, 'WINDOW_OF_WINDOW');
+    }
+    const winBases = new Set(winCalcs.map((c) => c.left));
     const refIdx = (id: string, ctx: string) => {
       const k = ids.get(id);
       if (k === undefined) throw new ToolError('INVALID_PLAN', `${ctx}: '${id}' adlı ölçü yok. Tanımlı: ${[...ids.keys()].join(', ') || '(yok)'}`);
@@ -14225,7 +14400,7 @@ export class PlanCompiler {
     (plan.steps ?? []).forEach((st) => [st.measureRef, st.condition?.right].forEach((x) => x && usedRefs.add(x)));
     const show = plan.show?.length ? new Set(plan.show) : undefined;
     for (const x of show ?? []) if (!ids.has(x) && !calcIds.has(x)) throw new ToolError('INVALID_PLAN', `show: '${x}' adlı ölçü/hesap yok.`);
-    const isShown = (b: { id?: string }) => (show ? !!b.id && show.has(b.id) : !b.id || !usedRefs.has(b.id));
+    const isShown = (b: { id?: string }) => (!!b.id && winBases.has(b.id)) || (show ? !!b.id && show.has(b.id) : !b.id || !usedRefs.has(b.id));
 
     let periods: CompiledPlan['periods'];
     if (compare) {
@@ -14243,6 +14418,8 @@ export class PlanCompiler {
           b.agg,
           b.set === set ? prevSet : compare.time ? this.buildSet(b.filters, compare.time, ignore, warnings, used, { extra }) : this.buildSet(b.filters, b.time, ignore, warnings, used, { timeOffset: compare.shift, extra }),
           `${b.label} – ${prevTag}`,
+          false,
+          b.per,
         );
         const dual = this.dualOf(b.f, b.agg);
         if (outs.includes('current')) measures.push({ label: b.label, expression: cur, role: 'value', base: i, ...dual });
@@ -14256,7 +14433,7 @@ export class PlanCompiler {
 
     // ---- Hesaplar (isimli ölçülerden türetilen kolonlar) ----
     for (const c of calcs) {
-      if (show && !show.has(c.id)) continue;
+      if (show && !show.has(c.id) && !winBases.has(c.id)) continue;
       const L = refIdx(c.left, `calcs(${c.id}).left`);
       const R = c.right ? refIdx(c.right, `calcs(${c.id}).right`) : undefined;
       const l = baseExpr[L];
@@ -14276,7 +14453,7 @@ export class PlanCompiler {
           if (r) expression = `(${l}) / (${r})`;
           else {
             if (!dimensions.length) warnings.push(`calcs(${c.id}): share için ikinci ölçü veya boyut gerekli; sonuç %100 çıkar.`);
-            expression = `(${l}) / (${express(baseMeta[L].f, baseMeta[L].agg, baseMeta[L].set, `${ln} (toplam)`, true)})`;
+            expression = `(${l}) / (${express(baseMeta[L].f, baseMeta[L].agg, baseMeta[L].set, `${ln} (toplam)`, true, baseMeta[L].per)})`;
           }
           format = 'percent';
           auto = r ? `${ln} / ${rn} (pay)` : `${ln} – pay`;
@@ -14297,6 +14474,8 @@ export class PlanCompiler {
           role = 'value';
           auto = `${ln} + ${rn}`;
           break;
+        default:
+          continue; // dönem sırası hesapları ayrı
       }
       measures.push({ label: c.label ?? auto, expression, role, base: L, id: c.id, ...(format ? { format } : {}) });
     }
@@ -14321,7 +14500,7 @@ export class PlanCompiler {
         const k = idx(ratio.of, 'of');
         const exclude = new Set((ratio.excludeFilterFields ?? []).map((x, i) => this.resolveField(x, `ratio.excludeFilterFields[${i}]`, warnings).name));
         const denSet = exclude.size ? this.buildSet(plan.filters, time, ignore, warnings, used, { excludeFields: exclude, extra }) : set;
-        const den = express(baseMeta[k].f, baseMeta[k].agg, denSet, `${baseMeta[k].label} (toplam)`, dimensions.length > 0);
+        const den = express(baseMeta[k].f, baseMeta[k].agg, denSet, `${baseMeta[k].label} (toplam)`, dimensions.length > 0, baseMeta[k].per);
         if (!dimensions.length && !exclude.size) {
           warnings.push('ratio share: boyut ve excludeFilterFields yok; pay her zaman %100 çıkar. Paydada kaldırılacak filtre alanını excludeFilterFields ile verin.');
         }
@@ -14361,9 +14540,29 @@ export class PlanCompiler {
       });
     }
 
+    // ---- Dönem sırası hesapları ----
+    const sequence = winCalcs.length ? this.compileWindows(winCalcs, { ignore, dimensions, measures, baseMeta, calcs, warnings }) : undefined;
+    if (sequence && plan.nested) throw new ToolError('NOT_SUPPORTED_YET', 'Dönem sırası hesapları nested koşulla birlikte kullanılamaz.', undefined, undefined, 'WINDOW_WITH_NESTED');
+    const seqSort = sequence && plan.sort?.by === 'measure' ? plan.sort : undefined;
+    if (sequence && seqSort) {
+      const col = seqSort.ref
+        ? [...measures, ...sequence.columns].find((m) => m.id === seqSort.ref)
+        : [...measures, ...sequence.columns].find((m) => m.base === (seqSort.index ?? 0));
+      if (!col) throw new ToolError('INVALID_PLAN', `sort.ref: '${seqSort.ref ?? seqSort.index}' gösterilen ölçüler/hesaplar arasında yok.`);
+      sequence.sort = { column: col.label, direction: seqSort.direction ?? 'desc' };
+    } else if (sequence && plan.sort?.by === 'dimension' && plan.sort.direction === 'desc') {
+      const d = dimensions[Math.max(0, plan.sort.field ? dimensions.findIndex((x) => x.field === plan.sort!.field) : (plan.sort.index ?? 0))];
+      if (d) sequence.sort = { column: d.label, direction: 'desc' };
+    } else if (sequence && topN && !plan.sort) {
+      sequence.sort = { column: sequence.columns[0].label, direction: 'desc' };
+    }
+
     // ---- Sıralama ----
     let sort: CompiledPlan['sort'];
-    if (plan.sort) {
+    if (sequence) {
+      // tüm satırlar gerekir; sıra ve topN hesaptan sonra uygulanır
+      sort = sequence.time >= 0 ? { by: 'dimension', index: sequence.time, direction: 'asc' } : { by: 'measure', index: sequence.windows[0].measure, direction: 'desc' };
+    } else if (plan.sort) {
       if (plan.sort.by === 'dimension') {
         let index = plan.sort.index ?? 0;
         if (plan.sort.field) {
@@ -14400,6 +14599,8 @@ export class PlanCompiler {
     }
     if (topN && measures.every((m) => m.hidden)) warnings.push('topN ölçü olmadan boyut sırasına göre uygulanır.');
 
+    const others = plan.others ? this.compileOthers(topN, dimensions, measures, sort, !!sequence, warnings) : undefined;
+
     // ---- Uygulanan tipler ----
     const queryTypes: QueryType[] = [];
     if (plan.nested) queryTypes.push('nested');
@@ -14407,18 +14608,20 @@ export class PlanCompiler {
     if (topN) queryTypes.push('topN');
     if (extra.length || plan.steps?.length) queryTypes.push('steps');
     if (compare) queryTypes.push('timeCompare');
-    if (ratio || calcs.length) queryTypes.push('ratio');
+    if (ratio || plan.calcs?.length) queryTypes.push('ratio');
 
     let check = plan.check;
     if (check && (check.left || check.right)) {
       const find = (id: string, ctx: string) => {
-        const m = measures.find((x) => x.id === id);
+        const m = [...measures, ...(sequence?.columns ?? [])].find((x) => x.id === id);
         if (!m) throw new ToolError('INVALID_PLAN', `check.${ctx}: '${id}' gösterilen ölçüler/hesaplar arasında yok (show'a ekleyin).`);
         return m;
       };
       const lm = check.left ? find(check.left, 'left') : measures.find((m) => !m.hidden);
       const rm = check.right ? find(check.right, 'right') : undefined;
       check = { ...check, leftLabel: lm?.label, ...(rm ? { rightLabel: rm.label } : {}) };
+      // "art arda 3 ay arttı mı?": seriye bir dönemde ulaşılması yeterli
+      if (sequence?.windows.some((w) => w.id === plan.check!.left && (w.kind === 'streakUp' || w.kind === 'streakDown'))) check.any = true;
     }
     if (plan.check && plan.check.kind === 'compare' && !dimensions.length && !compare && !check?.rightLabel) {
       warnings.push("check.kind='compare' için boyut (kıyaslanan değerler) veya timeCompare gerekli; karar üretilemeyebilir.");
@@ -14428,7 +14631,154 @@ export class PlanCompiler {
       if (!measures.some((m) => m.expression.includes(u.source))) continue;
       if (!onlyChecks.some((c) => c.expression === u.check.expression)) onlyChecks.push(u.check);
     }
-    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: set, measures, dimensions, sort, topN, warnings, fieldsUsed: [...used], queryTypes, periods, check };
+    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: set, measures, dimensions, sort, topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(sequence ? { sequence } : {}), ...(others ? { others } : {}) };
+  }
+
+  /** "İlk N + Diğerleri": hangi boyutun hangi ifadeye göre sınırlanacağı */
+  private compileOthers(topN: number | undefined, dims: CompiledDimension[], measures: CompiledMeasure[], sort: CompiledPlan['sort'], windows: boolean, warnings: string[]): CompiledPlan['others'] {
+    if (windows) throw new ToolError('NOT_SUPPORTED_YET', "'Diğerleri' satırı kümülatif, hareketli ortalama gibi dönem sırası hesaplarıyla birlikte kullanılamaz.", undefined, undefined, 'WINDOW_WITH_OTHERS');
+    const at = dims.findIndex((d) => !d.timeGrain && !this.isPeriodField(this.byName.get(d.field)!));
+    if (!topN || at < 0 || dims.length > 2 || sort?.by !== 'measure' || measures[sort.index]?.hidden) {
+      warnings.push("'Diğerleri' satırı eklenmedi: ölçüye göre sıralı bir ilk N listesi ve en fazla iki kırılım gerekli.");
+      return undefined;
+    }
+    return { dimension: at, count: topN, direction: sort.direction, expression: measures[sort.index].expression };
+  }
+
+  /** Dönemin doğal sırası ve eksik dönemler için eksen sorgusu: yalnızca dönem ve tarih alanlarındaki filtreler uygulanır */
+  periodAxis(dim: CompiledDimension, filters: PlanFilter[], time: PlanTime | undefined, ignore: boolean, warnings: string[]): PeriodAxis {
+    const f = this.byName.get(dim.field)!;
+    const date = f.role === 'date' ? f : [...this.byName.values()].filter((d) => d.role === 'date' && d.tables.some((t) => f.tables.includes(t))).sort((a, b) => a.priority - b.priority)[0];
+    // tarih ölçü tablosundaysa oradaki diğer filtreler (statü, öncelik) dönemi eksiltmesin: yalnızca dönem alanları
+    const own = filters.filter((x) => x.op !== 'empty' && this.isPeriodField(this.resolveField(x.field, 'filters', [])));
+    const set = this.buildSet(own, time, ignore, [], new Set());
+    const sp = set ? `${set} ` : '';
+    const words = fieldWords(f);
+    if (!time && f.role !== 'date' && f.cardinality > 0 && f.cardinality <= 12 && !words.some((w) => ['yil', 'year', 'yilay', 'ayyil', 'yearmonth', 'donem', 'period'].includes(w)) && !own.length) {
+      const w = `'${f.label}' alanı yılı içermiyor; birden fazla yıl varsa aynı dönemler birleşir.`;
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    if (f.role === 'date' || this.isNumericField(f)) return { dimension: dim, expression: `Count(${sp}DISTINCT ${bracket(f.name)})`, sortBy: 'dimension' };
+    if (date) return { dimension: dim, expression: `Min(${sp}${bracket(date.name)})`, sortBy: 'measure' };
+    return { dimension: dim, expression: `Count(${sp}DISTINCT ${bracket(f.name)})`, sortBy: 'dimension', textOnly: true };
+  }
+
+  /** Dönem alanını (ya da tarih + timeGrain) hiperküp boyutuna çevirir */
+  periodDimension(field: string, timeGrain: TimeGrain | undefined, ctx: string, warnings: string[]): CompiledDimension {
+    const f = this.resolveField(field, ctx, warnings);
+    const grain = timeGrain ?? (f.role === 'date' ? 'month' : undefined);
+    if (!grain || f.role !== 'date') return { field: f.name, label: f.label };
+    return { field: f.name, label: `${f.label} (${PlanCompiler.GRAIN_TR[grain]})`, expression: this.grainExpression(f, grain), timeGrain: grain };
+  }
+
+  /** Dönemin adı ("ay", "çeyrek"); bilinmiyorsa "dönem" */
+  periodWord(dim: CompiledDimension): string {
+    if (dim.timeGrain) return PlanCompiler.GRAIN_TR[dim.timeGrain].toLocaleLowerCase('tr-TR');
+    const w = fieldWords(this.byName.get(dim.field)!);
+    for (const g of ['day', 'week', 'month', 'quarter', 'year'] as const) if (GRAIN_WORDS[g].slice(0, g === 'month' ? 5 : 2).some((x) => w.includes(x))) return PlanCompiler.GRAIN_TR[g].toLocaleLowerCase('tr-TR');
+    return 'dönem';
+  }
+
+  private compileWindows(
+    list: PlanCalc[],
+    c: {
+      ignore: boolean;
+      dimensions: CompiledDimension[];
+      measures: CompiledMeasure[];
+      baseMeta: Array<{ agg: Aggregation; per?: PerSpec; id?: string; filters: PlanFilter[]; time?: PlanTime }>;
+      calcs: PlanCalc[];
+      warnings: string[];
+    },
+  ): CompiledSequence {
+    const { dimensions, measures, warnings } = c;
+    // sıranın boyutu: açıkça verilen, tarihten türetilen, tarih, dönem alanı
+    const over = list.find((x) => x.over)?.over;
+    let time = -1;
+    if (over) {
+      const f = this.resolveField(over, 'calcs.over', warnings);
+      time = dimensions.findIndex((d) => d.field === f.name);
+      if (time < 0) throw new ToolError('INVALID_PLAN', `calcs.over: '${over}' boyutlar arasında yok.`, undefined, `'${over}' alanını dimensions listesine ekleyin.`);
+    }
+    if (time < 0) time = dimensions.findIndex((d) => d.timeGrain);
+    if (time < 0) time = dimensions.findIndex((d) => this.byName.get(d.field)!.role === 'date');
+    if (time < 0) {
+      const cand = dimensions.map((d, i) => ({ i, f: this.byName.get(d.field)! })).filter((x) => this.isPeriodField(x.f));
+      // Yıl ve Ay ayrı boyutlarsa sıra en ince dönemde ilerler; yıl grubu böler
+      cand.sort((a, b) => b.f.cardinality - a.f.cardinality);
+      if (cand.length) time = cand[0].i;
+    }
+    const pareto = time < 0 && dimensions.length === 1 && list.every((x) => x.kind === 'cumulative' || x.kind === 'cumulativePct');
+    if (time < 0 && !pareto) {
+      throw new ToolError('INVALID_PLAN', 'Kümülatif, hareketli ortalama ve önceki döneme göre hesap için dönem boyutu gerekli.', undefined, 'dimensions listesine tarih alanını timeGrain (ör. month) ile ya da hazır bir dönem alanını ekleyin.');
+    }
+    const word = time >= 0 ? this.periodWord(dimensions[time]) : 'dönem';
+    const dative = ({ yıl: 'yıla', çeyrek: 'çeyreğe', ay: 'aya', hafta: 'haftaya', gün: 'güne' } as Record<string, string>)[word] ?? 'döneme';
+
+    /** Ölçünün dönemler boyunca nasıl birikeceği; undefined: birikemez */
+    const modeOf = (id: string): 'sum' | 'max' | 'min' | undefined => {
+      const b = c.baseMeta.find((x) => x.id === id);
+      if (b) return b.per ? undefined : isAdditiveAgg(b.agg) ? 'sum' : b.agg === 'max' || b.agg === 'min' ? b.agg : undefined;
+      const k = c.calcs.find((x) => x.id === id);
+      return k && (k.kind === 'sum' || k.kind === 'diff') && modeOf(k.left) === 'sum' && modeOf(k.right!) === 'sum' ? 'sum' : undefined;
+    };
+    const windows: CompiledWindow[] = [];
+    const columns: CompiledMeasure[] = [];
+    const seen = new Set(measures.map((m) => m.label).concat(dimensions.map((d) => d.label)));
+    for (const w of list) {
+      let mi = measures.findIndex((m) => m.id === w.left);
+      if (mi < 0) {
+        const k = c.baseMeta.findIndex((x) => x.id === w.left);
+        mi = k < 0 ? -1 : measures.findIndex((m) => m.base === k && m.role === 'value');
+      }
+      if (mi < 0) throw new ToolError('INVALID_PLAN', `calcs(${w.id}).left: '${w.left}' adlı ölçü ya da hesap yok.`);
+      const src = measures[mi];
+      const kind = w.kind as WindowKind;
+      const mode = kind === 'cumulative' || kind === 'cumulativePct' ? modeOf(w.left) : undefined;
+      if ((kind === 'cumulative' && !mode) || (kind === 'cumulativePct' && mode !== 'sum')) {
+        throw new ToolError('NOT_SUPPORTED_YET', `'${src.label}' dönem dönem toplanamaz (ortalama, medyan, oran gibi); kümülatifi hesaplanamaz.`, { calc: w.id }, 'Toplam ya da adet ölçüsünün kümülatifini isteyin.', 'CUMULATIVE_NON_ADDITIVE');
+      }
+      const n = kind === 'movingAvg' ? Math.max(2, w.n ?? 3) : undefined;
+      if (n && n > 366) throw new ToolError('INVALID_PLAN', `calcs(${w.id}).n en fazla 366 olabilir.`);
+      const auto: Record<WindowKind, string> = {
+        cumulative: `${src.label} (kümülatif)`,
+        cumulativePct: `${src.label} (kümülatif pay)`,
+        movingAvg: `${src.label} (${n} ${word === 'dönem' ? 'dönemlik' : ({ yıl: 'yıllık', çeyrek: 'çeyreklik', ay: 'aylık', hafta: 'haftalık', gün: 'günlük' } as Record<string, string>)[word]} hareketli ortalama)`,
+        change: `${src.label} – önceki ${dative} göre fark`,
+        changePct: `${src.label} – önceki ${dative} göre % değişim`,
+        streakUp: `${src.label} – art arda artış (${word})`,
+        streakDown: `${src.label} – art arda azalış (${word})`,
+      };
+      let label = w.label ?? auto[kind];
+      for (let k = 2; seen.has(label); k++) label = `${w.label ?? auto[kind]} (${k})`;
+      seen.add(label);
+      const pct = kind === 'changePct' || kind === 'cumulativePct';
+      windows.push({ id: w.id, kind, label, measure: mi, ...(n ? { n } : {}), ...(mode ? { mode } : {}) });
+      columns.push({
+        label,
+        // Qlik ifadesi değildir; hesabın nereden geldiğini açıklar
+        expression: `[sıra hesabı] ${kind}${n ? `(${n})` : ''} ← ${src.label}`,
+        role: kind === 'change' ? 'diff' : kind === 'changePct' ? 'pct' : kind === 'cumulativePct' ? 'ratio' : 'value',
+        id: w.id,
+        ...(pct ? { format: 'percent' as const } : {}),
+      });
+    }
+    // eksen, hesabın dayandığı ölçünün dönemiyle sınırlanır; ölçülerin dönemi farklıysa sınırsız alınır (veriye göre kırpılır)
+    const roots = (id: string): string[] => {
+      const k = c.calcs.find((x) => x.id === id);
+      return k ? [k.left, k.right].flatMap((x) => (x ? roots(x) : [])) : [id];
+    };
+    const metas = [...new Set(list.flatMap((x) => roots(x.left)))].map((id) => c.baseMeta.find((b) => b.id === id)).filter((b): b is (typeof c.baseMeta)[number] => !!b);
+    const same = metas.length > 0 && metas.every((b) => JSON.stringify([b.time, b.filters]) === JSON.stringify([metas[0].time, metas[0].filters]));
+    const axisOf = () => (same ? this.periodAxis(dimensions[time], metas[0].filters, metas[0].time, c.ignore, warnings) : this.periodAxis(dimensions[time], [], undefined, c.ignore, []));
+    return {
+      windows,
+      columns,
+      time,
+      ...(time >= 0 ? { axis: axisOf() } : {}),
+      // önceki dönem gibi türev kolonlar da aynı ölçünün toplamıdır
+      zeroFill: measures.map((m) => (m.id ? modeOf(m.id) === 'sum' : m.base !== undefined && (m.role === 'value' || m.role === 'previous' || m.role === 'diff') && !c.baseMeta[m.base].per && isAdditiveAgg(c.baseMeta[m.base].agg))),
+      periodWord: word,
+    };
   }
 }
 
@@ -14439,9 +14789,11 @@ export class PlanCompiler {
  * LLM'den gelen planı hoşgörülü biçimde ayrıştırır ve normalize eder.
  * Alan doğrulaması derleyicide (metadata ile) yapılır.
  */
-import { AGGREGATIONS, Aggregation } from '../metadata/types';
+import { parseStatAgg } from '../metadata/agg';
+import { AGGREGATION_NAMES, Aggregation } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { toObject, tryParseJson } from '../util/coerce';
+import { isWindowKind, WINDOW_KINDS } from './window';
 import { CheckOp, FilterOp, PlanCalc, PlanCompare, PlanFilter, PlanStep, PlanStepRef, PlanNested, PlanRatio, PlanSort, PlanTime, QUERY_TYPES, QueryPlan, QueryType, TimeGrain, TimeType } from './plan-types';
 
 const OP_ALIASES: Record<string, FilterOp> = {
@@ -14509,15 +14861,15 @@ function asArray(v: unknown): unknown[] {
 function parseAgg(v: unknown): Aggregation | undefined {
   if (v === undefined || v === null || v === '') return undefined;
   const k = String(v).toLowerCase().trim();
-  const a = AGG_ALIASES[k] ?? AGG_ALIASES[k.replace(/[\s_]/g, '')];
-  if (!a || !(AGGREGATIONS as readonly string[]).includes(a)) {
-    throw new ToolError('INVALID_PLAN', `Geçersiz agg: '${v}'. İzin verilenler: ${AGGREGATIONS.join(', ')}`);
+  const a = AGG_ALIASES[k] ?? AGG_ALIASES[k.replace(/[\s_]/g, '')] ?? parseStatAgg(String(v));
+  if (!a) {
+    throw new ToolError('INVALID_PLAN', `Geçersiz agg: '${v}'. İzin verilenler: ${AGGREGATION_NAMES}`);
   }
   return a;
 }
 
 export interface ParsedPlanInput extends Omit<QueryPlan, 'measures'> {
-  measures: Array<{ field: string; agg?: Aggregation; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
+  measures: Array<{ field: string; agg?: Aggregation; per?: string; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
 }
 
 export function parsePlan(input: unknown): ParsedPlanInput {
@@ -14534,6 +14886,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     return {
       field: String(m.field),
       agg: parseAgg(m.agg ?? m.aggregation),
+      ...(str(m.per) ? { per: str(m.per) } : {}),
       label: m.label ? String(m.label) : undefined,
       ...(str(m.id) ? { id: str(m.id) } : {}),
       ...(filters.length ? { filters } : {}),
@@ -14610,6 +14963,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     time,
     sort,
     topN: topN !== undefined ? Math.floor(topN) : undefined,
+    ...(raw.others === true || raw.others === 'true' ? { others: true } : {}),
     ignoreSelections: raw.ignoreSelections === undefined ? true : !(raw.ignoreSelections === false || raw.ignoreSelections === 'false'),
     rawExpression,
     rawLabel: str(raw.rawLabel),
@@ -14625,18 +14979,19 @@ export function parsePlan(input: unknown): ParsedPlanInput {
   };
 }
 
-const CALC_KINDS = ['ratio', 'diff', 'pct', 'share', 'sum'] as const;
+const CALC_KINDS = ['ratio', 'diff', 'pct', 'share', 'sum', ...WINDOW_KINDS] as const;
 function parseCalcs(v: unknown): PlanCalc[] {
   return asArray(v)
     .filter((c: any) => c && typeof c === 'object' && !isBlank(c.kind))
     .map((c: any, i) => {
-      const kind = String(c.kind).toLowerCase();
-      if (!(CALC_KINDS as readonly string[]).includes(kind)) throw new ToolError('INVALID_PLAN', `calcs[${i}].kind geçersiz: '${c.kind}'. İzin verilenler: ${CALC_KINDS.join(', ')}`);
+      const kind = CALC_KINDS.find((k) => k.toLowerCase() === String(c.kind).trim().toLowerCase());
+      if (!kind) throw new ToolError('INVALID_PLAN', `calcs[${i}].kind geçersiz: '${c.kind}'. İzin verilenler: ${CALC_KINDS.join(', ')}`);
       const left = str(c.left);
       if (!left) throw new ToolError('INVALID_PLAN', `calcs[${i}].left (ölçü id'si) gerekli.`);
-      const right = str(c.right);
-      if (kind !== 'share' && !right) throw new ToolError('INVALID_PLAN', `calcs[${i}].right gerekli (${kind}).`);
-      return { id: str(c.id) ?? `c${i + 1}`, kind: kind as PlanCalc['kind'], left, ...(right ? { right } : {}), ...(str(c.label) ? { label: str(c.label) } : {}) };
+      const win = isWindowKind(kind);
+      const right = win ? undefined : str(c.right);
+      if (kind !== 'share' && !win && !right) throw new ToolError('INVALID_PLAN', `calcs[${i}].right gerekli (${kind}).`);
+      return { id: str(c.id) ?? `c${i + 1}`, kind, left, ...(right ? { right } : {}), ...(win && posNum(c.n) ? { n: Math.floor(posNum(c.n)!) } : {}), ...(win && str(c.over) ? { over: str(c.over) } : {}), ...(str(c.label) ? { label: str(c.label) } : {}) };
     });
 }
 
@@ -14681,8 +15036,9 @@ function parseSteps(v: unknown): PlanStep[] {
       }
       const topN = posNum(st.topN);
       if (topN !== undefined && topN < 1) throw new ToolError('INVALID_PLAN', `${ctx}.topN pozitif tam sayı olmalı.`);
-      if ((condition || topN) && !measure && !measureRef) {
-        throw new ToolError('INVALID_PLAN', `${ctx}: condition veya topN için measure {field, agg} gerekli.`);
+      const sequence = parseSequence(st.sequence, `${ctx}.sequence`);
+      if ((condition || topN || sequence) && !measure && !measureRef) {
+        throw new ToolError('INVALID_PLAN', `${ctx}: condition, topN veya sequence için measure {field, agg} gerekli.`);
       }
       return {
         id,
@@ -14692,12 +15048,34 @@ function parseSteps(v: unknown): PlanStep[] {
         measure,
         ...(measureRef ? { measureRef } : {}),
         condition,
+        ...(sequence ? { sequence } : {}),
         topN: topN !== undefined ? Math.floor(topN) : undefined,
         direction: String(st.direction ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc',
         filterFrom: parseRefs(st.filterFrom, `${ctx}.filterFrom`),
         independent: st.independent === true || st.independent === 'true',
       };
     });
+}
+
+function parseSequence(v: unknown, ctx: string): PlanStep['sequence'] {
+  const q = objOrUndef<any>(v, ctx);
+  if (!q) return undefined;
+  const per = typeof q.per === 'string' ? { field: q.per } : (toObject<any>(q.per, `${ctx}.per`) ?? {});
+  if (isBlank(per.field)) throw new ToolError('INVALID_PLAN', `${ctx}.per.field (dönem alanı) gerekli.`);
+  const grain = str(per.timeGrain);
+  if (grain !== undefined && !GRAINS.includes(grain as TimeGrain)) throw new ToolError('INVALID_PLAN', `${ctx}.per.timeGrain geçersiz: '${grain}'. İzin verilenler: ${GRAINS.join(', ')}`);
+  const length = posNum(q.length);
+  if (length === undefined || length < 1) throw new ToolError('INVALID_PLAN', `${ctx}.length pozitif tam sayı olmalı.`);
+  const op = str(q.op);
+  if (op !== undefined && (op === 'between' || !(COND_OPS as readonly string[]).includes(op))) throw new ToolError('INVALID_PLAN', `${ctx}.op geçersiz: '${op}'.`);
+  const value = Number(q.value ?? 0);
+  if (!Number.isFinite(value)) throw new ToolError('INVALID_PLAN', `${ctx}.value sayı olmalı.`);
+  return {
+    per: { field: String(per.field), ...(grain ? { timeGrain: grain as TimeGrain } : {}) },
+    length: Math.floor(length),
+    ...(op ? { op: op as CheckOp, value } : { direction: q.direction === 'down' ? ('down' as const) : ('up' as const) }),
+    at: q.at === 'last' ? 'last' : 'any',
+  };
 }
 
 function parseFilters(v: unknown, ctx: string): PlanFilter[] {
@@ -14835,6 +15213,7 @@ function parseNested(v: unknown): PlanNested | undefined {
 
 <<<<<<<<<< BUNDLE FILE: src/core/compiler/plan-types.ts >>>>>>>>>>
 import { Aggregation } from '../metadata/types';
+import { CompiledWindow, SequenceRule, WindowKind } from './window';
 
 export type FilterOp =
   | 'in'
@@ -14853,6 +15232,11 @@ export type FilterOp =
 export interface PlanMeasure {
   field: string;
   agg: Aggregation;
+  /**
+   * "Çalışan başına talep sayısının medyanı": önce per alanının her değeri için field kendi toplamasıyla hesaplanır,
+   * sonra agg bu değerler üzerinde çalışır. agg: avg, min, max, median, stdev, pNN.
+   */
+  per?: string;
   label?: string;
   /** İsimli ölçü (m1, m2…): hesaplar (calcs), koşullar, sıralama ve check bu id ile başvurur */
   id?: string;
@@ -14866,9 +15250,13 @@ export interface PlanMeasure {
 export interface PlanCalc {
   id: string;
   /** ratio: L/R · diff: L-R · pct: (L-R)/R · share: L/R (R yoksa L / TOTAL L) · sum: L+R */
-  kind: 'ratio' | 'diff' | 'pct' | 'share' | 'sum';
+  kind: 'ratio' | 'diff' | 'pct' | 'share' | 'sum' | WindowKind;
   left: string;
   right?: string;
+  /** Dönem sırası hesapları (bkz. window.ts): movingAvg için dönem sayısı */
+  n?: number;
+  /** Dönem sırası hesapları: sıranın alanı (boyutlardan biri); verilmezse zaman boyutu */
+  over?: string;
   label?: string;
 }
 
@@ -14979,6 +15367,8 @@ export interface QueryPlan {
   time?: PlanTime;
   sort?: PlanSort;
   topN?: number;
+  /** topN dışında kalanlar "Diğerleri" satırında toplansın (Engine hesaplar; ortalama ve oranda da doğrudur) */
+  others?: boolean;
   /** true (varsayılan): kullanıcı/oturum seçimlerini yok say ({1}) */
   ignoreSelections?: boolean;
   /** Deneysel kaçış kapısı. `$(SET)` yer tutucusu derlenen set ifadesiyle değiştirilir. */
@@ -15032,6 +15422,8 @@ export interface PlanStep {
   /** op 'between': value ≤ ölçü ≤ value2 ("10 ile 20 arasında") */
   condition?: { op: CheckOp | 'between'; value: number; value2?: number; right?: string; group?: { field: string; agg: Aggregation } };
   topN?: number;
+  /** Dönem sırasına göre küme: "art arda 3 ay talebi artan çalışanlar" */
+  sequence?: SequenceRule & { per: { field: string; timeGrain?: TimeGrain } };
   /** topN yönü: desc (en çok, varsayılan) / asc (en az) */
   direction?: 'asc' | 'desc';
   filterFrom: PlanStepRef[];
@@ -15060,6 +15452,8 @@ export interface PlanCheck {
   /** Derleyicinin çözdüğü kolon adları */
   leftLabel?: string;
   rightLabel?: string;
+  /** Satırlardan birinin sağlaması yeterli ("art arda 3 ay arttı mı?") */
+  any?: boolean;
 }
 
 export interface CompiledMeasure {
@@ -15101,6 +15495,31 @@ export interface CompiledDimension {
   timeGrain?: TimeGrain;
 }
 
+/** Dönem ekseni: takvimdeki dönemler, kronolojik (kaydı olmayan dönemi bulmak için ayrı sorgu) */
+export interface PeriodAxis {
+  dimension: CompiledDimension;
+  expression: string;
+  /** measure: dönem metin alanı; sıra dönemin en küçük tarihinden */
+  sortBy: 'dimension' | 'measure';
+  /** Sıra yalnızca metne göre kurulabildi */
+  textOnly?: boolean;
+}
+
+export interface CompiledSequence {
+  windows: CompiledWindow[];
+  /** Hesap kolonları (windows ile aynı sırada); Qlik'e gönderilmez */
+  columns: CompiledMeasure[];
+  /** 'ay', 'çeyrek', 'dönem' … */
+  periodWord: string;
+  /** Zaman boyutunun sırası; -1: zaman yok, satırlar ölçüye göre büyükten küçüğe (Pareto) */
+  time: number;
+  axis?: PeriodAxis;
+  /** measures ile aynı sırada: kaydı olmayan dönem 0 sayılsın mı */
+  zeroFill: boolean[];
+  /** Kullanıcı sıralaması (kolon adıyla); yoksa dönem sırası */
+  sort?: { column: string; direction: 'asc' | 'desc' };
+}
+
 export interface CompiledPlan {
   /** Ör. {1<[Bolge]={'Marmara'}>} — boş filtrede {1} veya '' */
   setExpression: string;
@@ -15118,6 +15537,10 @@ export interface CompiledPlan {
   /** Gösterilen ölçülerde kullanılan Only() ifadelerinin denetimleri (yoksa tanımsız) */
   onlyChecks?: OnlyCheck[];
   check?: PlanCheck;
+  /** Sonuç satırları üzerinde servisin yaptığı dönem sırası hesapları */
+  sequence?: CompiledSequence;
+  /** İlk N dışındakiler tek satırda: boyut sırası ve sıralayan ifade */
+  others?: { dimension: number; count: number; direction: 'asc' | 'desc'; expression: string };
 }
 
 /** Derleyiciye dışarıdan verilen ek öğe kümesi (adım sonuçları): [field]=set veya [field]-=set */
@@ -15138,11 +15561,12 @@ export interface ExtraSet {
  *  - values: adım ayrı bir hiperküple çalıştırılır, dönen değerler {'a','b',...} olarak tek tek yazılır
  * Hangisinin kullanılacağına LLM değil kod karar verir (puan + kalıp uygunluğu).
  */
+import { aggCall, isAdditiveAgg } from '../metadata/agg';
 import { FieldMeta } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { ParsedPlanInput } from './plan-parser';
-import { AGG_FN, bracket, PlanCompiler } from './plan-compiler';
-import { ExtraSet, PlanFilter, PlanStep, PlanStepRef, PlanTime } from './plan-types';
+import { bracket, PlanCompiler } from './plan-compiler';
+import { CompiledDimension, ExtraSet, PeriodAxis, PlanFilter, PlanStep, PlanStepRef, PlanTime } from './plan-types';
 
 export interface StepScoreWeights {
   /** kpi veya grouped temel puanı */
@@ -15164,6 +15588,8 @@ export interface StepLimits {
   maxDepth: number;
   /** values modunda bir adımdan dönebilecek en fazla değer */
   maxInnerValues: number;
+  /** Dönem sırası hesaplarında (kümülatif, art arda …) Qlik'ten alınabilecek en fazla satır (dönem × kırılım) */
+  maxSequenceRows: number;
   /** Üretilen herhangi bir ifadenin en fazla karakter sayısı */
   maxExpressionLength: number;
   /** Aggr maliyet sınırı: Aggr boyutlarının tekil değer sayıları çarpımı (tahmini satır) bunu aşarsa AGGR_TOO_LARGE */
@@ -15190,6 +15616,7 @@ export const DEFAULT_STEP_LIMITS: StepLimits = {
   maxSteps: 4,
   maxDepth: 4,
   maxInnerValues: 500,
+  maxSequenceRows: 50000,
   maxExpressionLength: 4196,
   maxAggrRows: 1000000,
   engineTimeoutMs: 10000,
@@ -15208,7 +15635,8 @@ export type TooComplexReason =
   | 'INNER_VALUES_EXCEEDED'
   | 'EXPRESSION_TOO_LONG'
   | 'ENGINE_TIMEOUT'
-  | 'AGGR_TOO_LARGE';
+  | 'AGGR_TOO_LARGE'
+  | 'SEQUENCE_TOO_LARGE';
 
 export function tooComplex(reason: TooComplexReason, message: string, detail: Record<string, unknown>): ToolError {
   return new ToolError('NOT_SUPPORTED_YET', message, detail, 'Soruyu daraltın (dönem, takım vb. ekleyin) veya adım sayısını azaltın.', reason);
@@ -15277,6 +15705,10 @@ export function analyzeSteps(plan: ParsedPlanInput, limits: StepLimits): StepAna
     if (st.topN) {
       score += w.topN;
       parts.push(`topN +${w.topN}`);
+    }
+    if (st.sequence) {
+      score += w.topN;
+      parts.push(`dönem sırası +${w.topN}`);
     }
     if (st.filterFrom.length) {
       score += w.dependency * st.filterFrom.length;
@@ -15347,15 +15779,15 @@ export class StepBuilder {
   }
 
   /** İsimli ölçünün adım bağlamındaki ifadesi: adımın filtre/dönemi + ölçünün kendi filtre/dönemi + bağlı adım kümeleri */
-  refExpr(st: PlanStep, id: string, extra: ExtraSet[], total = false, depth = 0): string {
+  refExpr(st: PlanStep, id: string, extra: ExtraSet[], total = false, depth = 0, period?: string): string {
     const m = this.plan.measures.find((x) => x.id === id);
     if (!m) {
       // hesap (c1 = m1 - m2, m1 / m2 …): adımın alanı bazında iki ölçünün ifadesinden kurulur
       // ("önceki aya göre en çok artan 5 takım" → top 5 by (m1 - m2))
       const c = (this.plan.calcs ?? []).find((x) => x.id === id);
       if (c && depth < 4) {
-        const l = this.refExpr(st, c.left, extra, false, depth + 1);
-        const r = c.right ? this.refExpr(st, c.right, extra, false, depth + 1) : undefined;
+        const l = this.refExpr(st, c.left, extra, false, depth + 1, period);
+        const r = c.right ? this.refExpr(st, c.right, extra, false, depth + 1, period) : undefined;
         switch (c.kind) {
           case 'ratio':
             return `(${l}) / (${r})`;
@@ -15367,6 +15799,8 @@ export class StepBuilder {
             return `((${l}) - (${r})) / (${r})`;
           case 'sum':
             return `(${l}) + (${r})`;
+          default:
+            throw new ToolError('NOT_SUPPORTED_YET', `steps(${st.id}): '${id}' dönem sırası hesabı; koşul ya da sıralama ölçüsü olamaz.`, { step: st.id }, "Art arda artış/azalış koşulu için step.sequence kullanın.", 'WINDOW_IN_STEP');
         }
       }
       const known = [...this.plan.measures.map((x) => x.id), ...(this.plan.calcs ?? []).map((x) => x.id)].filter(Boolean);
@@ -15377,7 +15811,10 @@ export class StepBuilder {
     const e = this.effective(st);
     const filters = this.compiler.mergeFilters(e.filters, m.filters ?? [], this.warnings);
     const set = this.compiler.buildSet(filters, m.time ?? e.time, this.plan.ignoreSelections !== false, this.warnings, this.used, { extra });
-    return this.compiler.measureExpression(f, this.compiler.stepAgg(st.id, f, m.agg, this.warnings), set, total);
+    const agg = this.compiler.stepAgg(st.id, f, m.agg, this.warnings);
+    const dims = [{ field: this.field(st).name }, ...(period ? [{ field: period }] : [])];
+    const per = this.compiler.perSpec(`steps(${st.id})`, f, agg, m.per, dims, this.warnings, this.used);
+    return this.compiler.measureExpression(f, agg, set, total, per);
   }
 
   measureExpr(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
@@ -15406,11 +15843,10 @@ export class StepBuilder {
     const L = this.measureExpr(st, set, extra)!;
     const F = bracket(this.field(st).name);
     const op = st.condition!.op === '!=' ? '<>' : st.condition!.op;
-    const fn = AGG_FN[g.agg];
-    if (g.field === '*') return { expr: `${L} ${op} ${fn}(TOTAL Aggr(${L}, ${F}))`, groupField: '' };
+    if (g.field === '*') return { expr: `${L} ${op} ${aggCall(g.agg, 'TOTAL ', `Aggr(${L}, ${F})`)}`, groupField: '' };
     const gf = this.compiler.resolveField(g.field, `steps(${st.id}).condition.group`, this.warnings);
     this.used.add(gf.name);
-    return { expr: `${L} ${op} ${fn}(TOTAL <${bracket(gf.name)}> Aggr(${L}, ${F}, ${bracket(gf.name)}))`, groupField: gf.name };
+    return { expr: `${L} ${op} ${aggCall(g.agg, `TOTAL <${bracket(gf.name)}> `, `Aggr(${L}, ${F}, ${bracket(gf.name)})`)}`, groupField: gf.name };
   }
 
   /** P({set} [Alan]) */
@@ -15423,7 +15859,7 @@ export class StepBuilder {
    * Koşullu adımda P() ile kesişim alınır: yalnızca filtrelerle veride geçen değerler (values moduyla aynı anlam).
    */
   inline(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
-    if (st.topN || st.condition?.group) return undefined;
+    if (st.topN || st.condition?.group || st.sequence) return undefined;
     if ((st.measure || st.measureRef) && !st.condition) this.warnings.push(`steps(${st.id}): measure koşulsuz ve topN'siz; yok sayıldı.`);
     const p = this.possible(st, set);
     if (!st.condition) return p;
@@ -15447,6 +15883,25 @@ export class StepBuilder {
       return { field: f.name, label: f.label, measure: `If(${this.condition(st, set, extra)}, 1, 0)`, sort: null };
     }
     return { field: f.name, label: f.label, measure: `Count(${set ? `${set} ` : ''}DISTINCT ${bracket(f.name)})`, sort: null };
+  }
+
+  /** Art arda artış/azalış adımı: [varlık, dönem] tablosu; seriler serviste bulunur (window.ts findRun) */
+  sequenceQuery(st: PlanStep, set: string, extra: ExtraSet[] = []): { field: string; label: string; period: CompiledDimension; measure: string; axis: PeriodAxis; zeroFill: boolean; periodWord: string } {
+    const q = st.sequence!;
+    const f = this.field(st);
+    const period = this.compiler.periodDimension(q.per.field, q.per.timeGrain, `steps(${st.id}).sequence.per`, this.warnings);
+    this.used.add(period.field);
+    const pf = this.compiler.resolveField(period.field, `steps(${st.id}).sequence.per`, this.warnings);
+    if (!this.compiler.isPeriodField(pf)) {
+      throw new ToolError('INVALID_PLAN', `steps(${st.id}).sequence.per: '${pf.name}' bir dönem alanı değil.`, { field: pf.name }, 'Tarih alanını (timeGrain ile) ya da hazır ay/çeyrek/yıl alanını verin.');
+    }
+    const measure = st.measureRef ? this.refExpr(st, st.measureRef, extra, false, 0, period.timeGrain ? undefined : period.field) : this.measureExpr(st, set, extra)!;
+    const e = this.effective(st);
+    const ref = this.plan.measures.find((m) => m.id && m.id === st.measureRef);
+    const mf = ref ?? st.measure;
+    const additive = mf ? !('per' in mf && mf.per) && isAdditiveAgg(mf.agg ?? this.compiler.resolveField(mf.field, st.id, []).agg ?? 'sum') : false;
+    const axis = this.compiler.periodAxis(period, [...e.filters, ...(ref?.filters ?? [])], ref?.time ?? e.time, this.plan.ignoreSelections !== false, this.warnings);
+    return { field: f.name, label: f.label, period, measure, axis, zeroFill: additive, periodWord: this.compiler.periodWord(period) };
   }
 
   /** Dönen değerleri öğe kümesine çevirir. Boş küme: {"=0"} (hiçbir değer) */
@@ -15490,6 +15945,11 @@ export function aggrEstimates(expr: string, cardinality: (field: string) => numb
       }
       if (c === "'" || c === '"' || c === '`') quote = c;
       else if (c === '[') quote = ']';
+      // karşılaştırma işleci ( > , >=, <>) parantez sayılmaz; set ifadesindeki < > sayılır
+      if ((c === '<' || c === '>') && ((expr[i - 1] === ' ' && /[ =>]/.test(expr[i + 1] ?? '')) || (c === '>' && expr[i - 1] === '<'))) {
+        cur += c;
+        continue;
+      }
       if (c === '(' || c === '{' || c === '<') depth++;
       if (c === ')' || c === '}' || c === '>') {
         if (depth === 0 && c === ')') break;
@@ -15582,6 +16042,11 @@ export function computeVerdict(
       return { kind: 'threshold', answer: applyOp(0, op, t) ? 'yes' : 'no', measure: valueM.label, op, threshold: t, rows: [], reason: 'Sonuç boş; değer 0 kabul edildi.' };
     }
     const passes = out.filter((x) => x.pass === true).length;
+    if (c.any) {
+      // en az bir satır yeterli; önce koşulu sağlayanlar gösterilir
+      const best = [...out].sort((a, b) => Number(b.pass === true) - Number(a.pass === true));
+      return { kind: 'threshold', answer: passes ? 'yes' : 'no', measure: valueM.label, op, threshold: t, rows: best.slice(0, 50) };
+    }
     const answer = passes === out.length ? 'yes' : passes === 0 ? (out.some((x) => x.pass === null) ? 'unknown' : 'no') : 'partial';
     return { kind: 'threshold', answer, measure: valueM.label, op, threshold: t, rows: out.slice(0, 50) };
   }
@@ -15633,6 +16098,157 @@ export function computeVerdict(
 }
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/verdict.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/compiler/window.ts >>>>>>>>>>
+/**
+ * Dönem sırasına dayalı hesaplar (kümülatif, hareketli ortalama, önceki döneme göre değişim, art arda artış).
+ *
+ * Qlik yalnızca küçük, toplanmış tabloyu (boyutlar × dönem) döndürür; sıra hesabı burada, saf fonksiyonlarla yapılır.
+ * Neden Above()/sıralı Aggr() değil: onlar hiperküpün sıralamasına ve gizlenen satırlara bağlıdır; kaydı olmayan ay
+ * tabloda yoksa sessizce atlanır ve "art arda" yanlış çıkar. Burada eksik dönemler takvimden tamamlanır.
+ */
+export const WINDOW_KINDS = ['cumulative', 'cumulativePct', 'movingAvg', 'change', 'changePct', 'streakUp', 'streakDown'] as const;
+export type WindowKind = (typeof WINDOW_KINDS)[number];
+export const isWindowKind = (k: string): k is WindowKind => (WINDOW_KINDS as readonly string[]).includes(k);
+
+export type Cell = string | number | null;
+export type Row = Cell[];
+
+export interface CompiledWindow {
+  id: string;
+  kind: WindowKind;
+  label: string;
+  /** Dayandığı ölçünün compiled.measures içindeki sırası */
+  measure: number;
+  /** movingAvg: dönem sayısı */
+  n?: number;
+  /** cumulative: ay değerlerinin nasıl biriktiği (en yüksek/en düşük ölçülerinde o ana kadarki en yüksek/en düşük) */
+  mode?: 'sum' | 'max' | 'min';
+}
+
+const num = (v: Cell | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Sıralı değerler üzerinde tek bir pencere hesabı */
+export function computeWindow(w: Pick<CompiledWindow, 'kind' | 'n' | 'mode'>, values: Cell[]): Array<number | null> {
+  const v = values.map(num);
+  const prev = (i: number) => (i > 0 ? v[i - 1] : null);
+  switch (w.kind) {
+    case 'cumulative':
+    case 'cumulativePct': {
+      let acc: number | null = null;
+      const out = v.map((x) => {
+        if (x !== null) acc = acc === null ? x : w.mode === 'max' ? Math.max(acc, x) : w.mode === 'min' ? Math.min(acc, x) : acc + x;
+        return acc;
+      });
+      if (w.kind === 'cumulative') return out;
+      const total = out[out.length - 1];
+      return out.map((x) => (x === null || !total ? null : x / total));
+    }
+    case 'movingAvg': {
+      const n = Math.max(1, w.n ?? 3);
+      return v.map((_, i) => {
+        if (i < n - 1) return null; // yeterli geçmiş dönem yok
+        const part = v.slice(i - n + 1, i + 1).filter((x): x is number => x !== null);
+        return part.length ? part.reduce((a, b) => a + b, 0) / part.length : null;
+      });
+    }
+    case 'change':
+      return v.map((x, i) => (x === null || prev(i) === null ? null : x - prev(i)!));
+    case 'changePct':
+      return v.map((x, i) => (x === null || !prev(i) ? null : (x - prev(i)!) / Math.abs(prev(i)!)));
+    case 'streakUp':
+    case 'streakDown': {
+      let run = 0;
+      return v.map((x, i) => {
+        const p = prev(i);
+        run = x !== null && p !== null && (w.kind === 'streakUp' ? x > p : x < p) ? run + 1 : 0;
+        return run;
+      });
+    }
+  }
+}
+
+export interface Densified {
+  /** Aynı grubun (dönem dışındaki boyutlar) dönem sırasındaki satırları */
+  groups: Array<{ key: string; rows: Row[] }>;
+  /** Kullanılan dönemler (verisi olan ilk ve son dönem arası) */
+  axis: string[];
+  /** Kaydı olmadığı için eklenen satır sayısı */
+  filled: number;
+  /** Dönemi boş olduğu için sıraya giremeyen satırlar */
+  noPeriod: Row[];
+}
+
+/**
+ * Satırları gruplara ayırır ve her grubu dönem eksenine oturtur. Kaydı olmayan dönem toplanabilir ölçüde 0,
+ * diğerlerinde null olur. Eksen, verisi olan ilk ve son dönemle sınırlanır (takvimin boş gelecek ayları girmez).
+ */
+export function densify(rows: Row[], opts: { nd: number; time: number; axis: string[]; zeroFill: boolean[] }): Densified {
+  const { nd, time, zeroFill } = opts;
+  const noPeriod = rows.filter((r) => r[time] === null);
+  const dated = rows.filter((r) => r[time] !== null);
+  const hasData = (r: Row) => zeroFill.some((z, i) => r[nd + i] !== null && !(z && r[nd + i] === 0));
+  const live = dated.filter(hasData);
+  // satırlardaki bir dönem eksende yoksa eksen kullanılamaz: satırların kendi (dönem sırasındaki) sırası alınır
+  const seen = [...new Set(live.map((r) => String(r[time])))];
+  const known = new Set(opts.axis);
+  const full = seen.every((p) => known.has(p)) ? opts.axis : seen;
+  const has = new Set(seen);
+  let from = full.findIndex((p) => has.has(p));
+  let to = full.length - 1;
+  while (to >= 0 && !has.has(full[to])) to--;
+  if (from < 0) from = 0;
+  const axis = full.slice(from, to + 1);
+  const groups = new Map<string, { dims: Row; byPeriod: Map<string, Row> }>();
+  for (const r of live) {
+    const dims = r.slice(0, nd);
+    dims[time] = null;
+    const key = JSON.stringify(dims);
+    const g = groups.get(key) ?? { dims, byPeriod: new Map<string, Row>() };
+    g.byPeriod.set(String(r[time]), r);
+    groups.set(key, g);
+  }
+  let filled = 0;
+  const out = [...groups].map(([key, g]) => ({
+    key,
+    rows: axis.map((p) => {
+      const hit = g.byPeriod.get(p);
+      if (hit) return hit.map((c, i) => (i >= nd && c === null && zeroFill[i - nd] ? 0 : c));
+      filled++;
+      const dims = [...g.dims];
+      dims[time] = p;
+      return [...dims, ...zeroFill.map((z) => (z ? 0 : null))];
+    }),
+  }));
+  return { groups: out, axis, filled, noPeriod };
+}
+
+export interface SequenceRule {
+  /** Art arda kaç kez (up/down: kaç artış; op: koşulu sağlayan kaç dönem) */
+  length: number;
+  direction?: 'up' | 'down';
+  op?: '>' | '>=' | '<' | '<=' | '=' | '!=';
+  value?: number;
+  /** last: seri son dönemde bitiyor olmalı ("son 3 aydır artan"); any: herhangi bir yerde */
+  at?: 'any' | 'last';
+}
+
+/** Kuralı sağlayan ilk seri (indeksler dahil); yoksa undefined. up/down serisinde from, artışın başladığı dönemdir. */
+export function findRun(values: Cell[], rule: SequenceRule, test: (a: number, op: NonNullable<SequenceRule['op']>, b: number) => boolean): { from: number; to: number } | undefined {
+  const v = values.map(num);
+  const need = Math.max(1, rule.length);
+  let run = 0;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i];
+    const p = i > 0 ? v[i - 1] : null;
+    const ok = rule.op ? x !== null && test(x, rule.op, rule.value ?? 0) : x !== null && p !== null && (rule.direction === 'down' ? x < p : x > p);
+    run = ok ? run + 1 : 0;
+    if (run >= need && (rule.at !== 'last' || i === v.length - 1)) return { from: i - need + (rule.op ? 1 : 0), to: i };
+  }
+  return undefined;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/compiler/window.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/index/codec.ts >>>>>>>>>>
 /**
@@ -16724,12 +17340,14 @@ export { cmp };
 export * from './text/normalize';
 export * from './text/fuzzy';
 export * from './metadata/types';
+export * from './metadata/agg';
 export * from './metadata/comment-parser';
 export * from './metadata/field-classifier';
 export * from './matching/value-matcher';
 export * from './compiler/plan-types';
 export * from './compiler/plan-parser';
 export * from './compiler/plan-compiler';
+export * from './compiler/window';
 export * from './cache/lru-cache';
 export * from './util/errors';
 export * from './util/coerce';
@@ -17165,8 +17783,69 @@ export function matchFieldNames(
 
 <<<<<<<<<< BUNDLE END: src/core/matching/value-matcher.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/metadata/agg.ts >>>>>>>>>>
+import { Aggregation } from './types';
+
+/**
+ * İstatistik toplamaları: median, stdev ve pNN (yüzdelik; p90 = değerlerin %90'ı bunun altında ya da eşit).
+ * Yüzdelik ayrı bir parametre değil adın parçasıdır; böylece agg yazılan her yerde (COMMENT, plan, adım, koşul) aynı biçimde geçer.
+ */
+const ALIASES: Record<string, Aggregation> = {
+  median: 'median', medyan: 'median', ortanca: 'median',
+  stdev: 'stdev', stddev: 'stdev', std: 'stdev', sd: 'stdev', standartsapma: 'stdev', standarddeviation: 'stdev',
+  q1: 'p25', q3: 'p75',
+};
+
+const PERCENTILE = /^p(\d{1,2}(?:\.\d+)?)$/;
+
+/** p90 → 90; yüzdelik değilse undefined */
+export function percentileOf(agg: string | undefined): number | undefined {
+  const m = PERCENTILE.exec(agg ?? '');
+  const n = m ? Number(m[1]) : 0;
+  return n > 0 && n < 100 ? n : undefined;
+}
+
+/** "medyan", "standart sapma", "p95", "90. yüzdelik", "percentile(90)" → median | stdev | p95 | p90 */
+export function parseStatAgg(raw: string): Aggregation | undefined {
+  const k = raw.trim().toLocaleLowerCase('tr-TR').replace(/[\s_()%-]+/g, '').replace(',', '.');
+  if (ALIASES[k]) return ALIASES[k];
+  const m = /^(?:p|percentile|fractile|yüzdelik|yuzdelik)(\d{1,2}(?:\.\d+)?)$/.exec(k) ?? /^(\d{1,2}(?:\.\d+)?)\.?(?:percentile|yüzdelik|yuzdelik)$/.exec(k);
+  const p = m ? `p${Number(m[1])}` : '';
+  return percentileOf(p) !== undefined ? (p as Aggregation) : undefined;
+}
+
+/** Dağılım istatistiği mi (tek bir toplam değil, değerlerin dağılımı üzerinden hesaplanır) */
+export function isStatAgg(agg: string | undefined): boolean {
+  return agg === 'median' || agg === 'stdev' || percentileOf(agg) !== undefined;
+}
+
+/** Satırları toplanabilir mi (ay ay değerler toplanınca bütünü verir; countDistinct yaklaşık) */
+export function isAdditiveAgg(agg: string | undefined): boolean {
+  return agg === 'sum' || agg === 'count' || agg === 'countDistinct';
+}
+
+/** İstatistik toplamalarının Türkçe adı */
+export function statAggWord(agg: string): string | undefined {
+  if (agg === 'median') return 'medyanı';
+  if (agg === 'stdev') return 'standart sapması';
+  const p = percentileOf(agg);
+  return p === undefined ? undefined : `${String(p).replace('.', ',')}. yüzdeliği`;
+}
+
+const FN: Record<string, string> = { sum: 'Sum', avg: 'Avg', min: 'Min', max: 'Max', count: 'Count', countDistinct: 'Count', only: 'Only', median: 'Median', stdev: 'Stdev' };
+
+/** Qlik toplama çağrısı; args: ifadeden önceki kısım (set, DISTINCT, TOTAL) */
+export function aggCall(agg: Aggregation, args: string, target: string): string {
+  const p = percentileOf(agg);
+  if (p !== undefined) return `Fractile(${args}${target}, ${Number((p / 100).toFixed(6))})`;
+  return `${FN[agg]}(${args}${target})`;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/metadata/agg.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/comment-parser.ts >>>>>>>>>>
-import { AGGREGATIONS, Aggregation, FieldRole, ParsedComment } from './types';
+import { parseStatAgg } from './agg';
+import { Aggregation, FieldRole, ParsedComment } from './types';
 
 const ROLES: FieldRole[] = ['measure', 'dimension', 'date', 'key'];
 
@@ -17248,8 +17927,8 @@ export function parseFieldComment(raw: string | undefined | null): ParsedComment
         break;
       }
       case 'agg': {
-        const a = AGG_ALIASES[value.toLowerCase().replace(/\s+/g, '')];
-        if (a && (AGGREGATIONS as readonly string[]).includes(a)) result.agg = a;
+        const a = AGG_ALIASES[value.toLowerCase().replace(/\s+/g, '')] ?? parseStatAgg(value);
+        if (a) result.agg = a;
         else if (value) result.unknownAgg = value;
         break;
       }
@@ -17272,7 +17951,7 @@ export function parseFieldComment(raw: string | undefined | null): ParsedComment
 
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/field-classifier.ts >>>>>>>>>>
 import { parseFieldComment } from './comment-parser';
-import { Aggregation, AGGREGATIONS, FieldMeta, FieldRole, ParsedComment, RawFieldInfo } from './types';
+import { Aggregation, AGGREGATION_NAMES, FieldMeta, FieldRole, ParsedComment, RawFieldInfo } from './types';
 
 export interface ClassifierOptions {
   /** Bu önekle başlayan alanlar anahtar/gizli kabul edilir */
@@ -17322,7 +18001,7 @@ export function heuristicRole(f: RawFieldInfo, opts: ClassifierOptions = DEFAULT
 /** Sözlükte yazılı ama tanınmayan agg için uyarı metni */
 export function unknownAggWarning(f: FieldMeta, used: Aggregation = f.agg ?? 'sum'): string | undefined {
   if (!f.unknownAgg) return undefined;
-  return `'${f.label}' (${f.name}) alanının yorumundaki agg='${f.unknownAgg}' tanınmıyor; ${used} kullanıldı. İzin verilenler: ${AGGREGATIONS.join(', ')}.`;
+  return `'${f.label}' (${f.name}) alanının yorumundaki agg='${f.unknownAgg}' tanınmıyor; ${used} kullanıldı. İzin verilenler: ${AGGREGATION_NAMES}.`;
 }
 
 export function defaultAgg(role: FieldRole): Aggregation | undefined {
@@ -17540,8 +18219,11 @@ export function compactLine(f: FieldMeta): string {
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/types.ts >>>>>>>>>>
 export type FieldRole = 'measure' | 'dimension' | 'date' | 'key';
 
-export const AGGREGATIONS = ['sum', 'avg', 'min', 'max', 'count', 'countDistinct', 'only'] as const;
-export type Aggregation = (typeof AGGREGATIONS)[number];
+export const AGGREGATIONS = ['sum', 'avg', 'min', 'max', 'count', 'countDistinct', 'only', 'median', 'stdev'] as const;
+/** pNN: yüzdelik (p90 → Fractile(…, 0.9)); bkz. metadata/agg.ts */
+export type Aggregation = (typeof AGGREGATIONS)[number] | `p${number}`;
+/** Kullanıcıya / LLM'e gösterilen izinli değerler */
+export const AGGREGATION_NAMES = [...AGGREGATIONS, 'pNN (yüzdelik, ör. p90)'].join(', ');
 
 /** Engine'den gelen ham alan bilgisi (GetTablesAndKeys -> FieldInTableData birleştirilmiş). */
 export interface RawFieldInfo {
@@ -17563,7 +18245,7 @@ export interface ParsedComment {
   syn: string[];
   role?: FieldRole;
   agg?: Aggregation;
-  /** Yorumda agg= yazılmış ama tanınmamış (ör. `median`); varsayılan toplama kullanılır ve uyarı verilir */
+  /** Yorumda agg= yazılmış ama tanınmamış (ör. `mode`); varsayılan toplama kullanılır ve uyarı verilir */
   unknownAgg?: string;
   priority?: number;
   desc?: string;
@@ -17611,9 +18293,9 @@ export interface FieldMeta {
 
 /**
  * Yorum ayrıştırma kuralları değişince artırılır: disk indeksindeki eski sürümle yazılmış metadata kullanılmaz,
- * Engine'den yeniden okunur (2: agg=only ve unknownAgg).
+ * Engine'den yeniden okunur (2: agg=only ve unknownAgg, 3: median/stdev/pNN).
  */
-export const METADATA_VERSION = 2;
+export const METADATA_VERSION = 3;
 
 export interface AppMetadata {
   version?: number;
@@ -17866,6 +18548,9 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
   const qDimensions = ds.map((d, i) => dimDef(d, dimLabel(d), i === 0 ? dimSort : null));
   if (measSort) qDimensions.forEach((d) => (d.qDef.autoSort = false));
 
+  // dönem sırası hesapları (kümülatif vb.) serviste yapılır; canlı Qlik ifadesi karşılığı yoktur
+  if (compiled.sequence) throw new Error('Kümülatif, hareketli ortalama gibi dönem sırası hesapları henüz Qlik grafiği olarak gönderilemiyor.');
+
   // ---- ilk N (tek adımlı, canlı) ve "en fazla kalem": birinci boyutun sınırı ----
   const limit = Math.max(compiled.topN && nd === 1 ? compiled.topN : 0, 0);
   const maxItems = spec.maxItems && spec.maxItems > 0 ? spec.maxItems : 0;
@@ -17879,6 +18564,21 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
       qOtherSortMode: desc ? 'OTHER_SORT_DESCENDING' : 'OTHER_SORT_ASCENDING',
       qSuppressOther: true,
     };
+  }
+
+  const otherAt = compiled.others ? ds.indexOf(compiled.dimensions[compiled.others.dimension]) : -1;
+  if (compiled.others && otherAt >= 0 && type !== 'heatmap' && ms[0]?.expression !== compiled.others.expression) {
+    // Engine ilk N'i ilk ölçüye göre seçer
+    notes.push("Listeyi sıralayan ölçü grafikte ilk sırada olmadığı için 'Diğerleri' satırı gönderilmedi.");
+  } else if (compiled.others && otherAt >= 0 && type !== 'heatmap') {
+    const others = {
+      ...qDimensions[otherAt].qOtherTotalSpec,
+      qOtherMode: 'OTHER_COUNTED',
+      qOtherCounted: { qv: String(maxItems ? Math.min(maxItems, compiled.others.count) : compiled.others.count) },
+      qOtherSortMode: compiled.others.direction === 'asc' ? 'OTHER_SORT_ASCENDING' : 'OTHER_SORT_DESCENDING',
+      qSuppressOther: false,
+    };
+    qDimensions[otherAt].qOtherTotalSpec = others;
   }
 
   // ---- ölçüler ----
@@ -18258,6 +18958,8 @@ export function withInheritance(lines: string[], items: Array<{ id: string; kind
  *  - technical: akış, ayrıştırma cümleleri (kimlikli), plan parçaları (alan, toplama, filtre, dönem, adım) ve Qlik ifadeleri.
  * Tamamı kodla üretilir (LLM yok).
  */
+import { statAggWord } from '../metadata/agg';
+
 type J = Record<string, any>;
 type Label = (field: string) => string;
 
@@ -18393,8 +19095,17 @@ function measureName(m: J, label: Label): string {
   if (m.label) return base;
   if ((m.agg === 'count' || m.agg === 'countDistinct') && /say[ıi]/i.test(base)) return base;
   if (m.agg === 'only' && /değeri$/i.test(base)) return base;
-  return `${base} ${AGG_WORD[m.agg] ?? m.agg}`;
+  return `${m.per ? `${label(m.per)} başına ` : ''}${base} ${AGG_WORD[m.agg] ?? statAggWord(m.agg) ?? m.agg}`;
 }
+const PER_WORD: Record<string, string> = { year: 'yıl', quarter: 'çeyrek', month: 'ay', week: 'hafta', day: 'gün' };
+function sequenceWords(what: string, q: J, label: Label): string {
+  const per = q.per?.timeGrain ? PER_WORD[q.per.timeGrain] : `dönem (${label(q.per?.field)})`;
+  return `${what} art arda ${q.length} ${per} ${q.op ? `${q.op} ${q.value}` : q.direction === 'down' ? 'azalan' : 'artan'}${q.at === 'last' ? ', seri son dönemde bitiyor' : ''}`;
+}
+const WINDOW_WORD: Record<string, string> = {
+  cumulative: 'kümülatif', cumulativePct: 'kümülatif pay', movingAvg: 'hareketli ortalama', change: 'önceki döneme göre fark',
+  changePct: 'önceki döneme göre % değişim', streakUp: 'art arda artış sayısı', streakDown: 'art arda azalış sayısı',
+};
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const dmy = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d);
 export function timeWords(t: J | undefined): string {
@@ -18453,7 +19164,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     const c = s.condition;
     const what = s.measure ? measureName(s.measure, label) : s.measureRef ? (/^[msck]\d+$/.test(String(s.measureRef)) ? friendly(String(s.measureRef)) : `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}`) : '';
     const rhs = c?.right ? friendly(String(c.right)) : String(c?.value ?? '');
-    const cond = c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : '';
+    const cond = c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : s.sequence ? sequenceWords(what, s.sequence, label) : '';
     const fl = (s.filters ?? []).map((f: J) => filterWords(f, label));
     out.push(`Önce: ${label(s.field)} değerleri bulunur${cond ? ` (${cond})` : ''}${fl.length ? `, ${fl.join(' · ')}` : ''}${s.time ? `, ${timeWords(s.time)}` : ''}`);
   }
@@ -18464,6 +19175,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
   if (plan.filters?.length) out.push(`Filtre: ${(plan.filters as J[]).map((f) => filterWords(f, label)).join(' · ')}`);
   if (plan.time?.type) out.push(`Dönem: ${timeWords(plan.time)}`);
   if (plan.dimensions?.length) out.push(`Kırılım: ${(plan.dimensions as J[]).map((d) => `${d.label || label(d.field)}${d.timeGrain ? ` (${GRAIN[d.timeGrain] ?? d.timeGrain})` : ''}`).join(', ')}`);
+  for (const c of (plan.calcs ?? []) as J[]) if (WINDOW_WORD[c.kind]) out.push(`Hesap: ${c.label || WINDOW_WORD[c.kind]}${c.kind === 'movingAvg' ? ` (${c.n ?? 3} dönem)` : ''}`);
   if (plan.compare) out.push(`Karşılaştırma: ${plan.compare.time ? timeWords(plan.compare.time) : plan.compare.shift ? `önceki ${plan.compare.shift.unit === 'month' ? 'ay' : 'yıl'}` : 'önceki dönem'}`);
   if (plan.ratio) out.push(`Oran: ${plan.ratio.kind === 'share' ? 'toplam içindeki pay' : 'iki ölçünün oranı'}`);
   if (plan.nested) {
@@ -18471,7 +19183,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     const what = `${measureName({ field: n.inner?.field, agg: n.inner?.agg }, label)}${n.inner?.by?.length ? ` (${n.inner.by.map(label).join(', ')} başına)` : ''}`;
     out.push(`Koşul: ${condWords(what, n.condition?.op ?? '>', String(n.condition?.value ?? ''))} olanlar`);
   }
-  if (plan.topN) out.push(`Sıralama: en ${plan.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} ${plan.topN}`);
+  if (plan.topN) out.push(`Sıralama: en ${plan.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} ${plan.topN}${plan.others ? ', kalanlar "Diğerleri" satırında' : ''}`);
   else if (plan.sort?.direction) out.push(`Sıralama: ${plan.sort.direction === 'asc' ? 'artan' : 'azalan'}`);
   if (plan.check) out.push('Evet/hayır sorusu: sonuç kodla karşılaştırılır');
   return out;
@@ -18503,13 +19215,14 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
     const c = s.condition;
     if (c) parts.push(`${c.op} ${c.right ?? c.value}${c.op === 'between' && c.value2 != null ? `..${c.value2}` : ''}`);
     if (s.topN) parts.push(`top ${s.topN}`);
+    if (s.sequence) parts.push(`sequence ${s.sequence.length} ${s.sequence.op ? `${s.sequence.op} ${s.sequence.value}` : s.sequence.direction} per ${s.sequence.per?.field}${s.sequence.per?.timeGrain ? ` (${s.sequence.per.timeGrain})` : ''} at ${s.sequence.at ?? 'any'}`);
     if (s.filters?.length) parts.push(`filtre ${s.filters.map(fmtF).join('; ')}`);
     if (s.time) parts.push(`dönem ${fmtT(s.time)}`);
     if (s.filterFrom?.length) parts.push(`${s.filterFrom.map((x: J) => `${x.op} ${x.step}`).join(', ')}`);
     out.push(`Step ${s.id}: ${parts.join(' · ')}`);
   }
   ((p.measures ?? []) as J[]).forEach((m, i) => {
-    const parts = [agg(m.agg, m.field)];
+    const parts = [`${agg(m.agg, m.field)}${m.per ? ` per ${m.per}` : ''}`];
     if (m.filters?.length) parts.push(`filtre ${m.filters.map(fmtF).join('; ')}`);
     if (m.time) parts.push(`dönem ${fmtT(m.time)}`);
     out.push(`Measure ${m.id ?? i + 1}: ${parts.join(' · ')}`);
@@ -18518,13 +19231,13 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
   if (p.filterFrom?.length) out.push(`Filter from: ${(p.filterFrom as J[]).map((x) => `${x.op} ${x.step}`).join(', ')}`);
   if (p.time?.type) out.push(`Time: ${fmtT(p.time)}`);
   if (p.dimensions?.length) out.push(`Dimension: ${(p.dimensions as J[]).map((d) => `${d.field}${d.timeGrain ? ` (${d.timeGrain})` : ''}`).join(', ')}`);
-  if (p.calcs?.length) out.push(`Calc: ${(p.calcs as J[]).map((c) => `${c.id} ${c.kind}(${[c.left, c.right].filter(Boolean).join(', ')})`).join('; ')}`);
+  if (p.calcs?.length) out.push(`Calc: ${(p.calcs as J[]).map((c) => `${c.id} ${c.kind}(${[c.left, c.right, c.n].filter(Boolean).join(', ')})`).join('; ')}`);
   if (p.compare) out.push(`Compare: ${p.compare.shift ? `${p.compare.shift.n} ${p.compare.shift.unit} önce` : p.compare.time ? fmtT(p.compare.time) : 'önceki dönem'}`);
   if (p.ratio) out.push(`Ratio: ${p.ratio.kind}`);
   if (p.nested) out.push(`Nested: ${agg(p.nested.inner.agg, p.nested.inner.field)} by ${p.nested.inner.by.join(', ')} ${p.nested.condition.op} ${p.nested.condition.value}`);
   if (p.check) out.push(`Check: ${p.check.kind}${p.check.op ? ` ${p.check.op}` : ''}${p.check.value != null ? ` ${p.check.value}` : ''}`);
   if (p.sort) out.push(`Sort: ${p.sort.ref ?? p.sort.field ?? p.sort.by} ${p.sort.direction ?? ''}`.trim());
-  if (p.topN) out.push(`TopN: ${p.topN}`);
+  if (p.topN) out.push(`TopN: ${p.topN}${p.others ? ' + others' : ''}`);
   return out;
 }
 
@@ -18769,6 +19482,8 @@ export function clearFieldPhraseTimes(
 import { matchFieldNames } from '../matching/value-matcher';
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
+import { PlanCompiler } from '../compiler/plan-compiler';
+import { isWindowKind } from '../compiler/window';
 import { PlanCalc, PlanFilter, PlanStep, QueryPlan } from '../compiler/plan-types';
 import { isOp, Structure, SValue, toPlanTime } from './structure';
 import { cascadeTime, contextBreaks, describeFilter, describeTime, Inheritance, inheritFilters } from './context-chain';
@@ -18900,12 +19615,12 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     if (!kept.length && !time && !broken.length && !dims.length) return;
     inherits.push({ id, from, filters: kept.map((f) => describeFilter(f, label)), time, dims, broken: broken.map((f) => describeFilter(f, label)) });
   };
-  const resolved = new Map<string, { field: string; agg: string; time: Structure['measures'][number]['time'] }>();
+  const resolved = new Map<string, { field: string; agg: string; per: string; time: Structure['measures'][number]['time'] }>();
   for (const m of st.measures) {
     const b = m.base ? resolved.get(m.base) : undefined;
     const brk = contextBreaks(textOf(m.id, m.text), fields);
     const tc = b ? cascadeTime(m.time, textOf(m.id, m.text), b.time, brk) : { time: m.time, note: '' };
-    const r = { field: m.field || b?.field || '', agg: m.agg || (m.field ? '' : b?.agg ?? ''), time: tc.time };
+    const r = { field: m.field || b?.field || '', agg: m.agg || (m.field ? '' : b?.agg ?? ''), per: m.per || (m.agg ? '' : b?.per ?? ''), time: tc.time };
     resolved.set(m.id, r);
     if (b) {
       const own = filters.get(m.id) ?? [];
@@ -18984,6 +19699,20 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
   // grup içi kıyasta seviye (boyut) açıkça yazılmamışsa boyutsuz hesaplanır: tüm şirket (Serhan kuralı, 2026-12-10)
   for (const x of st.sets) if (x.rule === 'group' && !x.group) notes.push(`'${x.text}': seviye belirtilmediği için tüm veri üzerinden hesaplandı.`);
 
+  // dönem sırası sorularında dönem yazılmamışsa ay alınır: hazır YilAy alanı, yoksa tarih alanı + ay kırılımı
+  const pc = new PlanCompiler(fields);
+  const defaultPeriod = (): { field: string; timeGrain?: 'month' } | undefined => {
+    const ready = pc.monthField();
+    if (ready) return { field: ready.name };
+    const date = fields.filter((f) => f.role === 'date').sort((a, b) => a.priority - b.priority)[0];
+    return date ? { field: date.name, timeGrain: 'month' } : undefined;
+  };
+  const GRAINS = ['year', 'quarter', 'month', 'week', 'day'];
+  const seqPeriod = (x: Structure['sets'][number]) => (x.per ? { field: x.per, ...(GRAINS.includes(x.perGrain ?? '') ? { timeGrain: x.perGrain as 'month' } : {}) } : defaultPeriod());
+  if (st.sets.some((x) => x.rule === 'sequence' && !seqPeriod(x))) {
+    return { action: 'clarify', question: 'Uygulamada tarih ya da ay alanı bulamadım. Hangi dönem alanına göre bakayım?', options: dimOptions(fields), reason: 'NO_PERIOD_FIELD' };
+  }
+
   // ---- plan
   const plan: QueryPlan = {
     measures: st.measures.map((m) => {
@@ -18992,6 +19721,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         id: m.id,
         field: r.field,
         agg: (r.agg || byName.get(r.field)?.agg || 'sum') as QueryPlan['measures'][number]['agg'],
+        ...(r.per ? { per: r.per } : {}),
         label: measureLabel(m, r.field, label),
         ...(filters.get(m.id)?.length ? { filters: filters.get(m.id) } : {}),
         ...(toPlanTime(r.time) ? { time: toPlanTime(r.time) } : {}),
@@ -19018,6 +19748,20 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         return { ...base, measureRef: x.measure, condition: { op, value: 0, right: x.right } };
       case 'top':
         return { ...base, measureRef: x.measure, topN: Math.max(1, Math.floor(x.topN)), direction: x.direction === 'asc' ? 'asc' : 'desc' };
+      case 'sequence': {
+        const level = isOp(x.op) && !['up', 'down'].includes(x.direction);
+        if (!x.per) notes.push(`'${x.text}': dönem belirtilmediği için ay ay bakıldı.`);
+        return {
+          ...base,
+          measureRef: x.measure,
+          sequence: {
+            per: seqPeriod(x)!,
+            length: Math.max(1, Math.floor(x.topN)),
+            ...(level ? { op: op as '>', value: x.value } : { direction: x.direction === 'down' ? 'down' as const : 'up' as const }),
+            at: x.at === 'last' ? 'last' : 'any',
+          },
+        };
+      }
       case 'group': {
         const agg = (['avg', 'sum', 'min', 'max'].includes(x.groupAgg) ? x.groupAgg : 'avg') as 'avg';
         const all = !x.group || x.group === '*' || normalize(x.group) === normalize('Tüm şirket');
@@ -19029,7 +19773,14 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
   });
   if (steps.length) plan.steps = steps;
   if (st.result.from.length) plan.filterFrom = st.result.from.map((f) => ({ step: f.set, op: f.op === 'not_in' ? 'not_in' : 'in' }));
-  const calcs: PlanCalc[] = st.calcs.map((c) => ({ id: c.id, kind: c.kind as PlanCalc['kind'], left: c.left, ...(c.right ? { right: c.right } : {}), ...(c.label ? { label: c.label } : {}) }));
+  const calcs: PlanCalc[] = st.calcs.map((c) => ({
+    id: c.id,
+    kind: c.kind as PlanCalc['kind'],
+    left: c.left,
+    ...(c.right && !isWindowKind(c.kind) ? { right: c.right } : {}),
+    ...(c.kind === 'movingAvg' ? { n: c.n || Number(/(?<![mcs\d])(\d+)/.exec((opts.texts?.[c.id] ?? '').replace(/\b[mcs]\d+\b/g, ' '))?.[1] ?? 3) } : {}),
+    ...(c.label ? { label: c.label } : {}),
+  }));
   if (calcs.length) plan.calcs = calcs;
   const show = [...st.result.show];
   if (st.check.kind) {
@@ -19046,6 +19797,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
   if (st.result.sort.by || st.result.sort.topN) {
     plan.sort = { by: 'measure', ...(st.result.sort.by ? { ref: st.result.sort.by } : {}), direction: st.result.sort.direction === 'asc' ? 'asc' : 'desc' };
     if (st.result.sort.topN > 0) plan.topN = Math.floor(st.result.sort.topN);
+    if (st.result.sort.others || (plan.topN && /(?<!\p{L})(diğerleri|digerleri|geri kalan(lar)?ı?|kalanlar)(?!\p{L})/iu.test(opts.texts?.result ?? ''))) plan.others = true;
   }
   // ---- kıyasla seçilen kümenin sonucunda kıyasın iki tarafı ve fark da gösterilir (kullanıcı neye göre seçildiğini görür)
   const fromIn = st.result.from.filter((f) => f.op !== 'not_in').map((f) => st.sets.find((x) => x.id === f.set)).filter((x): x is Structure['sets'][number] => !!x);
@@ -19073,6 +19825,16 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
       else inherits.push({ id: 'result', from: x.id, filters: [], time: '', dims: [label(x.field)], broken: [] });
       notes.push(`Sonuç ${label(x.field)} bazında gösterildi (${x.id} kümesinden).`);
       break;
+    }
+  }
+  // ---- dönem sırası hesabı var ama dönem kırılımı yok: ay eklenir. Tek kırılımlı kümülatif (Pareto) büyükten küçüğe birikir.
+  const wins = calcs.filter((c) => isWindowKind(c.kind));
+  if (wins.length && !plan.dimensions.some((d) => d.timeGrain || (byName.get(d.field) && pc.isPeriodField(byName.get(d.field)!)))) {
+    const pareto = plan.dimensions.length === 1 && wins.every((c) => c.kind === 'cumulative' || c.kind === 'cumulativePct');
+    const p = pareto ? undefined : defaultPeriod();
+    if (p) {
+      plan.dimensions.push(p);
+      notes.push(`Dönem kırılımı belirtilmediği için ay ay gösterildi (${label(p.field)}).`);
     }
   }
   const qt: string[] = [plan.dimensions.length ? 'grouped' : 'kpi'];
@@ -19134,10 +19896,12 @@ export function nearFields(concept: string, fields: FieldMeta[], minScore = 80, 
  * → KOD: doğrulama + değer eşleştirme sonuçlarıyla plan kurma (planlayıcı LLM yok).
  *
  * İlişki sözlüğü kapalıdır: filtre, koşul (ölçü op sayı), kıyas (ölçü op ölçü), oran/fark/% değişim/pay,
- * kesişim/fark (küme birleştirme), kırılım, sıralama (ilk N) ve grup içi kıyas. Bunun dışı reddedilir.
+ * kesişim/fark (küme birleştirme), kırılım, sıralama (ilk N, "Diğerleri"), grup içi kıyas ve dönem sırası
+ * (kümülatif, hareketli ortalama, önceki döneme göre değişim, art arda artış/azalış). Bunun dışı reddedilir.
  */
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
+import { isWindowKind, WINDOW_KINDS } from '../compiler/window';
 import { CheckOp, PlanFilter, PlanTime, TimeType } from '../compiler/plan-types';
 
 // ---------------------------------------------------------------- tipler
@@ -19179,7 +19943,7 @@ export interface STime {
   field: string;
 }
 
-export type SetRule = 'filter' | 'condition' | 'compare' | 'top' | 'group' | 'combine';
+export type SetRule = 'filter' | 'condition' | 'compare' | 'top' | 'group' | 'combine' | 'sequence';
 
 /** Yapılandırıcı LLM çıktısı */
 export interface Structure {
@@ -19187,7 +19951,7 @@ export interface Structure {
    * base: kıyaslanan ölçü bu ölçünün bir türeviyse ("2025'tekinden fazla" → m2 = m1'in 2025 değeri) temel ölçünün id'si.
    * Alan, toplama, filtreler ve dönem temelden gelir; bu ölçüde yazılanlar (aynı alan için) temeli ezer.
    */
-  measures: Array<{ id: string; text: string; field: string; agg: string; base: string; time: STime; values: SValue[] }>;
+  measures: Array<{ id: string; text: string; field: string; agg: string; /** "çalışan başına" → alan */ per?: string; base: string; time: STime; values: SValue[] }>;
   sets: Array<{
     id: string;
     text: string;
@@ -19204,18 +19968,22 @@ export interface Structure {
     direction: string;
     group: string;
     groupAgg: string;
+    /** rule 'sequence': dönem alanı (boşsa ay), tarih alanıysa perGrain; at 'last' → seri son dönemde bitmeli */
+    per?: string;
+    perGrain?: string;
+    at?: string;
     values: SValue[];
     time: STime;
     from: Array<{ set: string; op: string }>;
   }>;
-  calcs: Array<{ id: string; kind: string; left: string; right: string; label: string }>;
+  calcs: Array<{ id: string; kind: string; left: string; right: string; label: string; /** movingAvg dönem sayısı */ n?: number }>;
   result: {
     show: string[];
     dimensions: Array<{ text: string; field: string; timeGrain: string }>;
     values: SValue[];
     time: STime;
     from: Array<{ set: string; op: string }>;
-    sort: { by: string; direction: string; topN: number };
+    sort: { by: string; direction: string; topN: number; /** kalanlar "Diğerleri" satırında */ others?: boolean };
   };
   check: { kind: string; left: string; op: string; right: string; value: number; subject: string };
   unresolved: string[];
@@ -19291,7 +20059,7 @@ export function parseStructure(raw: unknown): Structure {
   return {
     measures: arr(o.measures)
       .filter((m) => m && s(m.id))
-      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), base: s(m.base), time: time(m.time), values: values(m.values) })),
+      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), ...(s(m.per) ? { per: s(m.per) } : {}), base: s(m.base), time: time(m.time), values: values(m.values) })),
     sets: arr(o.sets)
       .filter((x) => x && s(x.id))
       .map((x) => ({
@@ -19299,7 +20067,7 @@ export function parseStructure(raw: unknown): Structure {
         text: s(x.text),
         field: s(x.field),
         fieldWord: s(x.fieldWord),
-        rule: (['filter', 'condition', 'compare', 'top', 'group', 'combine'].includes(s(x.rule)) ? s(x.rule) : 'filter') as SetRule,
+        rule: (['filter', 'condition', 'compare', 'top', 'group', 'combine', 'sequence'].includes(s(x.rule)) ? s(x.rule) : 'filter') as SetRule,
         measure: s(x.measure),
         op: s(x.op),
         value: n(x.value),
@@ -19309,20 +20077,23 @@ export function parseStructure(raw: unknown): Structure {
         direction: s(x.direction),
         group: s(x.group),
         groupAgg: s(x.groupAgg),
+        ...(s(x.per) ? { per: s(x.per) } : {}),
+        ...(s(x.perGrain) ? { perGrain: s(x.perGrain) } : {}),
+        ...(s(x.at) ? { at: s(x.at) } : {}),
         values: values(x.values),
         time: time(x.time),
         from: refs(x.from),
       })),
     calcs: arr(o.calcs)
       .filter((x) => x && s(x.id) && s(x.kind))
-      .map((x) => ({ id: s(x.id), kind: s(x.kind), left: s(x.left), right: s(x.right), label: s(x.label) })),
+      .map((x) => ({ id: s(x.id), kind: s(x.kind), left: s(x.left), right: s(x.right), label: s(x.label), ...(n(x.n) > 0 ? { n: Math.floor(n(x.n)) } : {}) })),
     result: {
       show: arr(r.show).map(s).filter(Boolean),
       dimensions: arr(r.dimensions).filter((d) => d && (s(d.field) || s(d.text))).map((d) => ({ text: s(d.text), field: s(d.field), timeGrain: s(d.timeGrain) })),
       values: values(r.values),
       time: time(r.time),
       from: refs(r.from),
-      sort: { by: s(r.sort?.by), direction: s(r.sort?.direction), topN: n(r.sort?.topN) },
+      sort: { by: s(r.sort?.by), direction: s(r.sort?.direction), topN: n(r.sort?.topN), ...(r.sort?.others === true || r.sort?.others === 'true' ? { others: true } : {}) },
     },
     check: { kind: s(c.kind), left: s(c.left), op: s(c.op), right: s(c.right), value: n(c.value), subject: s(c.subject) },
     unresolved: arr(o.unresolved).map(s).filter(Boolean),
@@ -19442,11 +20213,16 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
   const seenSets = new Set<string>();
   for (const x of st.sets) {
     if (!x.field) add('structure', 'SET_FIELD', `'${x.id}' kümesinin alanı (field) boş.`, x.id);
-    if (['condition', 'compare', 'top', 'group'].includes(x.rule)) ref(x.measure, `${x.id}.measure`, [mIds, cIds]);
+    if (['condition', 'compare', 'top', 'group', 'sequence'].includes(x.rule)) ref(x.measure, `${x.id}.measure`, [mIds, cIds]);
     if (x.rule === 'compare') ref(x.right, `${x.id}.right`, [mIds, cIds]);
     if (x.rule === 'condition' && x.op === 'between' && !(x.value2 >= x.value)) add('structure', 'BAD_OP', `'${x.id}' için between: value ≤ value2 olmalı (${x.value}, ${x.value2}).`, x.id);
     if (['condition', 'compare', 'group'].includes(x.rule) && !ops.includes(x.op) && !(x.rule === 'condition' && x.op === 'between')) add('structure', 'BAD_OP', `'${x.id}' için op geçersiz: '${x.op}'.`, x.id);
     if (x.rule === 'top' && x.topN <= 0) add('structure', 'TOP_N', `'${x.id}' için topN gerekli.`, x.id);
+    if (x.rule === 'sequence') {
+      if (x.topN <= 0) add('structure', 'TOP_N', `'${x.id}' için topN (art arda kaç dönem) gerekli.`, x.id);
+      if (!['up', 'down'].includes(x.direction) && !ops.includes(x.op)) add('structure', 'BAD_OP', `'${x.id}' için direction 'up' ya da 'down' olmalı (düzey koşuluysa op ve value).`, x.id);
+      if (cIds.has(x.measure) && isWindowKind(st.calcs.find((c) => c.id === x.measure)!.kind)) add('structure', 'BAD_REF', `'${x.id}' (sequence) ölçünün kendisine bağlanmalı, '${x.measure}' hesabına değil.`, x.id);
+    }
     for (const f of x.from) {
       used.add(f.set);
       if (!seenSets.has(f.set)) add('structure', 'BAD_REF', `${x.id}.from: '${f.set}' önceki kümelerden biri değil.`, x.id);
@@ -19455,7 +20231,11 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     seenSets.add(x.id);
   }
   for (const c of st.calcs) {
-    if (!['ratio', 'diff', 'pct', 'share', 'sum'].includes(c.kind)) add('structure', 'BAD_CALC', `'${c.id}' hesap türü geçersiz: '${c.kind}'.`, c.id);
+    if (isWindowKind(c.kind)) {
+      ref(c.left, `${c.id}.left`, [mIds, cIds]);
+      continue;
+    }
+    if (!['ratio', 'diff', 'pct', 'share', 'sum'].includes(c.kind)) add('structure', 'BAD_CALC', `'${c.id}' hesap türü geçersiz: '${c.kind}'. İzin verilenler: ratio, diff, pct, share, sum, ${WINDOW_KINDS.join(', ')}.`, c.id);
     ref(c.left, `${c.id}.left`, [mIds]);
     if (c.kind !== 'share' || c.right) ref(c.right, `${c.id}.right`, [mIds]);
   }
@@ -19535,6 +20315,15 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
       if (k && k !== x.topN) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesi ${k} diyor, topN ${x.topN}.`, x.id);
     }
   }
+  const numsOf = (t: string) => (t.replace(/\b[mcs]\d+\b/g, ' ').replace(YEAR_RE, ' ').match(/\d+(?:[.,]\d+)?/g) ?? []).map((z) => Number(z.replace(',', '.')));
+  for (const x of st.sets.filter((y) => y.rule === 'sequence')) {
+    const nums = numsOf(textOf(x.id));
+    if (nums.length && !nums.includes(x.topN)) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesindeki sayı (${nums.join(', ')}) art arda dönem sayısıyla (topN ${x.topN}) uyuşmuyor.`, x.id);
+  }
+  for (const c of st.calcs.filter((y) => y.kind === 'movingAvg' && y.n)) {
+    const nums = numsOf(textOf(c.id));
+    if (nums.length && !nums.includes(c.n!)) add('structure', 'NUMBER_MISMATCH', `'${c.id}' cümlesindeki sayı (${nums.join(', ')}) n ile (${c.n}) uyuşmuyor.`, c.id);
+  }
   const checkItem = d.items.find((i) => i.kind === 'check');
   if (checkItem && st.check.kind) {
     const rel = REL_RE.exec(checkItem.text);
@@ -19548,9 +20337,13 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
   // --- alan adları gerçek mi (boş alan ayrı ele alınır: netleştirme)
   const names = new Set(fields.map((f) => f.name));
   const chk = (f: string, ctx: string) => f && !names.has(f) && add('structure', 'UNKNOWN_FIELD', `${ctx}: '${f}' alanı uygulamada yok; ALANLAR'daki name'i kullanın.`);
-  st.measures.forEach((m) => chk(m.field, `${m.id}.field`));
+  st.measures.forEach((m) => {
+    chk(m.field, `${m.id}.field`);
+    chk(m.per ?? '', `${m.id}.per`);
+  });
   st.sets.forEach((x) => {
     chk(x.field, `${x.id}.field`);
+    chk(x.per ?? '', `${x.id}.per`);
     if (x.group !== '*' && normalize(x.group) !== normalize('Tüm şirket')) chk(x.group, `${x.id}.group`);
   });
   st.result.dimensions.forEach((dd, i) => chk(dd.field, `result.dimensions[${i}]`));
@@ -20381,6 +21174,7 @@ import WebSocket from 'ws';
 import { AppConfig } from '../config/app-config';
 import { ToolError } from '../core/util/errors';
 import {
+  OTHERS_ELEM,
   AppInfo,
   ExpressionCheck,
   extractBracketFields,
@@ -20410,6 +21204,19 @@ interface PoolEntry {
 }
 
 const MAX_CELLS = 10000;
+
+/** İlk N + "Diğerleri": Engine kalan satırları ifadeyi yeniden hesaplayarak birleştirir (ortalama, oran, tekil sayım doğru kalır) */
+export function otherSpec(o: NonNullable<HyperCubeRequest['others']>) {
+  return {
+    qOtherTotalSpec: {
+      qOtherMode: 'OTHER_COUNTED',
+      qOtherCounted: { qv: String(o.count) },
+      qOtherSortMode: o.direction === 'asc' ? 'OTHER_SORT_ASCENDING' : 'OTHER_SORT_DESCENDING',
+      qSuppressOther: false,
+    },
+    qOtherLabel: { qv: o.label },
+  };
+}
 
 /** Ölçü hücresi: sayı ya da null. dual verilmişse (Only) metin/tarih değerinin metni döner. */
 export function measureValue(c: { qNum?: unknown; qText?: string; qIsNull?: boolean }, dual?: 'auto' | 'text'): string | number | null {
@@ -20715,7 +21522,8 @@ export class EnigmaGateway implements QlikGateway {
     const def = {
       qInfo: { qType: 'ai-resolver-cube' },
       qHyperCubeDef: {
-        qDimensions: req.dimensions.map((d) => ({
+        qDimensions: req.dimensions.map((d, di) => ({
+          ...(req.others?.dimension === di ? otherSpec(req.others) : {}),
           qDef: {
             qFieldDefs: [d.expression ?? d.field],
             qFieldLabels: [d.label],
@@ -20750,7 +21558,7 @@ export class EnigmaGateway implements QlikGateway {
         }
         const total: number = hc?.qSize?.qcy ?? 0;
         const want = Math.min(total, req.maxRows);
-        const matrix: any[][] = [...(hc?.qDataPages?.[0]?.qMatrix ?? [])];
+        let matrix: any[][] = [...(hc?.qDataPages?.[0]?.qMatrix ?? [])];
         while (matrix.length < want) {
           const pages = await obj.getHyperCubeData('/qHyperCubeDef', [
             { qTop: matrix.length, qLeft: 0, qWidth: width, qHeight: Math.min(pageHeight, want - matrix.length) },
@@ -20760,6 +21568,13 @@ export class EnigmaGateway implements QlikGateway {
           matrix.push(...m);
         }
         const nd = req.dimensions.length;
+        const od = req.others?.dimension ?? -1;
+        const isOther = (r: any[]) => od >= 0 && (r[od]?.qIsOtherCell === true || r[od]?.qElemNumber === OTHERS_ELEM);
+        if (od >= 0) {
+          // etiketi biz veririz (dil ayarına göre "Others" gelebilir) ve satırı sona alırız
+          matrix.forEach((r) => isOther(r) && (r[od] = { ...r[od], qText: req.others!.label, qIsNull: false }));
+          matrix = [...matrix.filter((r) => !isOther(r)), ...matrix.filter(isOther)];
+        }
         const rows = matrix.slice(0, want).map((r) =>
           r.map((c: any, i: number) => (i < nd ? (c.qIsNull ? null : c.qText) : measureValue(c, req.measures[i - nd]?.dual))),
         );
@@ -21215,6 +22030,21 @@ export class MockGateway implements QlikGateway {
       const dir = req.measures[firstMeasure].sort === 'asc' ? 1 : -1;
       rows.sort((x, y) => dir * ((x[nd + firstMeasure] as number) - (y[nd + firstMeasure] as number)));
     }
+    if (req.others) {
+      const o = req.others;
+      const ref = 0;
+      const sums = new Map<string, number>();
+      rows.forEach((r) => sums.set(String(r[o.dimension]), (sums.get(String(r[o.dimension])) ?? 0) + ((r[nd + ref] as number) ?? 0)));
+      const top = new Set([...sums].sort((a, b) => (o.direction === 'asc' ? a[1] - b[1] : b[1] - a[1])).slice(0, o.count).map((x) => x[0]));
+      const rest = new Map<string, Array<string | number | null>>();
+      for (const r of rows.filter((x) => !top.has(String(x[o.dimension])))) {
+        const dims = r.slice(0, nd).map((v, i) => (i === o.dimension ? o.label : v));
+        const k = JSON.stringify(dims);
+        const acc = rest.get(k) ?? [...dims, ...req.measures.map(() => 0)];
+        rest.set(k, acc.map((v, i) => (i < nd ? v : ((v as number) ?? 0) + ((r[i] as number) ?? 0))));
+      }
+      rows = [...rows.filter((r) => top.has(String(r[o.dimension]))), ...rest.values()];
+    }
     const total = rows.length;
     rows = rows.slice(0, req.maxRows);
     return {
@@ -21331,7 +22161,12 @@ export interface HyperCubeRequest {
   suppressMissing: boolean;
   /** qNullSuppression (boyut başına): boyut değeri null olan satırları gizler. Verilmezse suppressMissing kullanılır. */
   suppressNullDimensions?: boolean;
+  /** İlk N dışındaki boyut değerleri tek satırda toplanır (qOtherTotalSpec); satır sona konur. Sıralayan ölçü İLK ölçü olmalı (Engine onu esas alır) */
+  others?: { dimension: number; count: number; direction: 'asc' | 'desc'; label: string };
 }
+
+/** Engine'in "Diğerleri" satırı: boyut hücresi qElemNumber -3 */
+export const OTHERS_ELEM = -3;
 
 export interface HyperCubeResult {
   columns: Array<{ name: string; kind: 'dimension' | 'measure' }>;
@@ -21457,6 +22292,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { statAggWord } from '../core/metadata/agg';
 import { compactLine, slimField } from '../core/metadata/format';
 import { ToolError } from '../core/util/errors';
 import { ChatMessage, LLM_CLIENT, LlmClient } from '../llm/llm-client';
@@ -21721,7 +22557,21 @@ export class AssistantService {
    * multiPart (splitter'ın kendi kararı) ya da ara adımlar (steps) varsa çok parçacıklı sayılır. Tek koşullu sayım
    * (condition / nested) v1'de kalır: v1'in "aylık ortalama" gibi per/outerAgg kalıbı v2'de yok.
    */
-  static multiPartReason(split: Json): string {
+  /**
+   * Dönem sırası soruları (kümülatif, hareketli ortalama, art arda artış, "her ay bir önceki aya göre") yalnızca v2'de
+   * kurulur; ayırıcı bunu işaretlemese de soru metninden anlaşılır. "Bir önceki aya göre" tek başına v1'dedir (dönem kıyası).
+   */
+  static sequenceQuestion(question: string): boolean {
+    const q = question.toLocaleLowerCase('tr-TR');
+    if (/k[üu]m[üu]latif|birikimli|hareketli\s+ortalama|(?<!\p{L})(?:art|ard)\s*arda|üst\s*üste|ardışık|pareto/u.test(q)) return true;
+    // "her ay bir önceki aya göre", "aylık değişim, önceki aya göre": kırılım ile kıyas aynı dönemse
+    return [['ay', 'ay'], ['hafta', 'hafta'], ['gün', 'gün'], ['yıl', 'yıl'], ['çeyrek', 'çeyre']].some(([g, root]) =>
+      new RegExp(`(?<!\\p{L})(?:her ${g}(?!\\p{L})|${g} ${g}(?!\\p{L})|${g}l[ıiuü]k|${g}lar|${g}ler).*önceki ${root}`, 'u').test(q),
+    );
+  }
+
+  static multiPartReason(split: Json, question = ''): string {
+    if (AssistantService.sequenceQuestion(question)) return 'dönem sırası hesabı';
     if (split?.multiPart === true || split?.multiPart === 'true') return 'splitter: multiPart';
     if (Array.isArray(split?.steps) && split.steps.some((x: Json) => x && (x.id || x.field || x.text))) return 'ara küme (steps)';
     return '';
@@ -22037,7 +22887,13 @@ export class AssistantService {
     const limitReject = (e: ToolError, plan: unknown, understood?: string[]) => {
       const tc = this.cfg.assistant.tooComplex;
       const hint = (e.reason && tc.hints?.[e.reason]) || tc.hints?.default || '';
-      return reject('NOT_SUPPORTED_YET', e.reason ?? 'LIMIT', e.message, [tc.answer, hint].filter(Boolean).join(' '), { plan, details: e.details, understood });
+      return reject('NOT_SUPPORTED_YET', e.reason ?? 'LIMIT', e.message, [hint && /^(CUMULATIVE|WINDOW|PER)_/.test(e.reason ?? '') ? '' : tc.answer, hint].filter(Boolean).join(' '), { plan, details: e.details, understood });
+    };
+    /** Sayım alanında medyan/yüzdelik: "neyin başına?" sorulur */
+    const perClarify = (e: ToolError, extra: Json = {}) => {
+      const d = (e.details ?? {}) as Json;
+      const q = `'${d.measureLabel}' ${statAggWord(String(d.agg)) ?? d.agg} neyin başına hesaplansın?`;
+      return done('clarify', { answer: q, question: q, options: ((d.options ?? []) as Json[]).map((o) => `${o.label} başına`), ...extra });
     };
     const pivotClarify = (e: ToolError, extra: Json = {}) => {
       const d = (e.details ?? {}) as Json;
@@ -22213,6 +23069,7 @@ export class AssistantService {
           if (!(e instanceof ToolError)) throw e;
           if (e.code === 'NOT_SUPPORTED_YET') return limitReject(e, built.plan, understood);
           if (e.code === 'PIVOT_SELECTION_REQUIRED') return pivotClarify(e, { understood });
+          if (e.code === 'PER_REQUIRED') return perClarify(e, { understood });
           if (compileRetry++ >= Math.max(0, a.maxStructureRetries ?? 1)) {
             remember('error', `(hata: ${e.message.slice(0, 200)})`);
             throw new ToolError('PLAN_FAILED', `Plan çalıştırılamadı: ${e.code}: ${e.message}`, req.debug ? { trace, conversationId } : { conversationId });
@@ -22253,7 +23110,7 @@ export class AssistantService {
     // auto: tek soru parçacığı → v1 (match → planlayıcı); birden fazla parçacık (ara küme, ölçü-ölçü kıyası,
     // farklı dönem/filtreli ölçüler) → v2 (ayrıştırıcı → yapılandırıcı → kodla plan). Karar splitter çıktısından, kodla.
     if (pipeline === 'auto' && canV2) {
-      const why = AssistantService.multiPartReason(split);
+      const why = AssistantService.multiPartReason(split, question);
       trace.route = { pipeline: why ? 'v2' : 'v1', reason: why || 'tek parçacık' };
       stage('route', why ? `Çok parçacıklı soru (${why}): kısa cümlelere ayrıştırmaya geçiliyor` : 'Tek parçacıklı soru: doğrudan planlanıyor');
       if (why) return runV2();
@@ -22411,6 +23268,7 @@ export class AssistantService {
       } catch (e) {
         if (!(e instanceof ToolError)) throw e;
         if (e.code === 'PIVOT_SELECTION_REQUIRED') return pivotClarify(e);
+        if (e.code === 'PER_REQUIRED') return perClarify(e);
         if (e.code === 'NOT_SUPPORTED_YET') {
           // Planı LLM'e düzelttirmek yerine kullanıcıdan daraltma istenir; teknik ayrıntı yalnızca error alanında / debug'da / JSONL'de
           attempt.error = `${e.code}/${e.reason}: ${e.message}`;
@@ -23901,8 +24759,9 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { PlanCompiler } from '../core/compiler/plan-compiler';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
 import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
-import { computeVerdict } from '../core/compiler/verdict';
-import { CompiledPlan, ExtraSet } from '../core/compiler/plan-types';
+import { Cell, computeWindow, densify, findRun, Row } from '../core/compiler/window';
+import { applyOp, computeVerdict } from '../core/compiler/verdict';
+import { CompiledPlan, ExtraSet, PeriodAxis, PlanStep } from '../core/compiler/plan-types';
 import { ToolError } from '../core/util/errors';
 import { HyperCubeRequest, HyperCubeResult, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
@@ -23938,6 +24797,11 @@ export interface MultiValueHit {
 }
 
 const ONLY_EXAMPLES = 5;
+/** Dönem ekseninde en fazla dönem (gün kırılımında ~27 yıl) */
+const MAX_PERIODS = 10000;
+/** Eksik dönemler tamamlandıktan sonra bellekte tutulacak en fazla satır */
+const MAX_DENSE_ROWS = 500000;
+export const OTHERS_LABEL = 'Diğerleri';
 
 function onlyMessage(h: MultiValueHit, grouped: boolean): string {
   if (!grouped) {
@@ -24106,6 +24970,14 @@ export class QueryService {
       const ex = b.extras(st.filterFrom, resolved);
       const set = b.stepSet(st, ex);
       const field = b.field(st).name;
+      if (st.sequence) {
+        const r = await this.resolveSequenceStep(ctx, appId, st, b, set, ex, fields);
+        const vset = b.valuesSet(st, r.values);
+        resolved.set(st.id, { field, set: vset });
+        items.push({ id: st.id, field, mode: 'values', expression: r.expression, valueCount: r.values.length, values: r.values.slice(0, 20), ms: r.ms });
+        warnings.push(...r.warnings);
+        continue;
+      }
       const inline = an.preferInline ? b.inline(st, set, ex) : undefined;
       if (inline !== undefined) this.checkAggr(inline, fields, { step: st.id });
       if (inline !== undefined) {
@@ -24156,6 +25028,151 @@ export class QueryService {
     };
   }
 
+  /** Dönemleri kronolojik sırayla getirir (takvim tablosundan; ölçünün kaydı olmayan dönemler dahil) */
+  private async fetchAxis(ctx: QlikContext, appId: string, axis: PeriodAxis): Promise<string[]> {
+    const byDim = axis.sortBy === 'dimension';
+    const r = await this.withTimeout(
+      this.qlik.runHyperCube(ctx, appId, {
+        dimensions: [{ field: axis.dimension.field, label: axis.dimension.label, expression: axis.dimension.expression, sortAscending: byDim ? true : null }],
+        measures: [{ expression: axis.expression, label: '__donem', sort: byDim ? null : 'asc' }],
+        interColumnSortOrder: byDim ? [0, 1] : [1, 0],
+        maxRows: MAX_PERIODS,
+        suppressZero: true,
+        suppressMissing: true,
+      }),
+      'Dönem listesi',
+    );
+    return r.rows.map((x) => x[0]).filter((x): x is string => x !== null).map(String);
+  }
+
+  private tooManyRows(rows: number): ToolError {
+    const limit = this.cfg.steps.maxSequenceRows;
+    return tooComplex('SEQUENCE_TOO_LARGE', `Dönem sırası hesabı için ${rows} satır gerekiyor; sınır ${limit}.`, { rows, limit });
+  }
+
+  /** "Art arda 3 ay talebi artan çalışanlar": [varlık, dönem] tablosunu alır, seriyi sağlayan varlıkları bulur */
+  private async resolveSequenceStep(ctx: QlikContext, appId: string, st: PlanStep, b: StepBuilder, set: string, ex: ExtraSet[], fields: FieldMeta[]): Promise<{ values: Array<string | number>; expression: string; ms: number; warnings: string[] }> {
+    const lim = this.cfg.steps;
+    const q = b.sequenceQuery(st, set, ex);
+    const rule = { ...st.sequence! };
+    const warnings: string[] = [];
+    this.checkAggr(q.measure, fields, { step: st.id });
+    if (q.measure.length > lim.maxExpressionLength) {
+      throw tooComplex('EXPRESSION_TOO_LONG', `Adım ${st.id} ifadesi ${q.measure.length} karakter; sınır ${lim.maxExpressionLength}.`, { step: st.id, length: q.measure.length, limit: lim.maxExpressionLength });
+    }
+    const check = await this.qlik.checkExpression(ctx, appId, q.measure);
+    if (!check.ok) {
+      throw new ToolError('EXPRESSION_INVALID', `Adım ${st.id} ifadesi Engine doğrulamasından geçmedi.`, { step: st.id, expression: q.measure, errorMsg: check.errorMsg, badFieldNames: check.badFieldNames });
+    }
+    const t0 = Date.now();
+    const [res, axis] = await Promise.all([
+      this.withTimeout(
+        this.qlik.runHyperCube(ctx, appId, {
+          dimensions: [
+            { field: q.field, label: q.label, sortAscending: null },
+            { field: q.period.field, label: q.period.label, expression: q.period.expression, sortAscending: true },
+          ],
+          measures: [{ expression: q.measure, label: '__adim', sort: null }],
+          interColumnSortOrder: [1, 0, 2],
+          maxRows: lim.maxSequenceRows,
+          suppressZero: q.zeroFill,
+          suppressMissing: true,
+        }),
+        `Adım ${st.id} sorgusu`,
+      ),
+      this.fetchAxis(ctx, appId, q.axis),
+    ]);
+    if (res.totalRows > res.rows.length) throw this.tooManyRows(res.totalRows);
+    const d = densify(res.rows as Row[], { nd: 2, time: 1, axis, zeroFill: [q.zeroFill] });
+    if (d.groups.length * d.axis.length > MAX_DENSE_ROWS) throw this.tooManyRows(d.groups.length * d.axis.length);
+    const w = q.periodWord;
+    if (!rule.op) {
+      const word = rule.direction === 'down' ? 'azalış' : 'artış';
+      if (d.axis.length >= 2 && d.axis.length <= rule.length) {
+        rule.length = d.axis.length - 1;
+        warnings.push(`Seçilen kapsamda ${d.axis.length} ${w} var; bu dönemler boyunca kesintisiz ${word} (${rule.length} kez) arandı.`);
+      } else {
+        warnings.push(`Art arda ${rule.length} ${w} ${word}: her ${w} bir öncekiyle karşılaştırıldı, yani ${rule.length + 1} ${w} boyunca kesintisiz ${word} arandı.`);
+      }
+    }
+    if (rule.at === 'last' && d.axis.length) warnings.push(`Serinin son ${w} olan ${d.axis[d.axis.length - 1]} ile bitmesi arandı; bu ${w} henüz tamamlanmamış olabilir.`);
+    if (q.zeroFill && d.filled) warnings.push(`Kaydı olmayan ${w} 0 sayıldı.`);
+    if (q.axis.textOnly) warnings.push(`'${q.period.label}' sırası metne göre kuruldu; tarih alanıyla aynı tabloda değil.`);
+    const values = [...new Set(d.groups.filter((g) => findRun(g.rows.map((r) => r[2]), rule, applyOp)).map((g) => g.rows[0][0]))].filter((v): v is string | number => v !== null);
+    if (values.length > lim.maxInnerValues) {
+      throw tooComplex('INNER_VALUES_EXCEEDED', `Adım ${st.id} ${values.length} değer döndürüyor; sınır ${lim.maxInnerValues}.`, { step: st.id, field: q.field, values: values.length, limit: lim.maxInnerValues });
+    }
+    return { values, expression: q.measure, ms: Date.now() - t0, warnings };
+  }
+
+  /** Ana sorgunun satırlarına kümülatif, hareketli ortalama gibi kolonları ekler; sıralama ve ilk N bundan sonra uygulanır */
+  private applyWindows(compiled: CompiledPlan, res: HyperCubeResult, axis: string[], maxRows: number): { res: HyperCubeResult; warnings: string[] } {
+    const sq = compiled.sequence!;
+    const nd = compiled.dimensions.length;
+    if (res.totalRows > res.rows.length) throw this.tooManyRows(res.totalRows);
+    const warnings: string[] = [];
+    let groups: Row[][];
+    if (sq.time >= 0) {
+      const d = densify(res.rows as Row[], { nd, time: sq.time, axis, zeroFill: sq.zeroFill });
+      if (d.groups.length * d.axis.length > MAX_DENSE_ROWS) throw this.tooManyRows(d.groups.length * d.axis.length);
+      groups = d.groups.map((g) => g.rows);
+      const w = sq.periodWord;
+      if (d.noPeriod.length) warnings.push(`Dönemi boş olan ${d.noPeriod.length} satır sıraya giremediği için hesaba katılmadı.`);
+      if (d.filled) warnings.push(`Kaydı olmayan ${w} tabloya eklendi (${sq.zeroFill.every(Boolean) ? '0 olarak' : 'boş ya da 0 olarak'}).`);
+      if (sq.axis?.textOnly) warnings.push(`'${compiled.dimensions[sq.time].label}' sırası metne göre kuruldu; tarih alanıyla aynı tabloda değil.`);
+      const ma = sq.windows.filter((x) => x.kind === 'movingAvg');
+      if (ma.length) warnings.push(`Hareketli ortalamada ilk ${Math.max(...ma.map((x) => x.n!)) - 1} ${w} boş: yeterli geçmiş ${w} yok.`);
+    } else {
+      groups = [res.rows as Row[]];
+    }
+    // tekil sayım: aynı kayıt birden fazla dönemde sayıldıysa dönem toplamı gerçek tekil sayıdan büyüktür
+    const flat = groups.flat();
+    for (const mi of new Set(sq.windows.filter((x) => x.kind === 'cumulative' || x.kind === 'cumulativePct').map((x) => x.measure))) {
+      const m = compiled.measures[mi];
+      const grand = res.grandTotals?.[mi];
+      const sum = flat.reduce((a, r) => a + (typeof r[nd + mi] === 'number' ? (r[nd + mi] as number) : 0), 0);
+      if (/DISTINCT/.test(m.expression) && typeof grand === 'number' && sum > grand + 1e-9) {
+        warnings.push(`'${m.label}' tekil sayımdır ve bazı kayıtlar birden fazla satırda sayılıyor; kümülatif değer (${sum}) gerçek tekil sayıdan (${grand}) büyük çıkar.`);
+      }
+    }
+    for (const rows of groups) {
+      const cols = sq.windows.map((w) => computeWindow(w, rows.map((r) => r[nd + w.measure])));
+      rows.forEach((r, i) => (rows[i] = [...r, ...cols.map((c) => c[i] as Cell)]));
+    }
+    // sıra: kırılımlar plan sırasında, dönem kronolojik
+    let out: Row[];
+    if (sq.time === 0 && nd > 1 && groups.length) out = groups[0].flatMap((_, i) => groups.map((g) => g[i]));
+    else out = groups.flat();
+    const columns = [...res.columns, ...sq.columns.map((c) => ({ name: c.label, kind: 'measure' as const }))];
+    if (sq.sort) {
+      const k = columns.findIndex((c) => c.name === sq.sort!.column);
+      const dir = sq.sort.direction === 'asc' ? 1 : -1;
+      if (k === sq.time) {
+        if (dir < 0) out.reverse();
+      } else if (k >= 0) {
+        out = [...out].sort((a, b) => {
+          const [x, y] = [a[k], b[k]];
+          if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1; // boşlar sonda
+          return dir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr'));
+        });
+      }
+    }
+    const total = out.length;
+    const rows = out.slice(0, maxRows);
+    return {
+      warnings,
+      res: {
+        ...res,
+        columns,
+        rows,
+        formatted: rows.map((r) => r.map((c) => String(c ?? ''))),
+        totalRows: total,
+        truncated: total > rows.length,
+        grandTotals: res.grandTotals ? [...res.grandTotals, ...sq.columns.map(() => null)] : undefined,
+      },
+    };
+  }
+
   /**
    * Only() birden fazla farklı değerde NULL döner; satır gizlenir ya da boş görünür. Veri yokluğundan ayırt etmek için
    * aynı kırılımda birden fazla farklı değeri olan satırlar ayrı sorgularla sayılır (ana sorgu değişmez).
@@ -24191,14 +25208,44 @@ export class QueryService {
     return { hits: out.flatMap((x) => (x.hit ? [x.hit] : [])), warnings: out.flatMap((x) => (x.warning ? [x.warning] : [])) };
   }
 
+  /** "Diğerleri" ilk boyutta ve ilk ölçüye göre tanımlanır: ikisi öne alınır, kolonlar yanıtta plan sırasına döner */
+  private async runMain(ctx: QlikContext, appId: string, req: HyperCubeRequest, compiled: CompiledPlan): Promise<HyperCubeResult> {
+    const o = compiled.others;
+    if (!o) return this.qlik.runHyperCube(ctx, appId, req);
+    const nd = req.dimensions.length;
+    const m0 = compiled.measures.findIndex((m) => m.expression === o.expression);
+    // istenen sıra: [sınırlanan boyut, diğer boyutlar, sıralayan ölçü, diğer ölçüler]; order[yeni] = eski kolon
+    const first = <T>(list: T[], i: number) => [list[i], ...list.filter((_, k) => k !== i)];
+    const all = Array.from({ length: nd + req.measures.length }, (_, i) => i);
+    const order = [...first(all.slice(0, nd), o.dimension), ...first(all.slice(nd), m0)];
+    const back = all.map((i) => order.indexOf(i));
+    const r = await this.qlik.runHyperCube(ctx, appId, {
+      ...req,
+      dimensions: first(req.dimensions, o.dimension),
+      measures: first(req.measures, m0),
+      interColumnSortOrder: req.interColumnSortOrder.map((i) => back[i]),
+      others: { dimension: 0, count: o.count, direction: o.direction, label: OTHERS_LABEL },
+    });
+    const restore = <T>(a: T[]): T[] => back.map((i) => a[i]);
+    return {
+      ...r,
+      columns: restore(r.columns),
+      rows: r.rows.map(restore),
+      formatted: r.formatted.map(restore),
+      ...(r.grandTotals ? { grandTotals: req.measures.map((_, i) => r.grandTotals![back[nd + i] - nd]) } : {}),
+    };
+  }
+
   async compileAndRun(ctx: QlikContext, appId: string, planInput: unknown, opts: CompileRunOptions = {}) {
     const { compiled, steps } = await this.prepare(ctx, appId, planInput);
+    const sq = compiled.sequence;
+    const allMeasures = [...compiled.measures, ...(sq?.columns ?? [])];
     const base = {
       appId,
       queryTypes: compiled.queryTypes,
       setExpression: compiled.setExpression,
       ...(compiled.periods ? { periods: compiled.periods } : {}),
-      measures: compiled.measures.filter((m) => !m.hidden),
+      measures: allMeasures.filter((m) => !m.hidden),
       ...(compiled.measures.some((m) => m.hidden)
         ? { helperMeasure: compiled.measures.find((m) => m.hidden)!.expression }
         : {}),
@@ -24209,7 +25256,7 @@ export class QueryService {
     if (opts.dryRun) return { ...base, dryRun: true };
 
     const q = this.cfg.query;
-    const maxRows = Math.min(q.maxRows, compiled.topN ?? opts.maxRows ?? q.defaultRows);
+    const maxRows = Math.min(q.maxRows, sq ? (compiled.topN ?? opts.maxRows ?? q.maxRows) : compiled.others ? (compiled.dimensions.length > 1 ? q.maxRows : compiled.others.count + 2) : (compiled.topN ?? opts.maxRows ?? q.defaultRows));
     const nd = compiled.dimensions.length;
     const nm = compiled.measures.length;
     const all = Array.from({ length: nd + nm }, (_, i) => i);
@@ -24235,9 +25282,9 @@ export class QueryService {
         sort: s?.by === 'measure' && s.index === i ? s.direction : null,
       })),
       interColumnSortOrder: order,
-      maxRows,
+      maxRows: sq ? this.cfg.steps.maxSequenceRows : maxRows,
       // gizli yardımcı ölçü varsa sıfır satırların atılması zorunlu (filtre bu şekilde uygulanır)
-      suppressZero: compiled.measures.some((m) => m.hidden) ? true : q.suppressZero,
+      suppressZero: compiled.measures.some((m) => m.hidden) ? true : sq ? sq.zeroFill.every(Boolean) : q.suppressZero,
       suppressMissing: q.suppressMissing,
       // Ölçülü sorguda boyutu boş (null) ama ölçüsü 0'dan büyük satırlar "(boş)" olarak gösterilir (Serhan).
       // Ölçüsüz (yardımcı ölçülü) sorguda eski davranış: null boyutlar gizli.
@@ -24245,28 +25292,34 @@ export class QueryService {
     };
 
     const t0 = Date.now();
-    const run = this.qlik.runHyperCube(ctx, appId, req);
-    const [res, multi] = await Promise.all([steps ? this.withTimeout(run, 'Ana sorgu') : run, this.checkOnly(ctx, appId, compiled, req)]);
+    const run = this.runMain(ctx, appId, req, compiled);
+    const [raw, multi, axis] = await Promise.all([
+      steps || sq ? this.withTimeout(run, 'Ana sorgu') : run,
+      this.checkOnly(ctx, appId, compiled, req),
+      sq?.axis ? this.fetchAxis(ctx, appId, sq.axis) : Promise.resolve([]),
+    ]);
+    const windowed = sq ? this.applyWindows(compiled, raw, axis, maxRows) : undefined;
+    const res = windowed?.res ?? raw;
     // gizli kolonları çıkar
     const hiddenCols = new Set(compiled.measures.map((m, i) => (m.hidden ? nd + i : -1)).filter((i) => i >= 0));
     const keep = res.columns.map((_, i) => i).filter((i) => !hiddenCols.has(i));
     const columns = keep.map((i) => res.columns[i]);
     const names = columns.map((c) => c.name);
     const rows = res.rows.map((r) => Object.fromEntries(keep.map((i, k) => [names[k], r[i]])));
-    const visibleMeasures = compiled.measures.map((m, i) => ({ m, i })).filter(({ m }) => !m.hidden);
+    const visibleMeasures = allMeasures.map((m, i) => ({ m, i })).filter(({ m }) => !m.hidden);
     const grandTotals =
       res.grandTotals && visibleMeasures.length
         ? Object.fromEntries(visibleMeasures.map(({ m, i }) => [m.label, res.grandTotals?.[i] ?? null]))
         : undefined;
 
-    let verdict = computeVerdict(compiled, columns, rows);
+    let verdict = computeVerdict({ ...compiled, measures: allMeasures }, columns, rows);
     if (multi.hits.length && verdict && !rows.length) {
       // boş sonuç "değer 0" sayılmasın: veri var ama tek değer yok
       verdict = { kind: verdict.kind, answer: 'unknown', measure: verdict.measure, op: verdict.op, reason: 'Bu kırılımda tek değer yok.' };
     }
     return {
       ...base,
-      warnings: [...base.warnings, ...multi.warnings],
+      warnings: [...base.warnings, ...(windowed?.warnings ?? []), ...multi.warnings],
       ...(multi.hits.length ? { multiValue: multi.hits } : {}),
       ...(verdict ? { verdict } : {}),
       columns,
@@ -25580,7 +26633,7 @@ describe('alan yorumu ayrıştırıcı', () => {
   });
 
   it('geçersiz role/agg yok sayılır', () => {
-    const p = parseFieldComment('label=X; role=uçak; agg=median');
+    const p = parseFieldComment('label=X; role=uçak; agg=mode');
     expect(p.role).toBeUndefined();
     expect(p.agg).toBeUndefined();
   });
@@ -26484,7 +27537,7 @@ const f = (name: string, role: FieldMeta['role'], extra: Partial<FieldMeta> = {}
 const FIELDS = [
   f('Kur', 'measure', { agg: 'only', tags: ['$numeric'], nulls: 5, hashCount: true }),
   f('Tutar', 'measure', { agg: 'sum', tags: ['$numeric'] }),
-  f('Oran', 'measure', { agg: 'sum', unknownAgg: 'median', tags: ['$numeric'] }),
+  f('Oran', 'measure', { agg: 'sum', unknownAgg: 'mode', tags: ['$numeric'] }),
   f('Sorumlu', 'dimension'),
   f('Takım', 'dimension'),
   f('Tarih', 'date', { priority: 1, tags: ['$date', '$numeric'] }),
@@ -26498,9 +27551,9 @@ describe('agg=only: sözlük', () => {
   });
 
   it('tanınmayan agg sessiz kalmaz: varsayılan + uyarı', () => {
-    const m = buildFieldMeta(raw('label=Kur; role=measure; agg=median'), undefined)!;
-    expect(m).toMatchObject({ agg: 'sum', unknownAgg: 'median' });
-    expect(unknownAggWarning(m)).toMatch(/agg='median' tanınmıyor; sum kullanıldı.*only/);
+    const m = buildFieldMeta(raw('label=Kur; role=measure; agg=mode'), undefined)!;
+    expect(m).toMatchObject({ agg: 'sum', unknownAgg: 'mode' });
+    expect(unknownAggWarning(m)).toMatch(/agg='mode' tanınmıyor; sum kullanıldı.*only/);
     expect(unknownAggWarning(buildFieldMeta(raw('role=measure; agg=only'), undefined)!)).toBeUndefined();
   });
 });
@@ -26529,8 +27582,8 @@ describe('agg=only: derleyici', () => {
   });
 
   it('sözlükte tanınmayan agg kullanılınca uyarır; açıkça başka agg istenirse uyarmaz', () => {
-    expect(compile({ measures: [{ field: 'Oran' }] }).warnings.join()).toContain("agg='median' tanınmıyor");
-    expect(compile({ measures: [{ field: 'Oran', agg: 'sum' }] }).warnings.join()).toContain("agg='median' tanınmıyor");
+    expect(compile({ measures: [{ field: 'Oran' }] }).warnings.join()).toContain("agg='mode' tanınmıyor");
+    expect(compile({ measures: [{ field: 'Oran', agg: 'sum' }] }).warnings.join()).toContain("agg='mode' tanınmıyor");
     expect(compile({ measures: [{ field: 'Oran', agg: 'avg' }] }).warnings.join()).not.toContain('tanınmıyor');
   });
 
@@ -27005,7 +28058,7 @@ describe('plan ayrıştırıcı', () => {
   it('hatalı girdiler anlamlı hata verir', () => {
     expect(() => parsePlan(undefined)).toThrow("'plan'");
     expect(() => parsePlan({})).toThrow('en az bir');
-    expect(() => parsePlan({ measures: [{ field: 'A', agg: 'median' }] })).toThrow('Geçersiz agg');
+    expect(() => parsePlan({ measures: [{ field: 'A', agg: 'mode' }] })).toThrow('Geçersiz agg');
     expect(() => parsePlan({ measures: ['A'], filters: [{ field: 'B', op: 'between', values: [1] }] })).toThrow('tam 2');
     expect(() => parsePlan({ measures: ['A'], filters: [{ field: 'B', op: 'regex', values: [1] }] })).toThrow('op geçersiz');
     expect(() => parsePlan({ measures: ['A'], time: { type: 'decade' } })).toThrow('time.type');
@@ -27524,6 +28577,448 @@ describe('sayma fonksiyonlarında null değerli alan: Hash256', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/query-types.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/sequence-stats.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { aggrEstimates } from '../src/core/compiler/steps';
+import { applyOp } from '../src/core/compiler/verdict';
+import { computeWindow, densify, findRun } from '../src/core/compiler/window';
+import { aggCall, isStatAgg, parseStatAgg } from '../src/core/metadata/agg';
+import { parseFieldComment } from '../src/core/metadata/comment-parser';
+import { FieldMeta } from '../src/core/metadata/types';
+import { buildViz } from '../src/core/qlik-viz/viz-builder';
+import { planNaturalLines } from '../src/core/structure/explain';
+import { buildPlan } from '../src/core/structure/plan-builder';
+import { parseStructure, validate } from '../src/core/structure/structure';
+import { otherSpec } from '../src/qlik/enigma-gateway';
+import { HyperCubeRequest, HyperCubeResult, QLIK_GATEWAY, QlikGateway } from '../src/qlik/qlik-gateway';
+import { AssistantService } from '../src/services/assistant.service';
+import { QueryService } from '../src/services/query.service';
+
+const f = (name: string, role: FieldMeta['role'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 100, tags: [], tables: ['Talep'], source: 'comment', ...extra,
+});
+const FIELDS = [
+  f('TalepNo', 'key', { label: 'Talep Sayısı', agg: 'countDistinct' }),
+  f('Sure', 'measure', { label: 'Süre', agg: 'sum', tags: ['$numeric'] }),
+  f('CalisanNo', 'key', { label: 'Çalışan', cardinality: 500, tables: ['Talep', 'Calisan'] }),
+  f('Takim', 'dimension', { label: 'Takım', cardinality: 8 }),
+  f('YilAy', 'dimension', { label: 'Yıl-Ay', cardinality: 24, tables: ['Takvim'] }),
+  f('Ay', 'dimension', { cardinality: 12, tables: ['Takvim'] }),
+  f('Tarih', 'date', { priority: 1, tags: ['$date', '$numeric'], tables: ['Takvim'] }),
+];
+const compile = (plan: unknown, fields = FIELDS) => new PlanCompiler(fields).compile(parsePlan(plan));
+const err = (fn: () => unknown): any => {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error('hata bekleniyordu');
+};
+const M = { id: 'm1', field: 'TalepNo', agg: 'countDistinct', label: 'Talep' };
+
+describe('istatistik toplamaları', () => {
+  it.each([
+    ['median', 'median'], ['Medyan', 'median'], ['ortanca', 'median'], ['Standart Sapma', 'stdev'], ['STDEV', 'stdev'], ['p90', 'p90'], ['P95', 'p95'],
+    ['90. yüzdelik', 'p90'], ['yüzdelik 75', 'p75'], ['percentile(99.9)', 'p99.9'], ['Q1', 'p25'],
+  ])('%s → %s', (a, b) => expect(parseStatAgg(a)).toBe(b));
+  it.each(['p0', 'p100', 'mode', 'p', '', '90'])('%s tanınmaz', (a) => expect(parseStatAgg(a)).toBeUndefined());
+
+  it('Qlik ifadeleri', () => {
+    expect(aggCall('median', '{1} ', '[A]')).toBe('Median({1} [A])');
+    expect(aggCall('p90', '{1} TOTAL ', '[A]')).toBe('Fractile({1} TOTAL [A], 0.9)');
+    expect(aggCall('p99.9', '', '[A]')).toBe('Fractile([A], 0.999)');
+    expect(isStatAgg('sum')).toBe(false);
+    expect(parseFieldComment('label=Süre; role=measure; agg=p90')).toMatchObject({ agg: 'p90' });
+  });
+
+  it('ölçü alanında doğrudan, sayım alanında "başına" ile', () => {
+    expect(compile({ measures: [{ field: 'Sure', agg: 'median' }] }).measures[0].expression).toBe('Median({1} [Sure])');
+    const c = compile({ measures: [{ field: 'TalepNo', agg: 'medyan', per: 'CalisanNo' }], dimensions: [{ field: 'Takim' }], filters: [{ field: 'Takim', op: 'in', values: ['A'] }] });
+    const cnt = "Count({1<[Takim]={'A'}>} DISTINCT [TalepNo])";
+    expect(c.measures[0].expression).toBe(`Median({1<[Takim]={'A'}>} Aggr(If(${cnt} > 0, ${cnt}), [CalisanNo], [Takim]))`);
+    expect(c.warnings.join()).toContain('kaydı olmayan Çalışan değerleri hesaba katılmaz');
+    // toplam alanda koruma kayıt varlığına bakar (toplamı 0 olan kişi de sayılır)
+    expect(compile({ measures: [{ field: 'Sure', agg: 'avg', per: 'CalisanNo' }] }).measures[0].expression).toBe('Avg({1} Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
+  });
+
+  it('eksik ya da geçersiz "başına" anlaşılır hata verir', () => {
+    const e = err(() => compile({ measures: [{ field: 'TalepNo', agg: 'median' }] }));
+    expect(e.code).toBe('PER_REQUIRED');
+    expect(e.details.options[0]).toEqual({ field: 'CalisanNo', label: 'Çalışan' });
+    expect(err(() => compile({ measures: [{ field: 'TalepNo', agg: 'countDistinct', per: 'CalisanNo' }] })).code).toBe('INVALID_PLAN');
+    const g = err(() => compile({ measures: [{ field: 'TalepNo', agg: 'median', per: 'CalisanNo' }], dimensions: [{ field: 'Tarih', timeGrain: 'month' }] }));
+    expect(g).toMatchObject({ code: 'INVALID_PLAN' });
+    expect(g.hint).toContain('YilAy');
+  });
+
+  it('Aggr maliyet tahmini "başına" boyutlarını görür', () => {
+    const e = compile({ measures: [{ field: 'TalepNo', agg: 'median', per: 'CalisanNo' }], dimensions: [{ field: 'Takim' }], filters: [{ field: 'Takim', op: 'in', values: ['A'] }] }).measures[0].expression;
+    expect(aggrEstimates(e, (x) => FIELDS.find((y) => y.name === x)?.cardinality)).toEqual([{ dims: ['CalisanNo', 'Takim'], rows: 4000 }]);
+  });
+
+  it('pay, dönem karşılaştırma ve isimli hesaplarda "başına" korunur', () => {
+    const c = compile({ measures: [{ field: 'Sure', agg: 'avg', per: 'CalisanNo' }], time: { type: 'year', year: 2026 }, compare: { shift: { unit: 'year', n: 1 } } });
+    expect(c.measures.slice(0, 2).every((m) => /^Avg\(.*Aggr\(/.test(m.expression))).toBe(true);
+    const s = compile({ measures: [{ id: 'm1', field: 'Sure', agg: 'avg', per: 'CalisanNo' }], calcs: [{ id: 'c1', kind: 'share', left: 'm1' }], dimensions: [{ field: 'Takim' }], show: ['c1'] });
+    expect(s.measures[0].expression).toContain('Avg({1} TOTAL Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
+  });
+
+  it('iş dili', () => {
+    expect(planNaturalLines({ measures: [{ field: 'TalepNo', agg: 'p90', per: 'CalisanNo' }] }, (x) => FIELDS.find((y) => y.name === x)!.label)).toEqual(['Ölçü: Çalışan başına Talep Sayısı 90. yüzdeliği']);
+  });
+});
+
+describe('pencere hesapları', () => {
+  it('kümülatif, pay, hareketli ortalama, değişim, seri', () => {
+    const v = [10, 20, 0, 30, 40];
+    expect(computeWindow({ kind: 'cumulative', mode: 'sum' }, v)).toEqual([10, 30, 30, 60, 100]);
+    expect(computeWindow({ kind: 'cumulativePct', mode: 'sum' }, v)).toEqual([0.1, 0.3, 0.3, 0.6, 1]);
+    expect(computeWindow({ kind: 'cumulative', mode: 'max' }, [3, 9, 5])).toEqual([3, 9, 9]);
+    expect(computeWindow({ kind: 'movingAvg', n: 3 }, v)).toEqual([null, null, 10, 50 / 3, 70 / 3]);
+    expect(computeWindow({ kind: 'change' }, v)).toEqual([null, 10, -20, 30, 10]);
+    expect(computeWindow({ kind: 'changePct' }, v)).toEqual([null, 1, -1, null, 10 / 30]);
+    expect(computeWindow({ kind: 'streakUp' }, v)).toEqual([0, 1, 0, 1, 2]);
+    expect(computeWindow({ kind: 'streakDown' }, v)).toEqual([0, 0, 1, 0, 0]);
+  });
+
+  it('eksik dönem tamamlanır; eksen verinin ilk ve son dönemiyle sınırlanır', () => {
+    const d = densify([['A', '02', 5], ['A', '04', 7], ['B', '03', 1], ['B', null, 9]], { nd: 2, time: 1, axis: ['01', '02', '03', '04', '05'], zeroFill: [true] });
+    expect(d.axis).toEqual(['02', '03', '04']);
+    expect(d.groups[0].rows).toEqual([['A', '02', 5], ['A', '03', 0], ['A', '04', 7]]);
+    expect(d).toMatchObject({ filled: 3, noPeriod: [['B', null, 9]] });
+    // ortalamada eksik dönem 0 değil boştur
+    expect(densify([['01', 5], ['03', 6]], { nd: 1, time: 0, axis: ['01', '02', '03'], zeroFill: [false] }).groups[0].rows[1]).toEqual(['02', null]);
+    // eksende bulunmayan dönem: satırların kendi sırası
+    expect(densify([['x', 1], ['y', 2]], { nd: 1, time: 0, axis: ['01'], zeroFill: [true] }).axis).toEqual(['x', 'y']);
+  });
+
+  it('art arda: 3 artış = 4 dönem; ara kesilirse sayılmaz', () => {
+    const up = { length: 3, direction: 'up' as const };
+    expect(findRun([1, 2, 3, 4], up, applyOp)).toEqual({ from: 0, to: 3 });
+    expect(findRun([1, 2, 3], up, applyOp)).toBeUndefined();
+    expect(findRun([1, 2, 3, 3, 4, 5], up, applyOp)).toBeUndefined();
+    expect(findRun([1, 2, 3, 4, 1], { ...up, at: 'last' }, applyOp)).toBeUndefined();
+    expect(findRun([5, 120, 130, 140], { length: 3, op: '>', value: 100 }, applyOp)).toEqual({ from: 1, to: 3 });
+  });
+});
+
+describe('pencere derleme', () => {
+  const win = (calcs: unknown[], extra: Record<string, unknown> = {}) => compile({ measures: [M], calcs, dimensions: [{ field: 'YilAy' }], show: calcs.map((c: any) => c.id), ...extra });
+
+  it('hesap Qlik ölçülerine girmez; dayandığı kolon gösterilir; metin dönem tarihe göre sıralanır', () => {
+    const c = win([{ id: 'c1', kind: 'cumulative', left: 'm1' }, { id: 'c2', kind: 'movingavg', left: 'm1', n: 3 }], { filters: [{ field: 'Takim', op: 'in', values: ['A'] }] });
+    expect(c.measures.map((m) => m.label)).toEqual(['Talep']);
+    expect(c.sequence!.columns.map((m) => m.label)).toEqual(['Talep (kümülatif)', 'Talep (3 aylık hareketli ortalama)']);
+    expect(c.sequence!.columns.some((m) => /^(Sum|Count)/.test(m.expression))).toBe(false);
+    // takım filtresi dönem listesini daraltmaz
+    expect(c.sequence!.axis).toMatchObject({ expression: 'Min({1} [Tarih])', sortBy: 'measure' });
+    expect(c.sequence!.zeroFill).toEqual([true]);
+    // tarih ölçü tablosunda olsa da statü gibi filtreler dönemi eksiltmez
+    const one = FIELDS.map((x) => ({ ...x, tables: ['Talep'] }));
+    expect(compile({ measures: [M], calcs: [{ id: 'c1', kind: 'change', left: 'm1' }], dimensions: [{ field: 'YilAy' }], filters: [{ field: 'Takim', op: 'in', values: ['A'] }, { field: 'Ay', op: 'in', values: ['Oca'] }] }, one).sequence!.axis!.expression).toBe("Min({1<[Ay]={'Oca'}>} [Tarih])");
+  });
+
+  it('eksen, ölçünün kendi dönemiyle sınırlanır', () => {
+    const c = compile({ measures: [{ ...M, time: { type: 'year', year: 2026 } }], calcs: [{ id: 'c1', kind: 'change', left: 'm1' }], dimensions: [{ field: 'Tarih', timeGrain: 'month' }] });
+    expect(c.sequence!.axis!.expression).toContain('MakeDate(2026)');
+    expect(c.sequence!.axis!.sortBy).toBe('dimension');
+    expect(c.sequence!.columns[0]).toMatchObject({ label: 'Talep – önceki aya göre fark', role: 'diff' });
+  });
+
+  it('ortalama ve oranın kümülatifi yapılmaz, hareketli ortalaması yapılır', () => {
+    const avg = { measures: [{ id: 'm1', field: 'Sure', agg: 'avg' }], dimensions: [{ field: 'YilAy' }] };
+    expect(err(() => compile({ ...avg, calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1' }] }))).toMatchObject({ code: 'NOT_SUPPORTED_YET', reason: 'CUMULATIVE_NON_ADDITIVE' });
+    expect(compile({ ...avg, calcs: [{ id: 'c1', kind: 'movingAvg', left: 'm1' }] }).sequence!.zeroFill).toEqual([false]);
+  });
+
+  it('geçersiz birleşimler', () => {
+    expect(err(() => win([{ id: 'c1', kind: 'movingAvg', left: 'm1' }], { dimensions: [{ field: 'Takim' }] })).code).toBe('INVALID_PLAN');
+    expect(err(() => win([{ id: 'c1', kind: 'cumulative', left: 'm1' }, { id: 'c2', kind: 'change', left: 'c1' }])).reason).toBe('WINDOW_OF_WINDOW');
+    expect(err(() => win([{ id: 'c1', kind: 'cumulative', left: 'm1' }], { topN: 5, others: true })).reason).toBe('WINDOW_WITH_OTHERS');
+    expect(win([{ id: 'c1', kind: 'change', left: 'm1' }], { dimensions: [{ field: 'Ay' }] }).warnings.join()).toContain('yılı içermiyor');
+  });
+
+  it('Qlik\'e gönderme: pencere hesabı reddedilir', () => {
+    const compiled = win([{ id: 'c1', kind: 'cumulative', left: 'm1' }]);
+    expect(() => buildViz({ compiled, spec: { type: 'line' } as never, footnote: '' })).toThrow(/henüz Qlik grafiği/);
+  });
+});
+
+describe('Diğerleri', () => {
+  const plan = { measures: [{ field: 'Sure', agg: 'avg', label: 'Ort. Süre' }], dimensions: [{ field: 'Takim' }], sort: { by: 'measure', direction: 'desc' }, topN: 5, others: true };
+  it('derleme ve Engine tanımı', () => {
+    expect(compile(plan).others).toEqual({ dimension: 0, count: 5, direction: 'desc', expression: 'Avg({1} [Sure])' });
+    expect(otherSpec({ dimension: 0, count: 5, direction: 'desc', label: 'Diğerleri' })).toEqual({
+      qOtherTotalSpec: { qOtherMode: 'OTHER_COUNTED', qOtherCounted: { qv: '5' }, qOtherSortMode: 'OTHER_SORT_DESCENDING', qSuppressOther: false },
+      qOtherLabel: { qv: 'Diğerleri' },
+    });
+    // dönem boyutu sınırlanmaz
+    expect(compile({ ...plan, dimensions: [{ field: 'YilAy' }, { field: 'Takim' }] }).others!.dimension).toBe(1);
+  });
+  it('ilk N yoksa uyarıyla yok sayılır', () => {
+    const c = compile({ ...plan, topN: 0 });
+    expect(c.others).toBeUndefined();
+    expect(c.warnings.join()).toContain("'Diğerleri' satırı eklenmedi");
+  });
+  it("Qlik'e gönderme", () => {
+    const v = buildViz({ compiled: compile(plan), spec: { type: 'bar' } as never, footnote: '' });
+    const dim = JSON.stringify(v.properties);
+    expect(dim).toContain('"qOtherMode":"OTHER_COUNTED"');
+    expect(dim).toContain('"qSuppressOther":false');
+  });
+});
+
+describe('yapıdan plana', () => {
+  const st = (o: Record<string, unknown>) => parseStructure({ measures: [{ id: 'm1', text: 'talep sayısı', field: 'TalepNo', agg: 'countDistinct' }], sets: [], calcs: [], result: { show: ['m1'] }, ...o });
+  const build = (s: ReturnType<typeof st>, texts: Record<string, string> = {}, fields = FIELDS): any => buildPlan(s, [], [], fields, { fuzzyClarifyBelow: 80, texts });
+
+  it('art arda kümesi: dönem yazılmamışsa hazır ay alanı, yoksa tarih + ay', () => {
+    const s = st({ sets: [{ id: 's1', text: "m1'i art arda 3 ay artan çalışanlar", field: 'CalisanNo', rule: 'sequence', measure: 'm1', topN: 3, direction: 'up' }], result: { dimensions: [{ field: 'CalisanNo' }], from: [{ set: 's1' }] } });
+    expect(build(s).plan.steps[0]).toMatchObject({ measureRef: 'm1', sequence: { per: { field: 'YilAy' }, length: 3, direction: 'up', at: 'any' } });
+    expect(build(s, {}, FIELDS.filter((x) => x.name !== 'YilAy')).plan.steps[0].sequence.per).toEqual({ field: 'Tarih', timeGrain: 'month' });
+    const d = { intent: 'query' as const, items: [{ id: 'm1', kind: 'measure' as const, text: 'talep sayısı' }, { id: 's1', kind: 'set' as const, text: "m1'i art arda 3 ay artan çalışanlar" }, { id: 'r', kind: 'result' as const, text: "s1'deki çalışanlar" }] };
+    expect(validate('Art arda 3 ay talep sayısı artan çalışanlar', d, s, FIELDS)).toEqual([]);
+    s.sets[0].topN = 4;
+    expect(validate('Art arda 3 ay talep sayısı artan çalışanlar', d, s, FIELDS).map((x) => x.code)).toContain('NUMBER_MISMATCH');
+  });
+
+  it('kümülatifte dönem kırılımı yoksa ay eklenir; tek kırılımlı kümülatif pay Pareto olur', () => {
+    const calcs = [{ id: 'c1', kind: 'cumulative', left: 'm1', right: '' }];
+    expect(build(st({ calcs, result: { show: ['c1'] } })).plan.dimensions).toEqual([{ field: 'YilAy' }]);
+    expect(build(st({ calcs, result: { show: ['c1'], dimensions: [{ field: 'Takim' }] } })).plan.dimensions).toEqual([{ field: 'Takim' }]);
+    expect(build(st({ calcs: [{ id: 'c1', kind: 'movingAvg', left: 'm1' }], result: { show: ['c1'], dimensions: [{ field: 'Takim' }] } }), { c1: "m1'in 6 aylık hareketli ortalaması" }).plan).toMatchObject({ dimensions: [{ field: 'Takim' }, { field: 'YilAy' }], calcs: [{ n: 6 }] });
+  });
+
+  it('diğerleri: yapılandırıcı atlasa da sonuç cümlesinden anlaşılır', () => {
+    const s = st({ result: { show: ['m1'], dimensions: [{ field: 'Takim' }], sort: { by: 'm1', direction: 'desc', topN: 5 } } });
+    expect(build(s, { result: 'takımlara göre m1, en yüksek 5 ve diğerleri' }).plan.others).toBe(true);
+    expect(build(s, { result: 'takımlara göre m1, en yüksek 5' }).plan.others).toBeUndefined();
+  });
+
+  it('türev ölçü "başına" bilgisini temelden alır', () => {
+    const s = st({ measures: [{ id: 'm1', text: 'çalışan başına medyan talep', field: 'TalepNo', agg: 'median', per: 'CalisanNo' }, { id: 'm2', text: "m1'in 2025 yılındaki değeri", base: 'm1' }], result: { show: ['m1', 'm2'] } });
+    expect(build(s).plan.measures[1]).toMatchObject({ field: 'TalepNo', agg: 'median', per: 'CalisanNo' });
+  });
+});
+
+describe('yönlendirme', () => {
+  it.each(['2026 aylık kümülatif talep sayısı', '3 aylık hareketli ortalama', 'Art arda 3 ay artan takımlar', 'üst üste 2 ay düşen', 'Her ay bir önceki aya göre talep değişimi', 'aylık talep sayısı ve önceki aya göre farkı'])('v2: %s', (q) =>
+    expect(AssistantService.multiPartReason({}, q)).toBe('dönem sırası hesabı'),
+  );
+  it.each(['Mart ayında bir önceki aya göre talep sayısı', 'aylara göre talep sayısı, bir önceki yıla göre', 'günlük talep sayısı', 'kart ardahan şubesi', 'takımların kartarda bakiyesi'])('v1: %s', (q) => expect(AssistantService.multiPartReason({}, q)).toBe(''));
+});
+
+describe('compile_and_run', () => {
+  let app: INestApplication;
+  let gw: QlikGateway;
+  const run = async (plan: unknown) => (await request(app.getHttpServer()).post('/tools/compile_and_run').send({ appId: 'demo-olay', plan }).expect(200)).body;
+  const reqs: HyperCubeRequest[] = [];
+  /** Küçük tablo motoru: satırlar [varlık, dönem, değer]; sorgunun boyutlarına göre döner */
+  const engine = (rows: Array<[string, string, number]>, axis: string[], over: Partial<HyperCubeResult> = {}) =>
+    jest.spyOn(gw, 'runHyperCube').mockImplementation(async (_c, _a, req) => {
+      reqs.push(req);
+      const columns = [...req.dimensions.map((d) => ({ name: d.label, kind: 'dimension' as const })), ...req.measures.map((m) => ({ name: m.label, kind: 'measure' as const }))];
+      const done = (out: HyperCubeResult['rows'], more: Partial<HyperCubeResult> = {}): HyperCubeResult => ({ columns, rows: out, formatted: [], totalRows: out.length, truncated: false, ...more });
+      if (req.measures[0].label === '__donem') return done(axis.map((a, i) => [a, i + 1]));
+      const isTime = (d: HyperCubeRequest['dimensions'][number]) => !!d.expression;
+      const acc = new Map<string, HyperCubeResult['rows'][number]>();
+      for (const [e, p, v] of rows) {
+        const dims = req.dimensions.map((d) => (isTime(d) ? p : e));
+        const k = dims.join('|');
+        const r = acc.get(k) ?? [...dims, 0];
+        r[dims.length] = (r[dims.length] as number) + v;
+        acc.set(k, r);
+      }
+      return done([...acc.values()], over);
+    });
+  const T = 'Takım';
+  const PER = { field: 'Açılış Tarihi', timeGrain: 'month' };
+  const m = { id: 'm1', field: 'Olay No', agg: 'countDistinct', label: 'Olay' };
+
+  beforeAll(async () => {
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+    gw = app.get(QLIK_GATEWAY);
+  });
+  beforeEach(() => (reqs.length = 0));
+  afterEach(() => jest.restoreAllMocks());
+  afterAll(() => app.close());
+
+  const cum = { measures: [m], calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1' }], dimensions: [PER], show: ['m1', 'c1'] };
+
+  it('kümülatif: eksik ay 0 ile tamamlanır, takvimin boş gelecek ayları girmez, sıra hesapları Qlik\'e gitmez', async () => {
+    engine([['A', 'Oca', 5], ['B', 'Oca', 1], ['A', 'Mar', 4]], ['Oca', 'Şub', 'Mar', 'Nis'], { grandTotals: [10] });
+    const r = await run(cum);
+    expect(r.rows.map((x: any) => Object.values(x))).toEqual([['Oca', 6, 6], ['Şub', 0, 6], ['Mar', 4, 10]]);
+    expect(r.columns.map((c: any) => c.name).slice(1)).toEqual(['Olay', 'Olay (kümülatif)']);
+    expect(r.grandTotals).toEqual({ Olay: 10, 'Olay (kümülatif)': null });
+    expect(r.warnings.join()).toContain('Kaydı olmayan ay tabloya eklendi');
+    expect(r.warnings.join()).not.toContain('tekil sayımdır');
+    expect(reqs.find((q) => q.measures[0].label === 'Olay')!.measures).toHaveLength(1);
+  });
+
+  it('tekil sayım dönemler arasında tekrar ediyorsa uyarır', async () => {
+    engine([['A', 'Oca', 5], ['A', 'Şub', 5]], ['Oca', 'Şub'], { grandTotals: [7] });
+    expect((await run(cum)).warnings.join()).toMatch(/tekil sayımdır.*\(10\).*\(7\)/);
+  });
+
+  it('kırılımlı değişim her grupta ayrı; sıralama ve ilk N hesaptan sonra', async () => {
+    engine([['A', 'Oca', 5], ['A', 'Şub', 9], ['B', 'Oca', 10], ['B', 'Şub', 2]], ['Oca', 'Şub']);
+    const p = { ...cum, calcs: [{ id: 'c1', kind: 'change', left: 'm1' }], dimensions: [{ field: T }, PER] };
+    expect((await run(p)).rows.map((x: any) => Object.values(x))).toEqual([['A', 'Oca', 5, null], ['A', 'Şub', 9, 4], ['B', 'Oca', 10, null], ['B', 'Şub', 2, -8]]);
+    const top = await run({ ...p, sort: { by: 'measure', ref: 'c1', direction: 'desc' }, topN: 1 });
+    expect(top.rows.map((x: any) => Object.values(x))).toEqual([['A', 'Şub', 9, 4]]);
+    expect(reqs.filter((q) => q.measures[0].label === 'Olay').every((q) => q.maxRows === 50000)).toBe(true);
+  });
+
+  it('Pareto: dönemsiz kümülatif pay', async () => {
+    engine([['A', 'x', 60], ['B', 'x', 30], ['C', 'x', 10]], []);
+    const r = await run({ ...cum, calcs: [{ id: 'c1', kind: 'cumulativePct', left: 'm1' }], dimensions: [{ field: T }] });
+    expect(r.rows.map((x: any) => Object.values(x)[2])).toEqual([0.6, 0.9, 1]);
+  });
+
+  it('satır sınırı aşılırsa eksik veriyle hesap yapılmaz', async () => {
+    engine([['A', 'Oca', 1]], ['Oca'], { totalRows: 60000 });
+    expect((await run(cum)).error).toMatchObject({ code: 'NOT_SUPPORTED_YET', reason: 'SEQUENCE_TOO_LARGE' });
+  });
+
+  it('"art arda 3 ay arttı mı?": bir dönemde ulaşılması yeterli', async () => {
+    const p = { ...cum, calcs: [{ id: 'c1', kind: 'streakUp', left: 'm1' }], check: { kind: 'threshold', left: 'c1', op: '>=', value: 3 } };
+    const ax = ['1', '2', '3', '4', '5'];
+    engine([1, 2, 3, 4, 1].map((v, i) => ['A', ax[i], v]), ax);
+    expect((await run(p)).verdict).toMatchObject({ answer: 'yes', rows: expect.arrayContaining([{ label: '4', value: 3, pass: true }]) });
+    jest.restoreAllMocks();
+    engine([1, 2, 3, 3, 4].map((v, i) => ['A', ax[i], v]), ax);
+    expect((await run(p)).verdict.answer).toBe('no');
+  });
+
+  describe('art arda adımı', () => {
+    const ax = ['1', '2', '3', '4', '5'];
+    const series = (o: Record<string, number[]>) => Object.entries(o).flatMap(([e, vs]) => vs.map((v, i) => [e, ax[i], v] as [string, string, number]).filter((x) => x[2] !== 0));
+    const plan = (seq: Record<string, unknown> = {}) => ({
+      measures: [m], dimensions: [{ field: T }],
+      steps: [{ id: 's1', field: T, measureRef: 'm1', sequence: { per: PER, length: 3, direction: 'up', ...seq } }],
+      filterFrom: [{ step: 's1', op: 'in' }], show: ['m1'],
+    });
+    const DATA = { Nolimit: [1, 2, 3, 4, 4], Turbo: [1, 2, 3, 3, 4], Faturalama: [5, 0, 1, 2, 3] };
+    it('yalnızca 3 kez üst üste artanlar; kaydı olmayan ay 0 sayılır', async () => {
+      engine(series(DATA), ax);
+      const r = await run(plan());
+      expect(r.steps.items[0]).toMatchObject({ mode: 'values', valueCount: 2, values: ['Nolimit', 'Faturalama'] });
+      expect(r.measures[0].expression).toContain("[Takım]={'Nolimit', 'Faturalama'}");
+      expect(r.warnings.join()).toContain('4 ay boyunca kesintisiz artış arandı');
+    });
+    it('son ayda bitmesi istenirse ve düzey koşulu', async () => {
+      engine(series(DATA), ax);
+      expect((await run(plan({ at: 'last' }))).steps.items[0].values).toEqual(['Faturalama']);
+      expect((await run(plan({ op: '>=', value: 3, length: 3 }))).steps.items[0].values).toEqual(['Nolimit', 'Turbo']);
+    });
+    it('kapsamda yalnızca 3 ay varsa 2 artış aranır ve söylenir; sağlayan yoksa küme boş', async () => {
+      engine([['Nolimit', '1', 1], ['Nolimit', '2', 2], ['Nolimit', '3', 3], ['Turbo', '1', 3], ['Turbo', '3', 1]], ['1', '2', '3']);
+      const r = await run(plan());
+      expect(r.steps.items[0].values).toEqual(['Nolimit']);
+      expect(r.warnings.join()).toContain('Seçilen kapsamda 3 ay var');
+      const none = await run(plan({ direction: 'down' }));
+      expect(none.steps.items[0].valueCount).toBe(0);
+      expect(none.measures[0].expression).toContain('{"=0"}');
+    });
+  });
+
+  it('Diğerleri: satır sonda, kolonlar plan sırasında (iki kırılım, ikinci ölçüye göre sıralı)', async () => {
+    const r = await run({
+      measures: [m, { id: 'm2', field: 'Olay No', agg: 'count', label: 'Kayıt' }],
+      dimensions: [{ field: 'Öncelik' }, { field: T }], sort: { by: 'measure', ref: 'm2', direction: 'desc' }, topN: 2, others: true,
+    });
+    expect(r.ok).toBe(true);
+    expect(r.columns.map((c: any) => c.name)).toEqual(['Öncelik', T, 'Olay', 'Kayıt']);
+    const one = await run({ measures: [m], dimensions: [{ field: T }], topN: 2, others: true });
+    expect(one.rows).toHaveLength(3);
+    expect(one.rows[2][T]).toBe('Diğerleri');
+    const all = await run({ measures: [m], dimensions: [{ field: T }] });
+    const sum = (x: any) => x.rows.reduce((a: number, b: any) => a + b.Olay, 0);
+    expect(sum(one)).toBe(sum(all));
+  });
+
+  it("Qlik'e gönderme derlemesi pencere bilgisini taşır", async () => {
+    const { compiled } = await app.get(QueryService).compileForExport({ identityKey: 'x' }, 'demo-olay', cum);
+    expect(compiled.sequence).toBeDefined();
+  });
+});
+
+describe('POST /ask (sahte LLM, mock Qlik)', () => {
+  const ask = async (question: string, script: Record<string, unknown>) => {
+    const steps: string[] = [];
+    const llm = { chat: async (_m: unknown, o: { step: string; json?: boolean }) => (steps.push(o.step), { text: JSON.stringify(script[o.step] ?? 'tamam'), json: script[o.step], elapsedMs: 1 }) };
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm as never)] }).compile();
+    const app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question, debug: true }).expect(200);
+    await app.close();
+    return { body: r.body, steps };
+  };
+  const m1 = { id: 'm1', text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct', base: '', values: [] };
+
+  it('kümülatif sorusu ayırıcı işaretlemese de v2 ile yanıtlanır; ay kırılımı eklenir', async () => {
+    const { body, steps } = await ask('Kümülatif olay sayısı', {
+      splitter: { intent: 'query', multiPart: false, measures: [] },
+      decomposer: { intent: 'query', items: [{ id: 'm1', kind: 'measure', text: 'olay sayısı' }, { id: 'c1', kind: 'calc', text: "m1'in kümülatifi" }, { id: 'r', kind: 'result', text: 'm1 ve c1' }] },
+      structurer: { measures: [m1], sets: [], calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1', right: '', label: 'Kümülatif' }], result: { show: ['m1', 'c1'] } },
+    });
+    expect(steps).toEqual(['splitter', 'decomposer', 'structurer', 'summarizer']);
+    expect(body).toMatchObject({ ok: true, status: 'answered' });
+    const names = body.result.columns.map((c: any) => c.name);
+    expect(names).toHaveLength(3);
+    expect(names[2]).toBe('Kümülatif');
+    let acc = 0;
+    for (const r of body.result.rows) expect(r.Kümülatif).toBe((acc += r[names[1]]));
+  });
+
+  it('sayım alanında medyan: neyin başına olduğu sorulur (v1 ve v2)', async () => {
+    const plan = { measures: [{ field: 'Olay No', agg: 'median' }], dimensions: [], filters: [] };
+    const v1 = await ask('Medyan olay sayısı', { splitter: { intent: 'query', multiPart: false, measures: [] }, planner: { action: 'run', plan } });
+    expect(v1.body.status).toBe('clarify');
+    expect(v1.body.question).toMatch(/medyanı neyin başına hesaplansın/);
+    expect(v1.body.options.length).toBeGreaterThan(0);
+    expect(v1.body.options[0]).toMatch(/ başına$/);
+    const v2 = await ask('Medyan olay sayısı', {
+      splitter: { intent: 'query', multiPart: true },
+      decomposer: { intent: 'query', items: [{ id: 'm1', kind: 'measure', text: 'medyan olay sayısı' }, { id: 'r', kind: 'result', text: 'm1' }] },
+      structurer: { measures: [{ ...m1, agg: 'median' }], sets: [], calcs: [], result: { show: ['m1'] } },
+    });
+    expect(v2.body).toMatchObject({ status: 'clarify', question: v1.body.question });
+  });
+
+  it('kümülatifi olmayan ölçü: teknik olmayan açıklama', async () => {
+    const { body } = await ask('Ortalama sürenin kümülatifi', {
+      splitter: { intent: 'query' },
+      decomposer: { intent: 'query', items: [{ id: 'm1', kind: 'measure', text: 'ortalama olay' }, { id: 'c1', kind: 'calc', text: "m1'in kümülatifi" }, { id: 'r', kind: 'result', text: 'c1' }] },
+      structurer: { measures: [{ ...m1, agg: 'avg' }], sets: [], calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1' }], result: { show: ['c1'] } },
+    });
+    expect(body.rejection).toMatchObject({ code: 'NOT_SUPPORTED_YET', reason: 'CUMULATIVE_NON_ADDITIVE' });
+    expect(body.answer).toMatch(/^Ortalama, medyan ya da oran gibi değerler/);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/sequence-stats.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/setup-env.ts >>>>>>>>>>
 // Testlerde disk indeksi varsayılan kapalı (proje klasörüne yazılmasın); indeks testleri kendi geçici klasörüyle açar.
