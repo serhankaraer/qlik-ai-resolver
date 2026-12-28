@@ -258,6 +258,22 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
       "rewriter": {
         "temperature": 0,
         "maxTokens": 600
+      },
+      "decomposer": {
+        "temperature": 0,
+        "maxTokens": 1500
+      },
+      "structurer": {
+        "temperature": 0,
+        "maxTokens": 1500
+      },
+      "chartNames": {
+        "temperature": 0,
+        "maxTokens": 1500
+      },
+      "chartEdit": {
+        "temperature": 0,
+        "maxTokens": 1500
       }
     }
   },
@@ -9744,11 +9760,13 @@ CMD ["node", "dist/main.js"]
     const parts = [];
     if (e.request !== undefined) parts.push(`<h4>İstek</h4><pre>${esc(pretty(e.request))}</pre>`);
     if (e.ttftMs != null) parts.push(`<h4>Süre</h4><pre>toplam ${esc(fmtMs(e.ms))} · ilk bayt ${esc(fmtMs(e.ttftMs))}${e.usage ? ` · usage ${esc(JSON.stringify(e.usage))}` : ''}</pre>`);
+    if (e.truncated) parts.push(`<h4>Kesildi</h4><pre>${esc(e.truncated)}</pre>`);
     if (e.response !== undefined) parts.push(`<h4>Yanıt</h4><pre>${esc(pretty(e.response))}</pre>`);
     if (e.error) parts.push(`<h4>Hata</h4><pre>${esc(e.error)}</pre>`);
     return `<div class="ev" data-i="${i}"><div class="ev-row" title="Ayrıntı için tıklayın">` +
       `<span class="badge ${e.ok === false ? 'err' : kind}">${label}</span>` +
       `<span class="ev-name"><span>${esc(e.name)}${e.at != null ? ` <small style="color:var(--muted)">@${fmtMs(e.at)}</small>` : ''}</span>` +
+      (e.truncated ? `<span style="color:var(--err)" title="${esc(e.truncated)}">KESİLDİ (maxTokens)</span>` : '') +
       `<span class="bar"><i class="${kind}" style="width:2%"></i></span></span>` +
       `<span class="ev-ms${e.ok === false ? ' err' : ''}">${fmtMs(e.ms)}</span></div>` +
       `<div class="ev-detail">${parts.join('')}</div></div>`;
@@ -10146,6 +10164,7 @@ CMD ["node", "dist/main.js"]
     const llm = r.llm || {};
     addEvent(run, { type: 'call', kind: 'llm', name, ms: llm.ms != null ? llm.ms : ms, ok: !!r.ok, at: performance.now() - run.start,
       request: llm.request || body, response: llm.response !== undefined ? llm.response : (r.cached ? { önbellekten: true, title: r.title, names: r.names } : r.ok ? r : undefined),
+      truncated: llm.truncated,
       error: r.ok ? undefined : (llm.error || (r.error && r.error.message) || 'hata') });
   }
   // LLM: sorudan grafik başlığı + ayırt edici kısa seri adları (tek çağrı; aynı soru ve adlar için sayfa boyunca saklanır)
@@ -11323,9 +11342,27 @@ POST /ask {appId, question, conversationId?}
 | `noThinkTag` | | `false` | Son kullanıcı mesajına ` /no_think` ekler (Qwen3 hibrit modellerin yumuşak anahtarı) |
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
-| `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+| `temperature`, `maxTokens` | | `0`, `1500` | `steps` içinde değeri olmayan adımların kullandığı genel değerler |
+| `steps.<adım>` | | aşağıda | Adım bazlı `temperature` / `maxTokens`. Genel değerden önce gelir |
 | `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
 | `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
+
+**Adım ayarları.** Her LLM adımının `config/default.json` → `llm.steps` altında kendi değeri vardır:
+
+| Adım | Ne yapar | `temperature` | `maxTokens` |
+|---|---|---|---|
+| `rewriter` | Takip sorusunu tek başına anlaşılır hale getirir | 0 | 600 |
+| `splitter` | Soruyu terimlere ayırır | 0 | 1200 |
+| `planner` | Sorgu planını kurar (v1) | 0 | 1500 |
+| `decomposer` | Çok parçalı soruyu cümlelere böler (v2) | 0 | 1500 |
+| `structurer` | Cümleleri JSON yapısına çevirir (v2) | 0 | 1500 |
+| `summarizer` | Cevap metnini yazar | 0.1 | 1500 |
+| `chartNames` | Grafik başlığı ve seri adlarını üretir | 0 | 1500 |
+| `chartEdit` | Yazarak grafik düzenleme isteğini yorumlar | 0 | 1500 |
+
+Değiştirmek için `config/local.json` içine yalnız istediğiniz değeri yazın, ör. `{"llm":{"steps":{"structurer":{"maxTokens":3000}}}}`. `llm.maxTokens` veya `llm.temperature` değerini değiştirmek tek başına bu adımları etkilemez; adımın kendi değerini değiştirin ya da genel değere dönmesi için `null` yazın. `requestFormat: template` ise bu ayarların servise gitmesi için şablonda `{{temperature}}` ve `{{maxTokens}}` bulunmalıdır.
+
+**Kesilen yanıtlar.** Yanıt `maxTokens` sınırında kesilirse log'a uyarı yazılır: `Yanıt token sınırında kesildi (structurer; maxTokens 1500, üretilen 1500; servis bitiş nedeni: length). llm.steps.structurer.maxTokens değerini yükseltin.` JSON beklenen adımda kesilen metin okunamıyorsa hata kodu `LLM_TRUNCATED` olur. Metin adımında (`summarizer`) cevap yine gösterilir. Chat ekranının debug panelinde kesilen çağrı "KESİLDİ (maxTokens)" yazısıyla, JSON hatası ise hata metniyle görünür. Kesilme, servisin bitiş nedeninden (`finish_reason: length` ve benzerleri; akışta da okunur) anlaşılır. Servis neden bildirmiyorsa `usage` içindeki üretilen token sayısı sınırla karşılaştırılır. Kurum içi wrapper ikisini de döndürmüyorsa kesin tespit yapılamaz; bu durumda yalnız yarım kalan JSON `LLM_PARSE_ERROR` ("max tokens yetersiz olabilir") olarak görünür.
 
 **Süre ölçümü.** Her LLM çağrısı `splitter: 41230 ms (ilk bayt 40980 ms, 612 karakter, usage {…})` biçiminde loglanır; chat ekranındaki debug panelinde LLM çağrısının ayrıntısında da "toplam · ilk bayt · usage" görünür. Akış açıkken ilk bayt süresi ilk token gelene kadar geçen süredir. İlk bayt ≈ toplam ise model cevabın tamamını üretip öyle gönderiyor demektir (akış kapalı ya da wrapper tamponluyor); çok uzun süreler genelde düşünme modu (çok sayıda gizli token), uzun prompt ya da guided decoding kaynaklıdır. Önce `disableThinking:true`, sonra `stream:true` deneyin ve `usage` içindeki token sayılarına bakın.
 
@@ -12762,9 +12799,9 @@ export class ChartController {
     // llm: chat ekranının debug panelinde gösterilir (istek mesajları + ham yanıt)
     let llmView: Record<string, unknown>;
     try {
-      const r = await this.llm.chat(messages, { step: 'chartNames', json: true, temperature: 0 });
+      const r = await this.llm.chat(messages, { step: 'chartNames', json: true });
       raw = (r.json ?? {}) as typeof raw;
-      llmView = { request: messages, response: r.json ?? r.text, ms: Date.now() - t0 };
+      llmView = { request: messages, response: r.json ?? r.text, ms: Date.now() - t0, ...(r.truncated ? { truncated: r.truncated.message } : {}) };
     } catch (e) {
       const message = (e as Error).message;
       this.log.warn(`Grafik başlığı / seri adları üretilemedi: ${message}`);
@@ -12819,11 +12856,11 @@ export class ChartController {
       { role: 'system' as const, content: this.prompt },
       { role: 'user' as const, content: `İSTEK: ${request}\nGRAFİK: ${JSON.stringify(desc)}` },
     ];
-    const r = await this.llm.chat(messages, { step: 'chartEdit', json: true, temperature: 0 });
+    const r = await this.llm.chat(messages, { step: 'chartEdit', json: true });
     const raw = (r.json ?? {}) as Record<string, unknown>;
     const patch = sanitizePatch(raw, types);
     const note = typeof raw.note === 'string' ? raw.note.slice(0, 300) : '';
-    return { ok: true, patch, note, elapsedMs: Date.now() - t0, llm: { request: messages, response: r.json ?? r.text, ms: Date.now() - t0 } };
+    return { ok: true, patch, note, elapsedMs: Date.now() - t0, llm: { request: messages, response: r.json ?? r.text, ms: Date.now() - t0, ...(r.truncated ? { truncated: r.truncated.message } : {}) } };
   }
 }
 
@@ -13529,6 +13566,7 @@ export interface AppConfig {
     extraBody?: Record<string, unknown>;
     /** Sadece LLM çağrıları için TLS: self-signed sertifikada caFile (sunucu sertifikası) veya rejectUnauthorized=false */
     tls?: { rejectUnauthorized: boolean; caFile?: string | null };
+    /** Adım bazlı ayar (splitter, planner, summarizer, rewriter, decomposer, structurer, chartNames, chartEdit); verilmeyen değer llm.temperature / llm.maxTokens'tan gelir */
     steps: Record<string, { temperature?: number; maxTokens?: number }>;
   };
   /** Reddedilen sorular (NEEDS_MODEL_CHANGE / NOT_SUPPORTED_YET / OUT_OF_SCOPE) JSONL kaydı */
@@ -20358,6 +20396,18 @@ export interface ChatResult {
   ttftMs?: number;
   /** Servis döndürdüyse token kullanımı */
   usage?: unknown;
+  /** Yanıt maxTokens sınırında kesildiyse açıklaması */
+  truncated?: Truncation;
+}
+
+/** Yanıtın maxTokens sınırında kesildiği bilgisi */
+export interface Truncation {
+  /** finish_reason: servis açıkça bildirdi; usage: üretilen token sayısı sınıra ulaştı (servis neden bildirmedi) */
+  by: 'finish_reason' | 'usage';
+  /** İstekte gönderilen sınır (şablonda {{maxTokens}} yoksa bilinmez) */
+  limit?: number;
+  completionTokens?: number;
+  message: string;
 }
 
 export interface LlmClient {
@@ -20380,6 +20430,33 @@ export function firstText(obj: unknown, paths: string): string | undefined {
     if (typeof v === 'string') return v;
   }
   return undefined;
+}
+
+const FINISH_PATHS = ['choices.0.finish_reason', 'finish_reason', 'finishReason', 'stop_reason', 'done_reason'];
+const LIMIT_REASONS = ['length', 'max_tokens', 'max_output_tokens', 'model_length'];
+
+/** Servisin bildirdiği bitiş nedeni (openai finish_reason ve yaygın karşılıkları); yoksa undefined */
+export function finishReasonOf(obj: unknown): string | undefined {
+  for (const p of FINISH_PATHS) {
+    const v = getPath(obj, p);
+    if (typeof v === 'string' && v) return v;
+  }
+  return undefined;
+}
+
+/**
+ * Yanıt token sınırında mı kesildi? Önce servisin bitiş nedenine bakılır. Neden bildirilmemişse
+ * üretilen token sayısı gönderilen sınırla karşılaştırılır. İkisi de yoksa karar verilmez (undefined).
+ */
+export function detectTruncation(step: string, finish: string | undefined, usage: unknown, limit: number | undefined): Truncation | undefined {
+  const n = [getPath(usage, 'completion_tokens'), getPath(usage, 'output_tokens')].find((x): x is number => typeof x === 'number');
+  const by = finish ? (LIMIT_REASONS.includes(finish.toLowerCase()) ? 'finish_reason' : undefined) : n !== undefined && limit !== undefined && n >= limit ? 'usage' : undefined;
+  if (!by) return undefined;
+  const why = by === 'finish_reason' ? `servis bitiş nedeni: ${finish}` : 'üretilen token sayısı sınıra ulaştı';
+  const message =
+    `Yanıt token sınırında kesildi (${step}; maxTokens ${limit ?? 'istekte gönderilmiyor'}${n !== undefined ? `, üretilen ${n}` : ''}; ${why}). ` +
+    (limit !== undefined ? `llm.steps.${step}.maxTokens değerini yükseltin.` : 'Sınırı LLM servisi koyuyor; şablona {{maxTokens}} ekleyin.');
+  return { by, ...(limit !== undefined ? { limit } : {}), ...(n !== undefined ? { completionTokens: n } : {}), message };
 }
 
 export function fillTemplate(tpl: unknown, vars: Record<string, unknown>): unknown {
@@ -20411,8 +20488,9 @@ export function isErrorValue(v: unknown): boolean {
  * Akış gövdesini metne çevirir: SSE ("data: {...}" satırları, [DONE] ile biter) veya satır satır JSON (NDJSON).
  * Her parçadan streamPath ile metin alınır ve birleştirilir. Son parçadaki usage (varsa) döner.
  */
-export function parseStreamBody(raw: string, streamPath: string): { text: string; usage?: unknown; errors: unknown[] } {
+export function parseStreamBody(raw: string, streamPath: string): { text: string; usage?: unknown; finishReason?: string; errors: unknown[] } {
   let text = '';
+  let finishReason: string | undefined;
   let usage: unknown;
   const errors: unknown[] = [];
   for (let line of raw.split(/\r?\n/)) {
@@ -20435,10 +20513,11 @@ export function parseStreamBody(raw: string, streamPath: string): { text: string
     if (piece) text += piece;
     const u = getPath(obj, 'usage');
     if (u) usage = u;
+    finishReason = finishReasonOf(obj) ?? finishReason;
     const err = getPath(obj, 'error');
     if (isErrorValue(err)) errors.push(err);
   }
-  return { text, usage, errors };
+  return { text, usage, finishReason, errors };
 }
 
 const DEFAULT_STREAM_PATH = 'choices.0.delta.content,choices.0.message.content,content,response,token,result';
@@ -20529,12 +20608,12 @@ export class HttpLlmClient implements LlmClient {
   }
 
   /** Ham yanıt gövdesinden metni çıkarır (akış ya da tek JSON; wrapper hata alanları) */
-  readText(raw: string, contentType: string, step: string): { text: string; usage?: unknown } {
+  readText(raw: string, contentType: string, step: string): { text: string; usage?: unknown; finishReason?: string } {
     const looksStream = /event-stream|ndjson|jsonl/i.test(contentType) || /^\s*data:/.test(raw) || (this.cfg.stream && raw.trim().split(/\r?\n/).length > 1);
     if (looksStream) {
       const s = parseStreamBody(raw, this.cfg.streamPath || DEFAULT_STREAM_PATH);
       if (s.errors.length) throw new ToolError('LLM_SERVICE_ERROR', `LLM servisi hata döndü (${step}): ${JSON.stringify(s.errors[0]).slice(0, 300)}`);
-      return { text: s.text, usage: s.usage };
+      return { text: s.text, usage: s.usage, finishReason: s.finishReason };
     }
     let parsed: unknown;
     try {
@@ -20550,18 +20629,32 @@ export class HttpLlmClient implements LlmClient {
         throw new ToolError('LLM_SERVICE_ERROR', `LLM servisi hata döndü (${step})${code !== undefined && code !== '' ? ` [${String(code)}]` : ''}: ${typeof err === 'string' ? err : JSON.stringify(err)}`.slice(0, 500));
       }
     }
+    const finishReason = finishReasonOf(parsed);
     const out = firstText(parsed, this.cfg.responsePath);
     if (typeof out !== 'string') {
+      // Düşünme sınırı doldurduysa content null gelir: metin yok ama neden belli
+      if (finishReason && LIMIT_REASONS.includes(finishReason.toLowerCase())) return { text: '', usage: getPath(parsed, 'usage'), finishReason };
       throw new ToolError('LLM_BAD_RESPONSE', `LLM yanıtında '${this.cfg.responsePath}' yolunda metin bulunamadı (${step}).`, { body: raw.slice(0, 500) },
         'config.llm.responsePath değerini servisin yanıt biçimine göre ayarlayın (virgülle birden çok yol verilebilir).');
     }
-    return { text: out, usage: getPath(parsed, 'usage') };
+    return { text: out, usage: getPath(parsed, 'usage'), finishReason };
+  }
+
+  /** Servise gerçekten gönderilen token sınırı; şablonda {{maxTokens}} yoksa undefined */
+  private sentLimit(body: unknown, opts: ChatOptions): number | undefined {
+    if (this.cfg.requestFormat === 'template') {
+      if (!/\{\{\s*maxTokens\s*\}\}/.test(JSON.stringify(this.cfg.requestTemplate ?? ''))) return undefined;
+      return opts.maxTokens ?? this.cfg.steps?.[opts.step]?.maxTokens ?? this.cfg.maxTokens;
+    }
+    const v = (body as Record<string, unknown>).max_tokens; // extraBody ile ezilmiş olabilir
+    return typeof v === 'number' ? v : undefined;
   }
 
   async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
     if (!this.cfg.url) throw new ToolError('LLM_CONFIG', 'LLM servisi tanımlı değil.', undefined, 'LLM_URL ortam değişkenini veya config.llm.url değerini verin.');
     const body = this.buildBody(messages, opts);
     const attempts = Math.max(1, (this.cfg.retries ?? 0) + 1);
+    const limit = this.sentLimit(body, opts);
     let lastErr: unknown;
     const cancelled = () => new ToolError('CANCELLED', `İstek kullanıcı tarafından durduruldu (${opts.step}).`);
     for (let i = 0; i < attempts; i++) {
@@ -20576,12 +20669,18 @@ export class HttpLlmClient implements LlmClient {
         if (res.status < 200 || res.status >= 300) {
           throw new ToolError('LLM_HTTP_ERROR', `LLM servisi HTTP ${res.status} döndü (${opts.step}).`, { body: res.text.slice(0, 500) });
         }
-        const { text: out, usage } = this.readText(res.text, res.contentType, opts.step);
+        const { text: out, usage, finishReason } = this.readText(res.text, res.contentType, opts.step);
         const result: ChatResult = { text: opts.json ? out : stripThinking(out), elapsedMs: Date.now() - t0, ttftMs: res.ttftMs, usage };
+        const cut = detectTruncation(opts.step, finishReason, usage, limit);
+        if (cut) {
+          result.truncated = cut;
+          this.log.warn(cut.message);
+        }
         if (opts.json) {
           try {
             result.json = extractJson(out);
           } catch (e) {
+            if (cut) throw new ToolError('LLM_TRUNCATED', cut.message, { limit: cut.limit, completionTokens: cut.completionTokens, text: out.slice(-800) });
             throw new ToolError('LLM_PARSE_ERROR', `LLM yanıtı JSON olarak okunamadı (${opts.step}): ${(e as Error).message}`, { text: out.slice(0, 800) });
           }
         }
@@ -20590,7 +20689,7 @@ export class HttpLlmClient implements LlmClient {
       } catch (e) {
         if (opts.signal?.aborted) throw cancelled();
         lastErr = e;
-        const retriable = !(e instanceof ToolError) || ['LLM_HTTP_ERROR', 'LLM_PARSE_ERROR', 'LLM_SERVICE_ERROR'].includes(e.code);
+        const retriable = !(e instanceof ToolError) || ['LLM_HTTP_ERROR', 'LLM_PARSE_ERROR', 'LLM_TRUNCATED', 'LLM_SERVICE_ERROR'].includes(e.code);
         if (!retriable || i === attempts - 1) break;
         this.log.warn(`${opts.step} denemesi başarısız, tekrar deneniyor: ${(e as Error).message}`);
       } finally {
@@ -22503,7 +22602,7 @@ export class AssistantService {
       try {
         checkCancel();
         const r = await this.llm.chat(messages, { step, ...opts, signal: req.signal });
-        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text, ...(r.ttftMs !== undefined ? { ttftMs: r.ttftMs } : {}), ...(r.usage ? { usage: r.usage } : {}) });
+        emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: true, request, response: r.json ?? r.text, ...(r.ttftMs !== undefined ? { ttftMs: r.ttftMs } : {}), ...(r.usage ? { usage: r.usage } : {}), ...(r.truncated ? { truncated: r.truncated.message } : {}) });
         return r;
       } catch (e) {
         emit({ type: 'call', kind: 'llm', name: step, ms: Date.now() - ts, ok: false, request, error: (e as Error).message });
@@ -26941,7 +27040,9 @@ describe('indeks kaynağı (index.source / index.apps.<appId>.source)', () => {
 <<<<<<<<<< BUNDLE END: test/index-settings.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/llm-client.spec.ts >>>>>>>>>>
+import * as fs from 'fs';
 import * as http from 'http';
+import * as path from 'path';
 import { AddressInfo } from 'net';
 import { extractJson } from '../src/llm/json-extract';
 import { HttpLlmClient, LlmConfig, fillTemplate } from '../src/llm/llm-client';
@@ -26998,6 +27099,62 @@ describe('HttpLlmClient', () => {
     expect(seen[0].headers['x-api-key']).toBe('k1');
     expect(seen[0].body).toMatchObject({ model: 'qwen3nextinstruct', max_tokens: 777, temperature: 0, response_format: { type: 'json_object' } });
     expect(seen[0].body.messages).toHaveLength(2);
+  });
+
+  it('config/default.json: her LLM adımının temperature ve maxTokens değeri var ve isteğe yansır', async () => {
+    const root = path.join(__dirname, '..');
+    const llm = JSON.parse(fs.readFileSync(path.join(root, 'config', 'default.json'), 'utf8')).llm;
+    // Koddaki adım adları: llm.chat(…, { step: 'x' }) ve llmCall('x', …)
+    const code = ['src/services/assistant.service.ts', 'src/api/chart.controller.ts'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+    const used = new Set([...code.matchAll(/llmCall\(\s*'(\w+)'|llm\.chat\(\w+, \{ step: '(\w+)'/g)].map((m) => m[1] ?? m[2]));
+    expect([...used].sort()).toEqual(['chartEdit', 'chartNames', 'decomposer', 'planner', 'rewriter', 'splitter', 'structurer', 'summarizer']);
+    for (const s of used) {
+      expect({ s, ...llm.steps[s] }).toEqual({ s, temperature: expect.any(Number), maxTokens: expect.any(Number) });
+      const c = new HttpLlmClient({ ...base(), steps: { [s]: { temperature: 0.3, maxTokens: 42 } } });
+      expect(c.buildBody([], { step: s })).toMatchObject({ temperature: 0.3, max_tokens: 42 });
+    }
+    // null: genel değere döner
+    const n = new HttpLlmClient({ ...base(), steps: { planner: { temperature: null, maxTokens: null } } as never });
+    expect(n.buildBody([], { step: 'planner' })).toMatchObject({ temperature: 0, max_tokens: 100 });
+  });
+
+  describe('maxTokens sınırında kesilen yanıt', () => {
+    const ask = (o: Partial<LlmConfig>, step: string, json = false) =>
+      new HttpLlmClient({ ...base(), retries: 0, ...o }).chat([{ role: 'user', content: 'U' }], { step, json });
+    const openai = (content: string | null, finish_reason: string | null, usage?: unknown) => () =>
+      ({ status: 200, json: { choices: [{ message: { content }, finish_reason }], ...(usage ? { usage } : {}) } });
+
+    it('finish_reason=length: yarım JSON LLM_TRUNCATED, metin adımı işaretli döner', async () => {
+      reply = openai('{"a":[1,', 'length', { completion_tokens: 777 });
+      await expect(ask({}, 'planner', true)).rejects.toMatchObject({ code: 'LLM_TRUNCATED', message: expect.stringMatching(/planner; maxTokens 777, üretilen 777.*llm\.steps\.planner\.maxTokens/) });
+      reply = openai('Toplam 5', 'length');
+      expect((await ask({}, 'summarizer')).truncated).toMatchObject({ by: 'finish_reason', limit: 100 });
+      reply = openai(null, 'length');
+      await expect(ask({}, 'planner', true)).rejects.toMatchObject({ code: 'LLM_TRUNCATED' });
+    });
+
+    it('neden bildirilmezse usage sınırla karşılaştırılır; stop ise ya da veri yoksa kesildi denmez', async () => {
+      reply = openai('Toplam 5', null, { completion_tokens: 100 });
+      expect((await ask({}, 'summarizer')).truncated).toMatchObject({ by: 'usage', completionTokens: 100 });
+      reply = openai('Toplam 5', null, { completion_tokens: 99 });
+      expect((await ask({}, 'summarizer')).truncated).toBeUndefined();
+      reply = openai('Toplam 5', 'stop', { completion_tokens: 100 });
+      expect((await ask({}, 'summarizer')).truncated).toBeUndefined();
+      reply = openai('{"a":[1,', null);
+      await expect(ask({}, 'planner', true)).rejects.toMatchObject({ code: 'LLM_PARSE_ERROR' });
+    });
+
+    it('şablonda {{maxTokens}} yoksa sınır bilinmez; varsa adımın değeri kullanılır', async () => {
+      reply = () => ({ status: 200, json: { content: 'x', usage: { completion_tokens: 5000 } } });
+      const t = { requestFormat: 'template' as const, responsePath: 'content' };
+      expect((await ask({ ...t, requestTemplate: { p: '{{prompt}}' } }, 'planner')).truncated).toBeUndefined();
+      expect((await ask({ ...t, requestTemplate: { p: '{{prompt}}', n: '{{maxTokens}}' } }, 'planner')).truncated).toMatchObject({ limit: 777 });
+    });
+
+    it('akışta son parçadaki finish_reason okunur', () => {
+      const raw = 'data: {"choices":[{"delta":{"content":"yarım"},"finish_reason":null}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: {"choices":[],"usage":{"completion_tokens":100}}\n\ndata: [DONE]\n';
+      expect(new HttpLlmClient(base()).readText(raw, 'text/event-stream', 'summarizer')).toMatchObject({ text: 'yarım', finishReason: 'length' });
+    });
   });
 
   it('signal iptal edilince süren HTTP çağrısı kesilir ve CANCELLED döner (tekrar denenmez)', async () => {
