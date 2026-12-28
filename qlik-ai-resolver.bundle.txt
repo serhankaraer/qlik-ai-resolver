@@ -481,12 +481,16 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
 f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 10 ile 20 arasında olan çalışanlar" (iki sayı da cümlede).
 f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
+   - Değer yoksa da aynıdır ve kaydın adı (olay, talep, izin …) s1 cümlesinde MUTLAKA geçer: "2026'da olay kaydı olmayan bölgeler", "2026'da olayı yok", "olay açılmamış" → "s1: 2026 yılında olay kaydı olan bölgeler" + "r: s1'de olmayan bölgeler". "s1: 2026'daki bölgeler" YANLIŞ: hangi kayıt olduğu kaybolur.
+   - Dönem ve kaydı niteleyen değerler (öncelik, statü) s1'e yazılır, r'ye tekrar yazılmaz.
+   - Listelenen varlığı daraltan değer r'ye yazılır: "Nolimit takımında talebi olmayan çalışanlar" → "s1: talebi olan çalışanlar" + "r: Nolimit takımı için s1'de olmayan çalışanlar".
+   - Sayısı soruluyorsa: "m1: bölge sayısı" + "r: s1'de olmayan bölgeler için m1".
 f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
 f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
 f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ ve bitişik taşı; hiçbir kelimeyi atma, yanına kendi tahminin olan alan adı ("segment", "kanal") ekleme. Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeler veride tek değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): "bireysel artıpara talepleri" → "m1: bireysel artıpara talep sayısı" (YANLIŞ: "bireysel segment talep sayısı").
 f9) ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır. Cümleye alan ifadesini aynen yaz ("m1: web kanalı son gün bakiyesi toplamı"), dönem cümlesi kurma.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
-h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
+h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar". Değer yoksa ("olay kaydı olan bölgeler") tek cümle YAZMA: "s1: olay kaydı olan bölgeler" + "r: s1'deki bölgeler".
 h2) DÖNEM SIRASI: Kullanıcı DÖNEM DÖNEM hesap istiyorsa (kümülatif/birikimli, hareketli ortalama, her ay bir önceki aya göre) tek ölçü + bir calc yaz; dönem kırılımını r cümlesine yaz ("aylara göre m1 ve c1"). Dönem türü yazılmamışsa ay kabul et.
    "Art arda / üst üste N ay artan <varlık>" → set cümlesi (yukarıdaki kalıp), sayıyı aynen yaz. "Art arda 3 ay arttı mı?" (varlık kümesi yok) → "c1: m1'in art arda artış sayısı" + "k1: c1 >= 3 mü?" + r cümlesinde aylara göre m1 ve c1.
    İki belirli dönemin kıyası ("Mart'ta Şubat'a göre") dönem sırası değildir: iki ölçü yaz.
@@ -547,6 +551,15 @@ S: "2026'da en çok olay açılan 3 takımın çalışanlarının izin günü to
 
 S: "2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2025 yılında hastalık izni kullanan çalışanlar"},{"id":"s2","kind":"set","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar"},{"id":"s3","kind":"set","text":"s1'de olup s2'de olmayan çalışanlar"},{"id":"r","kind":"result","text":"s3'teki çalışanlar"}]}
+
+S: "2026'da olay kaydı olmayan bölgeler"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında olay kaydı olan bölgeler"},{"id":"r","kind":"result","text":"s1'de olmayan bölgeler"}]}
+
+S: "Nolimit takımında 2026'da hiç talep almamış çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında talebi olan çalışanlar"},{"id":"r","kind":"result","text":"Nolimit takımı için s1'de olmayan çalışanlar"}]}
+
+S: "2026'da olay kaydı olmayan bölge sayısı"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"bölge sayısı"},{"id":"s1","kind":"set","text":"2026 yılında olay kaydı olan bölgeler"},{"id":"r","kind":"result","text":"s1'de olmayan bölgeler için m1"}]}
 
 S: "2026'da hiç kritik olayı olmayan takımlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında kritik öncelikli olayı olan takımlar"},{"id":"r","kind":"result","text":"s1'de olmayan takımlar"}]}
@@ -989,6 +1002,7 @@ steps ve filterFrom çok adımlı değilse [].
 13) ÖNCEKİ HATA doluysa: hatayı düzelten planı üret. UNKNOWN_FIELD → ALANLAR'dan doğru name'i seç; INVALID_PLAN → mesajdaki eksik alanı tamamla. Aynı planı tekrar üretme.
 14) steps (çok adımlı; SPLIT.steps dolu): her SPLIT adımını plan.steps'e aynı id ve sırayla taşı.
    - field, measure {field, agg}, topN, direction, filterFrom aynen. condition = {"op": adım.op, "value": adım.value} (op boşsa {"op":"","value":0}).
+     measure dolu, op boş ve topN 0 ise adım "bu kaydı olanlar" demektir ("olay kaydı olan bölgeler" → measure OlayNo). measure'ı SİLME: silinirse bütün bölgeler seçilir ve "olmayanlar" boş çıkar.
    - time: adımın kendi zamanı (type doluysa; "2025'te … kullanan" → year 2025); boşsa type "" bırak, ana zaman servis tarafından adıma aktarılır.
      Ana planın filtreleri adıma AKTARILMAZ: adıma ait değerler yalnızca step = adım id'si olan SPLIT.values'tan gelir.
      Ana zamanı veya ana filtreyi adıma kopyalama ("yüksek öncelikli talepler" ana filtredir, izin adımına yazılmaz).
@@ -1134,12 +1148,19 @@ MATCH: []
 ÇIKTI:
 {"action":"run","question":"","options":[],"plan":{"queryType":["kpi","steps"],"measures":[{"field":"CalismaSaat","agg":"sum","label":"Çalışma Saati"}],"dimensions":[],"filters":[],"time":{"type":"YTD","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"CalisanNo","filters":[],"time":{"type":"PY","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"IzinGun","agg":"sum"},"condition":{"op":">","value":10},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"in"}]}}
 
+### çok adımlı (kaydı olmayanlar listesi)
+Soru: 2026'da olay kaydı olmayan bölgeler
+SPLIT (özet): {"queryType":["grouped","steps"],"measures":[],"dimensions":[{"text":"bölgeler","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026},"steps":[{"id":"s1","text":"olay kaydı olan bölgeler","field":"Bolge","fieldWord":"bölge","measure":{"text":"olayı","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}]}
+MATCH: []
+ÇIKTI:
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[],"dimensions":[{"field":"Bolge","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Bolge","filters":[],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"OlayNo","agg":"countDistinct"},"condition":{"op":"","value":0},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"not_in"}]}}
+
 ### çok adımlı (hariç tutma)
 Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
-SPLIT (özet): {"queryType":["grouped","steps"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026},"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}]}
+SPLIT (özet): {"queryType":["grouped","steps"],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026},"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olayı","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}]}
 MATCH: [{"term":"kritik","status":"matched","matches":[{"field":"Oncelik","value":"Kritik","matchType":"normalized","score":100}]}]
 ÇIKTI:
-{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[{"field":"Oncelik","op":"in","values":["Kritik"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"","agg":""},"condition":{"op":"","value":0},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"not_in"}]}}
+{"action":"run","question":"","options":[],"plan":{"queryType":["grouped","steps"],"measures":[{"field":"OlayNo","agg":"countDistinct","label":"Olay Sayısı"}],"dimensions":[{"field":"Takim","timeGrain":""}],"filters":[],"time":{"type":"year","field":"","n":0,"unit":"","year":2026,"month":0,"from":"","to":""},"sort":{"by":"","index":0,"direction":"","on":""},"topN":0,"compare":{"shift":{"unit":"","n":0},"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"outputs":[]},"ratio":{"kind":"","of":0,"numerator":0,"denominator":0,"excludeFilterFields":[],"keepParts":false},"nested":{"inner":{"field":"","agg":"","by":[]},"outerAgg":"","condition":{"op":"","value":0},"result":{"field":"","agg":""}},"check":{"kind":"","measureIndex":0,"op":"","value":0,"subject":""},"steps":[{"id":"s1","field":"Takim","filters":[{"field":"Oncelik","op":"in","values":["Kritik"]}],"time":{"type":"","field":"","n":0,"unit":"","year":0,"month":0,"from":"","to":""},"measure":{"field":"OlayNo","agg":"countDistinct"},"condition":{"op":"","value":0},"topN":0,"direction":"","filterFrom":[],"independent":false}],"filterFrom":[{"step":"s1","op":"not_in"}]}}
 
 ### çok adımlı (iki dönem, adım değeri + ana değer, kırılım)
 Soru: 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
@@ -1358,7 +1379,8 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
       adıma ait değeri mutlaka step id'siyle yaz.
    f) Ana soru hangi adımı kullanıyorsa kök filterFrom'a yazılır: [{"step":"s1","op":"in"}]; "… olmayan / dışındaki" ise op = "not_in".
    - Her adım: {"id":"s1","text":…,"field":AlanAdı,"fieldWord":…,"measure":{text,field,agg},"op":…,"value":…,"topN":…,"direction":…,"time":ZAMAN,"filterFrom":[…]}
-     Sadece filtreyle tanımlanan kümede ("kritik olayı olan takımlar") measure boş, op "", topN 0.
+     Varlıkla tanımlanan kümede ("kritik olayı olan takımlar", "olay kaydı olan bölgeler", "izin kullanan çalışanlar") measure = o KAYIT (olay → OlayNo, talep → TalepNo), op "", value 0, topN 0. Kaydı yazmazsan bütün bölgeler seçilir.
+     "… kaydı olmayan / açmamış / kullanmayan / yok" da böyledir: adım kaydı OLANLARI bulur, kök filterFrom op = "not_in" olur. "olmayan"ı values'a veya "= 0" koşuluna çevirme.
    - condition (8) ile farkı: soru kümenin SAYISINI soruyor ve cümle orada bitiyorsa condition ("76'dan fazla talep açan takım sayısı").
      Küme başka bir ölçüye, kırılıma veya değere bağlanıyorsa ("… takımların talep sayısı", "… çalışanların aylara göre talepleri") steps.
    - En fazla 4 adım yaz. Çok adımlı değilse steps = [], filterFrom = [].
@@ -1517,8 +1539,11 @@ Soru: En çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla
 Soru: Geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki çalışma saati
 {"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
+Soru: 2026'da olay kaydı olmayan bölgeler
+{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"olay kaydı olan bölgeler","field":"Bolge","fieldWord":"bölge","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[],"dimensions":[{"text":"bölgeler","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+
 Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
-{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olayı","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
 (Ayrım: Ara küme: "2025'te 10 günden fazla hastalık izni kullanan çalışanlar" (s1: dönem 2025, değer hastalık izni, koşul IzinGun > 10). Ana soru: bu çalışanların 2026 yüksek öncelikli talepleri, aylara göre.)
@@ -1588,10 +1613,11 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
 
 ## sets[]  (s cümleleri)
-{"id","text","field","fieldWord","rule","measure","op","value","value2","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
+{"id","text","field","fieldWord","rule","record","measure","op","value","value2","right","topN","direction","group","groupAgg","values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}]}
 - field = kümenin varlık alanı ("çalışanlar" → CalisanNo, "takımlar" → Takim, "bölgeler" → Bolge). fieldWord = kullanıcının kelimesi.
 - rule:
   * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
+      record = kümenin hangi kayda göre kurulduğu: ALANLAR'da role=measure ya da key olan alan ("olay kaydı olan bölgeler" → OlayNo, "hastalık izni kullanan" → IzinGun, "yüksek öncelikli talebi olan" → TalepNo). "… kaydı olan" kümesinde değer yoksa record ZORUNLUDUR; boş kalırsa bütün bölgeler seçilir. Kayıt anılmıyorsa ("Nolimit takımındaki çalışanlar") "". Diğer kurallarda "".
   * "condition": "m1 > 10" → measure "m1", op ">", value 10. "m1 10 ile 20 arasında" → op "between", value 10, value2 20 (sınırlar dahil). Diğer kurallarda value2 0.
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
   * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
@@ -1648,10 +1674,19 @@ CÜMLELER: m1 "düşük öncelikli talep sayısı", m2 "yüksek öncelikli talep
 {"measures":[{"id":"m1","text":"düşük öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"düşük","variants":["Düşük"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]},{"id":"m2","text":"yüksek öncelikli talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli","fieldHint":"TalepOnceligi","negate":false,"family":false}]}],"sets":[],"calcs":[],"result":{"show":["m1","m2"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"compare","left":"m1","op":">","right":"m2","value":0,"subject":"Nolimit"},"unresolved":[]}
 
 CÜMLELER: s1 "2025 yılında hastalık izni kullanan çalışanlar", s2 "2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar", s3 "s1'de olup s2'de olmayan çalışanlar", r "s3'teki çalışanlar"
-{"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[],"sets":[{"id":"s1","text":"2025 yılında hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","record":"IzinGun","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"hastalık izni","variants":["Hastalık İzni"],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"family":false}],"time":{"text":"2025 yılında","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]},{"id":"s2","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","record":"TalepNo","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"yüksek","variants":["Yüksek"],"fieldWord":"öncelikli talebi","fieldHint":"TalepOnceligi","negate":false,"family":false}],"time":{"text":"2026'nın ilk çeyreğinde","type":"range","year":0,"month":0,"n":0,"unit":"","from":"2026-01-01","to":"2026-03-31","field":""},"from":[]},{"id":"s3","text":"s1'de olup s2'de olmayan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"combine","measure":"","op":"","value":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s3","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: s1 "2026 yılında olay kaydı olan bölgeler", r "s1'de olmayan bölgeler"
+{"measures":[],"sets":[{"id":"s1","text":"2026 yılında olay kaydı olan bölgeler","field":"Bolge","fieldWord":"bölgeler","rule":"filter","record":"OlayNo","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"bölgeler","field":"Bolge","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: s1 "2026 yılında talebi olan çalışanlar", r "Nolimit takımı için s1'de olmayan çalışanlar"
+{"measures":[],"sets":[{"id":"s1","text":"2026 yılında talebi olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"filter","record":"TalepNo","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false,"empty":false}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "bölge sayısı", s1 "2026 yılında olay kaydı olan bölgeler", r "s1'de olmayan bölgeler için m1"
+{"measures":[{"id":"m1","text":"bölge sayısı","field":"Bolge","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"2026 yılında olay kaydı olan bölgeler","field":"Bolge","fieldWord":"bölgeler","rule":"filter","record":"OlayNo","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: s1 "2026 yılında kritik öncelikli olayı olan takımlar", r "s1'de olmayan takımlar"
-{"measures":[],"sets":[{"id":"s1","text":"2026 yılında kritik öncelikli olayı olan takımlar","field":"Takim","fieldWord":"takımlar","rule":"filter","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"öncelikli","fieldHint":"Oncelik","negate":false,"family":false,"empty":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"takımlar","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+{"measures":[],"sets":[{"id":"s1","text":"2026 yılında kritik öncelikli olayı olan takımlar","field":"Takim","fieldWord":"takımlar","rule":"filter","record":"OlayNo","measure":"","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"öncelikli","fieldHint":"Oncelik","negate":false,"family":false,"empty":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"takımlar","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"not_in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 CÜMLELER: m1 "olay sayısı", r "Nolimit takımı için 2026 yılında m1"
 {"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
@@ -11413,6 +11448,11 @@ Yanıttaki anahtarlar:
 - **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
 - **Açık uçlu dönem:** `time: {type: "range", from}` ("-den beri") ya da `{type: "range", to}` ("-e kadar"); "-den önce/sonra" bir gün kaydırılır.
 - **Hiç … olmayan:** v2'de "s1: … olan takımlar" + "r: s1'de olmayan takımlar" → `[Takim]-=P({…} [Takim])` (E() karşılığı).
+  - Küme her zaman **söylenen kayda** bağlanır: "2026'da olay kaydı olmayan bölgeler" → `[Bolge]-=P({1<[Tarih]={2026}, [OlayNo]={"*"}>} [Bolge])`. Böylece ortak link tablosunda yalnızca talebi olan bölge "olayı var" sayılmaz. Kayıt, planda adımın koşulsuz `measure`'ıdır (`{field: "OlayNo", agg: "countDistinct"}`, `condition.op` boş); yapılandırıcı çıktısında `sets[].record`.
+  - v2'de kaydı kod da cümleden okur; cümledeki kelime LLM'in alanından önce gelir. Kayıt anlaşılmıyorsa kullanıcıya sorulur (`NO_RECORD`). Planda kaydı ve filtresi olmayan bir adım `not_in` ile kullanılırsa `INVALID_PLAN` döner.
+  - `sayım > 0` ve `sayım = 0` koşulları da aynı kümeye çevrilir. `= 0` koşulunda kaydı niteleyen filtreler (öncelik) aranan üyeleri daraltmaz, üyenin kendi özelliği (takımı) daraltır. Hangisi olduğu modelden anlaşılmıyorsa plan reddedilir.
+  - **Dönem kaydındır:** ana sorunun dönemi kaydınkiyle aynıysa üyeleri listeleyen ve sayan ölçülere uygulanmaz; uygulansaydı o dönemde hiçbir kaydı olmayan üye düşerdi. Yanında ölçü de isteniyorsa ölçüsü 0 olan üyeler satır olarak kalır (gizli `__uye` kolonu).
+  - `auto` akışında "… kaydı olmayan / yok / kullanmayan" soruları v2'ye gider.
 
 `status` alanının değerleri:
 
@@ -14171,7 +14211,7 @@ import { Aggregation, FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { unknownAggWarning } from '../metadata/field-classifier';
 import { ToolError } from '../util/errors';
-import { applyOp } from './verdict';
+import { applyOp, zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
 import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, DurationUnit, ExtraSet, isCyclicGrain, OnlyCheck, PlanCalc, PlanFilter, PlanGuard, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
 import { isWindowKind, MAX_WINDOW, paretoDimension, paretoExpression, PeriodAxis, PeriodGrain, periodNumber, sequenceExpression, SequenceRule, windowExpression, WindowKind, WindowSpec } from './window';
@@ -14190,6 +14230,9 @@ export function quoteLiteral(v: string | number): string {
 export function quoteSearch(v: string): string {
   return `"${v.replace(/"/g, '""')}"`;
 }
+
+/** Üyeliği gösteren gizli kolon: 0 ise satır kümenin dışındadır */
+export const MEMBER_LABEL = '__uye';
 
 /** "… başına" hesabı: Aggr boyutları ve iç toplama */
 export interface PerSpec {
@@ -14625,6 +14668,55 @@ export class PlanCompiler {
     return f;
   }
 
+  private shares(a: FieldMeta, b: FieldMeta): boolean {
+    return a.tables.some((t) => b.tables.includes(t));
+  }
+
+  /** Kaydı olanların seçimi: filtreler + dönem + [Kayıt]={"*"}. Filtre zaten yalnız o kaydın tablosundaysa {"*"} gerekmez. */
+  recordSet(record: FieldMeta, filters: PlanFilter[], time: PlanTime | undefined, ignore: boolean, warnings: string[], used: Set<string>, extra: ExtraSet[] = []): string {
+    const tied = filters.some((x) => {
+      const f = this.resolveField(x.field, 'filters', []);
+      return x.op !== 'empty' && !x.or && f.tables.length === 1 && f.role !== 'key' && record.tables.length === 1 && f.tables[0] === record.tables[0] && !this.sharedTable(record);
+    });
+    return this.buildSet(filters, time, ignore, warnings, used, { extra: tied ? extra : [...extra, { field: record.name, set: '{"*"}' }] });
+  }
+
+  /** Kaydın tablosunda başka bir kaydın sayım alanı da var (birleştirilmiş fact): satırın varlığı bu kaydı göstermez */
+  private sharedTable(record: FieldMeta): boolean {
+    return !!record.nulls || !!record.hashCount;
+  }
+
+  /**
+   * "Kaydı olmayan üyeler" evreninde kalacak filtreler: üyenin kendi özelliği (Nolimit takımındaki çalışanlar) kalır,
+   * kaydı niteleyen (kritik öncelik) düşer; kalsaydı hiç kritik olayı olmayan takım zaten elenirdi.
+   * Hangisi olduğu modelden anlaşılmıyorsa: keepUnclear ise kalır, değilse plan reddedilir (yanlış sayı vermemek için).
+   */
+  memberFilters(filters: PlanFilter[], entity: FieldMeta, record: FieldMeta, ctx: string, keepUnclear = false): PlanFilter[] {
+    return filters.filter((x) => {
+      const f = this.resolveField(x.field, ctx, []);
+      const withEntity = f.name === entity.name || this.shares(f, entity);
+      const withRecord = f.name !== entity.name && this.shares(f, record);
+      if (withEntity !== withRecord) return withEntity;
+      if (f.name === entity.name || keepUnclear) return true;
+      throw new ToolError(
+        'INVALID_PLAN',
+        `${ctx}: '${f.label}' filtresi '${entity.label}' üyelerini mi yoksa '${record.label}' kayıtlarını mı niteliyor, belli değil.`,
+        { field: f.name },
+        '"= 0" koşulu yerine steps kullanın: kaydı olanlar bir adım (measure = kayıt, condition.op "", kaydın filtreleri adımın filters\'ında), ana plan filterFrom op "not_in"; üyeleri daraltan filtre ana filters\'ta.',
+      );
+    });
+  }
+
+  /** Üyenin kendisi ya da onunla aynı boyut tablosundaki alanı (CalisanNo ↔ Calisan); tarih de aynı tablodaysa yalnız kendisi */
+  private memberSide(name: string, entity: string): boolean {
+    if (name === entity) return true;
+    const f = this.byName.get(name);
+    const e = this.byName.get(entity);
+    if (!f || !e || f.role === 'date' || f.role === 'measure') return false;
+    const dates = [...this.byName.values()].filter((d) => d.role === 'date');
+    return f.tables.some((t) => e.tables.includes(t) && !dates.some((d) => d.tables.includes(t)));
+  }
+
   measureExpression(field: MeasureField, agg: Aggregation, set: string, total = false, per?: PerSpec): string {
     if (per) {
       const inner = this.measureExpression(field, per.inner, set);
@@ -14758,6 +14850,19 @@ export class PlanCompiler {
     if (cond.includes('`')) {
       throw new ToolError('INVALID_PLAN', "nested koşulu ` karakteri içeren bir değer içeriyor; nested.method='aggr' deneyin.");
     }
+    // "hiç olayı olmayan takım sayısı": sayım kaydın kendisine bağlanır; dönem ve kaydın filtreleri üyelere uygulanmaz
+    const zero = zeroTest(nested.condition);
+    const counted = ['count', 'countDistinct'].includes(this.resolveAgg(innerF, nested.inner.agg, []));
+    if (zero && by.length === 1 && innerF.name !== entity.name && (zero === 'none' || counted)) {
+      const ignore = plan.ignoreSelections !== false;
+      const none = zero === 'none';
+      const records: ExtraSet = counted
+        ? { field: entity.name, set: `P(${this.recordSet(innerF, plan.filters, plan.time, ignore, warnings, used, extra)} ${bracket(entity.name)})`, ...(none ? { negative: true } : {}) }
+        : { field: entity.name, set: `{\`=${cond}\`}` };
+      const members = none ? this.memberFilters(plan.filters, entity, innerF, 'nested') : plan.filters;
+      const s = this.buildSet(members, none ? undefined : plan.time, ignore, warnings, used, { extra: [...extra, records] });
+      return { label, expression: express(resF, result.agg, s, label), role: 'nested', ...this.dualOf(resF, result.agg) };
+    }
     // Gelişmiş arama: koşul ` ile sınırlanır; böylece içerideki set ifadeleri (" ve ') serbestçe kullanılabilir
     const finalSet = this.buildSet(plan.filters, plan.time, plan.ignoreSelections !== false, warnings, used, {
       extra: [...extra, { field: entity.name, set: `{\`=${cond}\`}` }],
@@ -14877,6 +14982,22 @@ export class PlanCompiler {
       baseMeta.push({ f, agg, label, set: mSet, filters: mFilters, time: mTime, id: m.id, ...(per ? { per } : {}) });
       baseExpr.push(express(f, agg, mSet, label, false, per));
     });
+    // ---- "Kaydı olmayanlar": dönem kaydındır, üyelerin değil ----
+    // [Bolge]-=P({2026 olayları} [Bolge]) kümesine ana sorguda bir de 2026 filtresi konursa, 2026'da hiçbir kaydı olmayan
+    // bölge (aranan üye) düşer. Dönem, üyeleri listeleyen/sayan ölçülerden kaldırılır; gerçek ölçülerde kalır.
+    const gone = compare ? [] : extra.filter((x) => x.absent);
+    const sameTime = (t?: PlanTime) => !!t && gone.every((x) => JSON.stringify(x.absent!.time) === JSON.stringify(t));
+    const onMembers = (name: string) => gone.some((x) => this.memberSide(name, x.field));
+    const calendar = dimensions.some((d) => d.timeGrain || !onMembers(d.field) && this.isPeriodField(this.byName.get(d.field)!));
+    const memberSet = gone.length && !calendar ? this.buildSet(plan.filters, sameTime(time) ? undefined : time, ignore, warnings, used, { extra }) : undefined;
+    if (memberSet !== undefined) {
+      baseMeta.forEach((b, i) => {
+        if (b.agg !== 'countDistinct' || b.per || !onMembers(b.f.name) || !sameTime(b.time)) return;
+        b.set = this.buildSet(b.filters, undefined, ignore, warnings, used, { extra });
+        b.time = undefined;
+        baseExpr[i] = express(b.f, b.agg, b.set, b.label);
+      });
+    }
     const ids = new Map<string, number>();
     baseMeta.forEach((b, i) => {
       if (!b.id) return;
@@ -15062,10 +15183,13 @@ export class PlanCompiler {
       measures.push({
         label: '__yardimci',
         // Hash256: alan değeri null veya 0 olan kayıtlar da sayılsın (Serhan önerisi)
-        expression: `Count(${set} DISTINCT Hash256(${bracket(dimensions[0].field)}))`,
+        expression: `Count(${memberSet ?? set} DISTINCT Hash256(${bracket(dimensions[0].field)}))`,
         role: 'value',
         hidden: true,
       });
+    } else if (memberSet !== undefined && dimensions.length && dimensions.every((d) => onMembers(d.field)) && !winCalcs.length && !plan.nested && !plan.others && !plan.topNPer && !plan.rawExpression) {
+      // "olayı olmayan bölgeler ve olay sayıları": ölçüsü 0 olan üyeler sıfır satır gizlemeyle kaybolmasın
+      measures.push({ label: MEMBER_LABEL, expression: `Count(${memberSet} DISTINCT Hash256(${bracket(dimensions[0].field)}))`, role: 'value', hidden: true });
     }
 
     // ---- Sıralama ----
@@ -15160,7 +15284,7 @@ export class PlanCompiler {
       if (!measures.some((m) => m.expression.includes(u.source))) continue;
       if (!onlyChecks.some((c) => c.expression === u.check.expression)) onlyChecks.push(u.check);
     }
-    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}) };
+    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: measures.every((m) => m.hidden) ? (memberSet ?? set) : set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}) };
   }
 
   /** "İlk N + Diğerleri": hangi boyutun hangi ifadeye göre sınırlanacağı */
@@ -16383,6 +16507,11 @@ export interface ExtraSet {
   field: string;
   set: string;
   negative?: boolean;
+  /**
+   * Küme "kaydı olmayanlar"ı seçiyor (hariç tutulan ya da sayımı 0 olan adım); time o kaydın dönemi. Ana sorguda aynı
+   * dönem üyelere ayrıca uygulanmaz: o dönemde hiç kaydı olmayan üye, dönem filtresiyle sonuçtan düşerdi.
+   */
+  absent?: { time?: PlanTime };
 }
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/plan-types.ts >>>>>>>>>>
@@ -16399,6 +16528,7 @@ export interface ExtraSet {
 import { aggCall, isAdditiveAgg } from '../metadata/agg';
 import { Aggregation, FieldMeta } from '../metadata/types';
 import { ToolError } from '../util/errors';
+import { zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
 import { bracket, MeasureField, PlanCompiler } from './plan-compiler';
 import { ExtraSet, PlanFilter, PlanGuard, PlanStep, PlanStepRef, PlanTime } from './plan-types';
@@ -16587,10 +16717,99 @@ export class StepBuilder {
     private readonly inherit: { time: boolean; filters: boolean } = { time: true, filters: false },
   ) {}
 
+  /**
+   * Varlık (has) ya da yokluk (none) adımı: "olay kaydı olan / olmayan bölgeler". Küme her zaman kullanıcının söylediği
+   * kayda bağlanır ([OlayNo]={"*"}); yoksa ortak link tablosundaki başka bir kayıt (talep, izin) da üyeyi "var" sayar.
+   * Koşulsuz ölçü → has; sayım > 0 → has; sayım = 0 → none. Sayım yerine {"*"}: boş anahtarlı satırlar kayıt sayılmaz.
+   */
+  private existence(st: PlanStep): { kind: 'has' | 'none'; record: FieldMeta; filters: PlanFilter[]; time?: PlanTime } | undefined {
+    if (st.topN || st.sequence || st.condition?.group || st.condition?.right) return undefined;
+    const m = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef) : st.measure;
+    if (!m) return undefined;
+    const record = this.compiler.resolveField(m.field, `steps(${st.id}).measure`, this.warnings);
+    const kind = st.condition ? zeroTest(st.condition) : 'has';
+    const counted = ['count', 'countDistinct'].includes(this.compiler.resolveAgg(record, m.agg, []));
+    if (!kind || (st.condition && !counted)) return undefined;
+    const named = m as ParsedPlanInput['measures'][number];
+    if (named.per || named.since) return undefined;
+    const f = this.field(st);
+    if (record.name === f.name) {
+      throw new ToolError('INVALID_PLAN', `steps(${st.id}): measure, adımın kendi alanı ('${f.name}') olamaz; varlığı aranan kayıt (ör. olay, talep) yazılmalı.`);
+    }
+    this.used.add(record.name);
+    const e = this.effective(st);
+    return { kind, record, filters: this.compiler.mergeFilters(e.filters, (st.measureRef && named.filters) || [], this.warnings), time: (st.measureRef ? named.time : undefined) ?? e.time };
+  }
+
+  /** Kaydı olan üyelerin seçimi: {1<kaydın filtreleri, dönemi, [Kayıt]={"*"}>} */
+  private recordSet(x: NonNullable<ReturnType<StepBuilder['existence']>>, extra: ExtraSet[]): string {
+    return this.compiler.recordSet(x.record, x.filters, x.time, this.plan.ignoreSelections !== false, this.warnings, this.used, extra);
+  }
+
+  /** Adım yalnızca sıfırda sağlanan bir koşul mu taşıyor (sayım ya da toplam = 0) */
+  private isAbsence(st: PlanStep): boolean {
+    return !!st.condition && !st.condition.right && !st.condition.group && zeroTest(st.condition) === 'none';
+  }
+
+  /** "Olmayanlar"ın arandığı evren: üyenin kendi özellikleri kalır; kaydı niteleyen filtreler ve dönem girmez */
+  private universe(st: PlanStep, extra: ExtraSet[]): string {
+    const m = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef) : st.measure;
+    const f = this.field(st);
+    const filters = m
+      ? this.compiler.memberFilters(this.effective(st).filters, f, this.compiler.resolveField(m.field, `steps(${st.id}).measure`, []), `steps(${st.id})`, !!st.measureRef)
+      : this.effective(st).filters;
+    return this.compiler.buildSet(filters, undefined, this.plan.ignoreSelections !== false, this.warnings, this.used, { extra });
+  }
+
+  /** Yalnızca başka kümeleri aynı alanda birleştiren adım ("s1'de olup s2'de olmayan çalışanlar") */
+  private isCombine(st: PlanStep): boolean {
+    return !!st.filterFrom.length && !st.filters.length && !st.time && !st.measure && !st.measureRef && !st.condition && st.filterFrom.every((r) => this.stepOf(r)?.field === st.field);
+  }
+
+  private stepOf(r: PlanStepRef): PlanStep | undefined {
+    return (this.plan.steps ?? []).find((x) => x.id === r.step);
+  }
+
+  /** Bağlanan küme "kaydı olmayanlar"ı mı seçiyor; öyleyse kaydın dönemi */
+  private absentOf(r: PlanStepRef): { time?: PlanTime } | undefined {
+    const st = this.stepOf(r);
+    if (!st) return undefined;
+    if (r.op === 'not_in' || this.isAbsence(st)) {
+      const own = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef)?.time : undefined;
+      const time = own ?? this.effective(st).time;
+      return time ? { time } : {};
+    }
+    if (!this.isCombine(st)) return undefined;
+    return st.filterFrom.map((x) => this.absentOf(x)).find(Boolean);
+  }
+
+  /**
+   * Hariç tutulan küme neyin kaydı olduğunu söylemeli. Filtresiz ve ölçüsüz adım P({1} [Bolge]) bütün üyeleri verir;
+   * onların dışında kalan yoktur ve cevap yanlışlıkla "yok" olurdu.
+   */
+  checkRecords(): void {
+    const refs = [...(this.plan.filterFrom ?? []), ...(this.plan.steps ?? []).flatMap((x) => x.filterFrom)];
+    for (const st of this.plan.steps ?? []) {
+      if (st.filters.length || st.filterFrom.length || st.measure || st.measureRef) continue;
+      const f = this.field(st);
+      if (refs.some((r) => r.step === st.id && r.op === 'not_in')) {
+        throw new ToolError(
+          'INVALID_PLAN',
+          `steps(${st.id}): hangi kaydı olan '${f.label}' değerlerinin hariç tutulacağı belli değil.`,
+          { step: st.id, field: f.name },
+          'Adıma kaydın alanını yazın: measure {"field":"OlayNo","agg":"countDistinct"}, condition.op "" ("olay kaydı olan …").',
+        );
+      }
+      this.warnings.push(`steps(${st.id}): filtre ve ölçü yok; '${f.label}' alanının bütün değerleri alındı.`);
+    }
+  }
+
   /** Adımın kendi filtre/zamanı + (ayara göre) ana planın zamanı ve filtreleri (aynı alanda adımınki geçerli) */
   effective(st: PlanStep): { filters: PlanFilter[]; time?: PlanTime } {
     if (st.independent) return { filters: st.filters, time: st.time };
-    const time = st.time ?? (this.inherit.time ? this.plan.time : undefined);
+    // "olmayanlar"ı taşıyan birleştirme adımına ana dönem eklenmez: o dönemde kaydı olmayan üye düşerdi
+    const inheritTime = this.inherit.time && !(this.isCombine(st) && st.filterFrom.some((r) => this.absentOf(r)));
+    const time = st.time ?? (inheritTime ? this.plan.time : undefined);
     if (!this.inherit.filters) return { filters: st.filters, time };
     const own = new Set(st.filters.map((f) => this.compiler.resolveField(f.field, `steps(${st.id}).filters`, this.warnings).name));
     const inherited = this.plan.filters.filter((f) => !own.has(this.compiler.resolveField(f.field, 'filters', this.warnings).name));
@@ -16690,8 +16909,12 @@ export class StepBuilder {
    */
   inline(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
     if (st.topN || st.condition?.group || st.sequence) return undefined;
-    if ((st.measure || st.measureRef) && !st.condition) this.warnings.push(`steps(${st.id}): measure koşulsuz ve topN'siz; yok sayıldı.`);
-    const p = this.possible(st, set);
+    const x = this.existence(st);
+    if (x) {
+      const has = this.possible(st, this.recordSet(x, extra));
+      return x.kind === 'has' ? has : `(${this.possible(st, this.universe(st, extra))}-${has})`;
+    }
+    const p = this.possible(st, this.isAbsence(st) ? this.universe(st, extra) : set);
     if (!st.condition) return p;
     const cond = this.condition(st, set, extra)!;
     if (cond.includes('`')) return undefined; // gelişmiş arama ` ile sınırlanır; iç içe olamaz
@@ -16701,6 +16924,14 @@ export class StepBuilder {
   /** values modunda çalıştırılacak hiperküp tanımı (tek boyut = adım alanı) */
   valuesQuery(st: PlanStep, set: string, extra: ExtraSet[] = []): { field: string; label: string; measure: string; sort: 'asc' | 'desc' | null; maxRows?: number; groupField?: string } {
     const f = this.field(st);
+    const members = (s: string) => `Count(${s ? `${s} ` : ''}DISTINCT ${bracket(f.name)})`;
+    const x = this.existence(st);
+    if (x) {
+      const has = this.recordSet(x, extra);
+      if (x.kind === 'has') return { field: f.name, label: f.label, measure: members(has), sort: null };
+      const none: ExtraSet = { field: f.name, set: this.possible(st, has), negative: true };
+      return { field: f.name, label: f.label, measure: members(this.universe(st, [...extra, none])), sort: null };
+    }
     if (st.topN) {
       return { field: f.name, label: f.label, measure: this.measureExpr(st, set, extra)!, sort: st.direction ?? 'desc', maxRows: st.topN };
     }
@@ -16710,9 +16941,10 @@ export class StepBuilder {
     }
     if (st.condition) {
       // koşulu sağlamayan satır 0 → suppressZero ile atılır
-      return { field: f.name, label: f.label, measure: `If(${this.condition(st, set, extra)}, 1, 0)`, sort: null };
+      const only = this.isAbsence(st) ? ` and ${members(this.universe(st, extra))} > 0` : '';
+      return { field: f.name, label: f.label, measure: `If(${this.condition(st, set, extra)}${only}, 1, 0)`, sort: null };
     }
-    return { field: f.name, label: f.label, measure: `Count(${set ? `${set} ` : ''}DISTINCT ${bracket(f.name)})`, sort: null };
+    return { field: f.name, label: f.label, measure: members(set), sort: null };
   }
 
   /** Art arda artış/azalış adımı: varlık başına 1/0 dönen tek ifade (window.ts sequenceExpression) */
@@ -16764,7 +16996,8 @@ export class StepBuilder {
     for (const r of refs) {
       const x = resolved.get(r.step)!;
       if (r.op !== 'or') {
-        out.push({ field: x.field, set: x.set, negative: r.op === 'not_in' });
+        const absent = this.absentOf(r);
+        out.push({ field: x.field, set: x.set, negative: r.op === 'not_in', ...(absent ? { absent } : {}) });
         continue;
       }
       // "izin kullanan veya eğitim alan çalışanlar": aynı alanın kümeleri birleşir
@@ -16774,7 +17007,7 @@ export class StepBuilder {
       else throw new ToolError('NOT_SUPPORTED_YET', `"veya" ile bağlanan adımlar farklı alanlarda ('${first.field}', '${x.field}').`, undefined, undefined, 'OR_STEP_FIELDS');
       if (first) first.joined = true;
     }
-    return out.map(({ field, set, negative }) => ({ field, set, ...(negative !== undefined ? { negative } : {}) }));
+    return out.map(({ field, set, negative, absent }) => ({ field, set, ...(negative !== undefined ? { negative } : {}), ...(absent ? { absent } : {}) }));
   }
 }
 
@@ -16864,6 +17097,21 @@ export function applyOp(a: number, op: CheckOp, b: number): boolean {
     case '<=': return a <= b;
     case '=': return Math.abs(a - b) < 1e-9;
     case '!=': return Math.abs(a - b) >= 1e-9;
+  }
+}
+
+/** Sabit koşul bir sayımda ne sorar: 'has' = en az bir kayıt (> 0, >= 1), 'none' = hiç kayıt (= 0, < 1); diğerleri undefined */
+export function zeroTest(c: { op: string; value: number; value2?: number }): 'has' | 'none' | undefined {
+  const v = c.value;
+  switch (c.op) {
+    case '>': return v >= 0 && v < 1 ? 'has' : undefined;
+    case '>=': return v > 0 && v <= 1 ? 'has' : undefined;
+    case '!=': return v === 0 ? 'has' : undefined;
+    case '=': return v === 0 ? 'none' : undefined;
+    case '<': return v > 0 && v <= 1 ? 'none' : undefined;
+    case '<=': return v >= 0 && v < 1 ? 'none' : undefined;
+    case 'between': return v <= 0 && (c.value2 ?? v) >= 0 && (c.value2 ?? v) < 1 ? 'none' : undefined;
+    default: return undefined;
   }
 }
 
@@ -20075,7 +20323,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     const c = s.condition;
     const what = s.measure ? measureName(s.measure, label) : s.measureRef ? (/^[msck]\d+$/.test(String(s.measureRef)) ? friendly(String(s.measureRef)) : `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}`) : '';
     const rhs = c?.right ? friendly(String(c.right)) : String(c?.value ?? '');
-    const cond = c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : s.sequence ? sequenceWords(what, s.sequence, label) : '';
+    const cond = !c && !s.topN && !s.sequence && what ? `${what} kaydı olanlar` : c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : s.sequence ? sequenceWords(what, s.sequence, label) : '';
     const fl = filterList(s.filters ?? [], label);
     out.push(`Önce: ${label(s.field)} değerleri bulunur${cond ? ` (${cond})` : ''}${fl.length ? `, ${fl.join(' · ')}` : ''}${s.time ? `, ${timeWords(s.time)}` : ''}`);
   }
@@ -20083,6 +20331,10 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     const extra = [...filterList(m.filters ?? [], label), ...(m.time ? [timeWords(m.time)] : [])];
     out.push(`${ms.length > 1 ? `Ölçü ${i + 1}` : 'Ölçü'}: ${measureName(m, label)}${extra.length ? ` (${extra.join(' · ')})` : ''}`);
   });
+  for (const r of (plan.filterFrom ?? []) as J[]) {
+    const st = ((plan.steps ?? []) as J[]).find((x) => x.id === r.step);
+    if (r.op === 'not_in' && st) out.push(`Sonra: bulunanların dışında kalan ${label(st.field)} değerleri alınır`);
+  }
   if (plan.filters?.length) out.push(`Filtre: ${filterList(plan.filters, label).join(' · ')}`);
   if (plan.time?.type) out.push(`Dönem: ${timeWords(plan.time)}`);
   if (plan.dimensions?.length) out.push(`Kırılım: ${(plan.dimensions as J[]).map((d) => `${d.label || label(d.field)}${d.timeGrain ? ` (${GRAIN[d.timeGrain] ?? d.timeGrain})` : ''}${BIN(d, label)}`).join(', ')}`);
@@ -20400,7 +20652,8 @@ import { normalize } from '../text/normalize';
 import { PlanCompiler } from '../compiler/plan-compiler';
 import { isWindowKind } from '../compiler/window';
 import { PlanCalc, PlanFilter, PlanStep, QueryPlan, TIME_GRAINS } from '../compiler/plan-types';
-import { isOp, Structure, SValue, toPlanTime } from './structure';
+import { isOp, needsRecord, Structure, SValue, toPlanTime } from './structure';
+import { isRecordField, recordOf } from './record';
 import { cascadeTime, contextBreaks, describeFilter, describeTime, Inheritance, inheritFilters } from './context-chain';
 
 export interface TermRef {
@@ -20633,6 +20886,19 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     return { action: 'clarify', question: 'Aralıkların sınırları ne olsun? Örneğin "5 ve 10" yazarsanız 5 ve altı, 5-10 arası ve 10 üzeri olarak gösteririm.', options: [], reason: 'BINS_REQUIRED' };
   }
 
+  // "olay kaydı olan bölgeler": küme söylenen kayda bağlanır. Hangi kayıt olduğu bilinmiyorsa sorulur; tahmin edilirse
+  // başka bir kaydı olan bölge de "var" sayılır ve olmayanlar listesi eksik çıkar.
+  const records = new Map(st.sets.filter((x) => x.rule === 'filter').map((x) => [x.id, recordOf(x, textOf(x.id), fields)]));
+  const unclear = st.sets.find((x) => needsRecord(x) && !records.get(x.id));
+  if (unclear) {
+    return {
+      action: 'clarify',
+      question: `"${unclear.text || label(unclear.field)}" için hangi kayda bakayım?`,
+      options: fields.filter((f) => isRecordField(f) && f.name !== unclear.field && f.agg !== 'only' && !f.name.startsWith('%')).sort((a, b) => a.priority - b.priority).slice(0, 6).map((f) => f.label),
+      reason: 'NO_RECORD',
+    };
+  }
+
   // ---- plan
   const plan: QueryPlan = {
     measures: st.measures.map((m) => {
@@ -20689,6 +20955,10 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         const agg = (['avg', 'sum', 'min', 'max'].includes(x.groupAgg) ? x.groupAgg : 'avg') as 'avg';
         const all = !x.group || x.group === '*' || normalize(x.group) === normalize('Tüm şirket');
         return { ...base, measureRef: x.measure, condition: { op, value: 0, group: { field: all ? '*' : x.group, agg } } };
+      }
+      case 'filter': {
+        const record = records.get(x.id);
+        return record ? { ...base, measure: { field: record, agg: byName.get(record)!.agg } } : base;
       }
       default:
         return base;
@@ -20916,6 +21186,7 @@ export function lostParts(g: GuardInput): string[] {
 import { isViewPhrase } from './view-command';
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
+import { recordOf } from './record';
 import { isWindowKind, WINDOW_KINDS } from '../compiler/window';
 import { CheckOp, PlanFilter, PlanTime, TimeType } from '../compiler/plan-types';
 
@@ -20975,6 +21246,8 @@ export interface Structure {
     field: string;
     fieldWord: string;
     rule: SetRule;
+    /** rule 'filter': varlığı aranan kayıt ("olay kaydı olan bölgeler" → OlayNo); boşsa cümleden okunur (record.ts) */
+    record?: string;
     measure: string;
     op: string;
     value: number;
@@ -21043,6 +21316,9 @@ function values(v: unknown): SValue[] {
     }));
 }
 
+/** Yalnızca varlıkla tanımlı küme ("olay kaydı olan bölgeler"): değeri, ölçüsü ve bağlandığı küme yok; kaydı bilinmeli */
+export const needsRecord = (x: Structure['sets'][number]): boolean => x.rule === 'filter' && !x.values.length && !x.from.length;
+
 /** "boş", "girilmemiş", "atanmamış", "tanımsız", "değeri olmayan" → alan boş (NULL) */
 export function isEmptyWord(text: string): boolean {
   return /^(boş|bos|girilmemiş|girilmemis|atanmamış|atanmamis|tanımsız|tanimsiz|belirtilmemiş|belirtilmemis|değeri olmayan|degeri olmayan|null)$/i.test(text.trim().toLocaleLowerCase('tr-TR'));
@@ -21091,6 +21367,7 @@ export function parseStructure(raw: unknown): Structure {
         field: s(x.field),
         fieldWord: s(x.fieldWord),
         rule: (['filter', 'condition', 'compare', 'top', 'group', 'combine', 'sequence'].includes(s(x.rule)) ? s(x.rule) : 'filter') as SetRule,
+        ...(s(x.record) ? { record: s(x.record) } : {}),
         measure: s(x.measure),
         op: s(x.op),
         value: n(x.value),
@@ -21249,6 +21526,9 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     for (const f of x.from) {
       used.add(f.set);
       if (!seenSets.has(f.set)) add('structure', 'BAD_REF', `${x.id}.from: '${f.set}' önceki kümelerden biri değil.`, x.id);
+    }
+    if (needsRecord(x) && !recordOf(x, textOf(x.id), fields)) {
+      add('structure', 'SET_RECORD', `'${x.id}' kümesinin hangi kaydı aradığı belli değil; record alanına kaydın ALANLAR'daki adını yazın (ör. "olay kaydı olan …" → OlayNo).`, x.id);
     }
     if (x.rule === 'combine' && !x.from.length) add('structure', 'COMBINE_EMPTY', `'${x.id}' (combine) için from boş.`, x.id);
     seenSets.add(x.id);
@@ -23896,6 +24176,7 @@ import { composeAnswer, resultTable, limitNote, shownRows, tableByCode, trInt } 
 import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wantsFullList } from '../core/structure/view-command';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { composePick, lostParts } from '../core/structure/rewrite-guard';
+import { asksForAbsence } from '../core/structure/record';
 import { isAffirmative, isEmptyWord, isHardIssue, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
@@ -24270,10 +24551,11 @@ export class AssistantService {
     return '';
   }
 
-  static multiPartReason(split: Json, question = ''): string {
+  static multiPartReason(split: Json, question = '', fields: FieldMeta[] = []): string {
     if (AssistantService.sequenceQuestion(question)) return 'dönem sırası hesabı';
     const adv = AssistantService.advancedReason(question, split);
     if (adv) return adv;
+    if (asksForAbsence(question, fields)) return 'kaydı olmayanlar';
     if (split?.multiPart === true || split?.multiPart === 'true') return 'splitter: multiPart';
     if (Array.isArray(split?.steps) && split.steps.some((x: Json) => x && (x.id || x.field || x.text))) return 'ara küme (steps)';
     return '';
@@ -24965,7 +25247,7 @@ export class AssistantService {
     // auto: tek soru parçacığı → v1 (match → planlayıcı); birden fazla parçacık (ara küme, ölçü-ölçü kıyası,
     // farklı dönem/filtreli ölçüler) → v2 (ayrıştırıcı → yapılandırıcı → kodla plan). Karar splitter çıktısından, kodla.
     if (pipeline === 'auto' && canV2) {
-      const why = AssistantService.multiPartReason(split, question);
+      const why = AssistantService.multiPartReason(split, question, md.fields);
       trace.route = { pipeline: why ? 'v2' : 'v1', reason: why || 'tek parçacık' };
       stage('route', why ? `Çok parçacıklı soru (${why}): kısa cümlelere ayrıştırmaya geçiliyor` : 'Tek parçacıklı soru: doğrudan planlanıyor');
       if (why) return runV2();
@@ -27006,7 +27288,7 @@ export async function possibleValues(
 import { FieldMeta } from '../core/metadata/types';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { PlanCompiler } from '../core/compiler/plan-compiler';
+import { MEMBER_LABEL, PlanCompiler } from '../core/compiler/plan-compiler';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
 import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
 import { computeVerdict } from '../core/compiler/verdict';
@@ -27253,6 +27535,7 @@ export class QueryService {
     const b = new StepBuilder(compiler, plan, warnings, new Set(), { time: lim.inheritTime !== false, filters: lim.inheritFilters === true });
     const resolved = new Map<string, { field: string; set: string }>();
     const items: StepsReport['items'] = [];
+    b.checkRecords();
     for (const st of an.steps) {
       const ex = b.extras(st.filterFrom, resolved);
       const set = b.stepSet(st, ex);
@@ -27466,6 +27749,13 @@ export class QueryService {
     const keep = res.columns.map((_, i) => i).filter((i) => !hiddenCols.has(i));
     const columns = keep.map((i) => res.columns[i]);
     const names = columns.map((c) => c.name);
+    const member = compiled.measures.findIndex((m) => m.label === MEMBER_LABEL);
+    if (member >= 0) {
+      const kept = res.rows.filter((r) => Number(r[nd + member]) > 0);
+      // toplam satır sayısı da düşen satırlar kadar azalır; yoksa cevap eksik liste gibi görünürdü
+      res.totalRows -= res.rows.length - kept.length;
+      res.rows = kept;
+    }
     const rows = res.rows.map((r) => Object.fromEntries(keep.map((i, k) => [names[k], r[i]])));
     const visibleMeasures = compiled.measures.map((m, i) => ({ m, i })).filter(({ m }) => !m.hidden);
     const grandTotals =
@@ -27606,6 +27896,321 @@ export class RejectionLogService {
 }
 
 <<<<<<<<<< BUNDLE END: src/services/rejection-log.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/absence.spec.ts >>>>>>>>>>
+import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
+import { DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
+import { zeroTest } from '../src/core/compiler/verdict';
+import { FieldMeta } from '../src/core/metadata/types';
+import { buildPlan, collectTerms, MatchLike } from '../src/core/structure/plan-builder';
+import { asksForAbsence, recordOf } from '../src/core/structure/record';
+import { parseDecomposition, parseStructure, validate } from '../src/core/structure/structure';
+import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
+import { AssistantService } from '../src/services/assistant.service';
+import { QueryService } from '../src/services/query.service';
+
+/**
+ * "Olay kaydı olmayan bölge": üretilen ifadeler küçük bir ilişkisel modelde gerçekten hesaplanır (metin karşılaştırması değil).
+ * Hesaplayıcı yalnızca derleyicinin bu sorularda ürettiği alt kümeyi bilir: {1<[A]=…, [A]-=…>}, P(), {"*"}, tarih aralığı, + - *.
+ */
+type Row = Record<string, string | number | null>;
+const f = (name: string, role: FieldMeta['role'], tables: string[], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 10, tags: role === 'date' ? ['$date', '$numeric'] : ['$text'], tables, source: 'comment', ...extra,
+});
+const FIELDS: FieldMeta[] = [
+  f('OlayNo', 'measure', ['Olaylar'], { label: 'Olay Sayısı', agg: 'countDistinct', syn: ['olay', 'olay kaydı', 'vaka'] }),
+  f('TalepNo', 'measure', ['Talepler'], { label: 'Talep Sayısı', agg: 'countDistinct', syn: ['talep', 'istek'] }),
+  f('IzinGun', 'measure', ['Izinler'], { label: 'İzin Günü', agg: 'sum', syn: ['izin'] }),
+  f('Oncelik', 'dimension', ['Olaylar'], { label: 'Öncelik' }),
+  f('CalisanNo', 'key', ['Calisanlar', 'Link'], { label: 'Çalışan No', agg: 'countDistinct', syn: ['çalışan sayısı'] }),
+  f('Calisan', 'dimension', ['Calisanlar'], { label: 'Çalışan', syn: ['personel'] }),
+  f('Takim', 'dimension', ['Calisanlar'], { label: 'Takım', syn: ['ekip'] }),
+  f('Bolge', 'dimension', ['Calisanlar'], { label: 'Bölge' }),
+  f('YilAy', 'dimension', ['Takvim'], { label: 'Yıl-Ay' }),
+  f('Tarih', 'date', ['Takvim'], { priority: 1 }),
+];
+const people: Row[] = [
+  { CalisanNo: 1, Calisan: 'Ayşe', Takim: 'Nolimit', Bolge: 'Ege' },
+  { CalisanNo: 2, Calisan: 'Can', Takim: 'Nolimit', Bolge: 'Marmara' },
+  { CalisanNo: 3, Calisan: 'Ece', Takim: 'Turbo', Bolge: 'Akdeniz' },
+  { CalisanNo: 4, Calisan: 'Nur', Takim: 'Turbo', Bolge: 'Karadeniz' },
+  { CalisanNo: 5, Calisan: 'Oya', Takim: 'Nolimit', Bolge: 'İç Anadolu' },
+];
+const facts: Row[] = [
+  { CalisanNo: 1, Tarih: 2026, OlayNo: 'o1', Oncelik: 'Kritik' },
+  { CalisanNo: 2, Tarih: 2025, OlayNo: 'o2', Oncelik: 'Düşük' },
+  { CalisanNo: 2, Tarih: 2026, TalepNo: 't1' },
+  { CalisanNo: 3, Tarih: 2026, TalepNo: 't2' },
+  { CalisanNo: 5, Tarih: 2025, OlayNo: 'o3', Oncelik: 'Kritik' },
+];
+// Nur'un (Karadeniz) hiçbir kaydı yok
+const ROWS: Row[] = people.flatMap((p) => {
+  const own = facts.filter((x) => x.CalisanNo === p.CalisanNo);
+  return own.length ? own.map((x) => ({ ...p, ...x })) : [p];
+});
+
+class Calc {
+  private i = 0;
+  constructor(private readonly s: string, private readonly rows: Row[], private readonly dimRow: Row) {}
+  private eat(t: string) {
+    if (!this.s.startsWith(t, this.i)) throw new Error(`'${t}' bekleniyordu: ${this.s.slice(this.i, this.i + 60)}`);
+    this.i += t.length;
+  }
+  private at(t: string) { return this.s.startsWith(t, this.i); }
+  private ws() { while (this.s[this.i] === ' ') this.i++; }
+  private name(): string {
+    this.eat('[');
+    const e = this.s.indexOf(']', this.i);
+    const n = this.s.slice(this.i, e);
+    this.i = e + 1;
+    return n;
+  }
+  /** Count({set} DISTINCT [F]) */
+  count(): number {
+    this.eat('Count(');
+    const sel = this.set();
+    this.ws();
+    this.eat('DISTINCT ');
+    const hash = this.at('Hash256(');
+    if (hash) this.eat('Hash256(');
+    const n = this.name();
+    if (hash) this.eat(')');
+    this.eat(')');
+    if (this.i !== this.s.length) throw new Error(`artan: ${this.s.slice(this.i)}`);
+    const rows = sel.filter((r) => Object.entries(this.dimRow).every(([k, v]) => r[k] === v));
+    return new Set(rows.map((r) => r[n]).filter((v) => v != null)).size;
+  }
+  private set(): Row[] {
+    this.eat('{1');
+    const sel = new Map<string, Set<unknown>>();
+    if (this.at('<')) {
+      this.eat('<');
+      for (;;) {
+        const n = this.name();
+        const minus = this.at('-=');
+        this.eat(minus ? '-=' : '=');
+        const v = this.expr(n);
+        const all = new Set(this.rows.map((r) => r[n]).filter((x) => x != null));
+        sel.set(n, minus ? new Set([...all].filter((x) => !v.has(x))) : v);
+        if (!this.at(', ')) break;
+        this.eat(', ');
+      }
+      this.eat('>');
+    }
+    this.eat('}');
+    return this.rows.filter((r) => [...sel].every(([k, v]) => v.has(r[k])));
+  }
+  private expr(n: string): Set<unknown> {
+    let a = this.term(n);
+    while (this.at('*') || this.at('-') || this.at('+')) {
+      const op = this.s[this.i++];
+      const b = this.term(n);
+      a = new Set(op === '+' ? [...a, ...b] : [...a].filter((x) => b.has(x) === (op === '*')));
+    }
+    return a;
+  }
+  private term(n: string): Set<unknown> {
+    if (this.at('(')) {
+      this.eat('(');
+      const v = this.expr(n);
+      this.eat(')');
+      return v;
+    }
+    if (this.at('P(')) {
+      this.eat('P(');
+      const rows = this.set();
+      this.ws();
+      const g = this.name();
+      this.eat(')');
+      return new Set(rows.map((r) => r[g]).filter((x) => x != null));
+    }
+    const all = this.rows.map((r) => r[n]).filter((x) => x != null);
+    if (this.at('{"*"}')) {
+      this.eat('{"*"}');
+      return new Set(all);
+    }
+    const date = /^\{">=\$\(=Date\(MakeDate\((\d{4})\)\)\)<=\$\(=Date\(YearEnd\(MakeDate\(\1\)\)\)\)"\}/.exec(this.s.slice(this.i));
+    if (date) {
+      this.i += date[0].length;
+      return new Set(all.filter((x) => x === Number(date[1])));
+    }
+    const list = /^\{((?:'[^']*'|\d+)(?:, (?:'[^']*'|\d+))*)\}/.exec(this.s.slice(this.i));
+    if (!list) throw new Error(`anlaşılmadı: ${this.s.slice(this.i, this.i + 80)}`);
+    this.i += list[0].length;
+    const vals = new Set(list[1].split(', ').map((x) => x.replace(/'/g, '')));
+    return new Set(all.filter((x) => vals.has(String(x))));
+  }
+}
+
+function service(rows = ROWS, fields = FIELDS, limits = {}) {
+  const calls: HyperCubeRequest[] = [];
+  const cfg: any = { compiler: DEFAULT_COMPILER_OPTIONS, steps: { ...DEFAULT_STEP_LIMITS, ...limits }, query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true } };
+  const gw: any = {
+    kind: 'enigma',
+    checkExpression: async () => ({ ok: true, badFieldNames: [], dangerousFieldNames: [] }),
+    getFieldsFromExpression: async () => [],
+    runHyperCube: async (_c: unknown, _a: string, req: HyperCubeRequest) => {
+      calls.push(req);
+      const keys = [...new Map(rows.map((r) => [JSON.stringify(req.dimensions.map((d) => r[d.field])), req.dimensions.map((d) => r[d.field])])).values()].filter((k) => k.every((x) => x != null));
+      const all = keys.map((k) => [...k, ...req.measures.map((m) => new Calc(m.expression, rows, Object.fromEntries(req.dimensions.map((d, i) => [d.field, k[i]]))).count())]);
+      const out = req.dimensions.length && req.suppressZero ? all.filter((r) => r.slice(req.dimensions.length).some((v) => v !== 0)) : all;
+      return { columns: [...req.dimensions.map((d) => ({ name: d.label, kind: 'dimension' })), ...req.measures.map((m) => ({ name: m.label, kind: 'measure' }))], rows: out.slice(0, req.maxRows), formatted: [], totalRows: out.length, truncated: false };
+    },
+  };
+  const svc = new QueryService(cfg, gw, { getMetadata: async () => ({ fields }) } as any);
+  const run = async (plan: unknown): Promise<any> => svc.compileAndRun({} as any, 'app', plan);
+  const list = async (plan: any): Promise<unknown[]> => (await run(plan)).rows.map((r: Row) => Object.values(r)[0]).sort();
+  return { run, list, calls };
+}
+const Y = { type: 'year', year: 2026 };
+const OLAY = { field: 'OlayNo', agg: 'countDistinct' };
+const none = (extra: object = {}, step: object = {}) => ({ measures: [], dimensions: ['Bolge'], steps: [{ id: 's1', field: 'Bolge', measure: OLAY, ...step }], filterFrom: [{ step: 's1', op: 'not_in' }], ...extra });
+const ALL_NONE = ['Akdeniz', 'Karadeniz'];
+const NONE_2026 = ['Akdeniz', 'Karadeniz', 'Marmara', 'İç Anadolu'].sort();
+
+describe('kaydı olmayanlar: derlenen ifadelerin sonucu', () => {
+  it.each([['tek ifade', {}], ['değer listesi', { mode: 'values' }]])('olay kaydı olmayan bölgeler (%s): talebi olan bölge de listelenir', async (_n, limits) => {
+    const { list } = service(ROWS, FIELDS, limits);
+    expect(await list(none())).toEqual(ALL_NONE);
+    // dönemle: 2026'da başka kaydı ya da hiç kaydı olmayan bölge düşmez
+    expect(await list(none({ time: Y }))).toEqual(NONE_2026);
+    expect(await list(none({}, { time: Y }))).toEqual(NONE_2026);
+    // sayım = 0 koşulu aynı sonucu verir
+    for (const condition of [{ op: '=', value: 0 }, { op: '<', value: 1 }, { op: '<=', value: 0 }]) {
+      expect(await list(none({ time: Y, filterFrom: [{ step: 's1', op: 'in' }] }, { condition }))).toEqual(NONE_2026);
+    }
+    expect(await list(none({ time: Y }, { condition: { op: '>', value: 0 } }))).toEqual(NONE_2026);
+  });
+
+  it('olay kaydı olan bölgeler: yalnız olayı olanlar', async () => {
+    const { list } = service();
+    expect(await list(none({ filterFrom: [{ step: 's1', op: 'in' }] }))).toEqual(['Ege', 'Marmara', 'İç Anadolu'].sort());
+    expect(await list(none({ time: Y, filterFrom: [{ step: 's1', op: 'in' }] }))).toEqual(['Ege']);
+  });
+
+  it('değerli küme: 2026 kritik olayı olmayan bölgeler', async () => {
+    const { list } = service();
+    const kritik = { filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }] };
+    expect(await list(none({ time: Y }, kritik))).toEqual(NONE_2026);
+    expect(await list(none({}, kritik))).toEqual(['Akdeniz', 'Karadeniz', 'Marmara']);
+    expect(await list(none({ filterFrom: ['s1'] }, { ...kritik, condition: { op: '=', value: 0 } }))).toEqual(['Akdeniz', 'Karadeniz', 'Marmara']);
+  });
+
+  it('üyeyi daraltan filtre korunur: Nolimit takımında 2026 olayı olmayan çalışanlar', async () => {
+    const { list } = service();
+    const p = { measures: [], dimensions: ['Calisan'], time: Y, filters: [{ field: 'Takim', op: 'in', values: ['Nolimit'] }], steps: [{ id: 's1', field: 'CalisanNo', measure: OLAY }], filterFrom: [{ step: 's1', op: 'not_in' }] };
+    expect(await list(p)).toEqual(['Can', 'Oya']);
+  });
+
+  it('birleşik fact tablosu: anahtarı boş satır (talep) olay sayılmaz', async () => {
+    const flat = FIELDS.map((x) => (x.role === 'date' ? x : { ...x, tables: ['Fact'], ...(x.name === 'OlayNo' ? { nulls: 3, hashCount: true } : {}) }));
+    const { list } = service(ROWS, flat);
+    expect(await list(none({ time: Y }))).toEqual(NONE_2026);
+    expect(await list(none({ time: Y }, { condition: { op: '>', value: 0 } }))).toEqual(NONE_2026);
+  });
+
+  it('zincir: talebi olup olayı olmayan bölgeler; ara birleştirme adımı dönemi üyelere uygulamaz', async () => {
+    const { list } = service();
+    const talep = { id: 's1', field: 'Bolge', measure: { field: 'TalepNo', agg: 'countDistinct' } };
+    const olay = { id: 's2', field: 'Bolge', measure: OLAY };
+    const base = { measures: [], dimensions: ['Bolge'], time: Y };
+    expect(await list({ ...base, steps: [talep, olay], filterFrom: [{ step: 's1', op: 'in' }, { step: 's2', op: 'not_in' }] })).toEqual(['Akdeniz', 'Marmara']);
+    expect(await list({ ...base, steps: [olay, { id: 's3', field: 'Bolge', filterFrom: [{ step: 's2', op: 'not_in' }] }], filterFrom: ['s3'] })).toEqual(NONE_2026);
+  });
+
+  it('sayı ve ölçü: bölge sayısı; olay sayısı sütunu 0 olan bölgeler satır olarak kalır', async () => {
+    const { run } = service();
+    const n = await run(none({ dimensions: [], measures: [{ field: 'Bolge', agg: 'countDistinct', label: 'n' }], time: Y }));
+    expect(n.rows[0].n).toBe(4);
+    const r = await run(none({ measures: [{ ...OLAY, label: 'olay' }, { field: 'TalepNo', agg: 'countDistinct', label: 'talep' }], time: Y }));
+    expect(r.rows.map((x: Row) => [x.Bölge, x.olay, x.talep]).sort()).toEqual([['Akdeniz', 0, 1], ['Karadeniz', 0, 0], ['Marmara', 0, 1], ['İç Anadolu', 0, 0]].sort());
+    expect(r.columns.map((c: any) => c.name)).toEqual(['Bölge', 'olay', 'talep']);
+  });
+
+  it('isimli ölçüyle (m1 = 0 olan / m1 > 0 olmayan) de aynı üyeler çıkar', async () => {
+    const m1 = { id: 'm1', ...OLAY, time: Y };
+    const p = (condition: object, op: string) => ({ measures: [m1], show: [], dimensions: ['Bolge'], steps: [{ id: 's1', field: 'Bolge', measureRef: 'm1', condition }], filterFrom: [{ step: 's1', op }] });
+    const { list } = service();
+    expect(await list(p({ op: '=', value: 0 }, 'in'))).toEqual(NONE_2026);
+    expect(await list(p({ op: '>', value: 0 }, 'not_in'))).toEqual(NONE_2026);
+  });
+
+  it('ana sorunun dönemi kaydınkinden farklıysa korunur', async () => {
+    const { list } = service();
+    // 2025'te olayı olmayan, 2026'da kaydı olan bölgeler
+    expect(await list(none({ time: Y }, { time: { type: 'year', year: 2025 } }))).toEqual(['Akdeniz', 'Ege']);
+  });
+
+  it('nested sayım = 0: hiç kaydı olmayan üye de sayılır; belirsiz filtrede plan reddedilir', async () => {
+    const { run } = service();
+    const nested = { inner: { ...OLAY, by: ['Bolge'] }, condition: { op: '=', value: 0 } };
+    const first = (r: any) => Object.values(r.rows[0])[0];
+    expect(first(await run({ measures: [], nested, time: Y }))).toBe(4);
+    expect(first(await run({ measures: [], nested, filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }] }))).toBe(3);
+    const flat = service(ROWS, FIELDS.map((x) => ({ ...x, tables: ['Fact'] })));
+    await expect(flat.run({ measures: [], nested, filters: [{ field: 'Oncelik', op: 'in', values: ['Kritik'] }] })).rejects.toThrow(/belli değil/);
+  });
+
+  it('kaydı söylenmeyen hariç tutma reddedilir (eskiden cevap boş çıkıyordu)', async () => {
+    const { run } = service();
+    await expect(run(none({}, { measure: undefined }))).rejects.toThrow(/hangi kaydı/);
+    await expect(run(none({ time: Y }, { measure: undefined }))).rejects.toThrow(/hangi kaydı/);
+  });
+});
+
+describe('kaydı olmayanlar: v2 yapısı', () => {
+  const Z = { text: '', type: '', year: 0 };
+  const T = { text: '2026 yılında', type: 'year', year: 2026 };
+  const build = (sentence: string, set: object = {}, time: object = T) => {
+    const st = parseStructure({ sets: [{ id: 's1', text: sentence, field: 'Bolge', fieldWord: 'bölgeler', rule: 'filter', values: [], time, from: [], ...set }], result: { show: [], dimensions: [{ text: 'bölgeler', field: 'Bolge' }], time: Z, from: [{ set: 's1', op: 'not_in' }] } });
+    const d = parseDecomposition({ intent: 'query', items: [{ id: 's1', kind: 'set', text: sentence }, { id: 'r', kind: 'result', text: "s1'de olmayan bölgeler" }] });
+    const { terms, refs } = collectTerms(st);
+    const match = terms.map((t) => ({ term: t.text, status: 'matched', matches: [{ field: t.fieldHint, value: t.text, score: 100 }] }) as MatchLike);
+    return { issues: validate(sentence, d, st, FIELDS), built: buildPlan(st, match, refs, FIELDS, { fuzzyClarifyBelow: 80, texts: { s1: sentence, result: "s1'de olmayan bölgeler" } }) };
+  };
+
+  it('LLM kaydı yazmasa ya da yanlış yazsa da cümledeki kayıt kullanılır', async () => {
+    for (const record of ['', 'TalepNo', 'Bolge', 'YokBoyle']) {
+      const { issues, built } = build('2026 yılında olay kaydı olan bölgeler', { record });
+      expect(issues).toEqual([]);
+      expect(built.action).toBe('run');
+      if (built.action === 'run') expect(await service().list(built.plan)).toEqual(NONE_2026);
+    }
+  });
+
+  it('kayıt anlaşılmıyorsa tahmin edilmez, sorulur', () => {
+    const { issues, built } = build('2026 yılında kaydı olan bölgeler');
+    expect(issues.map((x) => x.code)).toEqual(['SET_RECORD']);
+    expect(built).toMatchObject({ action: 'clarify', reason: 'NO_RECORD', options: expect.arrayContaining(['Olay Sayısı', 'Talep Sayısı']) });
+  });
+
+  it('değeri olan ve kayıt anılmayan küme değişmez', () => {
+    const { built } = build('Nolimit takımındaki bölgeler', { values: [{ text: 'Nolimit', fieldHint: 'Takim' }] }, Z);
+    expect(built.action).toBe('run');
+    if (built.action === 'run') expect(built.plan.steps![0].measure).toBeUndefined();
+  });
+
+  it('recordOf: kümenin kendi adı kayıt değildir; iki kayıt anılırsa LLM seçer', () => {
+    const set = { text: '', field: 'Calisan', fieldWord: 'çalışanlar' };
+    expect(recordOf(set, 'izin kullanan çalışanlar', FIELDS)).toBe('IzinGun');
+    expect(recordOf({ ...set, record: 'TalepNo' }, 'olay ya da talep kaydı olan çalışanlar', FIELDS)).toBe('TalepNo');
+    expect(recordOf(set, 'olay ya da talep kaydı olan çalışanlar', FIELDS)).toBe('');
+  });
+});
+
+describe('kaydı olmayanlar: yönlendirme', () => {
+  it.each(['Olay kaydı olmayan bölgeler', "2026'da olay kaydı olmayan bölge var mı", 'hangi bölgelerin olayı yok', 'hiç izin kullanmayan çalışanlar', '2026 talep açmamış takımlar', 'olay kaydı bulunmayan bölge sayısı', 'talebi hiç olmayan takımlar'])('v2: %s', (q) => {
+    expect(asksForAbsence(q, FIELDS)).toBe(true);
+    expect(AssistantService.multiPartReason({}, q, FIELDS)).toBe('kaydı olmayanlar');
+  });
+  it.each(['takımı olmayan olaylar', 'kritik olmayan olay sayısı', 'tamamlanmayan talepler', '2026 olay sayısı', 'Nolimit olmayan takımların talepleri'])('v1 kalır: %s', (q) => expect(asksForAbsence(q, FIELDS)).toBe(false));
+
+  it('zeroTest', () => {
+    expect([['>', 0], ['>=', 1], ['!=', 0], ['=', 0], ['<', 1], ['<=', 0], ['>', 5], ['<', 5], ['=', 3]].map(([op, value]) => zeroTest({ op: op as string, value: value as number }))).toEqual(['has', 'has', 'has', 'none', 'none', 'none', undefined, undefined, undefined]);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/absence.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/api.e2e.spec.ts >>>>>>>>>>
 import { INestApplication } from '@nestjs/common';
@@ -33222,6 +33827,45 @@ export function fieldsInText(text: string, fields: WordField[]): string[] {
 }
 
 <<<<<<<<<< BUNDLE END: src/core/structure/field-word.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/structure/record.ts >>>>>>>>>>
+import { FieldMeta } from '../metadata/types';
+import { normalize } from '../text/normalize';
+import { fieldsInText, questionTokens } from './field-word';
+
+/** Varlığı sorulabilen kayıt: sayılan ya da toplanan alan (olay, talep, izin günü) */
+export const isRecordField = (f: FieldMeta): boolean => f.role === 'measure' || f.role === 'key';
+
+/**
+ * "olay kaydı olan bölgeler" kümesi hangi kaydı arıyor? Cümledeki kelime (olay → OlayNo) LLM'in alanından önce gelir;
+ * kelime tek bir kaydı göstermiyorsa LLM'inki kullanılır. Bulunamazsa ''.
+ */
+export function recordOf(set: { text: string; field: string; fieldWord: string; record?: string }, sentence: string, fields: FieldMeta[]): string {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  // kümenin kendi adı ("… olan çalışanlar") kayıt değildir
+  const own = new Set(normalize(set.fieldWord).split(' ').filter(Boolean));
+  const words = questionTokens(sentence || set.text).slice(0, -1).filter((t) => !own.has(t.norm)).map((t) => t.raw).join(' ');
+  const named = fieldsInText(words, fields).filter((n) => n !== set.field && isRecordField(byName.get(n)!));
+  const llm = byName.get(set.record ?? '');
+  const given = llm && llm.name !== set.field && isRecordField(llm) ? llm.name : '';
+  if (named.includes(given)) return given;
+  return named.length === 1 ? named[0] : given;
+}
+
+/** Çekimli olumsuz sıfat-fiil: olmayan, bulunmayan, kullanmayanların, açılmamış; "yok" */
+const NEGATIVE = /^(?:yok|\p{L}+m[ae]y[ae]n\p{L}*|\p{L}+m[ae]m[iı]s\p{L}*)$/u;
+
+/**
+ * "olay kaydı olmayan bölge", "talebi yok", "izin kullanmayan çalışan": olumsuz fiilin hemen önünde bir kayıt var.
+ * "takımı olmayan olaylar" (boş alan) ve "kritik olmayan olaylar" (değer) bunlardan değildir.
+ */
+export function asksForAbsence(question: string, fields: FieldMeta[]): boolean {
+  const qt = questionTokens(question).filter((t) => t.norm !== 'hic');
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  return qt.some((t, i) => NEGATIVE.test(t.norm) && fieldsInText(qt.slice(Math.max(0, i - 2), i).map((x) => x.raw).join(' '), fields).some((n) => isRecordField(byName.get(n)!)));
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/record.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/structure/view-command.ts >>>>>>>>>>
 /**

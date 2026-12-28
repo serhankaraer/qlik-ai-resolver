@@ -296,6 +296,11 @@ Yanıttaki anahtarlar:
 - **Ölçüde aralık:** adım koşulu `{op: "between", value, value2}` → `(L >= a and L <= b)` (v2 yapılandırıcı `value2`).
 - **Açık uçlu dönem:** `time: {type: "range", from}` ("-den beri") ya da `{type: "range", to}` ("-e kadar"); "-den önce/sonra" bir gün kaydırılır.
 - **Hiç … olmayan:** v2'de "s1: … olan takımlar" + "r: s1'de olmayan takımlar" → `[Takim]-=P({…} [Takim])` (E() karşılığı).
+  - Küme her zaman **söylenen kayda** bağlanır: "2026'da olay kaydı olmayan bölgeler" → `[Bolge]-=P({1<[Tarih]={2026}, [OlayNo]={"*"}>} [Bolge])`. Böylece ortak link tablosunda yalnızca talebi olan bölge "olayı var" sayılmaz. Kayıt, planda adımın koşulsuz `measure`'ıdır (`{field: "OlayNo", agg: "countDistinct"}`, `condition.op` boş); yapılandırıcı çıktısında `sets[].record`.
+  - v2'de kaydı kod da cümleden okur; cümledeki kelime LLM'in alanından önce gelir. Kayıt anlaşılmıyorsa kullanıcıya sorulur (`NO_RECORD`). Planda kaydı ve filtresi olmayan bir adım `not_in` ile kullanılırsa `INVALID_PLAN` döner.
+  - `sayım > 0` ve `sayım = 0` koşulları da aynı kümeye çevrilir. `= 0` koşulunda kaydı niteleyen filtreler (öncelik) aranan üyeleri daraltmaz, üyenin kendi özelliği (takımı) daraltır. Hangisi olduğu modelden anlaşılmıyorsa plan reddedilir.
+  - **Dönem kaydındır:** ana sorunun dönemi kaydınkiyle aynıysa üyeleri listeleyen ve sayan ölçülere uygulanmaz; uygulansaydı o dönemde hiçbir kaydı olmayan üye düşerdi. Yanında ölçü de isteniyorsa ölçüsü 0 olan üyeler satır olarak kalır (gizli `__uye` kolonu).
+  - `auto` akışında "… kaydı olmayan / yok / kullanmayan" soruları v2'ye gider.
 
 `status` alanının değerleri:
 
