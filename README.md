@@ -29,6 +29,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
 - [Disk indeksi (match_values ve metadata)](#disk-indeksi-match_values-ve-metadata)
+- [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)
 - [Mimari](#mimari)
 - [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
@@ -100,7 +101,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
-| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxSequenceRows`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
+| `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
@@ -366,9 +367,27 @@ POST /ask {appId, question, conversationId?}
 | `noThinkTag` | | `false` | Son kullanıcı mesajına ` /no_think` ekler (Qwen3 hibrit modellerin yumuşak anahtarı) |
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
-| `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+| `temperature`, `maxTokens` | | `0`, `1500` | `steps` içinde değeri olmayan adımların kullandığı genel değerler |
+| `steps.<adım>` | | aşağıda | Adım bazlı `temperature` / `maxTokens`. Genel değerden önce gelir |
 | `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
 | `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
+
+**Adım ayarları.** Her LLM adımının `config/default.json` → `llm.steps` altında kendi değeri vardır:
+
+| Adım | Ne yapar | `temperature` | `maxTokens` |
+|---|---|---|---|
+| `rewriter` | Takip sorusunu tek başına anlaşılır hale getirir | 0 | 600 |
+| `splitter` | Soruyu terimlere ayırır | 0 | 1200 |
+| `planner` | Sorgu planını kurar (v1) | 0 | 1500 |
+| `decomposer` | Çok parçalı soruyu cümlelere böler (v2) | 0 | 1500 |
+| `structurer` | Cümleleri JSON yapısına çevirir (v2) | 0 | 1500 |
+| `summarizer` | Cevap metnini yazar | 0.1 | 1500 |
+| `chartNames` | Grafik başlığı ve seri adlarını üretir | 0 | 1500 |
+| `chartEdit` | Yazarak grafik düzenleme isteğini yorumlar | 0 | 1500 |
+
+Değiştirmek için `config/local.json` içine yalnız istediğiniz değeri yazın, ör. `{"llm":{"steps":{"structurer":{"maxTokens":3000}}}}`. `llm.maxTokens` veya `llm.temperature` değerini değiştirmek tek başına bu adımları etkilemez; adımın kendi değerini değiştirin ya da genel değere dönmesi için `null` yazın. `requestFormat: template` ise bu ayarların servise gitmesi için şablonda `{{temperature}}` ve `{{maxTokens}}` bulunmalıdır.
+
+**Kesilen yanıtlar.** Yanıt `maxTokens` sınırında kesilirse log'a uyarı yazılır: `Yanıt token sınırında kesildi (structurer; maxTokens 1500, üretilen 1500; servis bitiş nedeni: length). llm.steps.structurer.maxTokens değerini yükseltin.` JSON beklenen adımda kesilen metin okunamıyorsa hata kodu `LLM_TRUNCATED` olur. Metin adımında (`summarizer`) cevap yine gösterilir. Chat ekranının debug panelinde kesilen çağrı "KESİLDİ (maxTokens)" yazısıyla, JSON hatası ise hata metniyle görünür. Kesilme, servisin bitiş nedeninden (`finish_reason: length` ve benzerleri; akışta da okunur) anlaşılır. Servis neden bildirmiyorsa `usage` içindeki üretilen token sayısı sınırla karşılaştırılır. Kurum içi wrapper ikisini de döndürmüyorsa kesin tespit yapılamaz; bu durumda yalnız yarım kalan JSON `LLM_PARSE_ERROR` ("max tokens yetersiz olabilir") olarak görünür.
 
 **Süre ölçümü.** Her LLM çağrısı `splitter: 41230 ms (ilk bayt 40980 ms, 612 karakter, usage {…})` biçiminde loglanır; chat ekranındaki debug panelinde LLM çağrısının ayrıntısında da "toplam · ilk bayt · usage" görünür. Akış açıkken ilk bayt süresi ilk token gelene kadar geçen süredir. İlk bayt ≈ toplam ise model cevabın tamamını üretip öyle gönderiyor demektir (akış kapalı ya da wrapper tamponluyor); çok uzun süreler genelde düşünme modu (çok sayıda gizli token), uzun prompt ya da guided decoding kaynaklıdır. Önce `disableThinking:true`, sonra `stream:true` deneyin ve `usage` içindeki token sayılarına bakın.
 
@@ -432,6 +451,10 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   ```
   → `"Şule Doğan, Emre Aydın ve Çağrı Kurt çalışanlarının takımları"`. Tabloya işaret eden sorular ("bunlar", "ilk 3'ü", "en yüksek olan") az sayıda satırda değerler yazılarak, çok satırda tabloyu üreten sorunun koşulları korunarak tamamlanır. Yeni kırılım ekleme, filtreleme ve sıralama istekleri önceki soruya eklenir. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
+- **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
+  - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
+  - Yanıt elle yazılırsa LLM'in tamamladığı soru denetlenir: düşürdüğü seçim, eşleşmiş değer, yıl ya da sayı parantez içinde geri eklenir (debug: `trace.rewriteLost`). Düzeltme mesajlarında ("Turbo değil", "tüm takımlar") ve bambaşka yeni sorularda eski değerler geri eklenmez.
+  - `PIVOT_SELECTION_REQUIRED` konuşmada zaten seçilmiş bir alan için gelirse soru yeniden sorulmaz; seçim plana eklenip sorgu tekrar çalıştırılır (`trace.pivotPins`).
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
 
@@ -503,7 +526,7 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri". Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, aralıklara dağılım, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
 
 **Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
 - **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
@@ -591,6 +614,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
+- **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
@@ -694,7 +718,7 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
   "measures":   [{ "field": "Satış Tutarı", "agg": "sum", "label": "Ciro" }],   // agg yoksa alanın varsayılanı
   // isimli ölçü: kendi filtresi ve dönemi ana filtre/döneme eklenir (ölçünün time'ı ana time'ın yerine geçer)
   //   { "id": "m1", "field": "TalepNo", "agg": "countDistinct", "filters": [{ "field": "TalepOnceligi", "op": "in", "values": ["Düşük"] }], "time": { "type": "year", "year": 2026 } }
-  "calcs": [{ "id": "c1", "kind": "pct", "left": "m1", "right": "m2", "label": "Değişim %" }],  // ratio|diff|pct|share|sum
+  "calcs": [{ "id": "c1", "kind": "pct", "left": "m1", "right": "m2", "label": "Değişim %" }],  // ratio|diff|pct|share|sum|contrib|rank + dönem sırası (bkz. Sorgu tipleri 8-9)
   "show":  ["c1"],                                                                // gösterilecek ölçü/hesap id'leri (adımda/hesapta kullanılan ölçüler varsayılan gizli)
   "dimensions": [{ "field": "Bölge" }],                                          // "Bölge" kısa yazımı da olur; trend: {"field":"Tarih","timeGrain":"month"}
   "filters": [
@@ -703,10 +727,11 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
     { "field": "Adet",  "op": ">=",      "values": [10] },
     { "field": "Tarih", "op": "between", "values": ["2025-01-01", "2025-03-31"] },
     { "field": "Müşteri Adı", "op": "like", "values": ["Yıldız"] }               // *Yıldız*
+    // aynı "or" etiketli filtreler VEYA ile bağlanır: { "field": "Kanal", …, "or": "g1" }, { "field": "Şehir", …, "or": "g1" }
   ],
   "time": { "type": "YTD", "field": "Tarih", "anchor": "max" },                  // field yoksa en öncelikli tarih alanı
   "sort": { "by": "measure", "index": 0, "direction": "desc", "on": "value" },   // on: value|previous|diff|pct|ratio
-  "topN": 10,
+  "topN": 10,                                                                     // grup içinde: "topNPer": "Bölge"
   "ignoreSelections": true,                                                       // {1}: seçimleri yok say (varsayılan)
   "rawExpression": "Sum($(SET) [Satış Tutarı]) / Sum($(SET) [Adet])",             // deneysel
   "rawLabel": "Ortalama birim fiyat",
@@ -936,7 +961,6 @@ Benzer sorular:
 | `maxSteps` | 4 ara adım (ana sorgu hariç) | `TOO_MANY_STEPS` |
 | `maxDepth` | 4 seviye bağımlılık zinciri | `TOO_DEEP` |
 | `maxInnerValues` | 500 değer / adım | `INNER_VALUES_EXCEEDED` |
-| `maxSequenceRows` | 50.000 satır (dönem × kırılım) | `SEQUENCE_TOO_LARGE` |
 | `maxExpressionLength` | 4196 karakter (her üretilen ifade) | `EXPRESSION_TOO_LONG` |
 | `engineTimeoutMs` | 10000 ms (ara sorgular ve adımlı ana sorgu) | `ENGINE_TIMEOUT` |
 | `maxScore` | 20 | `SCORE_EXCEEDED` |
@@ -955,7 +979,7 @@ Puan her adım ve ana sorgu için toplanır (`score.*`): temel (kpi/grouped) **1
 
 ### 8) calcs: dönem sırası hesapları (kümülatif, hareketli ortalama, art arda)
 
-Qlik yalnızca küçük, toplanmış tabloyu (kırılım × dönem) hesaplar; sıra hesabını servis yapar (`src/core/compiler/window.ts`). Qlik'in `Above()` ve sıralı `Aggr()` işlevleri tablonun sıralamasına ve gizlenen satırlara bağlıdır: kaydı olmayan ay tabloda bulunmaz ve hesap sessizce kayar.
+Hesapların tamamı Qlik ifadesidir (`src/core/compiler/window.ts`); servis sonuç satırları üzerinde hesap yapmaz. Bu yüzden bu kolonlar sıralanabilir, ilk N ile kullanılabilir ve "Qlik'e gönder" ile grafik olarak gönderilebilir.
 
 ```json
 { "measures": [{ "id": "m1", "field": "TalepNo", "agg": "countDistinct" }],
@@ -965,34 +989,60 @@ Qlik yalnızca küçük, toplanmış tabloyu (kırılım × dönem) hesaplar; s�
 
 | `kind` | Sonuç |
 |---|---|
-| `cumulative` / `cumulativePct` | Baştan bu döneme kadar toplam / toplamın yüzdesi. Dönem kırılımı yoksa ve tek boyut varsa büyükten küçüğe birikir (Pareto) |
+| `cumulative` / `cumulativePct` | Baştan bu döneme kadar toplam / toplamın yüzdesi. Dönem kırılımı yoksa ve tek boyut varsa büyükten küçüğe birikir (Pareto). `limit: 80` yalnızca toplamın %80'ini oluşturan değerleri gösterir |
 | `movingAvg` | Son `n` dönemin ortalaması (varsayılan 3). İlk `n-1` dönem boştur |
 | `change` / `changePct` | Bir önceki döneme göre fark / yüzde değişim |
-| `streakUp` / `streakDown` | O döneme kadar art arda artış / azalış sayısı |
+| `streakUp` / `streakDown` | O dönemde `n` kez üst üste artış / azalış tamamlandıysa 1. `check` varsa `n` eşikten alınır |
 
-- **Eksik dönem:** Dönem listesi ayrı bir sorguyla takvimden alınır, verisi olan ilk ve son dönemle sınırlanır. Kaydı olmayan dönem toplam ve adette 0, ortalama gibi ölçülerde boş sayılır; `warnings` ile bildirilir. Ayrı takvim tablosu yoksa hiç kaydı olmayan dönem veride de bulunmaz ve tamamlanamaz.
-- **Dönem sırası:** Tarih ve sayısal alanlarda alanın kendi sırası, metin alanlarda (ör. `YilAy`) dönemin en küçük tarihi kullanılır. Hazır dönem alanı tarih alanıyla aynı tabloda olmalıdır. `over` ile dönem boyutu açıkça seçilebilir.
-- **Kümülatif** yalnızca toplam, adet, en yüksek ve en düşükte yapılır; ortalama, medyan ve oran `CUMULATIVE_NON_ADDITIVE` döner. Tekil sayımda aynı kayıt birden fazla dönemde sayılıyorsa uyarı yazılır.
-- `sort` ve `topN` hesaptan sonra uygulanır. Qlik'ten alınacak satır sınırı `steps.maxSequenceRows` (50.000); aşılırsa eksik veriyle hesap yapılmaz, `SEQUENCE_TOO_LARGE` döner.
-- Bu kolonların canlı Qlik ifadesi yoktur; bu yanıtlar "Qlik'e gönder" ile gönderilemez.
+**Nasıl çalışır:** `Only(Aggr(…Above(ölçü)…, [Takim], ([YilAy], (NUMERIC, ASCENDING))))`. Sıra `Aggr` içinde sabitlenir, tablonun sıralaması sonucu değiştirmez. Kaydı olmayan ay `Aggr` tablosunda bulunmaz ve düz `Above()` bir ay kayar. Bu yüzden her satırın dönem numarası (`12*Year([Tarih])+Month([Tarih])`) da hesaplanır; `Above()` değeri ancak numara gerçekten bir önceki dönemse kullanılır, değilse toplam ve adette 0, ortalama gibi ölçülerde boş sayılır. Hiç kaydı olmayan dönem tabloda satır olarak görünmeyebilir.
 
-**"Art arda 3 ay artan çalışanlar"** bir adımdır; bulunan değerler sonraki sorguya liste olarak yazılır:
+**Denetim:** İfadenin dayandığı varsayımlar ana sorgudan önce Qlik'te ayrı bir sorguyla (`__denetim…`) denetlenir. Sağlanmıyorsa kaymış sayı dönmek yerine soru reddedilir.
+
+| Ret nedeni | Ne zaman |
+|---|---|
+| `WINDOW_PERIOD_FIELD` | Dönem alanı tek tek dönemlere karşılık gelmiyor (ör. birden fazla yıl varken yılı olmayan `Ay`) ya da tarih alanıyla aynı tabloda değil |
+| `WINDOW_NEEDS_PERIOD_FIELD` | Uygulamada hazır ay/çeyrek/hafta alanı yok, yalnızca tarih var. `timeGrain: month` istenirse hazır alana kendiliğinden geçilir; gün için tarih alanı yeter |
+| `CUMULATIVE_DISTINCT` | Tekil sayımda aynı kayıt birden fazla dönemde sayılıyor (her ay talep açan aynı çalışan) |
+| `CUMULATIVE_NON_ADDITIVE` | Ortalama, medyan ya da oranın kümülatifi |
+| `WINDOW_STREAK_LENGTH` | "En uzun artış serisi kaç ay": uzunluk sayılamaz, belirli bir uzunluk aranır |
+| `WINDOW_ZERO_LEVEL` | Kaydı olmayan dönemin de sağladığı düzey koşulu ("art arda 3 ay 5'ten az") |
+| `WINDOW_NEGATIVE` | Eksi değer alan toplamda art arda artış / azalış |
+| `WINDOW_TOO_LONG` | 12 dönemden uzun hareketli ortalama ya da seri |
+
+Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(Tarih), 'MMM YYYY') as YilAy`) tarih alanıyla aynı takvim tablosunda olmalıdır.
+
+**"Art arda 3 ay artan çalışanlar"** bir adımdır: çalışan başına 1 ya da 0 dönen tek bir ifade çalıştırılır, 1 dönenler sonraki sorguya liste olarak yazılır.
 
 ```json
 { "id": "s1", "field": "CalisanNo", "measureRef": "m1", "sequence": { "per": { "field": "YilAy" }, "length": 3, "direction": "up", "at": "any" } }
 ```
 
-"Art arda 3 ay artan" = üst üste **3 artış**, yani 4 ay boyunca her ay bir öncekinden yüksek. Seçilen kapsamda yalnızca 3 ay varsa 2 artış aranır ve bu `warnings` ile söylenir. `at: "last"` seriyi son döneme bağlar ("son 3 aydır artan"). `direction` yerine `op` + `value` yazılırsa düzey koşulu olur ("art arda 3 ay 100'ün üzerinde").
+"Art arda 3 ay artan" = üst üste **3 artış**, yani 4 ay boyunca her ay bir öncekinden yüksek. Kapsamdaki ay sayısı baştan belliyse ("son 3 ayda") ve yetmiyorsa bir eksik artış aranır, bu `warnings` ile söylenir. `at: "last"` seriyi verideki son döneme bağlar ("son 3 aydır artan"). `direction` yerine `op` + `value` yazılırsa düzey koşulu olur ("art arda 3 ay 100'ün üzerinde").
 
 ### 9) Medyan, standart sapma, yüzdelik ve "… başına"
 
 `agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
 
-`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) gerekir.
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
 
 ### 10) "Diğerleri" satırı
 
 `topN` ile birlikte `"others": true`: ilk N dışında kalanlar tablonun sonunda tek "Diğerleri" satırında gelir. Satırı Engine hesaplar (`qOtherTotalSpec`); bu yüzden ortalama, oran ve tekil sayımda da satırlar toplanmaz, ifade kalanlar için yeniden hesaplanır. En fazla iki kırılımda çalışır; kırılımlardan biri dönemse N diğerine uygulanır.
+
+### 11) Diğer soru türleri
+
+| Soru | Planda | Qlik ifadesi |
+|---|---|---|
+| "Her bölgede en çok talep açan 3 takım" | `topN: 3, topNPer: "Bolge"` | Boyut: `=Aggr(If(Rank(…, 1) <= 3, [Takim]), [Bolge], [Takim])`. Eşitlikte grupta 3'ten fazla satır olabilir |
+| "Nolimit olay sayısında kaçıncı?" | `calcs: [{kind: "rank", left: "m1", over: "Takim"}]` | `Max(Aggr(If(…, Rank(…, 1)), [Takim]))`. Sıra için takım filtresi kaldırılır; kaç takım arasında olduğu ek kolondur |
+| "Kritik öncelikli veya Nolimit'e ait olaylar" | Filtrelerde aynı `or` etiketi | `{1<[Oncelik]={'Kritik'}>+1<[Takim]={'Nolimit'}>}`. En fazla 8 birleşim (`OR_TOO_MANY`) |
+| "s1'de veya s2'de olan çalışanlar" | `filterFrom[].op: "or"` | `[CalisanNo]=(P(…)+P(…))` |
+| "Açılıştan kapanışa ortalama kaç gün" | `measures: [{field: "Kapanis", since: "Acilis", unit: "day", agg: "avg"}]` | `Avg([Kapanis] - [Acilis])`. İki tarih aynı tabloda olmalı (`DURATION_TABLES`); biri boş olan kayıt hesaba girmez |
+| "En çok hangi gün / saatte" | `timeGrain: "weekday"`, `"hour"`, `"monthOfYear"` | `WeekDay()`, `Hour()`, `Month()`. Saat için alanda saat bilgisi gerekir (`NO_TIME_OF_DAY`) |
+| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. `measure` yoksa alanın kendisi bölünür. Sınır söylenmezse chat sorar |
+| "Her müşterinin son talebinin durumu" | `agg: "last"` (ya da `first`), `by: "Tarih"` | `FirstSortedValue(DISTINCT [Statu], -[Tarih])`. Aynı tarihte iki farklı değer varsa hücre boş kalır |
+| "Taleplerin %80'i hangi ürünlerden" | `cumulativePct` + `limit: 80` | Bkz. 8 |
+| "Artış en çok hangi takımlardan geldi" | `calcs: [{kind: "contrib", left: "m1", right: "m2"}]` | `(m1 - m2) / (m1 TOTAL - m2 TOTAL)` |
 
 ## Dinamik Tool tanımları (Admin UI)
 
@@ -1243,6 +1293,74 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 ---
 
+## Kullanıcı kimliği ve section access
+
+Servis Engine oturumlarını **son kullanıcının kimliğiyle** açabilir. Bu durumda QMC güvenlik kuralları (hangi uygulamalar) ve section access (REDUCE) o kullanıcıya göre uygulanır. Varsayılan `identity.mode = static` eski davranıştır: herkes servis kullanıcısıyla çalışır.
+
+### Kimlik modları (`identity`)
+
+| mode | Kimlik nereden gelir | Ne zaman |
+|---|---|---|
+| `static` | `qlik.auth.userDirectory/userId` (servis kullanıcısı) | Dev, section access yok |
+| `qps` | Tarayıcının Qlik virtual proxy oturum çerezi (`qps.cookieName`), QPS API'sinde (`qps.url`, 4243) doğrulanır | Üretim (önerilen) |
+| `header` | Güvenilen başlık `X-Ai-User: DOMAIN\kullanici` + `X-Ai-Secret: <sharedSecret>` | Ajan, iş akışı aracı, test |
+
+`qps` modunda `sharedSecret` doluysa gizli başlıklı istekler de kabul edilir. İş akışı aracı (Dinamik Tool) ve ajanın katalog toplaması bu yolla gelir. Başlık servis kullanıcısını gösteriyorsa istek servis bağlamında çalışır. Kimliği çözülemeyen istek **HTTP 401** `AUTH_REQUIRED` ile döner ve gövdesinde `details.loginUrl` bulunur. Chat ekranı bu durumda tarayıcıyı Qlik girişine yönlendirir.
+
+### Qlik virtual proxy kurulumu (qps modu)
+
+1. QMC > Virtual proxies > yeni proxy oluşturun: **Prefix** `ai`, **Session cookie header name** `X-Qlik-Session-ai`. Kimlik doğrulama hub'la aynı kalır (Windows SSO ya da AD kullanıcı/şifre formu). Proxy'yi ilgili Proxy servisine bağlayın ve **Load balancing** düğümlerini ekleyin.
+2. **Session cookie domain** alanına sohbet ekranıyla Qlik'in ortak üst alan adını yazın, ör. `sirket.local`. Sohbet ekranı `https://ai-asistan.sirket.local` gibi bu alan adının altında ve **https** ile açılmalıdır. Çerez Secure olduğu için servisi `server.https` (ya da önündeki ters vekil) ile https'ten sunun.
+3. `qlik-giris/` klasöründeki `giris.html` ve `ai-giris.qext` dosyalarını zip'leyip QMC > Extensions'tan yükleyin. `giris.html` içindeki `IZINLI` listesine sohbet ekranının adresini yazın (açık yönlendirme olmasın).
+4. Resolver'da `config/local.json`:
+
+```json
+{
+  "identity": {
+    "mode": "qps",
+    "sharedSecret": "<uzun-rastgele>",
+    "qps": {
+      "url": "https://qlik-server.sirket.local:4243",
+      "prefix": "ai",
+      "cookieName": "X-Qlik-Session-ai",
+      "loginUrl": "https://qlik-server.sirket.local/ai/extensions/ai-giris/giris.html?geri={geri}"
+    }
+  },
+  "server": { "https": { "certFile": "./certs/ai-asistan.pem", "keyFile": "./certs/ai-asistan_key.pem" } }
+}
+```
+
+QPS API çağrısı `qlik.auth` sertifikalarını (`client.pem`, `client_key.pem`, `root.pem`) kullanır. Doğrulanan oturum `qps.cacheTtlMs` (60 sn) boyunca önbellekte kalır.
+
+5. Ajan (`qlik-ai-agent`) kullanılıyorsa ajanın config'inde `resolver.forwardHeaders: ["cookie"]`, `server.corsOrigins: ["https://ai-asistan.sirket.local"]` ve `resolver.serviceHeaders: {"X-Ai-User": "INTERNAL\\sa_engine", "X-Ai-Secret": "<sharedSecret>"}` ayarlarını yapın.
+
+### Engine oturumları
+
+- Oturum **kullanıcı + uygulama** başına açılır ve havuzda tekrar kullanılır. Kullanıcının hub'daki varsayılan oturumundan **ayrıdır**: adrese `/identity/<qlik.sessionPrefix>` (varsayılan `ai-resolver`) eklenir. Hub'da yapılan seçimler sohbeti etkilemez, Engine oturum listesinde bu önekle görünür.
+- `qlik.engineSessionTtlSec` (varsayılan 300 sn) adrese `/ttl/300` olarak eklenir. Bağlantı koparsa Engine oturumu bu süre canlı tutar ve yeniden bağlanınca aynı oturum kullanılır (uygulama zaten açıksa `GetActiveDoc`).
+- Servis tarafında boşta kalan son kullanıcı oturumu `qlik.userSessionIdleMs` (5 dk) sonra kapanır. Kullanıcı başına en fazla `qlik.maxSessionsPerUser` (3) oturum açılabilir, toplam sınır `qlik.maxOpenApps`'tir. 300-500 eşzamanlı kullanıcı için `maxOpenApps` değerini kullanıcı sayısı × ortalama uygulama kadar ayarlayın. Servis kullanıcısının ısıttığı oturumlar `sessionIdleMs` ile açık kalır; havuz dolunca önce kullanıcı oturumları kapanır.
+- `/cache/stats` çıktısı `userSessions`, `users` ve `abortedRequests` sayılarını da gösterir.
+
+### Section access (`security`)
+
+- Disk indeksi ve paylaşımlı metadata (alanlar, COMMENT'ler, örnek değerler) **servis kullanıcısıyla** (tüm değerler) kurulur. Böylece yüzlerce kullanıcı için tekrar kurulmaz.
+- Kullanıcıya dönmeden önce indeksten gelen adaylar ve örnek değerler **kullanıcının kendi oturumunda doğrulanır**. Tek hiperküp kurulur ve her alan bir ölçü olur: `Concat({1<[Alan]={'a','b'}>} DISTINCT [Alan], Chr(31))`. Kullanıcının görmediği değer eşleşmelerde, alternatiflerde, önerilerde, `alsoIn`'de, örneklerde ve netleştirme seçeneklerinde hiç çıkmaz. Sonuçlar kullanıcı|uygulama|reload|alan|değer anahtarıyla önbelleğe alınır.
+- Kullanıcı oturumundan gelen değerler (bellekteki listeler, Engine araması, sorgu sonuçları) zaten indirgenmiş olduğu için ayrıca doğrulanmaz. Section access varken **disk indeksini açık tutun**, yoksa her kullanıcı alan değerlerini kendi oturumundan yükler.
+- `security.verifyValues`: `auto` değerinde (varsayılan) kimlik modu static değilse açıktır. `security.apps.<appId>.verifyValues: "off"` section access olmayan uygulamada doğrulamayı atlar.
+- Doğrulama hata verirse istek `ACCESS_CHECK_FAILED` ile döner ve değer gösterilmez.
+- **OMIT** şu an desteklenmez: paylaşımlı alan listesinde gizli alan adları görünebilir.
+
+### Kullanıcı başına ayrılanlar
+
+- Konuşma geçmişi `kullanıcı|conversationId` anahtarıyla tutulur. Başka kullanıcının conversationId'si gönderilirse boş geçmiş görülür.
+- `GET /apps` kullanıcının kimliğiyle `GetDocList` çağırır (QMC kuralları) ve sonucu `apps.cacheTtlMs` (5 dk) boyunca önbellekte tutar. Yetkisiz uygulamaya gelen istek `APP_NOT_FOUND` ile döner.
+- Ret kayıtlarına (`rejections.jsonl`) `user` alanı eklenir.
+- `GET /auth/me` oturumdaki kullanıcıyı döner. Chat ekranı kullanıcı adını başlıkta gösterir.
+
+### Durdur
+
+Chat'te Durdur'a basılınca (ya da bağlantı kapanınca) istek sinyali Engine katmanına iletilir. O isteğin gönderdiği ve henüz yanıtlanmamış Engine çağrıları `Global.AbortRequest(requestId)` ile kesilir. Aynı oturumdaki diğer istekler etkilenmez.
+
 ## Mimari
 
 ```
@@ -1299,10 +1417,10 @@ src/
 
 ## Bilinen sınırlar ve sonraki adımlar
 
-- **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
+- **Kimlik:** varsayılan `identity.mode = static`. Bu modda section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner. Üretimde `qps` kullanın (bkz. [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)). QPS oturum sorgusu, `AbortRequest` ve `Concat` doğrulama ifadesi gerçek Engine'de henüz denenmedi (sahte Engine ve mock ile test edildi).
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
-- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri.
+- Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.

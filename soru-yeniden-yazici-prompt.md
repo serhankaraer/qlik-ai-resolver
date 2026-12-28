@@ -70,6 +70,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 1) YENİ MESAJ tek başına anlaşılır yeni bir soruysa onu AYNEN döndür, followUp = false.
 2) Clarify cevabı: Asistanın son mesajı bir soru ise ve YENİ MESAJ bu soruya cevapsa önceki kullanıcı sorusunu cevapla birleştir.
    Seçenekteki değeri BİREBİR yaz ("gençlik" → "Nolimit Gençlik Paketi"). "hepsi", "tümü" → seçeneklerdeki "Tüm …" ifadesini kullan.
+   Önceki soruda ve önceki netleştirmelerde söylenen HİÇBİR seçimi, değeri, yılı veya sayıyı çıkarma; yalnızca sorulan kısmı ekle ya da değiştir.
+   Önceki: "Akdeniz bölgesinin 2026 Bütçe hedefi" · Asistan: "Hangi hedef tipi?" · Yeni: "olay kapatma" → "Akdeniz bölgesinin 2026 Bütçe Olay Kapatma hedefi"
 3) Devam sorusu: önceki tam soruyu al, sadece değişen kısmı değiştir veya ekle. Önceki sorudaki filtreler, zaman ve ölçü korunur.
    "peki 2025'te?" → zamanı değiştir. "takım bazında göster" / "bunu aylık kır" → kırılım ekle. "sadece kritik olanlar" → filtre ekle. "ilk 5'i" → sıralama/ilk N ekle.
 4) Eşleşen değerleri kullan: Önceki turlarda bir terimin gerçek değeri bulunduysa, yeniden yazdığın soruda kullanıcının yazdığı hali değil GERÇEK değeri ve alan kelimesini kullan.
