@@ -366,9 +366,27 @@ POST /ask {appId, question, conversationId?}
 | `noThinkTag` | | `false` | Son kullanıcı mesajına ` /no_think` ekler (Qwen3 hibrit modellerin yumuşak anahtarı) |
 | `jsonMode` | `LLM_JSON_MODE` | `none` | `json_object` ise openai biçiminde `response_format` eklenir |
 | `timeoutMs`, `retries` | `LLM_TIMEOUT_MS` | `120000`, `1` | HTTP hatası ve okunamayan JSON'da bir kez tekrar dener |
-| `steps.<adım>` | | | Adım bazlı `temperature` / `maxTokens`: `rewriter`, `splitter`, `planner`, `summarizer` |
+| `temperature`, `maxTokens` | | `0`, `1500` | `steps` içinde değeri olmayan adımların kullandığı genel değerler |
+| `steps.<adım>` | | aşağıda | Adım bazlı `temperature` / `maxTokens`. Genel değerden önce gelir |
 | `tls.caFile` | `LLM_CA_FILE` | | HTTPS'te güvenilecek sertifika (PEM). Self-signed sunucuda sunucunun kendi sertifikası |
 | `tls.rejectUnauthorized` | `LLM_TLS_INSECURE=true` | `true` | `false` ise LLM için sertifika doğrulaması kapanır |
+
+**Adım ayarları.** Her LLM adımının `config/default.json` → `llm.steps` altında kendi değeri vardır:
+
+| Adım | Ne yapar | `temperature` | `maxTokens` |
+|---|---|---|---|
+| `rewriter` | Takip sorusunu tek başına anlaşılır hale getirir | 0 | 600 |
+| `splitter` | Soruyu terimlere ayırır | 0 | 1200 |
+| `planner` | Sorgu planını kurar (v1) | 0 | 1500 |
+| `decomposer` | Çok parçalı soruyu cümlelere böler (v2) | 0 | 1500 |
+| `structurer` | Cümleleri JSON yapısına çevirir (v2) | 0 | 1500 |
+| `summarizer` | Cevap metnini yazar | 0.1 | 1500 |
+| `chartNames` | Grafik başlığı ve seri adlarını üretir | 0 | 1500 |
+| `chartEdit` | Yazarak grafik düzenleme isteğini yorumlar | 0 | 1500 |
+
+Değiştirmek için `config/local.json` içine yalnız istediğiniz değeri yazın, ör. `{"llm":{"steps":{"structurer":{"maxTokens":3000}}}}`. `llm.maxTokens` veya `llm.temperature` değerini değiştirmek tek başına bu adımları etkilemez; adımın kendi değerini değiştirin ya da genel değere dönmesi için `null` yazın. `requestFormat: template` ise bu ayarların servise gitmesi için şablonda `{{temperature}}` ve `{{maxTokens}}` bulunmalıdır.
+
+**Kesilen yanıtlar.** Yanıt `maxTokens` sınırında kesilirse log'a uyarı yazılır: `Yanıt token sınırında kesildi (structurer; maxTokens 1500, üretilen 1500; servis bitiş nedeni: length). llm.steps.structurer.maxTokens değerini yükseltin.` JSON beklenen adımda kesilen metin okunamıyorsa hata kodu `LLM_TRUNCATED` olur. Metin adımında (`summarizer`) cevap yine gösterilir. Chat ekranının debug panelinde kesilen çağrı "KESİLDİ (maxTokens)" yazısıyla, JSON hatası ise hata metniyle görünür. Kesilme, servisin bitiş nedeninden (`finish_reason: length` ve benzerleri; akışta da okunur) anlaşılır. Servis neden bildirmiyorsa `usage` içindeki üretilen token sayısı sınırla karşılaştırılır. Kurum içi wrapper ikisini de döndürmüyorsa kesin tespit yapılamaz; bu durumda yalnız yarım kalan JSON `LLM_PARSE_ERROR` ("max tokens yetersiz olabilir") olarak görünür.
 
 **Süre ölçümü.** Her LLM çağrısı `splitter: 41230 ms (ilk bayt 40980 ms, 612 karakter, usage {…})` biçiminde loglanır; chat ekranındaki debug panelinde LLM çağrısının ayrıntısında da "toplam · ilk bayt · usage" görünür. Akış açıkken ilk bayt süresi ilk token gelene kadar geçen süredir. İlk bayt ≈ toplam ise model cevabın tamamını üretip öyle gönderiyor demektir (akış kapalı ya da wrapper tamponluyor); çok uzun süreler genelde düşünme modu (çok sayıda gizli token), uzun prompt ya da guided decoding kaynaklıdır. Önce `disableThinking:true`, sonra `stream:true` deneyin ve `usage` içindeki token sayılarına bakın.
 
