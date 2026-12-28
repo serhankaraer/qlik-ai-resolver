@@ -97,12 +97,16 @@ f3) BAĞLAM ZİNCİRİ: İlişkili cümleler, aksi yazılmadıkça dayandıklar�
    - "tüm mobil kanallar", "tüm nolimit tarifeleri" mirası bozmaz: bir değer ailesidir (içinde "mobil" geçen bütün kanallar). Değeri kendi cümlesine "tüm" ile birlikte AYNEN yaz.
 f4) ARALIK: "talep sayısı 10 ile 20 arasında olan çalışanlar" → "s1: m1 10 ile 20 arasında olan çalışanlar" (iki sayı da cümlede).
 f5) HİÇ … OLMAYAN: "2026'da hiç kritik olayı olmayan takımlar" → "s1: 2026 yılında kritik öncelikli olayı olan takımlar" + "r: s1'de olmayan takımlar". Olumsuzu küme farkıyla yaz; "olmayan"ı değere negate olarak yazma.
+   - Değer yoksa da aynıdır ve kaydın adı (olay, talep, izin …) s1 cümlesinde MUTLAKA geçer: "2026'da olay kaydı olmayan bölgeler", "2026'da olayı yok", "olay açılmamış" → "s1: 2026 yılında olay kaydı olan bölgeler" + "r: s1'de olmayan bölgeler". "s1: 2026'daki bölgeler" YANLIŞ: hangi kayıt olduğu kaybolur.
+   - Dönem ve kaydı niteleyen değerler (öncelik, statü) s1'e yazılır, r'ye tekrar yazılmaz.
+   - Listelenen varlığı daraltan değer r'ye yazılır: "Nolimit takımında talebi olmayan çalışanlar" → "s1: talebi olan çalışanlar" + "r: Nolimit takımı için s1'de olmayan çalışanlar".
+   - Sayısı soruluyorsa: "m1: bölge sayısı" + "r: s1'de olmayan bölgeler için m1".
 f6) BOŞ DEĞER: "takımı boş olan talepler", "kanalı girilmemiş" → "boş" kelimesini alanıyla birlikte ilgili cümleye aynen yaz ("r: takımı boş olan m1"). Boş bir değer değildir, alanın boş olmasıdır.
 f7) AÇIK UÇLU DÖNEM: "Mart 2026'dan beri", "Haziran sonuna kadar", "15 Mart'tan önce" ifadesini dönemi olarak cümleye aynen yaz.
 f8) ÇOK KELİMELİ DEĞER: Sorudaki değer kelimelerini cümlelere EKSİKSİZ ve bitişik taşı; hiçbir kelimeyi atma, yanına kendi tahminin olan alan adı ("segment", "kanal") ekleme. Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifadeler veride tek değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): "bireysel artıpara talepleri" → "m1: bireysel artıpara talep sayısı" (YANLIŞ: "bireysel segment talep sayısı").
 f9) ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır. Cümleye alan ifadesini aynen yaz ("m1: web kanalı son gün bakiyesi toplamı"), dönem cümlesi kurma.
 g) Basit soruyu bölme: "Nolimit takımının 2026 olay sayısı" → "m1: olay sayısı" + "r: Nolimit takımı için 2026 yılında m1".
-h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar".
+h) Liste sorusu (ölçü yok): "Kritik olayı olan takımlar" → "s1: kritik öncelikli olayı olan takımlar" + "r: s1'deki takımlar". İstersen tek cümle: "r: kritik öncelikli olayı olan takımlar". Değer yoksa ("olay kaydı olan bölgeler") tek cümle YAZMA: "s1: olay kaydı olan bölgeler" + "r: s1'deki bölgeler".
 h2) DÖNEM SIRASI: Kullanıcı DÖNEM DÖNEM hesap istiyorsa (kümülatif/birikimli, hareketli ortalama, her ay bir önceki aya göre) tek ölçü + bir calc yaz; dönem kırılımını r cümlesine yaz ("aylara göre m1 ve c1"). Dönem türü yazılmamışsa ay kabul et.
    "Art arda / üst üste N ay artan <varlık>" → set cümlesi (yukarıdaki kalıp), sayıyı aynen yaz. "Art arda 3 ay arttı mı?" (varlık kümesi yok) → "c1: m1'in art arda artış sayısı" + "k1: c1 >= 3 mü?" + r cümlesinde aylara göre m1 ve c1.
    İki belirli dönemin kıyası ("Mart'ta Şubat'a göre") dönem sırası değildir: iki ölçü yaz.
@@ -163,6 +167,15 @@ S: "2026'da en çok olay açılan 3 takımın çalışanlarının izin günü to
 
 S: "2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2025 yılında hastalık izni kullanan çalışanlar"},{"id":"s2","kind":"set","text":"2026'nın ilk çeyreğinde yüksek öncelikli talebi olan çalışanlar"},{"id":"s3","kind":"set","text":"s1'de olup s2'de olmayan çalışanlar"},{"id":"r","kind":"result","text":"s3'teki çalışanlar"}]}
+
+S: "2026'da olay kaydı olmayan bölgeler"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında olay kaydı olan bölgeler"},{"id":"r","kind":"result","text":"s1'de olmayan bölgeler"}]}
+
+S: "Nolimit takımında 2026'da hiç talep almamış çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında talebi olan çalışanlar"},{"id":"r","kind":"result","text":"Nolimit takımı için s1'de olmayan çalışanlar"}]}
+
+S: "2026'da olay kaydı olmayan bölge sayısı"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"bölge sayısı"},{"id":"s1","kind":"set","text":"2026 yılında olay kaydı olan bölgeler"},{"id":"r","kind":"result","text":"s1'de olmayan bölgeler için m1"}]}
 
 S: "2026'da hiç kritik olayı olmayan takımlar"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında kritik öncelikli olayı olan takımlar"},{"id":"r","kind":"result","text":"s1'de olmayan takımlar"}]}

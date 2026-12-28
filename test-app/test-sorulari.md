@@ -414,3 +414,12 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 - **S52. "2026'da Haziran sonuna kadar gelen talep sayısı"** → `from 2026-01-01`, `to 2026-06-30` → **306**.
 - **S53. "Takımı boş olan talep sayısı"** → filtre `empty`: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`. Test uygulamasında takımı boş talep yok, beklenen **0** (sorgu hatasız dönmeli). "Takımı dolu olan" → `[Takim]={"*"}`.
 - **"ile başlayan / ile biten"**: mock uygulama `demo-kanal`, Segment alanı: "kurumsal ile başlayan" → `Kurumsal*` (Kurumsal Altın, Kurumsal Gümüş), "kurumsal ile biten" → `*Kurumsal` (Bayi Kurumsal).
+
+## 9) Kaydı olmayanlar
+
+Küme her zaman sorudaki kayda bağlanır (`[OlayNo]={"*"}`) ve dönem yalnızca kayda uygulanır, listelenen üyelere uygulanmaz.
+
+- **S65. "6-8 Kasım 2026 arasında olay kaydı olmayan bölgeler"** → **Akdeniz, Doğu Anadolu**. İki bölgenin de o günlerde talebi vardır; cevap boş geliyorsa olay yerine herhangi bir kayda bakılıyordur.
+- **S66. "Haziran 2026'da Nolimit takımında hiç talep almamış çalışanlar"** → **Ayşe Yılmaz, Zeynep Demir**. Başka takımlardan isim (Şule Doğan, Tolga Aksoy …) geliyorsa takım filtresi sonuca değil kayda yazılmıştır.
+- **S67. "Haziran 2026'da olay kaydı olmayan çalışan sayısı"** → **3** (Cem Bulut, İlker Uçar, Barış Kara).
+- **S68. "Haziran 2026'da kaydı olmayan çalışanlar"** → hangi kayıt olduğu söylenmediği için sorulur (Olay Sayısı, Talep Sayısı …).
