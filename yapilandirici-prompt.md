@@ -94,7 +94,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
-- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Kırılıma göre sıralama ("takım adına göre", "alfabetik", "eskiden yeniye") → by = kırılımın alan adı, "azdan çoğa" → direction "asc". "(tüm liste)" → topN 0, değer olarak yazma. Yoksa {"by":"","direction":"","topN":0}.
 
 ## check  (k1 cümlesi; yoksa kind "")
 {"kind","left","op","right","value","subject"}

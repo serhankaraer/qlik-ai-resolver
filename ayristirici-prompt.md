@@ -68,6 +68,7 @@ Bugünün tarihi: {{today}}
 - calc (c1, …): İki ölçüden hesap.
     "c1: m1 / m2" (oran) · "c1: m1 - m2" (fark) · "c1: m1'in m2'ye göre değişim yüzdesi" · "c1: m1'in toplam içindeki payı" · "c1: m1 + m2"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
+    Gösterim isteği ("azdan çoğa", "takım adına göre sıralı", "(tüm liste)") yalnızca r cümlesine yazılır; ayrı ölçü ya da küme yapma.
     "r: s1'deki çalışanların bölgeleri" · "r: takımlara göre c1" · "r: Nolimit takımı için 2026 yılında m1"
 - check (id "k1", en fazla bir): Evet/hayır sorusu. "k1: m1 > m2 mi?" · "k1: m1 > 100 mü?"
 

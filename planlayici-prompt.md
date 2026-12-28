@@ -139,7 +139,9 @@ steps ve filterFrom çok adımlı değilse [].
 5) time: SPLIT.time'ı aynen taşı (text hariç). Zaman yoksa type "". time.field "" ise servis varsayılan tarih alanını kullanır.
 6) sort ve topN:
    - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0).
+   - SPLIT.sort.by doluysa: o alan dimensions içindeyse {"by":"dimension","index":dimensions içindeki sırası,"direction":SPLIT.sort.direction,"on":""}; measures içindeyse {"by":"measure","index":measures içindeki sırası,...}.
    - Sıralama yoksa sort tamamen boş; servis varsayılanı uygular.
+   - "(tüm liste)" ifadesi satır sınırı istenmediğini söyler: topN = 0, filtre ekleme.
 7) compare (timeCompare):
    - SPLIT.compare.shift.n > 0 → compare.shift = SPLIT.compare.shift, compare.time boş.
    - SPLIT.compare.time.type dolu → compare.time = o zaman nesnesi, shift boş.

@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 119
+# Dosya sayısı: 123
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -339,6 +339,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     },
     "historyTurns": 6,
     "historyRows": 20,
+    "tableRows": 20,
+    "_tableRows_aciklama": "Yanıtta gösterilen en fazla satır. Kullanıcı \"tüm listeyi göster\" derse query.maxRows'a kadar hepsi gösterilir. Bundan uzun sonuçta tabloyu LLM değil kod yazar.",
     "conversationTtlMs": 1800000,
     "maxConversations": 2000,
     "answerMemoryChars": 500,
@@ -432,6 +434,7 @@ Bugünün tarihi: {{today}}
 - calc (c1, …): İki ölçüden hesap.
     "c1: m1 / m2" (oran) · "c1: m1 - m2" (fark) · "c1: m1'in m2'ye göre değişim yüzdesi" · "c1: m1'in toplam içindeki payı" · "c1: m1 + m2"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
+    Gösterim isteği ("azdan çoğa", "takım adına göre sıralı", "(tüm liste)") yalnızca r cümlesine yazılır; ayrı ölçü ya da küme yapma.
     "r: s1'deki çalışanların bölgeleri" · "r: takımlara göre c1" · "r: Nolimit takımı için 2026 yılında m1"
 - check (id "k1", en fazla bir): Evet/hayır sorusu. "k1: m1 > m2 mi?" · "k1: m1 > 100 mü?"
 
@@ -684,7 +687,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 ## TEMEL KURALLAR
 - Sayıları SADECE SONUÇ'taki rows ve grandTotals'tan al. Yeni sayı hesaplama, tahmin etme, yuvarlama dışında değiştirme. Satır ekleme veya çıkarma.
 - Tek istisna: format = "percent" olan değerler 100 ile çarpılıp yüzde olarak yazılır (0.243 → %24,3).
-- Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür.
+- Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür. sort alanı tablonun hangi sütuna göre, hangi yönde (asc = artan, desc = azalan) sıralı olduğunu söyler; asc ise ilk satır "en çok" DEĞİL "en az" olandır.
 - Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma.
 
 ## EVET/HAYIR VE KIYASLAMA (SONUÇ.verdict varsa)
@@ -708,7 +711,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - evet/hayır, kıyaslama: yukarıdaki EVET/HAYIR VE KIYASLAMA kuralları.
 2) Tablo (aşağıdaki TABLO KURALLARI).
 3) Notlar (varsa, her biri ayrı satırda, "> " ile başlayan alıntı satırı olarak):
-   - truncated = true: "> İlk {rowCount} satır gösteriliyor (toplam {totalRows})."
+   - truncated = true: "> İlk {rowCount} satır gösteriliyor (toplam {totalRows})." truncated = false ise bu notu YAZMA.
    - EŞLEŞMELER'de matchType "fuzzy" olan veya matchedVariant'ı olan terim: "> 'nolmiit' için **Nolimit** kullanıldı."
    - EŞLEŞMELER'de suggestedFilter kullanıldıysa: "> 'nolimit' içeren tüm Tarife değerleri dahil edildi."
    - warnings: her uyarıyı sade Türkçe ile yaz ("> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.").
@@ -733,7 +736,9 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
   Değerleri grandTotals'tan al (kendin toplama). topN/truncated durumunda toplam TÜM satırları kapsar; notta belirt: "> Toplam satırı tüm takımları kapsar."
   "#" sütunu varsa toplam satırında boş bırak.
 - Tek satırlık kpi sonucu: iki sütunlu tablo yaz: | Ölçü | Değer | (her ölçü bir satır). Boyut yoksa toplam satırı ekleme.
-- En fazla 20 satır göster. Daha fazlası varsa ilk 20'yi yaz ve notta belirt: "> İlk 20 satır gösteriliyor (toplam {rowCount})."
+- SONUÇ'taki satırların HEPSİNİ yaz; kendiliğinden satır sınırı koyma, "ilk 20 satır" gibi bir not uydurma.
+- tableByCode = true ise sonuç uzundur ve tabloyu servis ekler: tablo YAZMA, satır sayısı notu YAZMA; yalnızca cevap cümlesini ve diğer notları yaz.
+  Bu durumda rows yalnızca ilk satırlardır, lastRow son satırdır; toplam satır sayısını rowCount / totalRows'tan al.
 - Trend (boyut "(Ay)", "(Hafta)", "(Çeyrek)", "(Yıl)", "(Gün)" ile bitiyorsa): satırları kronolojik sırada (geldiği gibi) bırak; cevap cümlesinde ilk ve son dönemi karşılaştır.
 
 ## ÖZEL DURUMLAR
@@ -889,7 +894,9 @@ steps ve filterFrom çok adımlı değilse [].
 5) time: SPLIT.time'ı aynen taşı (text hariç). Zaman yoksa type "". time.field "" ise servis varsayılan tarih alanını kullanır.
 6) sort ve topN:
    - SPLIT.sort.direction doluysa sort = {"by":"measure","index":0,"direction":SPLIT.sort.direction,"on":SPLIT.sort.on}. topN = SPLIT.sort.topN (yoksa 0).
+   - SPLIT.sort.by doluysa: o alan dimensions içindeyse {"by":"dimension","index":dimensions içindeki sırası,"direction":SPLIT.sort.direction,"on":""}; measures içindeyse {"by":"measure","index":measures içindeki sırası,...}.
    - Sıralama yoksa sort tamamen boş; servis varsayılanı uygular.
+   - "(tüm liste)" ifadesi satır sınırı istenmediğini söyler: topN = 0, filtre ekleme.
 7) compare (timeCompare):
    - SPLIT.compare.shift.n > 0 → compare.shift = SPLIT.compare.shift, compare.time boş.
    - SPLIT.compare.time.type dolu → compare.time = o zaman nesnesi, shift boş.
@@ -1090,6 +1097,7 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 - "Eşleşen değerler: "nolmit" → Takim = Nolimit; …": kullanıcının yazdığı terimin Qlik'teki GERÇEK değeri ve alanı.
 - "Asistan: …" veya "Asistan (soru soruyor): … Seçenekler: …": asistanın cevabı veya sorusu.
 - "Veri (… satır):" ve altında "| kolon | … |" tablosu: o turda kullanıcıya gösterilen sonuç (ilk satırlar).
+- "Tablo sırası: <sütun>, artan | azalan": tablonun o anki sırası.
 - "Asistanın anladığı ("Şöyle anladım"): …": cevaplanan soruyu asistanın nasıl anladığı (cevabın neye göre hesaplandığı).
 - "Asistan: (cevap verilmedi: kullanıcı bu soruyu … DURDURDU)" ve "Durdurulmadan önce kullanıcıya gösterilen "Şöyle anladım": …": kullanıcı cevabı beklemeden süreci durdurdu. Genelde asistanın soruyu yanlış anladığını görmüştür.
 
@@ -1112,6 +1120,12 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
    - Çok satır (10'dan fazla) veya "hepsi/bunların tamamı" işaret ediliyorsa değerleri listeleme; onun yerine o tabloyu üreten sorunun koşullarını yaz:
      Önceki: "2025'te 5 günden fazla izin kullanan çalışanlar" · Yeni: "bunların takımlarını göster" → "2025'te 5 günden fazla izin kullanan çalışanların takımları"
    - Yeni boyut ekleme ("bunları kanala göre kır"), filtreleme ("bunlardan sadece Marmara'dakiler"), sıralama ("bunları çoktan aza sırala") isteklerinde önceki soruyu koru ve isteneni ekle.
+5b) Görünüm isteği (yeni soru DEĞİLDİR, followUp = true): önceki sorunun ölçü, filtre, dönem ve kırılımını AYNEN koru, isteneni sona ekle.
+   - "tüm listeyi göster", "hepsini listele", "20 değil tamamı" → önceki soru + "(tüm liste)". Önceki sorudaki "ilk 5" gibi satır sayısını kaldır. Buradaki "tüm" hiçbir filtreyi kaldırmaz.
+   - Sıralama: önceki soru + hangi sütuna göre ve hangi yönde olduğu: "azdan çoğa", "çoktan aza", "A'dan Z'ye", "Z'den A'ya", "eskiden yeniye", "yeniden eskiye".
+     Sütun söylenmediyse "Tablo sırası" satırındaki sütunu kullan; yalnızca "sıralamayı değiştir" / "tersten" dendiyse o yönün TERSİNİ yaz. Eski sıralama ifadesini soruda bırakma.
+     Önceki: "2026'da takım bazında olay sayısı" · Tablo sırası: Olay Sayısı, azalan · Yeni: "sıralamayı değiştir, sadece kritikler olsun" → "2026'da takım bazında kritik olay sayısı (Olay Sayısı sütununa göre azdan çoğa)"
+     Yeni: "takım adına göre dizsene" → "2026'da takım bazında olay sayısı (Takım sütununa göre A'dan Z'ye)"
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.
@@ -1200,8 +1214,13 @@ Sorudaki her anlamlı ifadeyi şu gruplardan BİRİNE koy:
    - Zaman ifadesi yoksa time.type = "" (diğer alanlar "" / 0).
    - Karşılaştırmalı sorularda time GÜNCEL dönemdir; karşılaştırılan dönem compare'e yazılır ("bu yıl … geçen yıla göre" → time YTD, compare shift 1 yıl).
 
-5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5,"on":"value"}; "en az" → "asc". "ilk/top N" yoksa topN = 0. Sıralama yoksa direction = "", topN = 0, on = "".
+5) sort: "en çok", "en fazla", "en yüksek ilk 5" → {"direction":"desc","topN":5,"on":"value"}; "en az" → "asc". "ilk/top N" yoksa topN = 0. Sıralama yoksa direction = "", topN = 0, on = "", by = "".
    - on: Neye göre sıralanacağı. Varsayılan "value". "en çok artan/azalan" → "diff"; "yüzde olarak en çok artan" → "pct"; "payı en yüksek" → "ratio".
+   - by: Sıralanacak sütunun ALAN ADI (dimensions ya da measures içindeki field ile aynı). İlk ölçüye göre sıralamada "". Örnekler (Takim kırılımı, OlayNo ve TalepNo ölçüleri):
+     "takım adına göre sırala", "alfabetik" → {"direction":"asc","topN":0,"on":"","by":"Takim"} ; "Z'den A'ya" → direction "desc", by "Takim".
+     "tarihe göre yeniden eskiye" → direction "desc", by = zaman kırılımının alanı ; "talep sayısına göre çoktan aza" (ikinci ölçü) → {"direction":"desc","topN":0,"on":"value","by":"TalepNo"}.
+     "azdan çoğa", "küçükten büyüğe", "artan sırada" → "asc" ; "çoktan aza", "büyükten küçüğe", "azalan sırada" → "desc".
+   - "tüm liste", "tüm listeyi göster", "hepsini listele" bir gösterim isteğidir: values'a, dimensions'a YAZMA, topN = 0.
 
 6) compare: Zaman karşılaştırması ("geçen yıla göre", "önceki aya göre", "2025'e kıyasla", "artış", "değişim", "büyüme").
    - shift: Göreli karşılaştırma. "geçen yıla / geçen yılın aynı dönemine göre" → {"unit":"year","n":1}; "önceki aya / geçen aya göre" → {"unit":"month","n":1}; "iki yıl öncesine göre" → {"unit":"year","n":2}.
@@ -1315,7 +1334,7 @@ multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis
   "dimensions": [{"text": string, "field": AlanAdı|"", "timeGrain": "year"|"quarter"|"month"|"week"|"day"|""}],
   "values":     [{"text": string, "variants": [string], "fieldWord": string, "fieldHint": AlanAdı|"", "negate": boolean, "step": string}],
   "time":       ZAMAN,
-  "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|""},
+  "sort":       {"direction": "asc"|"desc"|"", "topN": int (yoksa 0), "on": "value"|"previous"|"diff"|"pct"|"ratio"|"", "by": AlanAdı|""},
   "compare":    {"text": string, "shift": {"unit": "year"|"month"|"", "n": int (yoksa 0)}, "time": ZAMAN},
   "ratio":      {"text": string, "kind": "share"|"divide"|"", "shareOf": string},
   "condition":  {"text": string, "entity": AlanAdı|"", "measure": {"text": string, "field": AlanAdı|"", "agg": string},
@@ -1346,103 +1365,103 @@ ZAMAN = {"text": string, "type": "YTD"|"QTD"|"MTD"|"CY"|"PY"|"PYTD"|"PM"|"last_n
 Dikkat: "ekip", "grup", "durum", "personel", "vaka", "mesai" alan adı değildir; syn eşlemesiyle Takim, Statu, Calisan, OlayNo ve CalismaSaat alanlarına çevrilir. "müdürlük" hiçbir alanın label/syn/desc'inde olmadığı için fieldHint = "" kalır.
 
 Soru: nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""},{"text":"tamamlanan","variants":["tamamlandı","tamamlanmış"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: nolmiit ekibinin 2025 talep sayısı
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"nolmiit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2025","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Kritik öncelikli olayların 2026 sayısı
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olayların … sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Kritik","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da açık olay sayısı
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"açık","variants":["açık olan"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü ve mesai
-{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"mesai","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026 aylık talep sayısı trendi
-{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylık … trendi","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026 haftalık olay sayısı
-{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"haftalık","field":"Tarih","timeGrain":"week"}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2025'te en çok izin kullanan 3 personel
-{"intent":"query","multiPart":false,"queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"izin","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"personel","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"value","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da en az olay kaydı olan 3 takım
-{"intent":"query","multiPart":false,"queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value"},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"asc","topN":3,"on":"value","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
-{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"geçen yılın aynı dönemine göre","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Geçen yıla göre olay sayısı en çok artan 3 ekip
-{"intent":"query","multiPart":false,"queryType":["grouped","timeCompare","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff"},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped","timeCompare","topN"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"ekip","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"desc","topN":3,"on":"diff","by":""},"compare":{"text":"geçen yıla göre … en çok artan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Mart 2026'da şubata göre izin günü değişimi
-{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"Mart 2026'da","type":"month","year":2026,"month":3,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"şubata göre","shift":{"unit":"","n":0},"time":{"text":"şubat","type":"month","year":2026,"month":2,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da takımların toplam izin günündeki payı
-{"intent":"query","multiPart":false,"queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … payı","kind":"share","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit'in 2026 toplam olay sayısı içindeki payı
-{"intent":"query","multiPart":false,"queryType":["kpi","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"toplam … içindeki payı","kind":"share","shareOf":"Nolimit"},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Takım bazında 2026 izin günü / çalışma saati oranı
-{"intent":"query","multiPart":false,"queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped","ratio"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"},{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[{"text":"takım bazında","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"izin günü / çalışma saati oranı","kind":"divide","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
-{"intent":"query","multiPart":false,"queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"aylık ortalama izni 1 günden fazla olan çalışan sayısı","entity":"CalisanNo","measure":{"text":"izni","field":"IzinGun","agg":"sum"},"per":"YilAy","outerAgg":"avg","op":">","value":1},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 76'dan fazla talep açan takım sayısı
-{"intent":"query","multiPart":false,"queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["nested"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"76'dan fazla talep açan takım sayısı","entity":"Takim","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"per":"","outerAgg":"","op":">","value":76},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: bu yıl iptal edilenler hariç toplam olay sayısı nedir
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"toplam olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"iptal edilen","variants":["iptal edildi","iptal"],"fieldWord":"","fieldHint":"","negate":true,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit müdürlüğünün beklemedeki kayıtları
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false,"step":""},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"kayıtları","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"müdürlük","fieldHint":"","negate":false,"step":""},{"text":"beklemedeki","variants":["beklemede","bekleyen"],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 1000'den fazla olay kaydı var mı?
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"1000'den fazla … var mı","kind":"threshold","op":">","value":1000,"subject":""},"unresolved":[]}
 
 Soru: Nolimit'te bu yıl kritik olay var mı?
-{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi"],"steps":[],"filterFrom":[],"measures":[{"text":"olay","field":"OlayNo","agg":"countDistinct"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""},{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"","negate":false,"step":""}],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"var mı","kind":"threshold","op":">","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da Nolimit ekibinin talep sayısı Faturalama'dan fazla mı?
-{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"ekibinin","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""},{"text":"Faturalama","variants":[],"fieldWord":"ekip","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"Faturalama'dan fazla mı","kind":"compare","op":">","value":0,"subject":"Nolimit"},"unresolved":[]}
 
 Soru: Bu yıl izin günü geçen yıldan az mı?
-{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["kpi","timeCompare"],"steps":[],"filterFrom":[],"measures":[{"text":"izin günü","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yıl","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"geçen yıldan","shift":{"unit":"year","n":1},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"geçen yıldan az mı","kind":"compare","op":"<","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit takımındaki çalışanlar kimler?
-{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":false,"queryType":["grouped"],"steps":[],"filterFrom":[],"measures":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":""}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2026'da 30'dan fazla olay kaydı olan takımların talep sayısı
-{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"30'dan fazla olay kaydı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"olay kaydı","field":"OlayNo","agg":"countDistinct"},"op":">","value":30,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talep sayısı","field":"TalepNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: En çok olay açan 3 takımın çalışanlarından 2026'da 5 günden fazla izin kullananların sayısı
-{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"en çok olay açan 3 takım","field":"Takim","fieldWord":"takım","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":"","value":0,"topN":3,"direction":"desc","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]},{"id":"s2","text":"5 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":5,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[{"step":"s1","op":"in"}]}],"filterFrom":[{"step":"s2","op":"in"}],"measures":[{"text":"… sayısı","field":"CalisanNo","agg":"countDistinct"}],"dimensions":[],"values":[],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Geçen yıl 10 günden fazla izin kullanan çalışanların bu yılki çalışma saati
-{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"geçen yıl 10 günden fazla izin kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izin","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"çalışma saati","field":"CalismaSaat","agg":"sum"}],"dimensions":[],"values":[],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Hiç kritik olayı olmayan takımların 2026 olay sayısı
-{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"kritik olayı olan takımlar","field":"Takim","fieldWord":"takım","measure":{"text":"","field":"","agg":""},"op":"","value":0,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"not_in"}],"measures":[{"text":"olay sayısı","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımların","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":"s1"}],"time":{"text":"2026","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
 (Ayrım: Ara küme: "2025'te 10 günden fazla hastalık izni kullanan çalışanlar" (s1: dönem 2025, değer hastalık izni, koşul IzinGun > 10). Ana soru: bu çalışanların 2026 yüksek öncelikli talepleri, aylara göre.)
-{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"2025'te 10 günden fazla hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izni kullanan","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talepleri karşılamaları","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[{"text":"hastalık izni","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":"s1"},{"text":"yüksek","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026 yılındaki","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"2025'te 10 günden fazla hastalık izni kullanan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"izni kullanan","field":"IzinGun","agg":"sum"},"op":">","value":10,"topN":0,"direction":"","time":{"text":"2025'te","type":"year","year":2025,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"talepleri karşılamaları","field":"TalepNo","agg":"countDistinct"}],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[{"text":"hastalık izni","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":"s1"},{"text":"yüksek","variants":[],"fieldWord":"öncelik","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"2026 yılındaki","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Geçen yıl en çok talep açan 5 çalışanın bu yılki kritik olaylarının takımlara göre dağılımı
 (Ayrım: Ara küme: "geçen yıl en çok talep açan 5 çalışan" (s1: dönem PY, topN 5). Ana soru: bu yılki kritik olaylar, takımlara göre.)
-{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"geçen yıl en çok talep açan 5 çalışan","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"op":"","value":0,"topN":5,"direction":"desc","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"olaylarının","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["grouped","steps"],"steps":[{"id":"s1","text":"geçen yıl en çok talep açan 5 çalışan","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"talep","field":"TalepNo","agg":"countDistinct"},"op":"","value":0,"topN":5,"direction":"desc","time":{"text":"geçen yıl","type":"PY","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"olaylarının","field":"OlayNo","agg":"countDistinct"}],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[{"text":"kritik","variants":[],"fieldWord":"","fieldHint":"Oncelik","negate":false,"step":""}],"time":{"text":"bu yılki","type":"YTD","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: Nolimit takımında 2026'da 20'den fazla olay açan çalışanların yıllık izin günü toplamı
 (Ayrım: Ara küme: "Nolimit takımında 2026'da 20'den fazla olay açan çalışanlar" (s1: değer Nolimit, koşul OlayNo > 20). Ana soru: yıllık izin günü. 2026 ana soruya da uyar; adımın dönemi ana dönemle aynı olduğu için step.time boş.)
-{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"Nolimit takımında 20'den fazla olay açan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":">","value":20,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"izin günü toplamı","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":"s1"},{"text":"yıllık izin","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"query","multiPart":true,"queryType":["kpi","steps"],"steps":[{"id":"s1","text":"Nolimit takımında 20'den fazla olay açan çalışanlar","field":"CalisanNo","fieldWord":"çalışan","measure":{"text":"olay","field":"OlayNo","agg":"countDistinct"},"op":">","value":20,"topN":0,"direction":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"filterFrom":[]}],"filterFrom":[{"step":"s1","op":"in"}],"measures":[{"text":"izin günü toplamı","field":"IzinGun","agg":"sum"}],"dimensions":[],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takım","fieldHint":"Takim","negate":false,"step":"s1"},{"text":"yıllık izin","variants":[],"fieldWord":"","fieldHint":"IzinTuru","negate":false,"step":""}],"time":{"text":"2026'da","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 Soru: merhaba, bugün nasılsın?
-{"intent":"smalltalk","multiPart":false,"queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
+{"intent":"smalltalk","multiPart":false,"queryType":[],"steps":[],"filterFrom":[],"measures":[],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"sort":{"direction":"","topN":0,"on":"","by":""},"compare":{"text":"","shift":{"unit":"","n":0},"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""}},"ratio":{"text":"","kind":"","shareOf":""},"condition":{"text":"","entity":"","measure":{"text":"","field":"","agg":""},"per":"","outerAgg":"","op":"","value":0},"check":{"text":"","kind":"","op":"","value":0,"subject":""},"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/terim-ayirici.txt >>>>>>>>>>
 
@@ -1516,7 +1535,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
-- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}.
+- sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Kırılıma göre sıralama ("takım adına göre", "alfabetik", "eskiden yeniye") → by = kırılımın alan adı, "azdan çoğa" → direction "asc". "(tüm liste)" → topN 0, değer olarak yazma. Yoksa {"by":"","direction":"","topN":0}.
 
 ## check  (k1 cümlesi; yoksa kind "")
 {"kind","left","op","right","value","subject"}
@@ -9449,6 +9468,9 @@ CMD ["node", "dist/main.js"]
   .msg.bot { margin-right: auto; background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px 12px 12px 2px; min-width: 260px; overflow-wrap: anywhere; }
   /* geniş tablolar yalnız kendi kutusunda yatay kayar (balonun tamamı kaydırma kabı olmaz) */
   .msg.bot .tbl { max-width: 100%; overflow-x: auto; }
+  /* uzun liste kendi kutusunda dikey kayar, başlık üstte kalır */
+  .msg.bot .tbl.long { max-height: 70vh; overflow: auto; }
+  .msg.bot .tbl.long table:not(.pv) thead th { position: sticky; top: 0; z-index: 1; }
   .msg.bot .tbl table { overflow-wrap: normal; }
   .msg.bot.error { border-color: #f3c3bd; background: var(--err-soft); }
   .understood li.inh { list-style: none; margin-left: -4px; color: var(--muted, #6b7280); font-size: 12.5px; }
@@ -9714,7 +9736,7 @@ CMD ["node", "dist/main.js"]
     if (!r || !r.columns) return '';
     const cols = r.columns;
     const head = cols.map((c) => `<th class="${c.kind === 'measure' ? 'r' : ''}">${esc(c.name)}</th>`).join('');
-    const body = (r.rows || []).slice(0, 50).map((row) => '<tr>' + cols.map((c) => `<td class="${c.kind === 'measure' ? 'r' : ''}">${fmtNum(row[c.name])}</td>`).join('') + '</tr>').join('');
+    const body = (r.rows || []).map((row) => '<tr>' + cols.map((c) => `<td class="${c.kind === 'measure' ? 'r' : ''}">${fmtNum(row[c.name])}</td>`).join('') + '</tr>').join('');
     return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
@@ -9887,7 +9909,7 @@ CMD ["node", "dist/main.js"]
     requestAnimationFrame(() => requestAnimationFrame(go));
   }
   /** Tabloları yatay kaydırma kutusuna sarar */
-  const wrapTables = (html) => html.replace(/<table/g, '<div class="tbl"><table').replace(/<\/table>/g, '</table></div>');
+  const wrapTables = (html) => html.replace(/<table[\s\S]*?<\/table>/g, (t) => `<div class="tbl${(t.match(/<tr/g) || []).length > 25 ? ' long' : ''}">${t}</div>`);
   function showEmpty() {
     $('messages').innerHTML = `<div class="empty"><h2>Uygulamadaki verilere soru sorun</h2>
       <div>Yukarıdan stream ve uygulama seçin, sonra sorunuzu yazın.</div>
@@ -10603,11 +10625,21 @@ CMD ["node", "dist/main.js"]
     else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
     const pivot = d.status === 'answered' && window.QaPivot && QaPivot.eligible(d.result, d.plan);
     if (d.status === 'answered') {
-      // 2+ boyut: özetleyicinin düz tablosu yerine çapraz tablo (düz tablo düğmeyle görülebilir)
+      // 2+ boyut: özetleyicinin düz tablosu yerine çapraz tablo (düz tablo düğmeyle görülebilir).
+      // Kullanıcı sıralama istediyse düz tabloyla açılır: çapraz tabloda satır sırası görünmez
       let ans = d.answer ? md(d.answer) : tableFromResult(d.result);
       if (pivot) {
         bot._flat = (ans.match(/<table[\s\S]*?<\/table>/g) || []).join('') || tableFromResult(d.result);
-        ans = ans.replace(/<table[\s\S]*?<\/table>/g, '') + '<div class="pv-box"></div>';
+        ans = ans.replace(/<table[\s\S]*?<\/table>/g, '');
+        // "İlk N satır gösteriliyor" düz tabloya aittir; çapraz tablo sonucun bütün satırlarını kullanır (eksik varsa kendi notunu yazar)
+        ans = ans.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (_, q) => {
+          const keep = q.split('<br>').filter((l) => {
+            const lim = /^\s*[İi]lk\s+[\d.]+\s+satır gösteriliyor/.test(l);
+            if (lim) bot._flat += `<blockquote>${l}</blockquote>`;
+            return !lim;
+          });
+          return keep.length ? `<blockquote>${keep.join('<br>')}</blockquote>` : '';
+        }) + '<div class="pv-box"></div>';
       }
       html += ans;
       const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
@@ -10626,7 +10658,7 @@ CMD ["node", "dist/main.js"]
     bot.innerHTML = wrapTables(html);
     bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => ask(b.textContent)));
     if (pivot) {
-      bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: false };
+      bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: !!d.view?.sortAsked };
       drawPivot(bot);
     }
   }
@@ -11434,6 +11466,11 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   YENİ MESAJ: bu çalışanların takımları ne?
   ```
   → `"Şule Doğan, Emre Aydın ve Çağrı Kurt çalışanlarının takımları"`. Tabloya işaret eden sorular ("bunlar", "ilk 3'ü", "en yüksek olan") az sayıda satırda değerler yazılarak, çok satırda tabloyu üreten sorunun koşulları korunarak tamamlanır. Yeni kırılım ekleme, filtreleme ve sıralama istekleri önceki soruya eklenir. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
+- **Görünüm komutları** (`core/structure/view-command.ts`): "tüm listeyi göster", "hepsini listele", "sıralamayı değiştir", "tersten sırala", "azdan çoğa sırala", "takıma göre sırala", "tarihe göre yeniden eskiye" gibi mesajlar yeni soru sayılmaz. Mesajın tamamı tanınıyorsa LLM'e hiç gidilmez: önceki cevabın planı (ölçü, filtre, dönem, kırılım) aynen kullanılır, yalnızca satır sınırı ya da sıra değiştirilip Qlik'te yeniden çalıştırılır. Mesajda tanınmayan bir kelime varsa ("sıralamayı değiştir, 2025 olsun") normal akış çalışır.
+  - "sıralamayı değiştir" (sütun ve yön yoksa) mevcut sırayı tersine çevirir. Sütun söylenip yön söylenmezse ölçüde çoktan aza, metinde A'dan Z'ye, tarihte eskiden yeniye sıralanır.
+  - "En çok 5" listesinde sıralama aynı 5 satırı dizer (`plan.order`), "en az 5"i getirmez. "Tüm listeyi göster" ilk N sınırını kaldırır.
+  - Plan yalnızca aynı `conversationId` ve aynı uygulamada kullanılır; `history` parametresiyle gelen konuşmada bu mesajlar LLM akışından geçer.
+- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. `tableRows`'tan uzun sonuçta tabloyu LLM değil kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar. Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
 - **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
   - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
@@ -11820,7 +11857,7 @@ Trend için tarih alanı periyoda çevrilir. `timeGrain` değerleri `year`, `qua
 { "queryType": ["grouped", "topN"], "measures": ["IzinGun"], "dimensions": ["Takim"], "topN": 5 }
 ```
 
-Sıralama ve limit ifadeye `Rank()` yazılmadan hiperküpün sıralama ayarıyla yapılır. Sıralama varsayılan olarak ilk ölçüye göre azalandır. `"sort": {"by":"measure","direction":"asc"}` ile "en az" sorulabilir. `topN` tipi seçilip sayı verilmezse 10 kullanılır.
+Sıralama ve limit ifadeye `Rank()` yazılmadan hiperküpün sıralama ayarıyla yapılır. Sıralama varsayılan olarak ilk ölçüye göre azalandır. `"sort": {"by":"measure","direction":"asc"}` ile "en az" sorulabilir. `topN` tipi seçilip sayı verilmezse 10 kullanılır. Kırılıma göre: `"sort": {"by":"dimension","index":0,"direction":"asc"}`; sonuç kolonunun adıyla: `{"by":"measure","column":"Olay Sayısı – fark","direction":"asc"}`. `order` aynı biçimdedir ve yalnızca `topN` ile gelen satırların gösterim sırasını belirler.
 
 ### 4) timeCompare
 
@@ -13668,6 +13705,8 @@ export interface AppConfig {
     historyTurns: number;
     /** Geçmişte her tur için saklanan ve prompt'a eklenen en fazla satır */
     historyRows: number;
+    /** Bundan uzun sonuçta tabloyu özetleyici LLM değil kod yazar; tam liste istenmediyse bu kadar satır gösterilir */
+    tableRows?: number;
     conversationTtlMs: number;
     maxConversations: number;
     answerMemoryChars: number;
@@ -13962,7 +14001,7 @@ import { normalize } from '../text/normalize';
 import { unknownAggWarning } from '../metadata/field-classifier';
 import { ToolError } from '../util/errors';
 import { ParsedPlanInput } from './plan-parser';
-import { CompiledDimension, CompiledMeasure, CompiledPlan, ExtraSet, OnlyCheck, PlanFilter, PlanNested, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, ExtraSet, OnlyCheck, PlanFilter, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
 
 /** Alan adını köşeli parantezle sarar: `Satış ]X` -> `[Satış ]]X]` */
 export function bracket(field: string): string {
@@ -14662,34 +14701,42 @@ export class PlanCompiler {
     }
 
     // ---- Sıralama ----
-    let sort: CompiledPlan['sort'];
-    if (plan.sort) {
-      if (plan.sort.by === 'dimension') {
-        let index = plan.sort.index ?? 0;
-        if (plan.sort.field) {
-          const pos = dimensions.findIndex((d) => d.field === plan.sort!.field);
+    const resolveSort = (ps: PlanSort): CompiledSort => {
+      if (ps.by === 'dimension') {
+        let index = ps.index ?? 0;
+        if (ps.field) {
+          const pos = dimensions.findIndex((d) => d.field === ps.field);
           if (pos >= 0) index = pos;
         }
         if (index < 0 || index >= dimensions.length) throw new ToolError('INVALID_PLAN', 'sort.index aralık dışında.');
-        sort = { by: 'dimension', index, direction: plan.sort.direction ?? 'asc' };
-      } else if (plan.sort.ref) {
-        const index = measures.findIndex((m) => m.id === plan.sort!.ref);
-        if (index < 0) throw new ToolError('INVALID_PLAN', `sort.ref: '${plan.sort.ref}' gösterilen ölçüler/hesaplar arasında yok.`);
-        sort = { by: 'measure', index, direction: plan.sort.direction ?? 'desc' };
-      } else {
-        let base = plan.sort.index ?? 0;
-        if (plan.sort.field) {
-          const pos = plan.measures.findIndex((m) => m.field === plan.sort!.field);
-          if (pos >= 0) base = pos;
-        }
-        const on = plan.sort.on ?? 'value';
-        let index = measures.findIndex((m) => m.base === base && m.role === on);
-        if (index < 0 && on === 'ratio') index = measures.findIndex((m) => m.role === 'ratio');
-        if (index < 0 && !baseMeta.length) index = Math.min(base, measures.length - 1); // nested/raw-only planlar
-        if (index < 0) index = measures.findIndex((m) => m.base === base);
-        if (index < 0 || index >= measures.length) throw new ToolError('INVALID_PLAN', 'sort.index aralık dışında.');
-        sort = { by: 'measure', index, direction: plan.sort.direction ?? 'desc' };
+        return { by: 'dimension', index, direction: ps.direction ?? 'asc' };
       }
+      if (ps.column) {
+        const index = measures.findIndex((m) => !m.hidden && m.label === ps.column);
+        if (index < 0) throw new ToolError('INVALID_PLAN', `sort.column: '${ps.column}' sonuç kolonları arasında yok.`);
+        return { by: 'measure', index, direction: ps.direction ?? 'desc' };
+      }
+      if (ps.ref) {
+        const index = measures.findIndex((m) => m.id === ps.ref);
+        if (index < 0) throw new ToolError('INVALID_PLAN', `sort.ref: '${ps.ref}' gösterilen ölçüler/hesaplar arasında yok.`);
+        return { by: 'measure', index, direction: ps.direction ?? 'desc' };
+      }
+      let base = ps.index ?? 0;
+      if (ps.field) {
+        const pos = plan.measures.findIndex((m) => m.field === ps.field);
+        if (pos >= 0) base = pos;
+      }
+      const on = ps.on ?? 'value';
+      let index = measures.findIndex((m) => m.base === base && m.role === on);
+      if (index < 0 && on === 'ratio') index = measures.findIndex((m) => m.role === 'ratio');
+      if (index < 0 && !baseMeta.length) index = Math.min(base, measures.length - 1); // nested/raw-only planlar
+      if (index < 0) index = measures.findIndex((m) => m.base === base);
+      if (index < 0 || index >= measures.length) throw new ToolError('INVALID_PLAN', 'sort.index aralık dışında.');
+      return { by: 'measure', index, direction: ps.direction ?? 'desc' };
+    };
+    let sort: CompiledSort | undefined;
+    if (plan.sort) {
+      sort = resolveSort(plan.sort);
     } else if (dimensions.length && dimensions[0].timeGrain) {
       sort = { by: 'dimension', index: 0, direction: 'asc' }; // trend: zaman sırası
     } else if (measures.length && dimensions.length && measures.every((m) => m.hidden)) {
@@ -14698,6 +14745,7 @@ export class PlanCompiler {
       const pref = topN && ratio ? measures.findIndex((m) => m.role === 'ratio') : -1;
       sort = { by: 'measure', index: pref >= 0 ? pref : 0, direction: 'desc' };
     }
+    const order = topN && plan.order ? resolveSort(plan.order) : undefined;
     if (topN && measures.every((m) => m.hidden)) warnings.push('topN ölçü olmadan boyut sırasına göre uygulanır.');
 
     // ---- Uygulanan tipler ----
@@ -14728,7 +14776,7 @@ export class PlanCompiler {
       if (!measures.some((m) => m.expression.includes(u.source))) continue;
       if (!onlyChecks.some((c) => c.expression === u.check.expression)) onlyChecks.push(u.check);
     }
-    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: set, measures, dimensions, sort, topN, warnings, fieldsUsed: [...used], queryTypes, periods, check };
+    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check };
   }
 }
 
@@ -14820,6 +14868,22 @@ export interface ParsedPlanInput extends Omit<QueryPlan, 'measures'> {
   measures: Array<{ field: string; agg?: Aggregation; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
 }
 
+function parseSort(v: unknown, ctx: string): PlanSort | undefined {
+  const s = objOrUndef<any>(v, ctx);
+  if (!s) return undefined;
+  const sort: PlanSort = {
+    by: s.by === 'dimension' ? 'dimension' : 'measure',
+    index: s.index !== undefined && s.index !== null && s.index !== '' ? Number(s.index) : undefined,
+    field: str(s.field),
+    direction: String(s.direction ?? s.dir ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc',
+    on: SORT_ON.includes(s.on) ? s.on : undefined,
+    ref: str(s.ref),
+    ...(str(s.column) ? { column: str(s.column) } : {}),
+  };
+  if (!s.by && sort.ref) sort.by = 'measure';
+  return sort;
+}
+
 export function parsePlan(input: unknown): ParsedPlanInput {
   const raw = toObject<Record<string, any>>(input, 'plan');
   if (!raw) throw new ToolError('MISSING_PARAM', "'plan' parametresi zorunlu.");
@@ -14857,19 +14921,8 @@ export function parsePlan(input: unknown): ParsedPlanInput {
 
   const time = parseTime(raw.time, 'plan.time');
 
-  let sort: PlanSort | undefined;
-  const s = objOrUndef<any>(raw.sort, 'plan.sort');
-  if (s) {
-    sort = {
-      by: s.by === 'dimension' ? 'dimension' : 'measure',
-      index: s.index !== undefined && s.index !== null && s.index !== '' ? Number(s.index) : undefined,
-      field: str(s.field),
-      direction: String(s.direction ?? s.dir ?? 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc',
-      on: SORT_ON.includes(s.on) ? s.on : undefined,
-      ref: str(s.ref),
-    };
-    if (!s.by && sort.ref) sort.by = 'measure';
-  }
+  const sort = parseSort(raw.sort, 'plan.sort');
+  const order = parseSort(raw.order, 'plan.order');
 
   const topN = posNum(raw.topN ?? raw.limit);
   if (topN !== undefined && (!Number.isFinite(topN) || topN < 1)) {
@@ -14909,6 +14962,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     filters,
     time,
     sort,
+    ...(order ? { order } : {}),
     topN: topN !== undefined ? Math.floor(topN) : undefined,
     ignoreSelections: raw.ignoreSelections === undefined ? true : !(raw.ignoreSelections === false || raw.ignoreSelections === 'false'),
     rawExpression,
@@ -15223,6 +15277,8 @@ export interface PlanSort {
   on?: 'value' | 'previous' | 'diff' | 'pct' | 'ratio';
   /** İsimli ölçü veya hesap id'si (m1, c1) */
   ref?: string;
+  /** Sonuç kolonunun görünen adı ("Olay Sayısı – fark"): görünüm komutları ("farka göre sırala") bununla başvurur */
+  column?: string;
 }
 
 export const QUERY_TYPES = ['kpi', 'grouped', 'topN', 'timeCompare', 'ratio', 'nested', 'steps'] as const;
@@ -15279,6 +15335,8 @@ export interface QueryPlan {
   time?: PlanTime;
   sort?: PlanSort;
   topN?: number;
+  /** topN satırlarının gösterim sırası: hangi satırların geleceğini sort + topN belirler, order yalnızca o satırları dizer */
+  order?: PlanSort;
   /** true (varsayılan): kullanıcı/oturum seçimlerini yok say ({1}) */
   ignoreSelections?: boolean;
   /** Deneysel kaçış kapısı. `$(SET)` yer tutucusu derlenen set ifadesiyle değiştirilir. */
@@ -15401,12 +15459,20 @@ export interface CompiledDimension {
   timeGrain?: TimeGrain;
 }
 
+export interface CompiledSort {
+  by: 'measure' | 'dimension';
+  index: number;
+  direction: 'asc' | 'desc';
+}
+
 export interface CompiledPlan {
   /** Ör. {1<[Bolge]={'Marmara'}>} — boş filtrede {1} veya '' */
   setExpression: string;
   measures: CompiledMeasure[];
   dimensions: CompiledDimension[];
-  sort?: { by: 'measure' | 'dimension'; index: number; direction: 'asc' | 'desc' };
+  sort?: CompiledSort;
+  /** topN satırlarının gösterim sırası (yoksa sort) */
+  order?: CompiledSort;
   /** Uygulanan sorgu tipleri */
   queryTypes: QueryType[];
   /** timeCompare'de karşılaştırılan dönemlerin set ifadeleri */
@@ -18441,7 +18507,7 @@ const FIELD_RES = [/\b(?:tum|butun|her)\s+(\p{L}+)/gu, /\b(\p{L}+)\s+(?:fark etm
 const NOT_FIELD = new Set(['zaman', 'zamanlar', 'donem', 'donemler', 'yil', 'yillar', 'tarih', 'tarihler', 'veri', 'veriler', 'sey', 'seyler']);
 
 /** Kelime (Türkçe ekli olabilir) alanın etiketine/adına/eş anlamlılarına uyuyor mu */
-function wordMatchesField(word: string, f: FieldMeta): boolean {
+export function wordMatchesField(word: string, f: FieldMeta): boolean {
   const w = normalize(word);
   if (w.length < 3) return false;
   const stem = w.slice(0, Math.max(4, Math.min(w.length, 5)));
@@ -18794,7 +18860,11 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     out.push(`Koşul: ${condWords(what, n.condition?.op ?? '>', String(n.condition?.value ?? ''))} olanlar`);
   }
   if (plan.topN) out.push(`Sıralama: en ${plan.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} ${plan.topN}`);
-  else if (plan.sort?.direction) out.push(`Sıralama: ${plan.sort.direction === 'asc' ? 'artan' : 'azalan'}`);
+  else if (plan.sort?.direction) {
+    const by = plan.sort.column ?? (plan.sort.by === 'dimension' && plan.dimensions?.length ? label((plan.dimensions as J[])[plan.sort.index ?? 0]?.field ?? '') : '');
+    out.push(`Sıralama: ${by ? `${by}, ` : ''}${plan.sort.direction === 'asc' ? 'artan' : 'azalan'}`);
+  }
+  if (plan.topN && plan.order?.direction) out.push(`Gösterim sırası: ${plan.order.column ?? label((plan.dimensions as J[])?.[plan.order.index ?? 0]?.field ?? '')}, ${plan.order.direction === 'asc' ? 'artan' : 'azalan'}`);
   if (plan.check) out.push('Evet/hayır sorusu: sonuç kodla karşılaştırılır');
   return out;
 }
@@ -18845,7 +18915,7 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
   if (p.ratio) out.push(`Ratio: ${p.ratio.kind}`);
   if (p.nested) out.push(`Nested: ${agg(p.nested.inner.agg, p.nested.inner.field)} by ${p.nested.inner.by.join(', ')} ${p.nested.condition.op} ${p.nested.condition.value}`);
   if (p.check) out.push(`Check: ${p.check.kind}${p.check.op ? ` ${p.check.op}` : ''}${p.check.value != null ? ` ${p.check.value}` : ''}`);
-  if (p.sort) out.push(`Sort: ${p.sort.ref ?? p.sort.field ?? p.sort.by} ${p.sort.direction ?? ''}`.trim());
+  if (p.sort) out.push(`Sort: ${p.sort.ref ?? p.sort.column ?? p.sort.field ?? (p.sort.by === 'dimension' ? p.dimensions?.[p.sort.index ?? 0]?.field : undefined) ?? p.sort.by} ${p.sort.direction ?? ''}`.trim());
   if (p.topN) out.push(`TopN: ${p.topN}`);
   return out;
 }
@@ -19365,8 +19435,12 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     };
   }
   plan.show = show;
-  if (st.result.sort.by || st.result.sort.topN) {
-    plan.sort = { by: 'measure', ...(st.result.sort.by ? { ref: st.result.sort.by } : {}), direction: st.result.sort.direction === 'asc' ? 'asc' : 'desc' };
+  const sortDim = st.result.sort.by && !plan.measures.some((m) => m.id === st.result.sort.by) && !st.calcs.some((c) => c.id === st.result.sort.by) ? plan.dimensions.findIndex((d) => d.field === st.result.sort.by) : -1;
+  if (sortDim >= 0 && !st.result.sort.topN) {
+    plan.sort = { by: 'dimension', index: sortDim, direction: st.result.sort.direction === 'desc' ? 'desc' : 'asc' };
+  } else if (st.result.sort.by || st.result.sort.topN) {
+    plan.sort = { by: 'measure', ...(st.result.sort.by && sortDim < 0 ? { ref: st.result.sort.by } : {}), direction: st.result.sort.direction === 'asc' && sortDim < 0 ? 'asc' : 'desc' };
+    if (sortDim >= 0) plan.order = { by: 'dimension', index: sortDim, direction: st.result.sort.direction === 'desc' ? 'desc' : 'asc' };
     if (st.result.sort.topN > 0) plan.topN = Math.floor(st.result.sort.topN);
   }
   // ---- kıyasla seçilen kümenin sonucunda kıyasın iki tarafı ve fark da gösterilir (kullanıcı neye göre seçildiğini görür)
@@ -19539,6 +19613,7 @@ export function lostParts(g: GuardInput): string[] {
  * İlişki sözlüğü kapalıdır: filtre, koşul (ölçü op sayı), kıyas (ölçü op ölçü), oran/fark/% değişim/pay,
  * kesişim/fark (küme birleştirme), kırılım, sıralama (ilk N) ve grup içi kıyas. Bunun dışı reddedilir.
  */
+import { isViewPhrase } from './view-command';
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { CheckOp, PlanFilter, PlanTime, TimeType } from '../compiler/plan-types';
@@ -19648,7 +19723,7 @@ function time(v: any): STime {
 }
 function values(v: unknown): SValue[] {
   return arr(v)
-    .filter((x) => x && s(x.text))
+    .filter((x) => x && s(x.text) && !isViewPhrase(s(x.text)))
     .map((x) => ({
       text: s(x.text),
       variants: arr(x.variants).map(s).filter(Boolean),
@@ -19867,7 +19942,8 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     used.add(f.set);
     if (!seenSets.has(f.set)) add('structure', 'BAD_REF', `result.from: '${f.set}' tanımlı küme değil.`);
   }
-  if (st.result.sort.by) ref(st.result.sort.by, 'result.sort.by', [mIds, cIds]);
+  // sıralama ölçü/hesap id'siyle ya da kırılım alanıyla ("takım adına göre") yazılır
+  if (st.result.sort.by && !st.result.dimensions.some((d) => d.field === st.result.sort.by)) ref(st.result.sort.by, 'result.sort.by', [mIds, cIds]);
   if (st.check.kind) {
     ref(st.check.left, 'check.left', [mIds, cIds]);
     if (st.check.right) ref(st.check.right, 'check.right', [mIds, cIds]);
@@ -21382,6 +21458,7 @@ export class EnigmaGateway implements QlikGateway {
         const rows = matrix.slice(0, want).map((r) =>
           r.map((c: any, i: number) => (i < nd ? (c.qIsNull ? null : c.qText) : measureValue(c, req.measures[i - nd]?.dual))),
         );
+        const dimNums = matrix.slice(0, want).map((r) => r.slice(0, nd).map((c: any) => (Number.isFinite(c.qNum) ? c.qNum : null)));
         const formatted = matrix.slice(0, want).map((r) => r.map((c: any) => c.qText ?? ''));
         const grand = (hc?.qGrandTotalRow ?? []).map((c: any) => (Number.isFinite(c.qNum) ? c.qNum : null));
         return {
@@ -21390,6 +21467,7 @@ export class EnigmaGateway implements QlikGateway {
             ...req.measures.map((m) => ({ name: m.label, kind: 'measure' as const })),
           ],
           rows,
+          dimNums,
           formatted,
           totalRows: total,
           truncated: total > want,
@@ -22140,6 +22218,11 @@ export class MockGateway implements QlikGateway {
       const dir = req.measures[firstMeasure].sort === 'asc' ? 1 : -1;
       rows.sort((x, y) => dir * ((x[nd + firstMeasure] as number) - (y[nd + firstMeasure] as number)));
     }
+    else {
+      const di = req.interColumnSortOrder[0];
+      const asc = req.dimensions[di]?.sortAscending;
+      if (asc !== null && asc !== undefined) rows.sort((x, y) => (asc ? 1 : -1) * String(x[di]).localeCompare(String(y[di]), 'tr-TR', { numeric: true }));
+    }
     const total = rows.length;
     rows = rows.slice(0, req.maxRows);
     return {
@@ -22267,6 +22350,8 @@ export interface HyperCubeResult {
   columns: Array<{ name: string; kind: 'dimension' | 'measure' }>;
   /** Her satır: boyutlar qText, ölçüler sayı (veya null) */
   rows: Array<Array<string | number | null>>;
+  /** Boyut hücrelerinin sayısal değeri (tarih, ay); metinse null. topN satırlarını yeniden dizerken kullanılır */
+  dimNums?: Array<Array<number | null>>;
   /** Ölçüler için Qlik formatlı metin */
   formatted: string[][];
   totalRows: number;
@@ -22415,7 +22500,10 @@ import { ClarifyOptionsService, NarrowedResult, OptionPin, scopesOf } from './cl
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
-import { withInheritance } from '../core/structure/context-chain';
+import { withInheritance, wordMatchesField } from '../core/structure/context-chain';
+import { FieldMeta } from '../core/metadata/types';
+import { composeAnswer, resultTable, limitNote, shownRows, tableByCode, trInt } from '../core/answer/table';
+import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wantsFullList } from '../core/structure/view-command';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { composePick, lostParts } from '../core/structure/rewrite-guard';
 import { isAffirmative, isEmptyWord, isHardIssue, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
@@ -22568,6 +22656,7 @@ export class AssistantService {
           lines.push(`Veri (${t.data.totalRows > shown ? `${t.data.totalRows} satırdan ilk ${shown}` : `${shown} satır`}):`);
           lines.push(`| ${t.data.columns.map(cell).join(' | ')} |`);
           for (const r of t.data.rows) lines.push(`| ${r.map(cell).join(' | ')} |`);
+          if (t.view?.sort) lines.push(`Tablo sırası: ${t.view.sort.column}, ${t.view.sort.direction === 'asc' ? 'artan (küçükten büyüğe)' : 'azalan (büyükten küçüğe)'}`);
         }
         return lines.join('\n');
       })
@@ -22602,7 +22691,7 @@ export class AssistantService {
   static toTerms(values: unknown): TermInput[] {
     if (!Array.isArray(values)) return [];
     return values
-      .filter((v) => v && typeof v === 'object' && !blank((v as Json).text) && !isEmptyWord(String((v as Json).text)))
+      .filter((v) => v && typeof v === 'object' && !blank((v as Json).text) && !isEmptyWord(String((v as Json).text)) && !isViewPhrase(String((v as Json).text)))
       .map((v: Json) => ({
         text: String(v.text).trim(),
         variants: Array.isArray(v.variants) ? v.variants.map(String).filter((x: string) => x.trim()) : [],
@@ -22646,6 +22735,60 @@ export class AssistantService {
     if (!result.multiValue?.length || /tek (bir )?değer yok/i.test(answer)) return answer;
     const notes = ((result.warnings ?? []) as string[]).filter((w) => w.startsWith('Bu kırılımda tek değer yok'));
     return [answer, ...notes.map((w) => `> ${w}`)].join('\n\n');
+  }
+
+  /** Ekrandaki tablonun kolonları ve onları anan kelimeler (görünüm komutları için) */
+  static viewColumns(turn: ConversationTurn, plan: Json, fields: FieldMeta[]): ViewColumn[] {
+    const byName = new Map(fields.map((f) => [f.name, f]));
+    const names = turn.data?.columns ?? [];
+    const dims = (plan.dimensions ?? []) as Json[];
+    const filtered = new Set(((plan.filters ?? []) as Json[]).map((f) => f.field));
+    const words = (f?: FieldMeta) => (f ? [f.name, f.label, ...(f.syn ?? [])] : []);
+    return names.map((name, i) => {
+      if (i < dims.length) {
+        const f = byName.get(dims[i].field);
+        return { name, kind: 'dimension' as const, words: [name.replace(/\s*\([^)]*\)$/, ''), ...words(f)], time: !!dims[i].timeGrain || f?.role === 'date', filtered: filtered.has(dims[i].field) };
+      }
+      const role = / – fark$/.test(name) ? 'diff' : / – % değişim$/.test(name) ? 'pct' : / – pay$/.test(name) ? 'ratio' : 'value';
+      const m = role === 'value' ? ((plan.measures ?? []) as Json[]).find((x) => x.label === name) : undefined;
+      return { name, kind: 'measure' as const, words: [name, ...words(m ? byName.get(m.field) : undefined)], role };
+    });
+  }
+
+  /** Görünüm komutunu önceki plana uygular; hangi verinin geleceği (filtre, dönem, ölçü, ilk N kümesi) değişmez */
+  static applyView(plan: Json, cmd: ViewCommand, cols: ViewColumn[]): Json {
+    const out: Json = JSON.parse(JSON.stringify(plan));
+    if (cmd.full) {
+      // ilk N kalkar; kullanıcının verdiği gösterim sırası varsa listenin sırası olur
+      if (out.order && Number(out.topN) > 0) out.sort = out.order;
+      out.topN = 0;
+      delete out.order;
+      delete out.others;
+      if (Array.isArray(out.queryType)) out.queryType = out.queryType.filter((x: string) => x !== 'topN');
+      else if (out.queryType === 'topN') delete out.queryType;
+    }
+    if (cmd.sort) {
+      const s = cmd.sort;
+      const sort = s.by === 'dimension' ? { by: 'dimension', index: cols.findIndex((c) => c.name === s.column && c.kind === 'dimension'), direction: s.direction } : { by: 'measure', column: s.column, direction: s.direction };
+      // ilk N varken satırlar aynı kalmalı: "en çok 5" tersine çevrilince "en az 5" gelmesin
+      if (Number(out.topN) > 0) out.order = sort;
+      else out.sort = sort;
+    }
+    return out;
+  }
+
+  /** Ayırıcının sıralama alanı (sort.by) plana kodla işlenir: kırılıma ya da ikinci ölçüye göre sıralamayı planlayıcı düşüremez */
+  static withSplitSort(plan: Json, split: Json): Json {
+    const s = split.sort as Json | undefined;
+    if (!s || typeof s !== 'object' || blank(s.by) || !['asc', 'desc'].includes(s.direction)) return plan;
+    const has = (list: unknown) => (Array.isArray(list) ? (list as Json[]).filter((d) => d && !blank(typeof d === 'string' ? d : d.field)) : []).findIndex((d) => normalize(String(typeof d === 'string' ? d : d.field)) === normalize(String(s.by)));
+    const di = has(plan.dimensions);
+    if (di >= 0) {
+      const sort = { by: 'dimension', index: di, direction: s.direction };
+      return Number(plan.topN) > 0 ? { ...plan, order: sort } : { ...plan, sort };
+    }
+    const mi = has(plan.measures);
+    return mi > 0 ? { ...plan, sort: { by: 'measure', index: mi, direction: s.direction, on: s.on || '' } } : plan;
   }
 
   /**
@@ -22820,12 +22963,15 @@ export class AssistantService {
     /** Bu tur onay bekleyen bir ayrıştırmayla bitiyorsa */
     let pendingConfirm: ConversationTurn['pending'];
     let turnData: ConversationTurn['data'];
+    /** Bu turun planı ve gösterimi: sonraki "tüm listeyi göster" / "sıralamayı değiştir" bununla çalışır */
+    let turnPlan: Json | undefined;
+    let turnView: ConversationTurn['view'];
     /** Bu turda sunulan seçeneklerin alanı (düğmeye basılınca kesin ipucu) */
     let optionPins: OptionPin[] = [];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
+      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), ...(turnPlan ? { plan: turnPlan, appId: req.appId, view: turnView } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
@@ -22861,7 +23007,30 @@ export class AssistantService {
     const said = normalize(req.clarification ?? req.question);
     const pickedOption = answered?.optionPins?.find((p) => normalize(p.option) === said);
     const composed = !confirmed && answered && pickedOption && (pickedOption.term || pickedOption.additive) ? composePick(answered.question, pickedOption) : undefined;
-    if (confirmed) {
+    // görünüm komutu ("tüm listeyi göster", "sıralamayı değiştir"): yeni soru değil; önceki plan aynen kullanılır, LLM'e gidilmez
+    let viewCmd: ViewCommand | undefined;
+    let viewPlanNext: Json | undefined;
+    if (lastTurn?.status === 'answered' && lastTurn.plan && lastTurn.data && lastTurn.appId === req.appId && !req.clarification) {
+      const prev = parsePlan(lastTurn.plan) as unknown as Json;
+      if (prev.dimensions?.length) {
+        const mdv = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples });
+        const cols = AssistantService.viewColumns(lastTurn, prev, mdv.fields);
+        viewCmd = parseViewCommand(message, cols, lastTurn.view?.sort);
+        if (viewCmd) {
+          viewPlanNext = AssistantService.applyView(lastTurn.plan, viewCmd, cols);
+          const s = viewCmd.sort ?? lastTurn.view?.sort;
+          const time = !!s && cols.find((c) => c.name === s.column)?.time === true;
+          const base = lastTurn.view?.question ?? lastTurn.question;
+          const tail = [...(viewCmd.full || lastTurn.view?.full ? ['tüm liste'] : []), ...(s ? [`${s.column} sütununa göre ${sortWords(s, time)}`] : [])];
+          question = `${base} (${tail.join('; ')})`;
+          live.question = question;
+          trace.rewrite = { question, followUp: true, view: viewCmd };
+        }
+      }
+    }
+    if (viewCmd) {
+      /* soru yukarıda kodla kuruldu */
+    } else if (confirmed) {
       question = confirmed.question;
       trace.confirmed = true;
     } else if (composed) {
@@ -22950,7 +23119,7 @@ export class AssistantService {
 
     // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
     let phrases: PhraseHit[] = [];
-    if (this.cfg.matching.phraseSpotting !== false) {
+    if (this.cfg.matching.phraseSpotting !== false && !viewCmd) {
       try {
         phrases = await this.matcher.spotPhrases(ctx, req.appId, question);
       } catch (e: any) {
@@ -22967,6 +23136,62 @@ export class AssistantService {
     const withHint = (text: string) => (phraseHint ? `${text}\n${phraseHint}` : text);
     let phraseNotes: string[] = [];
 
+    const tableRows = Math.max(1, this.cfg.assistant.tableRows ?? 20);
+    /** Kullanıcı bu soruda listenin tamamını istedi mi ("tüm listeyi göster", "tüm takımları listele") */
+    const fullFor = (plan: Json): boolean => {
+      if (viewCmd) return viewCmd.full || lastTurn?.view?.full === true;
+      if (wantsFullList(message) || wantsFullList(question)) return true;
+      const words = [...normalize(message).matchAll(/\b(?:tum|butun)\s+(\w+)/g)].map((m) => m[1]);
+      const dims = ((Array.isArray(plan.dimensions) ? plan.dimensions : []) as Json[]).map((d) => md.fields.find((f) => f.name === (typeof d === 'string' ? d : d?.field)));
+      return words.some((w) => dims.some((f) => f && wordMatchesField(w, f)));
+    };
+    const rowsFor = (plan: Json) => (fullFor(plan) ? this.cfg.query.maxRows : req.maxRows);
+    /** Cevaplanan turun planını ve gösterimini hatırla; yanıta eklenecek görünüm bilgisini döner */
+    const keepView = (plan: Json, result: Json): Json => {
+      const full = fullFor(plan);
+      turnPlan = plan;
+      turnView = { full, question: viewCmd ? (lastTurn?.view?.question ?? lastTurn?.question ?? question) : question, ...(result.sort ? { sort: result.sort } : {}) };
+      const asked = viewCmd ? !!viewCmd.sort : /\bsirala/.test(normalize(message));
+      return { view: { full, ...(result.sort ? { sort: result.sort } : {}), ...(asked ? { sortAsked: true } : {}) } };
+    };
+    /** Özetleyici LLM. Uzun sonuçta LLM'e ilk satırlar gider, tabloyu kod yazar (LLM satır atlayamaz, "ilk 20" uyarısı uyduramaz) */
+    const summarizeResult = async (plan: Json, result: Json, match: Json[]): Promise<string> => {
+      const tv = { full: fullFor(plan), tableRows };
+      const code = tableByCode(result, tv);
+      const slim = AssistantService.slimResult(result);
+      const all = (result.rows ?? []) as Json[];
+      const sent = code ? { ...slim, rows: all.slice(0, tableRows), lastRow: all[all.length - 1], tableByCode: true } : slim;
+      const sr = await llmCall(
+        'summarizer',
+        [
+          { role: 'system', content: prompts.summarizer },
+          { role: 'user', content: [`SORU: ${question}`, `SONUÇ: ${JSON.stringify({ ok: true, ...sent })}`, `EŞLEŞMELER: ${JSON.stringify(match)}`].join('\n') },
+        ],
+        {},
+      );
+      return AssistantService.withMultiValueNote(composeAnswer(sr.text, result, tv), result);
+    };
+
+    /** Görünüm komutunun yanıtı kodla yazılır: ne değiştiği + tablo */
+    const viewAnswer = (result: Json): string => {
+      const tv = { full: fullFor(turnPlan ?? {}), tableRows };
+      const total = Math.max(Number(result.totalRows ?? 0), ((result.rows ?? []) as Json[]).length);
+      if (!total) return 'Bu kriterlere uyan kayıt bulunamadı.';
+      const shown = shownRows(result, tv);
+      const s = result.sort as NonNullable<ConversationTurn['view']>['sort'];
+      const time = ((turnPlan?.dimensions ?? []) as Json[]).some((d, i) => s?.by === 'dimension' && result.dimensions?.[i]?.label === s.column && (d?.timeGrain || md.fields.find((f) => f.name === d?.field)?.role === 'date'));
+      const parts: string[] = [];
+      if (viewCmd?.full) parts.push(shown >= total ? `Listenin tamamı: **${trInt(total)}** satır.` : `Listenin ilk **${trInt(shown)}** satırı (toplam ${trInt(total)}).`);
+      if (viewCmd?.sort && s) parts.push(`Tablo **${s.column}** sütununa göre ${sortWords(s, time)} sıralandı.`);
+      const notes = [
+        limitNote(result, tv),
+        ...(viewCmd?.sort && Number(turnPlan?.topN) > 0 ? ['> Satırlar aynı kaldı, yalnızca sırası değişti.'] : []),
+        ...(viewCmd?.reversed ? ['> Sıra tersine çevrildi. Başka bir sütun için adını yazın, ör. "' + String(result.columns?.[0]?.name ?? '') + ' sütununa göre sırala".'] : []),
+        ...(result.mock ? ['> Test verisi (mock) ile üretildi.'] : []),
+      ].filter(Boolean);
+      return AssistantService.withMultiValueNote([parts.join(' '), resultTable(result, shown), notes.join('\n')].filter(Boolean).join('\n\n'), result);
+    };
+
     /**
      * Zorunlu seçim (pivot) bu konuşmada yapılmışsa yeniden sorulmaz: seçim plana kodla eklenip sorgu tekrar çalıştırılır.
      * Planda o alan için başka bir filtre varsa (kullanıcı değiştirmiş ya da iki değer istemiş) dokunulmaz.
@@ -22974,7 +23199,7 @@ export class AssistantService {
     const runPlan = async (plan: Json): Promise<Json> => {
       for (let i = 0; ; i++) {
         try {
-          return (await this.query.compileAndRun(ctx, req.appId, plan, { maxRows: req.maxRows })) as Json;
+          return (await this.query.compileAndRun(ctx, req.appId, plan, { maxRows: rowsFor(plan) })) as Json;
         } catch (e) {
           if (!(e instanceof ToolError) || e.code !== 'PIVOT_SELECTION_REQUIRED' || i >= 10) throw e;
           const d = (e.details ?? {}) as Json;
@@ -22995,6 +23220,7 @@ export class AssistantService {
       };
       const out: Json = {
         ...extra,
+        ...keepView(plan, result),
         plan,
         result: {
           queryTypes: result.queryTypes,
@@ -23015,19 +23241,8 @@ export class AssistantService {
       };
       if (req.summarize ?? this.cfg.assistant.summarize) {
         const ts = Date.now();
-        stage('summarize', 'Cevap ve tablo hazırlanıyor');
-        const sr = await llmCall(
-          'summarizer',
-          [
-            { role: 'system', content: prompts.summarizer },
-            {
-              role: 'user',
-              content: [`SORU: ${question}`, `SONUÇ: ${JSON.stringify({ ok: true, ...AssistantService.slimResult(result) })}`, `EŞLEŞMELER: ${JSON.stringify(match)}`].join('\n'),
-            },
-          ],
-          {},
-        );
-        out.answer = AssistantService.withMultiValueNote(sr.text, result);
+        if (!viewCmd) stage('summarize', 'Cevap ve tablo hazırlanıyor');
+        out.answer = viewCmd ? viewAnswer(result) : await summarizeResult(plan, result, match);
         timings.summarizerMs = Date.now() - ts;
       }
       if (note) out.answer = out.answer ? `${out.answer}\n\n${note}` : note;
@@ -23083,6 +23298,25 @@ export class AssistantService {
       const q = `Bu ölçü için hangi ${d.fieldLabel ?? d.field} değerini kastettiniz?`;
       return done('clarify', { ...extra, answer: q, question: q, options, error: { code: e.code, details: e.details } });
     };
+
+    if (viewCmd && viewPlanNext) {
+      const plan = viewPlanNext;
+      turnValues = lastTurn?.values;
+      const prevUnd = (lastTurn?.understood ?? []).filter((x) => !/^↳ (Sıralama|Gösterim):/.test(x));
+      const s = viewCmd.sort ?? lastTurn?.view?.sort;
+      const understood = prevUnd.length ? [...prevUnd, ...(fullFor(plan) ? ['↳ Gösterim: tüm liste'] : []), ...(s ? [`↳ Sıralama: ${s.column}, ${s.direction === 'asc' ? 'artan' : 'azalan'}`] : [])] : [];
+      emit({ type: 'understood', lines: understood, plan });
+      stage('query', "Qlik'te sorgu çalıştırılıyor");
+      const tq = Date.now();
+      try {
+        const result = (await svcCall('compile_and_run', { appId: req.appId, plan }, () => this.query.compileAndRun(ctx, req.appId, plan, { maxRows: rowsFor(plan) }), (r) => r)) as Json;
+        timings.queryMs = Date.now() - tq;
+        return await finish(plan, result, [], understood.length ? { understood } : {});
+      } catch (e) {
+        if (e instanceof ToolError && e.code === 'NOT_SUPPORTED_YET') return limitReject(e, plan, understood);
+        throw e;
+      }
+    }
 
     // ================= v2: ayrıştırıcı → yapılandırıcı → kodla doğrulama/plan =================
     const canV2 = !!(prompts.decomposer && prompts.structurer);
@@ -23397,6 +23631,7 @@ export class AssistantService {
         continue;
       }
 
+      planner.plan = AssistantService.withSplitSort(planner.plan, split);
       // 5) compile_and_run (v1'de "Şöyle anladım" plandan, sorgudan önce gösterilir)
       emit({ type: 'understood', lines: [], plan: planner.plan });
       t = Date.now();
@@ -23417,6 +23652,7 @@ export class AssistantService {
           totalRows: Number(result.totalRows ?? result.rowCount ?? 0),
         };
         const out: Json = {
+          ...keepView(planner.plan, result),
           plan: planner.plan,
           result: {
             queryTypes: result.queryTypes,
@@ -23441,22 +23677,7 @@ export class AssistantService {
         if (summarize) {
           t = Date.now();
           stage('summarize', 'Cevap ve tablo hazırlanıyor');
-          const sr = await llmCall(
-            'summarizer',
-            [
-              { role: 'system', content: prompts.summarizer },
-              {
-                role: 'user',
-                content: [
-                  `SORU: ${question}`,
-                  `SONUÇ: ${JSON.stringify({ ok: true, ...AssistantService.slimResult(result) })}`,
-                  `EŞLEŞMELER: ${JSON.stringify(match)}`,
-                ].join('\n'),
-              },
-            ],
-            {},
-          );
-          out.answer = AssistantService.withMultiValueNote(sr.text, result);
+          out.answer = await summarizeResult(planner.plan, result, match);
           timings.summarizerMs = Date.now() - t;
         }
         return done('answered', out);
@@ -23778,6 +23999,11 @@ export interface ConversationTurn {
   optionPins?: Array<{ option: string; value: string; field: string; label: string; term?: string; negate?: boolean; additive?: boolean }>;
   /** Kullanıcı onayı bekleyen ayrıştırma ("Şöyle anladım, doğru mu?"): onaylanırsa aynı ayrıştırma yeniden üretilmeden kullanılır */
   pending?: { kind: 'confirm_understood'; question: string; dec: unknown };
+  /** Cevabı üreten plan: "tüm listeyi göster", "sıralamayı değiştir" bu planla çalışır */
+  plan?: Record<string, unknown>;
+  appId?: string;
+  /** Tablonun gösterimi. question: görünüm eki olmadan asıl soru */
+  view?: { full: boolean; question: string; sort?: { by: 'dimension' | 'measure'; column: string; direction: 'asc' | 'desc' } };
   at: number;
 }
 
@@ -25345,7 +25571,7 @@ import { PlanCompiler } from '../core/compiler/plan-compiler';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
 import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
 import { computeVerdict } from '../core/compiler/verdict';
-import { CompiledPlan, ExtraSet, PlanFilter } from '../core/compiler/plan-types';
+import { CompiledPlan, CompiledSort, ExtraSet, PlanFilter } from '../core/compiler/plan-types';
 import { ToolError } from '../core/util/errors';
 import { HyperCubeRequest, HyperCubeResult, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
@@ -25389,6 +25615,20 @@ function onlyMessage(h: MultiValueHit, grouped: boolean): string {
   }
   const ex = h.examples.map((e) => `${e.label}: ${e.distinct} farklı değer`).join(', ');
   return `Bu kırılımda tek değer yok: '${h.measure}' ${h.rows} satırda birden fazla farklı değer alıyor (${ex}${h.rows > h.examples.length ? ' …' : ''}). Bu satırlar boş kalır veya tabloda görünmez.`;
+}
+
+/** topN satırlarını gösterim sırasına dizer (hesap yok, satırlar aynı kalır); boş değerler her zaman sonda */
+export function orderRows(res: HyperCubeResult, nd: number, o: CompiledSort): HyperCubeResult['rows'] {
+  const k = o.by === 'dimension' ? o.index : nd + o.index;
+  const dir = o.direction === 'asc' ? 1 : -1;
+  const nums = o.by === 'dimension' && res.dimNums?.length === res.rows.length && res.dimNums.every((r, i) => r[k] !== null || res.rows[i][k] === null) ? res.dimNums : undefined;
+  return res.rows
+    .map((r, i) => ({ r, v: r[k] === null ? null : nums ? nums[i][k] : r[k] }))
+    .sort((a, b) => {
+      if (a.v === null || b.v === null) return a.v === b.v ? 0 : a.v === null ? 1 : -1;
+      return dir * (typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : String(a.v).localeCompare(String(b.v), 'tr-TR', { numeric: true }));
+    })
+    .map((x) => x.r);
 }
 
 @Injectable()
@@ -25704,6 +25944,9 @@ export class QueryService {
     const t0 = Date.now();
     const run = this.qlik.runHyperCube(ctx, appId, req);
     const [res, multi] = await Promise.all([steps ? this.withTimeout(run, 'Ana sorgu') : run, this.checkOnly(ctx, appId, compiled, req)]);
+    if (compiled.order) res.rows = orderRows(res, nd, compiled.order);
+    const eff = compiled.order ?? compiled.sort;
+    const sortCol = eff && (eff.by === 'dimension' ? compiled.dimensions[eff.index]?.label : compiled.measures[eff.index]?.hidden ? undefined : compiled.measures[eff.index]?.label);
     // gizli kolonları çıkar
     const hiddenCols = new Set(compiled.measures.map((m, i) => (m.hidden ? nd + i : -1)).filter((i) => i >= 0));
     const keep = res.columns.map((_, i) => i).filter((i) => !hiddenCols.has(i));
@@ -25731,6 +25974,7 @@ export class QueryService {
       rowCount: rows.length,
       totalRows: res.totalRows,
       truncated: res.truncated,
+      ...(eff && sortCol && nd ? { sort: { by: eff.by, column: sortCol, direction: eff.direction } } : {}),
       grandTotals,
       elapsedMs: Date.now() - t0,
       ...(this.qlik.kind === 'mock' ? { mock: true } : {}),
@@ -30793,6 +31037,313 @@ export function fieldsInText(text: string, fields: WordField[]): string[] {
 
 <<<<<<<<<< BUNDLE END: src/core/structure/field-word.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/structure/view-command.ts >>>>>>>>>>
+/**
+ * Görünüm komutları: "tüm listeyi göster", "sıralamayı değiştir", "azdan çoğa sırala", "takıma göre sırala".
+ * Bunlar yeni soru değildir; önceki cevabın planı aynı kalır, yalnızca satır sınırı ya da sıra değişir. Mesajın TAMAMI
+ * tanınıyorsa LLM'e gidilmez (soru tamamlayıcı ve ayırıcı isteği düşürebiliyordu). Tanınmayan tek kelime bile varsa
+ * undefined döner ve mesaj normal akıştan geçer.
+ */
+import { normalize } from '../text/normalize';
+
+export type SortDirection = 'asc' | 'desc';
+
+/** Ekrandaki tablonun bir kolonu; words: kolonu anan kelime öbekleri (etiket, alan adı, eş anlamlılar) */
+export interface ViewColumn {
+  name: string;
+  kind: 'dimension' | 'measure';
+  words: string[];
+  time?: boolean;
+  role?: string;
+  /** Bu boyutta filtre var: "tüm takımları göster" filtreyi kaldırma isteği olabilir */
+  filtered?: boolean;
+}
+
+export interface ViewSort {
+  by: 'dimension' | 'measure';
+  column: string;
+  direction: SortDirection;
+}
+
+export interface ViewCommand {
+  full: boolean;
+  sort?: ViewSort;
+  /** "sıralamayı değiştir": sütun ve yön söylenmedi, mevcut sıra ters çevrildi */
+  reversed?: boolean;
+}
+
+const SHOW = '(?:goster|listele|getir|gorelim|gormek|gorebilir|goreyim|yaz|ver|dok|cikar|sirala)\\w*';
+const LIST = '(?:liste|kayit|satir|sonuc|tablo|veri)\\w*';
+const FULL_RES = [
+  new RegExp(`\\b(?:tum|butun)\\s+${LIST}`, 'g'),
+  new RegExp(`\\b${LIST}\\s+(?:tamamini|tumunu|hepsini|tamami|tumu|hepsi)\\b`, 'g'),
+  new RegExp(`\\b(?:hepsini|tumunu|tamamini|devamini|gerisini|kalanini|kalanlari)\\s+(?:de\\s+|da\\s+)?(?:bana\\s+)?${SHOW}`, 'g'),
+  /\b(?:tam|eksiksiz)\s+liste\w*/g,
+];
+const FULL_ALONE = /^(?:hepsi|hepsini|tumu|tumunu|tamami|tamamini|devami|devamini)$/;
+
+/** Metin sonucun tamamını istiyor mu ("tüm listeyi göster", "hepsini listele") */
+export function wantsFullList(text: string): boolean {
+  const t = normalize(text);
+  return FULL_RES.some((re) => new RegExp(re.source).test(t));
+}
+
+/** Yalnızca görünüm isteği olan terim ("tüm liste"): değer olarak aranmaz */
+export function isViewPhrase(text: string): boolean {
+  let t = normalize(text);
+  if (!t) return false;
+  for (const re of FULL_RES) t = t.replace(re, ' ');
+  return !t.trim();
+}
+
+const FILLER =
+  /^(?:lutfen|bana|bunu|bunlari|bunlar|sunu|sunlari|simdi|peki|tamam|ok|de|da|ve|ile|bir|bu|o|kez|kere|tekrar|yeniden|misin|misiniz|musun|musunuz|miyim|istiyorum|isterim|olsun|olarak|sekilde|bicimde|dogru|yap|yapar|yapin|gore|kendi|icinde|(?:liste|tablo|sonuc|kayit|satir|veri)\w*|(?:goster|listele|getir|sirala)\w*|sira|sirayi|sirasi|sirasini|sirada|sirayla|(?:sutun|kolon|alan)\w*)$/;
+const SORT_WORD = /\b(?:sirala\w*|sira|sirayi|sirasi|sirasini|sirada|sirayla|gore)\b/;
+
+const DIRS: Array<{ re: RegExp; dir: SortDirection | 'reverse' | 'change'; on?: 'measure' | 'text' | 'time' }> = [
+  { re: /\b(?:azdan coga|azdan coka|kucukten buyuge|dusukten yuksege|en azdan en coga|en dusukten en yuksege)\b/g, dir: 'asc', on: 'measure' },
+  { re: /\b(?:coktan aza|buyukten kucuge|yuksekten dusuge|en coktan en aza|en yuksekten en dusuge)\b/g, dir: 'desc', on: 'measure' },
+  { re: /\b(?:eskiden yeniye|kronolojik)\b/g, dir: 'asc', on: 'time' },
+  { re: /\byeniden eskiye\b/g, dir: 'desc', on: 'time' },
+  { re: /\b(?:alfabetik\w*|a (?:dan )?z(?: ye)?)\b/g, dir: 'asc', on: 'text' },
+  { re: /\bz (?:den )?a(?: ya)?\b/g, dir: 'desc', on: 'text' },
+  { re: /\b(?:artan|artarak)\b/g, dir: 'asc' },
+  { re: /\b(?:azalan|azalarak)\b/g, dir: 'desc' },
+  { re: /\b(?:tersten|tersine|tersi|ters)(?: (?:cevir|dondur)\w*)?\b/g, dir: 'reverse' },
+  { re: /\b(?:degistir|degissin|degisin)\w*/g, dir: 'change' },
+];
+
+/** Çekimli kelime ("önceliğe", "takımına") kolon kelimesine ("öncelik", "takım") uyuyor mu */
+function wordFits(t: string, c: string): boolean {
+  let p = 0;
+  while (p < t.length && p < c.length && t[p] === c[p]) p++;
+  if (c.length <= 3 ? p < c.length : p < c.length - 1) return false;
+  return t.length - p <= 5;
+}
+
+const GENERIC: Array<{ re: RegExp; pick: (c: ViewColumn) => boolean }> = [
+  { re: /^(?:ad|ada|adi|adina|isim|isme|ismi|ismine)$/, pick: (c) => c.kind === 'dimension' && !c.time },
+  { re: /^(?:tarih|tarihe|tarihine|zaman|zamana|donem|doneme)$/, pick: (c) => c.kind === 'dimension' && c.time === true },
+  { re: /^(?:sayi|sayiya|sayisi|sayisina|deger|degere|degerine|miktar|miktara|miktarina|adet|adede|adedine)$/, pick: (c) => c.kind === 'measure' },
+  { re: /^(?:fark|farka|farkina)$/, pick: (c) => c.role === 'diff' },
+  { re: /^(?:yuzde|yuzdeye|yuzdesine|degisim|degisime|degisimine)$/, pick: (c) => c.role === 'pct' },
+  { re: /^(?:pay|paya|payina|oran|orana|oranina)$/, pick: (c) => c.role === 'ratio' },
+];
+
+/** Kullanıcının andığı kolon; birden çok kolona eşit uyuyorsa undefined (LLM karar verir) */
+function findColumn(toks: string[], cols: ViewColumn[]): ViewColumn | undefined {
+  let best: { c: ViewColumn; extra: number } | undefined;
+  let tie = false;
+  for (const c of cols) {
+    for (const w of c.words) {
+      const ct = normalize(w).split(' ').filter(Boolean);
+      if (!ct.length || !toks.every((t) => ct.some((x) => wordFits(t, x)))) continue;
+      const extra = ct.length - toks.length;
+      if (!best || extra < best.extra) {
+        best = { c, extra };
+        tie = false;
+      } else if (extra === best.extra && best.c !== c) tie = true;
+    }
+  }
+  if (best) return tie ? undefined : best.c;
+  if (toks.length !== 1) return undefined;
+  const g = GENERIC.find((x) => x.re.test(toks[0]));
+  return g ? cols.find(g.pick) : undefined;
+}
+
+const flip = (d: SortDirection): SortDirection => (d === 'asc' ? 'desc' : 'asc');
+
+/** Mesaj yalnızca bir görünüm komutuysa çözümü; değilse undefined */
+export function parseViewCommand(message: string, cols: ViewColumn[], current?: ViewSort): ViewCommand | undefined {
+  let t = normalize(message);
+  const dims = cols.filter((c) => c.kind === 'dimension');
+  if (!t || !dims.length) return undefined;
+  let full = false;
+  for (const re of FULL_RES) {
+    t = t.replace(re, () => {
+      full = true;
+      return ' ';
+    });
+  }
+  // "tüm takımları göster": kırılımdaki alan; o alanda filtre varsa filtreyi kaldırma isteği olabilir (LLM'e bırakılır)
+  t = t.replace(/\b(?:tum|butun)\s+(\w+)/g, (all, w: string) => {
+    if (!dims.some((c) => !c.filtered && c.words.some((x) => wordFits(w, normalize(x))))) return all;
+    full = true;
+    return ' ';
+  });
+  let sortSaid = SORT_WORD.test(t);
+  let dir: SortDirection | undefined;
+  let on: 'measure' | 'text' | 'time' | undefined;
+  let reverse = false;
+  let change = false;
+  for (const d of DIRS) {
+    t = t.replace(d.re, () => {
+      if (d.dir === 'reverse') reverse = sortSaid = true;
+      else if (d.dir === 'change') change = true;
+      else {
+        dir = d.dir;
+        on = d.on;
+        sortSaid = true;
+      }
+      return ' ';
+    });
+  }
+  const left: string[] = [];
+  for (const w of t.split(' ').filter(Boolean)) {
+    if (FULL_ALONE.test(w)) full = true;
+    else if (!FILLER.test(w)) left.push(w);
+  }
+  if (left.length && !sortSaid) return undefined;
+  if (change && !sortSaid) return undefined;
+
+  let target: ViewColumn | undefined;
+  if (left.length) {
+    // "takım adına göre": "adı" kolon adında geçmiyorsa atılır
+    const bare = left.filter((w) => !/^(?:adi|adina|ismi|ismine)$/.test(w));
+    target = findColumn(left, cols) ?? (bare.length && bare.length < left.length ? findColumn(bare, cols) : undefined);
+    if (!target) return undefined;
+  }
+  if (!target && !dir && !reverse && !change) return full ? { full } : undefined;
+
+  const cur = current ? cols.find((c) => c.name === current.column && c.kind === current.by) : undefined;
+  const natural = (c: ViewColumn): SortDirection => (c.kind === 'measure' ? 'desc' : 'asc');
+  if (!target) {
+    if (on === 'measure') target = cur?.kind === 'measure' ? cur : (cols.find((c) => c.kind === 'measure') ?? cur ?? dims[0]);
+    else if (on === 'text') target = cur && cur.kind === 'dimension' && !cur.time ? cur : (dims.find((c) => !c.time) ?? dims[0]);
+    else if (on === 'time') target = dims.find((c) => c.time);
+    else target = cur ?? cols.find((c) => c.kind === 'measure') ?? dims[0];
+    if (!target) return undefined;
+  }
+  let direction = dir ?? natural(target);
+  if (reverse || (change && !dir && !left.length)) direction = flip(cur === target && current ? current.direction : direction);
+  return {
+    full,
+    sort: { by: target.kind, column: target.name, direction },
+    ...(change && !dir && !left.length && !reverse ? { reversed: true } : {}),
+  };
+}
+
+/** "Olay Sayısı, azdan çoğa" */
+export function sortWords(s: ViewSort, time = false): string {
+  const asc = s.direction === 'asc';
+  if (s.by === 'measure') return asc ? 'azdan çoğa' : 'çoktan aza';
+  if (time) return asc ? 'eskiden yeniye' : 'yeniden eskiye';
+  return asc ? "A'dan Z'ye" : "Z'den A'ya";
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/view-command.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/answer/table.ts >>>>>>>>>>
+/**
+ * Uzun sonuç tablosunu kodla yazar. Özetleyici LLM'e yüzlerce satır kopyalatmak yavaştır, satır atlar ve maxTokens'ta
+ * kesilir; bu yüzden assistant.tableRows'tan uzun sonuçta LLM yalnızca cevap cümlesini ve notları yazar.
+ * Biçim kuralları config/prompts/ozetleyici.txt "TABLO KURALLARI" ile aynıdır.
+ */
+type Json = Record<string, any>;
+
+const nf = (max: number, min = 0) => new Intl.NumberFormat('tr-TR', { minimumFractionDigits: min, maximumFractionDigits: max });
+const N2 = nf(2);
+const P1 = nf(1, 1);
+const signed = (v: number, body: string) => (v > 0 ? `+${body}` : v < 0 ? `-${body}` : body);
+export const trInt = (v: number) => N2.format(v);
+
+function text(v: unknown): string {
+  return String(v).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+}
+
+function measureCell(v: unknown, m: Json | undefined): string {
+  if (v === null || v === undefined || v === '') return '–';
+  if (typeof v !== 'number') return text(v);
+  if (m?.format === 'percent') {
+    const p = P1.format(Math.abs(v * 100));
+    if (m.role === 'pct') return signed(v, `%${p}`);
+    return v < 0 ? `-%${p}` : `%${p}`;
+  }
+  return m?.role === 'diff' ? signed(v, N2.format(Math.abs(v))) : N2.format(v);
+}
+
+const cleanLabel = (x: string) => x.replace(/\s*\((?:countDistinct|count|sum|avg|min|max|only)\)\s*$/i, '');
+
+/** Sonuç (compile_and_run) → Markdown tablo. limit: gösterilecek satır sayısı */
+export function resultTable(result: Json, limit = Infinity): string {
+  const cols = (result.columns ?? []) as Json[];
+  const rows = ((result.rows ?? []) as Json[]).slice(0, limit);
+  if (!cols.length || !rows.length) return '';
+  const byLabel = new Map(((result.measures ?? []) as Json[]).map((m) => [String(m.label), m]));
+  const meas = cols.filter((c) => c.kind === 'measure');
+  const compared = meas.filter((c) => byLabel.get(c.name)?.role === 'value').length === 1 && meas.some((c) => byLabel.get(c.name)?.role === 'previous');
+  const head = cols.map((c) => {
+    const m = byLabel.get(c.name);
+    if (compared && m) {
+      const base = cleanLabel(String(meas.find((x) => byLabel.get(x.name)?.role === 'value')!.name));
+      if (m.role === 'value') return `${text(base)} (güncel)`;
+      if (m.role === 'previous') return `${text(base)} (önceki)`;
+      if (m.role === 'diff') return 'Fark';
+      if (m.role === 'pct') return '% Değişim';
+    }
+    return text(cleanLabel(String(c.name)));
+  });
+  const ranked = Array.isArray(result.queryTypes) && result.queryTypes.includes('topN');
+  const line = (cells: string[], no: string) => `| ${(ranked ? [no, ...cells] : cells).join(' | ')} |`;
+  const out = [line(head, '#'), `|${(ranked ? ['---:'] : []).concat(cols.map((c) => (c.kind === 'measure' ? '---:' : '---'))).join('|')}|`];
+  rows.forEach((r, i) => out.push(line(cols.map((c) => (c.kind === 'measure' ? measureCell(r[c.name], byLabel.get(c.name)) : r[c.name] === null || r[c.name] === undefined || r[c.name] === '' ? '(boş)' : text(r[c.name]))), String(i + 1))));
+  const gt = result.grandTotals as Json | undefined;
+  const firstDim = cols.findIndex((c) => c.kind === 'dimension');
+  if (gt && meas.length && firstDim >= 0 && rows.length > 1) {
+    out.push(line(cols.map((c, i) => (i === firstDim ? '**Toplam**' : c.kind === 'measure' ? measureCell(gt[c.name], byLabel.get(c.name)) : '')), ''));
+  }
+  return out.join('\n');
+}
+
+export interface TableView {
+  /** Kullanıcı listenin tamamını istedi */
+  full: boolean;
+  /** Tam liste istenmediğinde gösterilen en fazla satır (assistant.tableRows) */
+  tableRows: number;
+}
+
+/** İlk N istendiyse (topN) istenen satırların hepsi gösterilir */
+export function shownRows(result: Json, view: TableView): number {
+  const n = ((result.rows ?? []) as unknown[]).length;
+  const top = Array.isArray(result.queryTypes) && result.queryTypes.includes('topN');
+  return view.full || top ? n : Math.min(n, view.tableRows);
+}
+
+/** Eksik satır varsa tek doğru not; hepsi gösteriliyorsa boş */
+export function limitNote(result: Json, view: TableView): string {
+  const shown = shownRows(result, view);
+  const total = Math.max(Number(result.totalRows ?? 0), ((result.rows ?? []) as unknown[]).length);
+  if (shown >= total) return '';
+  const top = Array.isArray(result.queryTypes) && result.queryTypes.includes('topN');
+  const base = `> İlk ${trInt(shown)} satır gösteriliyor (toplam ${trInt(total)}).`;
+  if (view.full && !top) return `${base} Tek yanıtta en fazla ${trInt(shown)} satır gösterilebilir; filtre ekleyerek daraltabilirsiniz.`;
+  return top ? base : `${base} Tamamı için "tüm listeyi göster" yazın.`;
+}
+
+const LIMIT_LINE = /^\s*>\s*\**\s*(?:yalnızca\s+|sadece\s+)?[iİ]lk\s+\**\s*[\d.]+\s*\**\s*(?:satır|kayıt|sonuç)/i;
+
+/** Tabloyu kod yazacaksa (sonuç uzun) true */
+export function tableByCode(result: Json, view: TableView): boolean {
+  return ((result.rows ?? []) as unknown[]).length > view.tableRows;
+}
+
+/**
+ * Özetleyici metnini son haline getirir: uzun sonuçta LLM'in yazdığı tablo ve satır sayısı notu atılıp kodun tablosu konur;
+ * kısa ve eksiksiz sonuçta yersiz "İlk N satır gösteriliyor" notu silinir.
+ */
+export function composeAnswer(answer: string, result: Json, view: TableView): string {
+  const lines = answer.split(/\r?\n/);
+  if (!tableByCode(result, view)) {
+    return limitNote(result, view) ? answer : lines.filter((l) => !LIMIT_LINE.test(l)).join('\n').trim();
+  }
+  const kept = lines.filter((l) => !/^\s*\|/.test(l) && !LIMIT_LINE.test(l));
+  const body = kept.filter((l) => !/^\s*>/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const notes = [limitNote(result, view), ...kept.filter((l) => /^\s*>/.test(l))].filter(Boolean).join('\n');
+  return [body, resultTable(result, shownRows(result, view)), notes].filter(Boolean).join('\n\n');
+}
+
+<<<<<<<<<< BUNDLE END: src/core/answer/table.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/field-word.spec.ts >>>>>>>>>>
 import { Test } from '@nestjs/testing';
 import * as fs from 'fs';
@@ -31514,4 +32065,292 @@ describe('section access (mock, header kimliği)', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/user-identity.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/list-and-sort.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+import { AssistantService } from '../src/services/assistant.service';
+
+class FakeLlm implements LlmClient {
+  calls: Array<{ step: string; messages: ChatMessage[] }> = [];
+  constructor(private readonly script: Record<string, Array<unknown>>) {}
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    this.calls.push({ step: opts.step, messages });
+    const q = this.script[opts.step] ?? [];
+    const next = q.length > 1 ? q.shift() : q[0];
+    return opts.json ? { text: JSON.stringify(next), json: next, elapsedMs: 1 } : { text: String(next), elapsedMs: 1 };
+  }
+}
+async function makeApp(llm: LlmClient, pipeline: 'v1' | 'v2' = 'v1'): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.assistant.pipeline = pipeline;
+  cfg.rejections.enabled = false;
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+const SPLIT = { intent: 'query', multiPart: false, queryType: ['grouped'], measures: [{ text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct' }], dimensions: [], values: [], sort: { direction: '', topN: 0, on: '', by: '' } };
+const PLAN = (o: object = {}) => ({ action: 'run', question: '', options: [], plan: { queryType: ['grouped'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], dimensions: [{ field: 'Takım', timeGrain: '' }, { field: 'Kategori', timeGrain: '' }], filters: [], sort: { by: '', index: 0, direction: '', on: '' }, topN: 0, ...o } });
+const LLM_TEXT = 'En çok olay şu takımda.\n\n| Takım | Olay |\n|---|---:|\n| X | 1 |\n\n> İlk 20 satır gösteriliyor (toplam 30).';
+const FIRST = 'takım ve kategori bazında olay sayısı';
+const tableRows = (a: string) => a.split('\n').filter((l) => l.startsWith('|')).slice(2).filter((l) => !l.includes('**Toplam**'));
+const vals = (b: any) => b.result.rows.map((r: any) => r['Olay Sayısı']);
+const sorted = (v: number[], d: 1 | -1) => [...v].sort((a, b) => d * (a - b));
+
+async function talk(app: INestApplication) {
+  let conversationId: string | undefined;
+  return async (question: string, extra: object = {}) => {
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question, conversationId, debug: true, ...extra }).expect(200);
+    conversationId = r.body.conversationId;
+    return r.body;
+  };
+}
+
+describe('tüm liste ve sıralama (sahte LLM, mock Qlik)', () => {
+  it('önce 20 satır; "tüm listeyi göster" LLM\'e gitmeden hepsini, uyarısız gösterir; sonra sıralama değişir, tam liste kalır', async () => {
+    const llm = new FakeLlm({ splitter: [SPLIT], planner: [PLAN()], summarizer: [LLM_TEXT] });
+    const app = await makeApp(llm);
+    const ask = await talk(app);
+    const a = await ask(FIRST);
+    expect(a.result.rowCount).toBe(30);
+    expect(tableRows(a.answer)).toHaveLength(20);
+    expect(a.answer).toContain('"tüm listeyi göster"');
+    const sum = llm.calls.find((c) => c.step === 'summarizer')!.messages[1].content;
+    expect(sum).toContain('"tableByCode":true');
+    const n = llm.calls.length;
+
+    const b = await ask('Tüm listeyi göster');
+    expect(b.status).toBe('answered');
+    expect(tableRows(b.answer)).toHaveLength(30);
+    expect(b.answer).toContain('Listenin tamamı: **30** satır.');
+    expect(b.answer).not.toMatch(/İlk \d+|gösteriliyor/);
+
+    const c = await ask('sıralamayı değiştir');
+    expect(vals(c)).toEqual(sorted(vals(a), 1));
+    expect(tableRows(c.answer)).toHaveLength(30);
+    expect(c.answer).toContain('azdan çoğa sıralandı');
+    expect(c.view).toMatchObject({ full: true, sortAsked: true, sort: { column: 'Olay Sayısı', direction: 'asc' } });
+
+    const d = await ask('takıma göre sırala');
+    const t = d.result.rows.map((r: any) => r['Takım']);
+    expect(t).toEqual([...t].sort((x: string, y: string) => x.localeCompare(y, 'tr-TR')));
+    expect(d.resolvedQuestion).toBe(`${FIRST} (tüm liste; Takım sütununa göre A'dan Z'ye)`);
+    const e = await ask('sıralamayı değiştir');
+    expect(e.result.rows[0]['Takım']).toBe(t[t.length - 1]);
+    expect(llm.calls).toHaveLength(n); // dört komutun hiçbirinde LLM yok
+    await app.close();
+  });
+
+  it('ilk 5: sıralama aynı 5 satırı dizer; tüm liste ilk 5 sınırını kaldırır', async () => {
+    const llm = new FakeLlm({ splitter: [SPLIT], planner: [PLAN({ queryType: ['grouped', 'topN'], topN: 5, sort: { by: 'measure', index: 0, direction: 'desc', on: 'value' } })], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const ask = await talk(app);
+    const a = await ask('en çok olayı olan 5 takım ve kategori');
+    const b = await ask('tersten sırala');
+    expect(vals(b)).toEqual([...vals(a)].reverse());
+    expect(b.answer).toContain('Satırlar aynı kaldı');
+    const c = await ask('hepsini göster');
+    expect(c.result.rowCount).toBe(30);
+    expect(vals(c)).toEqual(sorted(vals(c), 1)); // kullanıcının son sırası korunur
+    expect(c.result.queryTypes).not.toContain('topN');
+    await app.close();
+  });
+
+  it('yeni içerikli mesaj LLM akışına gider; ilk soruda "tüm liste" ve kırılıma göre sıralama da çalışır', async () => {
+    const llm = new FakeLlm({
+      splitter: [{ ...SPLIT, sort: { direction: 'desc', topN: 0, on: '', by: 'Kategori' }, values: [{ text: 'tüm liste', variants: [], fieldWord: '', fieldHint: '' }] }],
+      planner: [PLAN({ sort: { by: 'measure', index: 0, direction: 'desc', on: '' } })],
+      rewriter: [{ question: 'Turbo takımının olay sayısı', followUp: true }],
+      summarizer: [LLM_TEXT],
+    });
+    const app = await makeApp(llm);
+    const ask = await talk(app);
+    const a = await ask(`${FIRST}, tüm listeyi göster, kategoriye göre Z'den A'ya sırala`);
+    expect(tableRows(a.answer)).toHaveLength(30);
+    expect(a.answer).not.toContain('gösteriliyor');
+    expect(a.view.sort).toEqual({ by: 'dimension', column: 'Kategori', direction: 'desc' });
+    expect(a.trace.match).toEqual([]);
+    await ask('sadece Turbo olsun, sırala');
+    const rw = llm.calls.find((c) => c.step === 'rewriter')!.messages[1].content;
+    expect(rw).toContain('Tablo sırası: Kategori, azalan');
+    await app.close();
+  });
+
+  it('başka uygulamaya geçilince ya da konuşma yokken önceki plan kullanılmaz', async () => {
+    const llm = new FakeLlm({ splitter: [SPLIT], planner: [PLAN()], rewriter: [{ question: 'x', followUp: false }], summarizer: ['tamam'] });
+    const app = await makeApp(llm);
+    const ask = await talk(app);
+    await ask('tüm listeyi göster');
+    const n = llm.calls.length;
+    expect(n).toBeGreaterThan(0);
+    await ask('tüm listeyi göster', { appId: 'demo-satis' });
+    expect(llm.calls.slice(n).map((c) => c.step)).toContain('rewriter');
+    await app.close();
+  });
+
+  it('v2: kırılıma göre sıralama ve ardından görünüm komutu', async () => {
+    const T = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+    const llm = new FakeLlm({
+      decomposer: [{ intent: 'query', reject: '', rejectWhy: '', items: [{ id: 'm1', kind: 'measure', text: 'olay sayısı' }, { id: 'r', kind: 'result', text: 'takımlara göre m1, takım adına göre sıralı' }] }],
+      structurer: [{ measures: [{ id: 'm1', text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct', time: T, values: [] }], sets: [], calcs: [], result: { show: ['m1'], dimensions: [{ text: 'takım', field: 'Takım', timeGrain: '' }], values: [], time: T, from: [], sort: { by: 'Takım', direction: 'desc', topN: 0 } }, check: { kind: '' }, unresolved: [] }],
+      summarizer: ['tamam'],
+    });
+    const app = await makeApp(llm, 'v2');
+    const ask = await talk(app);
+    const a = await ask('takımlara göre olay sayısı, takım adına göre ters sıralı');
+    expect(a.view.sort).toMatchObject({ column: 'Takım', direction: 'desc' });
+    const b = await ask('azdan çoğa sırala');
+    const m = b.result.columns[1].name;
+    expect(b.view.sort).toEqual({ by: 'measure', column: m, direction: 'asc' });
+    expect(b.explain.natural.join('\n')).toContain('Sıralama');
+    const c = await ask('çoktan aza sırala');
+    expect(c.explain.natural.filter((x: string) => x.includes('Sıralama'))).toHaveLength(1);
+    await app.close();
+  });
+
+  it('applyView özgün planı değiştirmez', () => {
+    const plan = { topN: 5, dimensions: [{ field: 'A' }] };
+    AssistantService.applyView(plan, { full: true }, []);
+    expect(plan.topN).toBe(5);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/list-and-sort.e2e.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/view-command.spec.ts >>>>>>>>>>
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { composeAnswer, resultTable } from '../src/core/answer/table';
+import { isViewPhrase, parseViewCommand, ViewColumn, ViewSort, wantsFullList } from '../src/core/structure/view-command';
+import { orderRows } from '../src/services/query.service';
+
+const COLS: ViewColumn[] = [
+  { name: 'Takım', kind: 'dimension', words: ['Takım', 'ekip'] },
+  { name: 'Tarih (Ay)', kind: 'dimension', words: ['Tarih'], time: true },
+  { name: 'Öncelik', kind: 'dimension', words: ['Öncelik'], filtered: true },
+  { name: 'Olay Sayısı', kind: 'measure', words: ['Olay Sayısı', 'Olay Kaydı'], role: 'value' },
+  { name: 'Talep Sayısı', kind: 'measure', words: ['Talep Sayısı', 'talep'], role: 'value' },
+  { name: 'Olay Sayısı – fark', kind: 'measure', words: ['Olay Sayısı – fark'], role: 'diff' },
+];
+const CUR: ViewSort = { by: 'measure', column: 'Olay Sayısı', direction: 'desc' };
+const p = (m: string, cur: ViewSort | undefined = CUR) => parseViewCommand(m, COLS, cur);
+const s = (column: string, direction: string) => ({ full: false, sort: { by: COLS.find((c) => c.name === column)!.kind, column, direction } });
+
+describe('görünüm komutları', () => {
+  it.each(['Tüm listeyi göster', 'tüm liste', 'hepsini göster', 'Hepsi', 'listenin tamamını göster lütfen', 'bütün kayıtları listele', 'tamamını görmek istiyorum', 'tüm satırları getir', 'devamını göster', 'tüm takımları göster', 'tümünü listeler misin?'])('tam liste: %s', (m) => {
+    expect(p(m)).toEqual({ full: true });
+  });
+
+  it.each<[string, unknown]>([
+    ['sıralamayı değiştir', { ...s('Olay Sayısı', 'asc'), reversed: true }],
+    ['Sırasını değiştir', { ...s('Olay Sayısı', 'asc'), reversed: true }],
+    ['tersten sırala', s('Olay Sayısı', 'asc')],
+    ['sıralamayı tersine çevir', s('Olay Sayısı', 'asc')],
+    ['azdan çoğa sırala', s('Olay Sayısı', 'asc')],
+    ['küçükten büyüğe', s('Olay Sayısı', 'asc')],
+    ['büyükten küçüğe doğru sırala', s('Olay Sayısı', 'desc')],
+    ['artan sırada göster', s('Olay Sayısı', 'asc')],
+    ['çoktan aza sırala', s('Olay Sayısı', 'desc')],
+    ['takıma göre sırala', s('Takım', 'asc')],
+    ['ekip adına göre sırala', s('Takım', 'asc')],
+    ['sıralamayı değiştir, takıma göre olsun', s('Takım', 'asc')],
+    ["Z'den A'ya sırala", s('Takım', 'desc')],
+    ['alfabetik sırala', s('Takım', 'asc')],
+    ['isme göre sırala', s('Takım', 'asc')],
+    ['tarihe göre yeniden eskiye sırala', s('Tarih (Ay)', 'desc')],
+    ['eskiden yeniye sırala', s('Tarih (Ay)', 'asc')],
+    ['önceliğe göre sırala', s('Öncelik', 'asc')],
+    ['talep sayısına göre sırala', s('Talep Sayısı', 'desc')],
+    ['talebe göre azalan sırala', s('Talep Sayısı', 'desc')],
+    ['farka göre sırala', s('Olay Sayısı – fark', 'desc')],
+    ['tüm listeyi azdan çoğa sırala', { ...s('Olay Sayısı', 'asc'), full: true }],
+  ])('%s', (m, want) => {
+    expect(p(m)).toEqual(want);
+  });
+
+  it.each(['peki 2025?', 'tüm takımların 2025 olay sayısı', 'sadece kritik olanları göster', 'en az 5 takımı göster', 'tüm öncelikleri göster', 'bölgeye göre sırala', 'takım bazında göster', 'tarihi değiştir', 'göster', 'yeniden sırala', 'tüm listeyi 2025 için göster', 'teşekkürler'])('yeni soru / belirsiz → LLM: %s', (m) => {
+    expect(p(m)).toBeUndefined();
+  });
+
+  it('mevcut sıraya göre ters çevirir', () => {
+    expect(p('sıralamayı değiştir', { by: 'dimension', column: 'Takım', direction: 'asc' })?.sort).toEqual({ by: 'dimension', column: 'Takım', direction: 'desc' });
+  });
+
+  it('metin denetimleri', () => {
+    expect(wantsFullList('2026 olayları (tüm liste)')).toBe(true);
+    expect(wantsFullList('20 kayıt değil hepsini göster')).toBe(true);
+    expect(wantsFullList('tüm mobil kanallarda olay sayısı')).toBe(false);
+    expect(isViewPhrase('tüm liste')).toBe(true);
+    expect(isViewPhrase('Tüm Mobil')).toBe(false);
+  });
+});
+
+describe('uzun tabloyu kod yazar', () => {
+  const rows = Array.from({ length: 35 }, (_, i) => ({ Çalışan: `Kişi ${i + 1}`, 'İzin (sum)': 1000.5 - i }));
+  const res = { queryTypes: ['grouped'], columns: [{ name: 'Çalışan', kind: 'dimension' }, { name: 'İzin (sum)', kind: 'measure' }], measures: [{ label: 'İzin (sum)', role: 'value' }], rows, rowCount: 35, totalRows: 35, grandTotals: { 'İzin (sum)': 5000 } };
+  const llm = 'En çok **Kişi 1**.\n\n| Çalışan | İzin |\n|---|---:|\n| Kişi 1 | 1 |\n\n> İlk 20 satır gösteriliyor (toplam 35).\n> Dönem: 2026.';
+  const count = (a: string) => a.split('\n').filter((l) => /^\| Kişi/.test(l)).length;
+
+  it('tam liste: tüm satırlar, uyarı yok', () => {
+    const a = composeAnswer(llm, res, { full: true, tableRows: 20 });
+    expect(count(a)).toBe(35);
+    expect(a).not.toMatch(/gösteriliyor/);
+    expect(a).toContain('| Çalışan | İzin |');
+    expect(a).toContain('| Kişi 1 | 1.000,5 |');
+    expect(a).toContain('| **Toplam** | 5.000 |');
+    expect(a).toContain('> Dönem: 2026.');
+  });
+  it('istenmediyse ilk 20 ve doğru toplam', () => {
+    const a = composeAnswer(llm, { ...res, totalRows: 350, truncated: true }, { full: false, tableRows: 20 });
+    expect(count(a)).toBe(20);
+    expect(a).toContain('> İlk 20 satır gösteriliyor (toplam 350). Tamamı için "tüm listeyi göster" yazın.');
+    expect(a.match(/gösteriliyor/g)).toHaveLength(1);
+  });
+  it('üst sınırı aşan tam liste bunu açıkça söyler; ilk 30 istenince 30 satır', () => {
+    expect(composeAnswer(llm, { ...res, totalRows: 4200 }, { full: true, tableRows: 20 })).toContain('> İlk 35 satır gösteriliyor (toplam 4.200). Tek yanıtta en fazla');
+    const top = composeAnswer(llm, { ...res, queryTypes: ['grouped', 'topN'], totalRows: 350 }, { full: false, tableRows: 20 });
+    expect(top).toContain('| 35 | Kişi 35 |');
+  });
+  it('kısa ve eksiksiz sonuçta uydurma "ilk 20" notu silinir', () => {
+    const a = composeAnswer(llm, { ...res, rows: rows.slice(0, 5), totalRows: 5 }, { full: false, tableRows: 20 });
+    expect(a).not.toMatch(/gösteriliyor/);
+    expect(a).toContain('| Kişi 1 | 1 |');
+  });
+  it('dönem kıyası biçimi', () => {
+    const t = resultTable({
+      columns: [{ name: 'A|B', kind: 'dimension' }, { name: 'X', kind: 'measure' }, { name: 'X – 1 yıl önce', kind: 'measure' }, { name: 'X – fark', kind: 'measure' }, { name: 'X – % değişim', kind: 'measure' }],
+      measures: [{ label: 'X', role: 'value' }, { label: 'X – 1 yıl önce', role: 'previous' }, { label: 'X – fark', role: 'diff' }, { label: 'X – % değişim', role: 'pct', format: 'percent' }],
+      rows: [{ 'A|B': null, X: 60, 'X – 1 yıl önce': 100, 'X – fark': -40, 'X – % değişim': -0.4 }],
+    });
+    expect(t.split('\n')[0]).toBe('| A/B | X (güncel) | X (önceki) | Fark | % Değişim |');
+    expect(t.split('\n')[2]).toBe('| (boş) | 60 | 100 | -40 | -%40,0 |');
+  });
+});
+
+describe('sıralama alanları', () => {
+  it('plan: column ve order okunur, boşlar atılır', () => {
+    const b = { measures: [{ field: 'A', agg: 'sum' }], dimensions: ['B'] };
+    expect(parsePlan({ ...b, sort: { by: 'measure', column: 'X – fark', direction: 'asc' } }).sort).toMatchObject({ column: 'X – fark', direction: 'asc' });
+    expect(parsePlan({ ...b, order: { by: '', index: 0, direction: '' } }).order).toBeUndefined();
+  });
+  it('topN satırları yeniden dizilir: Türkçe harf, tarih sayısal, boş sonda', () => {
+    const r = (rows: any[], dimNums?: any[]) => ({ columns: [], rows, dimNums, formatted: [], totalRows: 9, truncated: true });
+    const o = (direction: 'asc' | 'desc', by: 'dimension' | 'measure' = 'dimension') => ({ by, index: 0, direction });
+    expect(orderRows(r([['Zeki', 1], [null, 9], ['Çağrı', 2], ['Cem', 3]]), 1, o('asc')).map((x) => x[0])).toEqual(['Cem', 'Çağrı', 'Zeki', null]);
+    expect(orderRows(r([['Oca 2026', 1], ['Ara 2025', 2]], [[46023], [45992]]), 1, o('asc')).map((x) => x[0])).toEqual(['Ara 2025', 'Oca 2026']);
+    expect(orderRows(r([['a', 3], ['b', 1], ['c', null]]), 1, o('desc', 'measure')).map((x) => x[1])).toEqual([3, 1, null]);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/view-command.spec.ts >>>>>>>>>>
 
