@@ -21,6 +21,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Alan yorumları (COMMENT) formatı](#alan-yorumları-comment-formatı)
 - [Uç noktalar (API)](#uç-noktalar-api)
 - [Tek uçtan soru-cevap (/ask)](#tek-uçtan-soru-cevap-ask)
+- [Bilgi soruları (uygulama hakkında)](#bilgi-soruları-uygulama-hakkında)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
@@ -387,6 +388,7 @@ POST /ask {appId, question, conversationId?}
 | `decomposer` | Çok parçalı soruyu cümlelere böler (v2) | 0 | 1500 |
 | `structurer` | Cümleleri JSON yapısına çevirir (v2) | 0 | 1500 |
 | `summarizer` | Cevap metnini yazar | 0.1 | 1500 |
+| `info` | Uygulama hakkındaki sorunun cevabını yazar | 0 | 2500 |
 | `chartNames` | Grafik başlığı ve seri adlarını üretir | 0 | 1500 |
 | `chartEdit` | Yazarak grafik düzenleme isteğini yorumlar | 0 | 1500 |
 
@@ -492,6 +494,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 |---|---|---|
 | `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
+| `info` | Soru uygulamanın kendisiyle ilgili (tanım, ölçüler, son yükleme …), sorgu planı yok. Bkz. [Bilgi soruları](#bilgi-soruları-uygulama-hakkında) | LLM'in yazdığı, kodun denetlediği Markdown cevap. `info: {kinds, facts, writtenBy}` |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
 | `rejected` | Soru reddedildi. `rejection.code` / `error.code`: `NEEDS_MODEL_CHANGE`, `NOT_SUPPORTED_YET` (sözlük dışı ilişki veya sınır aşımı, `error.reason`) ya da `OUT_OF_SCOPE` (neden/tahmin/senaryo). Kayıt `rejections.path` JSONL dosyasına yazılır | `assistant.rejectAnswers` / `assistant.tooComplex` sade mesajı; kod ve teknik ayrıntı kullanıcıya gösterilmez |
 
@@ -499,7 +502,32 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md` ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md`, `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+
+---
+
+## Bilgi soruları (uygulama hakkında)
+
+Kullanıcı verideki bir sonucu değil uygulamanın kendisini sorduğunda cevap `status: "info"` ile gelir. Türü terim ayırıcı (ya da ayrıştırıcı) belirler; "ne demek", "neler sorabilirim" gibi açık kalıpları LLM kaçırırsa kod yakalar.
+
+| `kinds` | Örnek soru | Bilginin kaynağı |
+|---|---|---|
+| `scope` | "Neler sorabilirim?" | Uygulama açıklaması, ölçüler, kırılımlar, örnek sorular |
+| `measures` / `dimensions` | "Hangi ölçüler var?" | Alan yorumları (`label`, `desc`, `agg`, `syn`) |
+| `definition` | "Çözüm süresi ne demek, nasıl hesaplanıyor?" | Alanın yorumu |
+| `freshness` | "Veri ne zaman yüklendi?" | Uygulamanın son yükleme zamanı |
+| `date_range` | "Hangi tarihten beri veri var?" | Qlik ifadesi: ölçünün dolu olduğu kayıtların en küçük ve en büyük tarihi, kullanıcının oturumunda |
+| `apps` / `find_app` | "Hangi uygulamalara yetkim var?" | Kullanıcının kendi uygulama listesi. Konunun hangi uygulamada olduğunu qlik-ai-agent bulur |
+
+**Kim ne yapar.** Bilgileri kod toplar, LLM (`llm.steps.info`, `config/prompts/bilgi-cevaplayici.txt`) yalnızca yazar ve biçimlendirir. Kod cevabı denetler: tanımlar kelimesi kelimesine, adlar, sayılar ve tarihler aynen geçmeli, listeden satır eksilmemeli ya da eklenmemelidir. Sorun varsa LLM bir kez daha çağrılır; yine sorun varsa ya da LLM hata verirse kodun yazdığı metin gösterilir (`info.writtenBy: "code"`). Uydurulmuş yorum cümlelerinin yakalanması sezgiseldir; her cümleyi yakalama garantisi yoktur.
+
+**Tanımı olmayan alan** için "Tanımı girilmemiş" yazılır, anlamı tahmin edilmez. `desc` metni kullanıcıya **kelimesi kelimesine** gösterilir; LLM'e yönelik yönlendirmeleri `desc` içine yazdıysanız kullanıcı da görür.
+
+**Örnek değerler** disk indeksinden ya da ortak metadata'dan değil, kullanıcının kendi Qlik oturumundan okunur; section access ile göremediği değer çıkmaz. Okunamazsa örnek değer yazılmaz. Alan adları ve tanımları ortaktır (OMIT desteklenmez).
+
+**Karma soru** ("ciro ne demek ve 2026'da ne kadar") veri sorusu olarak cevaplanır.
+
+**Ayarlar** (`assistant.info`): `sampleValues` (5, alan başına örnek değer), `maxSampleFields` (30, örnek okunacak alan sayısı), `listRows` (20; daha uzun listede tabloyu LLM değil kod yazar), `timeZone` (`Europe/Istanbul`).
 
 ---
 
@@ -570,7 +598,7 @@ POST /ask
 - `retry` → `issuesText` ilgili LLM'e (`retryStage`: `decompose` veya `structure`) "ÖNCEKİ HATA" olarak verilir.
 - `clarify` → `question`, `options`.
 - `reject` → `code`, `reason`, `answer` (kayıt da yazılır). `run` yanıtında `partial` varsa sorunun bir kısmı reddedilmiştir; `partial.note` cevabın sonuna eklenir.
-- `smalltalk`, `out_of_scope`.
+- `info` (`info: {kinds, terms, fields}` ile; cevabı `/ask` üretir), `smalltalk`, `out_of_scope`.
 
 `POST /tools/log_rejection {appId, question, code, reason, detail, understood?, plan?}` iş akışında `compile_and_run` sınır hatası döndüğünde kayıt için kullanılır.
 
@@ -1441,5 +1469,6 @@ src/
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
+- **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S76-S82 ile kontrol edin.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.

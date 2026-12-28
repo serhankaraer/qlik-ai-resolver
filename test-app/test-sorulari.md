@@ -430,3 +430,15 @@ Küme her zaman sorudaki kayda bağlanır (`[OlayNo]={"*"}`) ve dönem yalnızca
 - **S66. "Haziran 2026'da Nolimit takımında hiç talep almamış çalışanlar"** → **Ayşe Yılmaz, Zeynep Demir**. Başka takımlardan isim (Şule Doğan, Tolga Aksoy …) geliyorsa takım filtresi sonuca değil kayda yazılmıştır.
 - **S67. "Haziran 2026'da olay kaydı olmayan çalışan sayısı"** → **3** (Cem Bulut, İlker Uçar, Barış Kara).
 - **S68. "Haziran 2026'da kaydı olmayan çalışanlar"** → hangi kayıt olduğu söylenmediği için sorulur (Olay Sayısı, Talep Sayısı …).
+
+## 10) Bilgi soruları (status `info`)
+
+Sorgu planı oluşmaz. Debug panelinde `trace.info` bilgileri, `writtenBy` cevabı LLM'in mi kodun mu yazdığını gösterir.
+
+- **S76. "Bu uygulamada neler sorabilirim?"** → uygulama açıklaması, ölçüler, kırılımlar ve örnek sorular.
+- **S77. "Hangi ölçüler var?"** → ölçü tablosu; `desc` girilmemiş alanlarda "Tanımı girilmemiş".
+- **S78. "Çözüm süresi ne demek, nasıl hesaplanıyor?"** → alanın `desc` metni kelimesi kelimesine ve hesaplama biçimi.
+- **S79. "Veri en son ne zaman yüklendi?"** → QMC'deki son reload zamanıyla aynı olmalı (Türkiye saati).
+- **S80. "Hangi tarihten beri veri var?"** → olay, talep, izin gibi her tablo için ilk ve son tarih. Kontrol: Qlik'te `Date(Min({1<[OlayNo]={"*"}>} Tarih))`.
+- **S81. "Hangi takımlar var?"** → bilgi sorusu DEĞİL, veri sorusu (`answered`).
+- **S82. Section access'li bir uygulamada kısıtlı kullanıcıyla "Hangi kırılımlar var?"** → örnek değerlerde yalnızca o kullanıcının görebildiği değerler çıkmalı.
