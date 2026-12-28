@@ -333,7 +333,7 @@ Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler
 
 | # | Soru | Beklenen |
 |---|---|---|
-| S43 | "2026'da aylık kümülatif talep sayısı" | Aylık talep + kümülatif kolon. Son ayın kümülatifi 2026 toplamına (**559**) eşit |
+| S43 | "2026'da aylık kümülatif talep sayısı" | Aylık talep + kümülatif kolon. Son ayın kümülatifi 2026 toplamına (**559**) eşit. Hesap Qlik ifadesidir, grafik olarak gönderilebilir |
 | S44 | "2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması" | Ocak ve Şubat'ta hareketli ortalama boş; Mart = Ocak, Şubat ve Mart'ın ortalaması |
 | S45 | "2026'da her ay bir önceki aya göre talep sayısı değişimi" | Ocak boş; diğer aylarda ay ile önceki ayın farkı |
 | S46 | "Art arda 3 ay talep sayısı artan çalışanlar" | Çalışan listesi. Not: 3 artış = 4 ay boyunca kesintisiz artış; kaydı olmayan ay 0 |
@@ -341,6 +341,17 @@ Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler
 | S48 | "2026'da çalışan başına medyan talep sayısı" | `Median(Aggr(…, [CalisanNo]))`, tek sayı. "başına" yazılmazsa neyin başına olduğu sorulur |
 | S49 | "2026'da en çok talep açan 3 takım ve diğerleri" | 3 takım + sonda "Diğerleri"; her talep tek takıma bağlıysa 4 satırın toplamı **559** |
 | S50 | "Ortalama izin gününün aylık kümülatifi" | NOT_SUPPORTED_YET, CUMULATIVE_NON_ADDITIVE (ortalama birikmez) |
+| S54 | "Her bölgede en çok talep açan 3 takım" | Bölge başına en fazla 3 takım (eşitlikte daha fazla olabilir), bölge içinde çoktan aza |
+| S55 | "2026'da Nolimit takımı olay sayısında kaçıncı sırada?" | Sıra + sıralanan takım sayısı. Kontrol: "2026'da takımlara göre olay sayısı" listesindeki yeri |
+| S56 | "2026'da takım başına ortalama talep sayısı" / "aylık ortalama talep sayısı" | `Avg(Aggr(…, [Takim]))` / `Avg(Aggr(…, [YilAy]))`, tek sayı |
+| S57 | "2026'da kritik öncelikli veya Nolimit takımına ait olay sayısı" | Kritik olaylar + Nolimit olayları − ikisi birden olanlar |
+| S58 | "2026'da en çok talep haftanın hangi günü geliyor?" | 7 satıra kadar gün kırılımı, en yüksek gün cevapta |
+| S59 | "2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı" | En çok 3 satır; toplamı 2026'da izni olan çalışan sayısı |
+| S60 | "2026'da taleplerin %80'i hangi takımlardan geliyor?" | Çoktan aza takımlar; son satırın kümülatif payı ilk kez %80'e ulaşır ya da geçer |
+| S61 | "Her çalışanın son talebinin durumu" | `FirstSortedValue`; aynı gün iki farklı statü varsa boş |
+| S62 | "2026'da 2025'e göre talep artışı en çok hangi takımlardan geldi?" | Takım, iki yıl, fark, katkı; katkıların toplamı %100 |
+| S63 | "2026'da kümülatif talep açan çalışan sayısı" | NOT_SUPPORTED_YET, CUMULATIVE_DISTINCT (aynı çalışan birden çok ayda) |
+| S64 | "En uzun talep artış serisi kaç ay?" | NOT_SUPPORTED_YET, WINDOW_STREAK_LENGTH |
 
 ### Ret sınıfları (status `rejected`, `logs/rejections.jsonl`'e yazılır)
 

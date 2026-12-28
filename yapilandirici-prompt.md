@@ -53,6 +53,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
    negate = "hariç/dışında/olmayan" ise true. family = kullanıcı bir ailenin tümünü kastediyorsa ("tüm nolimit tarifeleri") true. Niceleyiciyi text'ten ATMA: "tüm mobil kanallar" → text "tüm mobil", family true (servis birebir "Tüm Mobil" kaydını ve içinde "mobil" geçenleri ayrı arar; ikisi de varsa sorar).
      "adında/içinde android geçen", "android içeren", "tüm android sürümleri" → text kullanıcının yazdığı gibi, family true (servis "Android", "Android 14", "Android 12"nin tümünü like ile alır; yalnızca "Android" DEĞİL).
    ÇOK KELİMELİ DEĞER: Mesajda "ÇOK KELİMELİ DEĞERLER" satırı varsa oradaki ifade veride TEK değerdir ("bireysel artıpara" = Ürün: Bireysel Artıpara): bölme, parçasını başka alana (ör. Segment) yazma, kelimesini atma; text = ifade, fieldHint = satırdaki alan. Cümlede ifade eksik yazılmış olsa bile SORU'daki tam hâlini kullan.
+   or (yalnızca gerekince yaz): FARKLI alanlardaki değerler "veya" ile bağlıysa ("kritik öncelikli veya Nolimit takımına ait") hepsine aynı etiketi yaz: "or":"g1". Aynı alandaki değerlerde ("Nolimit veya Turbo") or yazma.
    ALAN ADI ≠ DÖNEM: "son gün bakiyesi", "ay sonu stoğu", "ilk yıl primi" gibi zaman kelimesi içeren ifadeler bir ALANIN adı/etiketi/eş anlamlısıysa (ALANLAR'a bak) dönem DEĞİLDİR: zaman filtresi yazma, o alanı ölçü/alan olarak kullan. Mesajda "ALAN ADI OLAN İFADELER" satırı varsa oradakiler kesin alandır.
    empty = "takımı boş olan", "kanalı girilmemiş", "atanmamış" → alanın BOŞ (NULL) olduğu kayıtlar: text "boş" (kullanıcının kelimesi), fieldHint = boş olan alan, empty true; "dolu olan" / "boş olmayan" → empty true + negate true. Değer aranmaz.
    Ölçü adı, alan adı, dönem, sayı DEĞER DEĞİLDİR.
@@ -66,6 +67,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
+  "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg".
+- since, unit (yalnızca SÜRE için yaz): "açılış tarihinden kapanış tarihine ortalama süre (gün)" → field = BİTİŞ tarihi alanı, "since" = BAŞLANGIÇ tarihi alanı, "unit" "day"|"hour"|"minute", agg "avg" (sum|min|max|median|pNN de olur).
+- agg "first" / "last" (İLK / SON KAYIT): "son talebin durumu" → field = değeri istenen alan (Statu), agg "last", "by" = kayıtları sıralayan tarih alanı.
 - KIYAS: "m1 > m2" kıyasında m2'nin filtre ve dönemi, aksi yazılmadıkça m1 ile aynıdır; sistem m1'in filtrelerini m2'ye kendisi aktarır. m1'in değerlerini m2'ye KOPYALAMA, yalnızca m2 cümlesinde geçenleri yaz.
 - KADEMELİ DÖNEM: Cümlede yalnızca çeyrek/ay söylenmişse ("2. çeyrekteki") time.text'e kullanıcının kelimesini yaz, from/to'da yıl olarak bugünün yılını kullan; sistem yılı dayanılan ölçüden alır. Yalnızca yıl söylenmişse ("2025 yılındaki") type "year" yaz; sistem çeyrek/ayı dayanılan ölçüden alır.
 - Sonuçta yeniden anılan ölçü için yeni kayıt açma; r cümlesindeki id'yi (ör. m1) show'a yaz.
@@ -84,23 +88,30 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "sequence": "m1'i art arda 3 ay artan" → measure "m1", topN 3 (kaç dönem), direction "up" (azalan → "down"). "art arda 3 ay 100'ün üzerinde" → direction "", op ">", value 100, topN 3.
       Dönem ay değilse per = dönem alanı (ör. "Ceyrek"); hazır alan yoksa per = tarih alanı, perGrain = "quarter"|"week"|"day"|"year". Ay ise per yazma.
       "son 3 aydır artan", "hâlâ artan" → at "last"; yoksa at yazma. measure her zaman bir m'dir.
-  * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in".
+  * "combine": "s1'de olup s2'de olmayan" → from [{"set":"s1","op":"in"},{"set":"s2","op":"not_in"}]; "hem s1 hem s2" → iki "in"; "s1'de veya s2'de olan" → iki "or".
 - Diğer kurallarda da önceki bir kümeye bağlıysa ("s1'deki çalışanlar arasında …") from'a yaz. from yalnızca ÖNCEKİ kümeleri gösterebilir.
 - Kullanılmayan: measure "", op "", value 0, right "", topN 0, direction "", group "", groupAgg "", from [].
 
 ## calcs[]  (c cümleleri)
 {"id","kind","left","right","label"}
 kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim yüzdesi), "share" (m1'in toplam içindeki payı; right "" ya da payda ölçüsü), "sum" (m1 + m2). label = kısa Türkçe başlık.
-DÖNEM SIRASI (left = ölçü, right ""): "cumulative" (kümülatif/birikimli), "cumulativePct" (kümülatif pay, Pareto), "movingAvg" (hareketli ortalama; n = dönem sayısı, ör. "3 aylık" → "n":3), "change" (bir önceki döneme göre fark), "changePct" (bir önceki döneme göre değişim yüzdesi), "streakUp" (art arda artış sayısı), "streakDown" (art arda azalış sayısı).
+DÖNEM SIRASI (left = ölçü, right ""): "cumulative" (kümülatif/birikimli), "cumulativePct" (kümülatif pay, Pareto), "movingAvg" (hareketli ortalama; n = dönem sayısı, ör. "3 aylık" → "n":3), "change" (bir önceki döneme göre fark), "changePct" (bir önceki döneme göre değişim yüzdesi), "streakUp" (art arda artış; n = aranan sayı), "streakDown" (art arda azalış; n = aranan sayı).
+SIRA: "m1'e göre takımlar arasındaki sırası" → kind "rank", left "m1", right "", "over":"Takim" (sıralanan alan; en düşükten başlanacaksa "direction":"asc").
+KATKI: "m1 - m2'nin toplam değişime katkısı" → kind "contrib", left "m1", right "m2".
+PARETO KESMESİ: "kümülatif payı, %80'e kadar" → kind "cumulativePct", left "m1", right "", "limit":80. Kırılım dönem değil, sorulan alandır (ürün, takım).
 Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara göre" → YilAy) ve show'a hem ölçü hem hesap yazılır.
 
 ## result  (r cümlesi)
 {"show":[id],"dimensions":[{"text","field","timeGrain"}],"values":[DEĞER],"time":ZAMAN,"from":[{"set","op"}],"sort":{"by","direction","topN"}}
 - show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
+  timeGrain: hazır alan yoksa tarih alanıyla "year"|"quarter"|"month"|"week"|"day". "haftanın günü" → "weekday", "günün saati" → "hour", yıldan bağımsız ay adı → "monthOfYear" (hazır alan varsa onu kullan, timeGrain "").
+  bins (yalnızca ARALIK için yaz): "çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" → {"text":"çalışanların dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","edges":[5,10],"width":0}}; show []. edges = üst sınırlar.
+    Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar" → edges [], width 10. Sınır söylenmemişse edges [] ve width 0 (kullanıcıya sorulur).
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
 - sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
+  GRUP İÇİNDE İLK N: "her bölgede m1'i en yüksek 3 takım" → dimensions [Bolge, Takim], sort {"by":"m1","direction":"desc","topN":3,"within":"Bolge"}. "her … içinde" yoksa within yazma.
 
 ## check  (k1 cümlesi; yoksa kind "")
 {"kind","left","op","right","value","subject"}
@@ -144,6 +155,12 @@ CÜMLELER: m1 "2026 yılında talep sayısı", s1 "m1 > ortalama olan çalışan
 CÜMLELER: m1 "talep sayısı", c1 "m1'in kümülatifi", c2 "m1'in 3 aylık hareketli ortalaması", r "2026 yılında aylara göre m1, c1 ve c2"
 {"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"cumulative","left":"m1","right":"","label":"Kümülatif Talep"},{"id":"c2","kind":"movingAvg","left":"m1","right":"","n":3,"label":"3 Aylık Hareketli Ortalama"}],"result":{"show":["m1","c1","c2"],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
+CÜMLELER: m1 "kritik öncelikli olay sayısı", r "her bölgede m1'i en yüksek 3 takım"
+{"measures":[{"id":"m1","text":"kritik öncelikli olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[{"text":"kritik","variants":["Kritik"],"fieldWord":"öncelikli","fieldHint":"Oncelik","negate":false,"family":false}]}],"sets":[],"calcs":[],"result":{"show":["m1"],"dimensions":[{"text":"her bölgede","field":"Bolge","timeGrain":""},{"text":"takım","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"m1","direction":"desc","topN":3,"within":"Bolge"}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "olay sayısı", c1 "m1'e göre takımlar arasındaki sırası", r "Nolimit takımı için m1 ve c1"
+{"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"rank","left":"m1","right":"","over":"Takim","label":"Sıra"}],"result":{"show":["m1","c1"],"dimensions":[{"text":"takımı","field":"Takim","timeGrain":""}],"values":[{"text":"Nolimit","variants":[],"fieldWord":"takımı","fieldHint":"Takim","negate":false,"family":false}],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
 CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i art arda 3 ay artan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"sequence","measure":"m1","op":"","value":0,"right":"","topN":3,"direction":"up","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 ````
@@ -170,7 +187,7 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           },
           "agg": {
             "type": "string",
-            "description": "sum | avg | min | max | count | countDistinct | only | median | stdev | pNN (ör. p90) | \"\""
+            "description": "sum | avg | min | max | count | countDistinct | only | median | stdev | first | last | pNN (ör. p90) | \"\""
           },
           "per": {
             "type": "string",
@@ -258,6 +275,10 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
                 "empty": {
                   "type": "boolean",
                   "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
+                },
+                "or": {
+                  "type": "string",
+                  "description": "isteğe bağlı: farklı alanlar arası \"veya\" etiketi (g1)"
                 }
               },
               "required": [
@@ -270,6 +291,18 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
                 "empty"
               ]
             }
+          },
+          "since": {
+            "type": "string",
+            "description": "isteğe bağlı, süre: başlangıç tarihi alanı (field = bitiş)"
+          },
+          "unit": {
+            "type": "string",
+            "description": "isteğe bağlı, süre: day | hour | minute"
+          },
+          "by": {
+            "type": "string",
+            "description": "isteğe bağlı, agg first/last: sıralayan tarih alanı"
           }
         },
         "required": [
@@ -378,6 +411,10 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
                 "empty": {
                   "type": "boolean",
                   "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
+                },
+                "or": {
+                  "type": "string",
+                  "description": "isteğe bağlı: farklı alanlar arası \"veya\" etiketi (g1)"
                 }
               },
               "required": [
@@ -449,7 +486,7 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
                 },
                 "op": {
                   "type": "string",
-                  "description": "in | not_in"
+                  "description": "in | not_in | or"
                 }
               },
               "required": [
@@ -490,7 +527,7 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           },
           "kind": {
             "type": "string",
-            "description": "ratio | diff | pct | share | sum | cumulative | cumulativePct | movingAvg | change | changePct | streakUp | streakDown"
+            "description": "ratio | diff | pct | share | sum | cumulative | cumulativePct | movingAvg | change | changePct | streakUp | streakDown | rank | contrib"
           },
           "left": {
             "type": "string"
@@ -504,6 +541,18 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           },
           "label": {
             "type": "string"
+          },
+          "over": {
+            "type": "string",
+            "description": "isteğe bağlı, rank: sıralanan alan"
+          },
+          "direction": {
+            "type": "string",
+            "description": "isteğe bağlı, rank: asc ise en düşük 1."
+          },
+          "limit": {
+            "type": "number",
+            "description": "isteğe bağlı, cumulativePct: %80 için 80"
           }
         },
         "required": [
@@ -537,7 +586,26 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
               },
               "timeGrain": {
                 "type": "string",
-                "description": "year | quarter | month | week | day | \"\""
+                "description": "year | quarter | month | week | day | weekday | hour | monthOfYear | \"\""
+              },
+              "bins": {
+                "type": "object",
+                "description": "isteğe bağlı, aralıklar",
+                "properties": {
+                  "measure": {
+                    "type": "string",
+                    "description": "varlık başına bölünecek ölçü ya da \"\""
+                  },
+                  "edges": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "width": {
+                    "type": "number"
+                  }
+                }
               }
             },
             "required": [
@@ -577,6 +645,10 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
               "empty": {
                 "type": "boolean",
                 "description": "alan boş (NULL) ise true: \"takımı boş olan\"; negate ile birlikte: dolu"
+              },
+              "or": {
+                "type": "string",
+                "description": "isteğe bağlı: farklı alanlar arası \"veya\" etiketi (g1)"
               }
             },
             "required": [
@@ -648,7 +720,7 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
               },
               "op": {
                 "type": "string",
-                "description": "in | not_in"
+                "description": "in | not_in | or"
               }
             },
             "required": [
@@ -673,6 +745,10 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
             "others": {
               "type": "boolean",
               "description": "isteğe bağlı: ilk N dışındakiler \"Diğerleri\" satırında"
+            },
+            "within": {
+              "type": "string",
+              "description": "isteğe bağlı: ilk N bu alanın her değeri içinde"
             }
           },
           "required": [
