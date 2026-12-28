@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 109
+# Dosya sayısı: 113
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -280,6 +280,12 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "pipeline": "auto",
     "_pipeline_aciklama": "auto (önerilen): önce terim ayırıcı çalışır; tek parçacıklı soru (tek ölçü/kırılım/filtre/dönem, dönem karşılaştırması, oran, evet/hayır, tek koşullu sayım) v1 ile planlayıcıya gider; çok parçacıklı soru (terim ayırıcı multiPart=true dedi ya da ara adım/steps var) v2'ye geçer. v1: hep terim ayırıcı + planlayıcı. v2: hep ayrıştırıcı + yapılandırıcı, plan kodla kurulur.",
     "maxStructureRetries": 1,
+    "clarifyOptions": {
+      "_aciklama": "Netleştirme düğmeleri önceki seçimlere göre daraltılır (Bölge = Akdeniz ise yalnız Akdeniz illeri) ve kullanıcının Qlik oturumundan okunur. maxOptions: uyan değer sayısı bunu aşarsa liste yerine değer yazması istenir.",
+      "narrow": true,
+      "maxOptions": 20,
+      "candidateLimit": 200
+    },
     "historyTurns": 6,
     "historyRows": 20,
     "conversationTtlMs": 1800000,
@@ -1040,6 +1046,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
 1) YENİ MESAJ tek başına anlaşılır yeni bir soruysa onu AYNEN döndür, followUp = false.
 2) Clarify cevabı: Asistanın son mesajı bir soru ise ve YENİ MESAJ bu soruya cevapsa önceki kullanıcı sorusunu cevapla birleştir.
    Seçenekteki değeri BİREBİR yaz ("gençlik" → "Nolimit Gençlik Paketi"). "hepsi", "tümü" → seçeneklerdeki "Tüm …" ifadesini kullan.
+   Önceki soruda ve önceki netleştirmelerde söylenen HİÇBİR seçimi, değeri, yılı veya sayıyı çıkarma; yalnızca sorulan kısmı ekle ya da değiştir.
+   Önceki: "Akdeniz bölgesinin 2026 Bütçe hedefi" · Asistan: "Hangi hedef tipi?" · Yeni: "olay kapatma" → "Akdeniz bölgesinin 2026 Bütçe Olay Kapatma hedefi"
 3) Devam sorusu: önceki tam soruyu al, sadece değişen kısmı değiştir veya ekle. Önceki sorudaki filtreler, zaman ve ölçü korunur.
    "peki 2025'te?" → zamanı değiştir. "takım bazında göster" / "bunu aylık kır" → kırılım ekle. "sadece kritik olanlar" → filtre ekle. "ilk 5'i" → sıralama/ilk N ekle.
 4) Eşleşen değerleri kullan: Önceki turlarda bir terimin gerçek değeri bulunduysa, yeniden yazdığın soruda kullanıcının yazdığı hali değil GERÇEK değeri ve alan kelimesini kullan.
@@ -1708,6 +1716,7 @@ CMD ["node", "dist/main.js"]
           ]
         }
       ],
+      "relations": {"Şehir": {"Bölge": {"İstanbul": "Marmara", "Bursa": "Marmara", "Kocaeli": "Marmara", "İzmir": "Ege", "Muğla": "Ege", "Aydın": "Ege", "Manisa": "Ege", "Denizli": "Ege", "Ankara": "İç Anadolu", "Konya": "İç Anadolu", "Eskişehir": "İç Anadolu", "Kayseri": "İç Anadolu", "Antalya": "Akdeniz", "Adana": "Akdeniz", "Mersin": "Akdeniz", "Trabzon": "Karadeniz", "Samsun": "Karadeniz", "Erzurum": "Doğu Anadolu", "Gaziantep": "Güneydoğu Anadolu", "Diyarbakır": "Güneydoğu Anadolu"}}},
       "values": {
         "Bölge": [
           "Marmara",
@@ -11329,6 +11338,10 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   ```
   → `"Şule Doğan, Emre Aydın ve Çağrı Kurt çalışanlarının takımları"`. Tabloya işaret eden sorular ("bunlar", "ilk 3'ü", "en yüksek olan") az sayıda satırda değerler yazılarak, çok satırda tabloyu üreten sorunun koşulları korunarak tamamlanır. Yeni kırılım ekleme, filtreleme ve sıralama istekleri önceki soruya eklenir. "peki 2025?", "takım bazında göster" gibi devam soruları da aynı şekilde tamamlanır. Tamamlanan soru yanıtta `resolvedQuestion` olarak döner; sonraki adımlar (ayırıcı, planlayıcı, özetleyici) bu soruyla çalışır.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
+- **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
+  - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
+  - Yanıt elle yazılırsa LLM'in tamamladığı soru denetlenir: düşürdüğü seçim, eşleşmiş değer, yıl ya da sayı parantez içinde geri eklenir (debug: `trace.rewriteLost`). Düzeltme mesajlarında ("Turbo değil", "tüm takımlar") ve bambaşka yeni sorularda eski değerler geri eklenmez.
+  - `PIVOT_SELECTION_REQUIRED` konuşmada zaten seçilmiş bir alan için gelirse soru yeniden sorulmaz; seçim plana eklenip sorgu tekrar çalıştırılır (`trace.pivotPins`).
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
 
@@ -11488,6 +11501,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
+- **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (bugün tek servis kullanıcısı var, kullanıcı kimliği eklenince o kullanıcının yetkisi geçerli olur). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
@@ -13147,6 +13161,7 @@ import { QLIK_GATEWAY, QlikGateway } from './qlik/qlik-gateway';
 import { HttpLlmClient, LLM_CLIENT, LlmClient } from './llm/llm-client';
 import { AssistantService } from './services/assistant.service';
 import { RejectionLogService } from './services/rejection-log.service';
+import { ClarifyOptionsService } from './services/clarify-options.service';
 import { MatchService } from './services/match.service';
 import { ChartController } from './api/chart.controller';
 import { MetadataService } from './services/metadata.service';
@@ -13175,6 +13190,7 @@ export class AppModule {
         MetadataService,
         IndexBuilderService,
         MatchService,
+        ClarifyOptionsService,
         QueryService,
         AssistantService,
         RejectionLogService,
@@ -13395,6 +13411,11 @@ export interface AppConfig {
     confirmOption?: string;
     /** Ayrıştırma doğru ama yapıya çevrilemediğinde kullanıcıya gösterilen mesaj */
     structureFailedAnswer?: string;
+    /**
+     * Netleştirme seçenekleri: narrow = önceki seçimlere göre daralt ve kullanıcının Qlik oturumunda doğrula ·
+     * maxOptions = alanın uyan değerleri en çok bu kadarsa düğme olarak listelenir · candidateLimit = daraltmaya giren aday sayısı
+     */
+    clarifyOptions?: { narrow?: boolean; maxOptions?: number; candidateLimit?: number };
     /** v2: reddedilen soru türleri için kullanıcı mesajları (why, forecast, scenario, sequence, unsupported, no_data) */
     rejectAnswers?: Record<string, string>;
     /** v2: sorunun bir kısmı reddedildiğinde cevabın sonuna eklenen not ({answer} = rejectAnswers[tür]) */
@@ -19128,6 +19149,87 @@ export function nearFields(concept: string, fields: FieldMeta[], minScore = 80, 
 
 <<<<<<<<<< BUNDLE END: src/core/structure/plan-builder.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/structure/rewrite-guard.ts >>>>>>>>>>
+import { normalize } from '../text/normalize';
+import { questionTokens, valueSpans } from './field-word';
+
+/**
+ * Soru tamamlayıcı LLM (rewriter) kullanıcının söylediğini düşürebiliyor (Serhan, 2026-12-28): zorunlu seçim kaybolunca aynı
+ * soru yeniden soruluyordu. Düğmeyle yapılan seçim soruya LLM'siz işlenir; LLM'in yazdığı soru da kodla denetlenir.
+ */
+
+/**
+ * Netleştirmede seçilen değeri önceki soruya işler. term: netleştirilen terim ("nolimit") — soruda tek yerde geçiyorsa yerine
+ * değer yazılır; term yoksa (zorunlu seçim) seçim sona eklenir. İşlenemiyorsa undefined (LLM tamamlar).
+ */
+export function composePick(question: string, pick: { value: string; label: string; term?: string }): string | undefined {
+  const base = question.trim();
+  if (!pick.term) return `${base} (${pick.label}: ${pick.value})`;
+  const words = base.split(/\s+/);
+  const qt = questionTokens(base);
+  if (qt.length !== words.length) return undefined; // "BE-1001" gibi bölünen kelimeler: yer eşlemesi güvenilir değil
+  const spans = valueSpans(qt, [pick.term]);
+  if (spans.length !== 1) return undefined;
+  const [s, n] = spans[0];
+  const tail = /[,;:.!?]+$/.exec(words[s + n - 1])?.[0] ?? '';
+  return [...words.slice(0, s), pick.value + tail, ...words.slice(s + n)].join(' ');
+}
+
+/** Metin, değeri (kelimeleri çekimli olabilir) içeriyor mu */
+export function mentions(text: string, value: string): boolean {
+  const nt = ` ${normalize(text)} `;
+  return nt.includes(` ${normalize(value)} `) || valueSpans(questionTokens(text), [value]).length > 0;
+}
+
+const CORRECTION = /(^|\s)(hayır|değil|yerine|vazgeç\p{L}*|boşver|çıkar|kaldır|olmasın|tüm|tümü|hepsi|bütün)(?=$|[\s,.!?])/iu;
+const isYear = (n: string) => /^(19|20)\d\d$/.test(n);
+const numbers = (t: string) => t.match(/\d+/g) ?? [];
+
+export interface GuardInput {
+  rewritten: string;
+  /** Kullanıcının yeni mesajı */
+  message: string;
+  /** Son tur netleştirme sorusuysa: o turun tam sorusu, kesinleşmiş değerleri ve bu zincirdeki seçimler */
+  clarify?: {
+    question: string;
+    values: Array<{ value: string; term: string; label: string }>;
+    picks: Array<{ value: string; label: string }>;
+    /** Mesaj, sunulan seçeneklerden biriyse o seçenek */
+    option?: string;
+  };
+}
+
+/** Rewriter'ın düşürdüğü parçalar; soruya eklenecek biçimde. Düzeltme mesajında ("Turbo değil", "tüm takımlar") eskiler aranmaz. */
+export function lostParts(g: GuardInput): string[] {
+  const out: string[] = [];
+  const correction = CORRECTION.test(g.message);
+  const lostNumbers = (from: string) => {
+    const have = new Set(numbers(g.rewritten));
+    const words = from.split(/\s+/);
+    words.forEach((w, i) => {
+      for (const n of numbers(w)) {
+        if (have.has(n)) continue;
+        have.add(n);
+        out.push(isYear(n) ? `${n} yılı` : words.slice(Math.max(0, i - 1), i + 2).join(' '));
+      }
+    });
+  };
+  if (!correction) lostNumbers(g.message);
+  if (!g.clarify || correction) return out;
+  const c = g.clarify;
+  // kullanıcı yeni bir yıl/sayı yazdıysa eskisinin yerine geçmiş olabilir
+  if (!numbers(g.message).length) lostNumbers(c.question);
+  const add = (text: string, value: string) => {
+    if (!out.includes(text) && !mentions(out.join(' '), value)) out.push(text);
+  };
+  for (const p of c.picks) if (!mentions(g.rewritten, p.value)) add(`${p.label}: ${p.value}`, p.value);
+  for (const v of c.values) if (!mentions(g.rewritten, v.value) && !mentions(g.rewritten, v.term)) add(`${v.label}: ${v.value}`, v.value);
+  if (c.option && !mentions(g.rewritten, c.option) && !c.picks.some((p) => mentions(c.option!, p.value))) add(c.option, c.option);
+  return out;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/rewrite-guard.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/core/structure/structure.ts >>>>>>>>>>
 /**
  * v2 ayrıştırma: soru → kısa düz cümleler (ayrıştırıcı LLM) → her cümlenin yapısı (yapılandırıcı LLM)
@@ -21044,6 +21146,8 @@ interface MockApp {
   values: Record<string, string[]>;
   /** Script değişkenleri (ör. vAI_Konu) */
   variables?: Record<string, string>;
+  /** Alan ilişkileri (ör. Şehir → Bölge): seçenek daraltma mock'ta da denenebilsin */
+  relations?: Record<string, Record<string, Record<string, string>>>;
 }
 
 /** Basit deterministik sayı üreteci (aynı girdi -> aynı sahte değer). */
@@ -21166,8 +21270,36 @@ export class MockGateway implements QlikGateway {
     return extractBracketFields(expression);
   }
 
+  /** Seçenek sorgusu (possibleValues): tek boyut + Count({1<…>} DISTINCT aynı alan). Kümedeki ={…} ve -={…} listeleri uygulanır. */
+  private possibleRows(a: MockApp, req: HyperCubeRequest): HyperCubeResult | undefined {
+    if (req.dimensions.length !== 1 || req.measures.length !== 1 || req.measures[0].label !== '__mumkun') return undefined;
+    const field = req.dimensions[0].field;
+    const mods = [...req.measures[0].expression.matchAll(/\[((?:[^\]]|\]\])+)\](-?)=\{('(?:[^']|'')*'(?:, '(?:[^']|'')*')*)\}/g)].map((m) => ({
+      field: m[1].replace(/]]/g, ']'),
+      not: m[2] === '-',
+      values: new Set([...m[3].matchAll(/'((?:[^']|'')*)'/g)].map((x) => x[1].replace(/''/g, "'"))),
+    }));
+    const ok = (a.values[field] ?? []).filter((v) =>
+      mods.every((m) => {
+        const x = m.field === field ? v : a.relations?.[field]?.[m.field]?.[v];
+        return x === undefined || m.values.has(x) !== m.not;
+      }),
+    );
+    ok.sort((x, y) => x.localeCompare(y, 'tr'));
+    const rows = ok.slice(0, req.maxRows).map((v) => [v, 1]);
+    return {
+      columns: [{ name: req.dimensions[0].label, kind: 'dimension' }, { name: '__mumkun', kind: 'measure' }],
+      rows,
+      formatted: rows.map((r) => r.map(String)),
+      totalRows: ok.length,
+      truncated: ok.length > rows.length,
+    };
+  }
+
   async runHyperCube(_ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult> {
     const a = this.app(appId);
+    const pv = this.possibleRows(a, req);
+    if (pv) return pv;
     let combos: string[][] = [[]];
     // MOCK_REALISTIC=1: grafik prototipi için makul büyüklükte değerler ve zaman kırılımı (yalnızca demo)
     const real = process.env.MOCK_REALISTIC === '1';
@@ -21476,11 +21608,13 @@ function viewPlan(plan: unknown): Record<string, any> | undefined {
   }
 }
 import { MetadataService } from './metadata.service';
+import { ClarifyOptionsService, NarrowedResult, OptionPin, scopesOf } from './clarify-options.service';
 import { ConversationStore, ConversationTurn } from './conversation.store';
 import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance } from '../core/structure/context-chain';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
+import { composePick, lostParts } from '../core/structure/rewrite-guard';
 import { isAffirmative, isEmptyWord, isHardIssue, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
@@ -21572,6 +21706,7 @@ export class AssistantService {
     private readonly matcher: MatchService,
     private readonly query: QueryService,
     private readonly rejections: RejectionLogService,
+    private readonly clarifyOptions: ClarifyOptionsService,
   ) {
     const a = cfg.assistant;
     this.store = new ConversationStore(a.maxConversations, a.conversationTtlMs, a.historyTurns);
@@ -21705,6 +21840,42 @@ export class AssistantService {
     return [answer, ...notes.map((w) => `> ${w}`)].join('\n\n');
   }
 
+  /**
+   * Seçilen pivot değerini (Senaryo = Bütçe) planda bu ölçüyü kullanan ve o alanda filtresi olmayan yerlere ekler.
+   * Eklenecek yer kalmadıysa false (soru sorulur).
+   */
+  static addPivotFilter(plan: Json, measure: string, pin: { field: string; value: string }): boolean {
+    const has = (l: unknown) => Array.isArray(l) && l.some((f: Json) => f?.field === pin.field);
+    const flt = () => ({ field: pin.field, op: 'in', values: [pin.value] });
+    if (has(plan.filters)) return false;
+    const measures = (Array.isArray(plan.measures) ? plan.measures : []) as Json[];
+    const steps = (Array.isArray(plan.steps) ? plan.steps : []) as Json[];
+    if (!steps.length && measures.length <= 1) {
+      plan.filters = [...(Array.isArray(plan.filters) ? plan.filters : []), flt()];
+      return true;
+    }
+    let added = false;
+    for (const m of [...measures.filter((x) => x?.field === measure), ...steps.filter((x) => x?.measure?.field === measure)]) {
+      if (has(m.filters)) continue;
+      m.filters = [...(Array.isArray(m.filters) ? m.filters : []), flt()];
+      added = true;
+    }
+    return added;
+  }
+
+  /** Netleştirmede seçilen ama terim ayırıcının çıktısında hiç geçmeyen değerler (alanı başka bir değerle ya da kırılımla anılmamışsa) */
+  static withPicks(split: Json, pins: Array<{ value: string; field: string; negate?: boolean }>): Json {
+    const values = (Array.isArray(split.values) ? split.values : []) as Json[];
+    const dims = (Array.isArray(split.dimensions) ? split.dimensions : []) as Json[];
+    const missing = pins.filter(
+      (p) =>
+        !dims.some((d) => d?.field === p.field) &&
+        !values.some((v) => v?.fieldHint === p.field || [v?.text, ...(Array.isArray(v?.variants) ? v.variants : [])].some((t) => normalize(String(t ?? '')).includes(normalize(p.value)))),
+    );
+    if (!missing.length) return split;
+    return { ...split, values: [...values, ...missing.map((p) => ({ text: p.value, variants: [], fieldWord: '', fieldHint: p.field, negate: p.negate === true }))] };
+  }
+
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
     const { setExpression, periods, steps, ...rest } = res;
@@ -21832,17 +22003,19 @@ export class AssistantService {
     let question = message;
     let turnValues: ConversationTurn['values'];
     /** Kullanıcının netleştirmede seçtiği alanlar ("Açık (Statü)"): match_values'a kesin ipucu olarak gider */
-    let pins: Array<{ value: string; field: string }> = [];
+    let pins: ConversationTurn['pins'] & object = [];
     /** Alan adı → etiket (metadata okunduktan sonra dolar) */
     /** Kullanıcıya gösterilen "Şöyle anladım" (geçmişe yazılır: cevap sonrası düzeltmelerde rewriter görür) */
     let turnUnderstood: string[] | undefined;
     /** Bu tur onay bekleyen bir ayrıştırmayla bitiyorsa */
     let pendingConfirm: ConversationTurn['pending'];
     let turnData: ConversationTurn['data'];
+    /** Bu turda sunulan seçeneklerin alanı (düğmeye basılınca kesin ipucu) */
+    let optionPins: OptionPin[] = [];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
+      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
@@ -21873,9 +22046,18 @@ export class AssistantService {
     // "Şöyle anladım, doğru mu?" sorusuna onay: aynı ayrıştırma yeniden üretilmeden kullanılır (rewriter ve ayrıştırıcı atlanır)
     const lastTurn = turns[turns.length - 1];
     const confirmed = lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
+    // seçenek düğmesi: seçim önceki soruya kodla işlenir, LLM'e gidilmez (rewriter başka bir seçimi düşüremez)
+    const answered = lastTurn?.status === 'clarify' ? lastTurn : undefined;
+    const said = normalize(req.clarification ?? req.question);
+    const pickedOption = answered?.optionPins?.find((p) => normalize(p.option) === said);
+    const composed = !confirmed && answered && pickedOption && (pickedOption.term || pickedOption.additive) ? composePick(answered.question, pickedOption) : undefined;
     if (confirmed) {
       question = confirmed.question;
       trace.confirmed = true;
+    } else if (composed) {
+      question = composed;
+      live.question = question;
+      trace.rewrite = { question, followUp: true, composed: true };
     } else if (history) {
       const tr = Date.now();
       stage('rewrite', 'Soru önceki konuşmayla tamamlanıyor');
@@ -21889,8 +22071,33 @@ export class AssistantService {
       );
       const q = (rw.json as Json)?.question;
       if (typeof q === 'string' && q.trim()) question = q.trim();
+      const followUp = (rw.json as Json)?.followUp === true;
+      // LLM'in düşürdüğü seçim, değer, yıl ve sayı kodla geri eklenir (bambaşka yeni soruda dokunulmaz)
+      const option = answered?.options?.find((o) => normalize(o) === said);
+      if (followUp || option) {
+        // sorulan alanın eski değeri aranmaz: yeni yanıt onun yerine geçmiş olabilir ("Nolimit" → "Turbo")
+        const asked = new Set((answered?.optionPins ?? []).map((p) => p.field));
+        const lost = lostParts({
+          rewritten: question,
+          message: req.clarification ?? req.question,
+          ...(answered
+            ? {
+                clarify: {
+                  question: answered.question,
+                  values: (answered.values ?? []).filter((v) => v.value && v.field && !asked.has(v.field)).map((v) => ({ value: v.value!, term: v.term, label: v.negate ? `${v.field} hariç` : v.field! })),
+                  picks: [...(pickedOption ? [pickedOption] : []), ...(answered.pins ?? []).filter((p) => !asked.has(p.field)).map((p) => ({ value: p.value, label: p.negate ? `${p.field} hariç` : p.field }))],
+                  option,
+                },
+              }
+            : {}),
+        });
+        if (lost.length) {
+          trace.rewriteLost = lost;
+          question = `${question} (${lost.join('; ')})`;
+        }
+      }
       live.question = question;
-      trace.rewrite = { history, question, followUp: (rw.json as Json)?.followUp === true };
+      trace.rewrite = { history, question, followUp: followUp || !!option };
       timings.rewriterMs = Date.now() - tr;
     }
     if (question !== message) emit({ type: 'question', text: question, original: message, rewritten: true });
@@ -21924,8 +22131,9 @@ export class AssistantService {
       const carried = last?.pins && (last.status === 'clarify' || (trace.rewrite as Json | undefined)?.followUp === true) ? last.pins : [];
       const picked = [req.clarification, req.question]
         .filter((x): x is string => typeof x === 'string' && !!x.trim())
-        .map((x) => parseFieldOption(x, md.fields))
-        .filter((x): x is { value: string; field: string } => !!x);
+        .map((x) => parseFieldOption(x, md.fields) ?? (last?.status === 'clarify' ? last.optionPins?.find((p) => normalize(p.option) === normalize(x)) : undefined))
+        .filter((x): x is { value: string; field: string } => !!x)
+        .map((p) => ({ value: p.value, field: p.field, ...((p as OptionPin).negate ? { negate: true } : {}) }));
       pins = [...picked, ...carried.filter((c) => !picked.some((p) => normalize(p.value) === normalize(c.value)))];
       if (pins.length) trace.pins = pins;
     }
@@ -21948,6 +22156,24 @@ export class AssistantService {
     const phraseHint = [phraseHintText(phrases, fieldLabel), fieldPhraseHintText(fieldPhrases)].filter(Boolean).join('\n');
     const withHint = (text: string) => (phraseHint ? `${text}\n${phraseHint}` : text);
     let phraseNotes: string[] = [];
+
+    /**
+     * Zorunlu seçim (pivot) bu konuşmada yapılmışsa yeniden sorulmaz: seçim plana kodla eklenip sorgu tekrar çalıştırılır.
+     * Planda o alan için başka bir filtre varsa (kullanıcı değiştirmiş ya da iki değer istemiş) dokunulmaz.
+     */
+    const runPlan = async (plan: Json): Promise<Json> => {
+      for (let i = 0; ; i++) {
+        try {
+          return (await this.query.compileAndRun(ctx, req.appId, plan, { maxRows: req.maxRows })) as Json;
+        } catch (e) {
+          if (!(e instanceof ToolError) || e.code !== 'PIVOT_SELECTION_REQUIRED' || i >= 10) throw e;
+          const d = (e.details ?? {}) as Json;
+          const pin = pins.find((p) => p.field === d.field && !p.negate);
+          if (!pin || !AssistantService.addPivotFilter(plan, String(d.measure), pin)) throw e;
+          trace.pivotPins = [...((trace.pivotPins as Json[]) ?? []), { ...pin, measure: d.measure }];
+        }
+      }
+    };
 
     /** compile_and_run sonucu → özet → yanıt (v2 kullanır) */
     const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}, note = '') => {
@@ -22042,6 +22268,7 @@ export class AssistantService {
     const pivotClarify = (e: ToolError, extra: Json = {}) => {
       const d = (e.details ?? {}) as Json;
       const options = Array.isArray(d.options) ? d.options.map(String) : [];
+      optionPins = options.map((o) => ({ option: o, value: o, field: String(d.field), label: String(d.fieldLabel ?? d.field), additive: true }));
       const q = `Bu ölçü için hangi ${d.fieldLabel ?? d.field} değerini kastettiniz?`;
       return done('clarify', { ...extra, answer: q, question: q, options, error: { code: e.code, details: e.details } });
     };
@@ -22174,9 +22401,9 @@ export class AssistantService {
       if (terms.length) {
         stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
         const measureFields = st.measures.map((x) => x.field).filter(Boolean);
-        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins, question }), (r) => r);
+        const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.clarifyOptions.match(ctx, { appId: req.appId, terms, measureFields, pins, question }, scopesOf(refs)), (r) => r);
         match = m.results as unknown as Json[];
-        phraseNotes = [...phraseNotes, ...AssistantService.crossFieldNotes(match, fieldLabel)];
+        phraseNotes = [...phraseNotes, ...this.clarifyOptions.notes(m.results, md.fields), ...AssistantService.crossFieldNotes(match, fieldLabel)];
         turnValues = match.map((r) => ({
           term: String(r.term),
           status: String(r.status),
@@ -22186,6 +22413,9 @@ export class AssistantService {
         }));
       }
       trace.match = match;
+      optionPins = this.clarifyOptions.pins(match as unknown as NarrowedResult[], md.fields);
+      const narrowedAsk = this.clarifyOptions.question(match as unknown as NarrowedResult[], md.fields);
+      if (narrowedAsk) return done('clarify', { answer: narrowedAsk.question, question: narrowedAsk.question, options: narrowedAsk.options, understood });
 
       let compileRetry = 0;
       for (;;) {
@@ -22206,7 +22436,7 @@ export class AssistantService {
         try {
           stage('query', "Qlik'te sorgu çalıştırılıyor");
           const tq = Date.now();
-          const result = (await svcCall('compile_and_run', { appId: req.appId, plan: built.plan }, () => this.query.compileAndRun(ctx, req.appId, built.plan, { maxRows: req.maxRows }), (r) => r)) as Json;
+          const result = (await svcCall('compile_and_run', { appId: req.appId, plan: built.plan }, () => runPlan(built.plan as unknown as Json), (r) => r)) as Json;
           timings.queryMs = Date.now() - tq;
           return await finish(built.plan, result, match, { understood, ...(trace.partial ? { rejection: { ...(trace.partial as Json), partial: true } } : {}) }, partialNote);
         } catch (e) {
@@ -22243,7 +22473,7 @@ export class AssistantService {
       ],
       { json: true },
     );
-    const split = (splitRes.json ?? {}) as Json;
+    let split = (splitRes.json ?? {}) as Json;
     trace.split = split;
     timings.splitterMs = Date.now() - t;
 
@@ -22269,14 +22499,19 @@ export class AssistantService {
       phraseNotes = [...clearFieldPhraseTimes(times, vals, fieldPhrases, question), ...phraseNotes];
       if (phraseNotes.length) trace.phraseNotes = phraseNotes;
     }
+    // netleştirme zincirindeki seçim ayırıcıda düşmüşse geri eklenir (yeni bir soruda ya da takip sorusunda değil)
+    if (answered && (trace.rewrite as Json | undefined)?.followUp === true) {
+      split = AssistantService.withPicks(split, pins);
+      trace.split = split;
+    }
     const terms = AssistantService.toTerms(split.values);
     let match: Json[] = [];
     if (terms.length) {
       stage('match', `Değerler Qlik'te aranıyor: ${terms.map((x) => x.text).join(', ')}`);
       const measureFields = (Array.isArray(split.measures) ? split.measures : []).map((x: Json) => String(x?.field ?? '')).filter(Boolean);
-      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.matcher.matchValues(ctx, { appId: req.appId, terms, measureFields, pins, question }), (r) => r);
+      const m = await svcCall('match_values', { appId: req.appId, terms, measureFields, pins, question }, () => this.clarifyOptions.match(ctx, { appId: req.appId, terms, measureFields, pins, question }), (r) => r);
       match = m.results as unknown as Json[];
-      const cf = AssistantService.crossFieldNotes(match, fieldLabel);
+      const cf = [...this.clarifyOptions.notes(m.results, md.fields), ...AssistantService.crossFieldNotes(match, fieldLabel)];
       if (cf.length) trace.phraseNotes = phraseNotes = [...phraseNotes, ...cf];
       turnValues = match.map((r) => ({
         term: String(r.term),
@@ -22288,6 +22523,9 @@ export class AssistantService {
     }
     trace.match = match;
     timings.matchMs = Date.now() - t;
+    optionPins = this.clarifyOptions.pins(match as unknown as NarrowedResult[], md.fields);
+    const narrowedAsk = this.clarifyOptions.question(match as unknown as NarrowedResult[], md.fields);
+    if (narrowedAsk) return done('clarify', { answer: narrowedAsk.question, question: narrowedAsk.question, options: narrowedAsk.options });
 
     // aynı değer birden çok alanda (alan kontrolü): seçenekler kodla "Değer (Alan)" biçiminde sorulur; seçilen cevap
     // sonraki turda parseFieldOption ile kesin ipucuna döner (planlayıcı LLM'in yazdığı seçeneklerde alan bilgisi kaybolabiliyordu)
@@ -22335,8 +22573,11 @@ export class AssistantService {
 
       if (planner.action === 'smalltalk') return done('smalltalk', { answer: this.cfg.assistant.smalltalkAnswer });
       if (planner.action === 'clarify') {
-        const options = Array.isArray(planner.options) ? planner.options.map(String).filter((x: string) => x.trim()) : [];
         const q = blank(planner.question) ? 'Sorunuzu biraz daha açar mısınız?' : String(planner.question);
+        const llmOptions = Array.isArray(planner.options) ? planner.options.map(String).filter((x: string) => x.trim()) : [];
+        const fixed = await this.clarifyOptions.plannerOptions(ctx, req.appId, q, llmOptions, match as unknown as NarrowedResult[], md.fields);
+        const options = fixed.options;
+        optionPins = fixed.pins;
         return done('clarify', { answer: q, question: q, options });
       }
       if (!planner.plan || typeof planner.plan !== 'object') {
@@ -22353,7 +22594,7 @@ export class AssistantService {
         const result = (await svcCall(
           'compile_and_run',
           { appId: req.appId, plan: planner.plan },
-          () => this.query.compileAndRun(ctx, req.appId, planner.plan, { maxRows: req.maxRows }),
+          () => runPlan(planner.plan),
           (r) => r,
         )) as Json;
         timings.queryMs = Date.now() - t;
@@ -22428,6 +22669,278 @@ export class AssistantService {
 
 <<<<<<<<<< BUNDLE END: src/services/assistant.service.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/services/clarify-options.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { PlanFilter } from '../core/compiler/plan-types';
+import { FieldMeta } from '../core/metadata/types';
+import { fieldsInText } from '../core/structure/field-word';
+import { normalize } from '../core/text/normalize';
+import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+import { MatchRequest, MatchService, TermResultOut } from './match.service';
+import { MetadataService } from './metadata.service';
+import { narrowingFilters, possibleValues, PossibleValues } from './possible-values';
+
+/** Birlikte uygulanan (VE'lenen) terimler. own: bu kapsamda seçenekleri daraltılacak terimler; terms: daraltan terimler */
+export interface TermScope {
+  own: number[];
+  terms: Array<{ index: number; negate: boolean }>;
+}
+
+export interface NarrowedResult extends TermResultOut {
+  /** Daraltmada kullanılan önceki seçimler; removed: elenen aday sayısı */
+  narrowed?: { by: string[]; removed: number };
+  /** Önceki seçimlere uyan aday kalmadı: ilgili alanın uyan değerleri (en çok maxOptions) */
+  choices?: { field: string; values: string[]; total: number };
+  /** Adayların hiçbiri önceki seçimlere uymuyor ya da kullanıcı göremiyor */
+  narrowedOut?: boolean;
+  /** Seçenekler Qlik'ten okunamadı; doğrulanmamış aday gösterilmez */
+  unread?: boolean;
+}
+
+/** Netleştirme düğmesi → alan-değer (sonraki turda kesin ipucu olur) */
+export interface OptionPin {
+  option: string;
+  value: string;
+  field: string;
+  label: string;
+  /** Seçimin yerine geçtiği terim ("nolimit"); yoksa seçim soruya eklenir (zorunlu pivot seçimi) ya da yeri bilinmiyor */
+  term?: string;
+  negate?: boolean;
+  /** Zorunlu seçim (pivot): soruya eklenir */
+  additive?: boolean;
+}
+
+/** Bu skorun altındaki yaklaşık eşleşme kullanıcıya sorulur (planlayıcı prompt'u ve plan kurucu ile aynı) */
+const FUZZY_OK = 80;
+
+const isFamily = (r: TermResultOut) => !!r.quantifier && !!r.suggestedFilter && !r.literal;
+const settled = (r: TermResultOut) => r.status === 'matched' || (r.status === 'fuzzy' && (r.matches[0]?.score ?? 0) >= FUZZY_OK) || isFamily(r);
+
+/** v2 yapısı: her ölçü/küme kendi değerleri + sonuç cümlesinin değerleriyle daralır; başka ölçünün filtresi karışmaz */
+export function scopesOf(refs: Array<{ owner: string; term: number; value: { negate?: boolean } }>): TermScope[] {
+  const owners = [...new Set(refs.map((r) => r.owner))];
+  const all = (list: typeof refs) => list.map((r) => ({ index: r.term, negate: r.value.negate === true }));
+  if (owners.filter((o) => o !== 'result').length <= 1) return [{ own: refs.map((r) => r.term), terms: all(refs) }];
+  return owners.map((o) => ({ own: refs.filter((r) => r.owner === o).map((r) => r.term), terms: all(refs.filter((r) => r.owner === o || r.owner === 'result')) }));
+}
+
+/**
+ * Kademeli netleştirme (Serhan, 2026-12-28): kullanıcıya sunulan seçenekler sorudaki ve önceki netleştirmelerdeki
+ * seçimlere göre daraltılır. Bölge = Akdeniz seçildiyse il sorusunda yalnız Akdeniz illeri çıkar.
+ */
+@Injectable()
+export class ClarifyOptionsService {
+  private readonly log = new Logger('ClarifyOptions');
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+    private readonly metadata: MetadataService,
+    private readonly matcher: MatchService,
+  ) {}
+
+  private get opts() {
+    return { narrow: true, maxOptions: 20, candidateLimit: 200, ...(this.cfg.assistant.clarifyOptions ?? {}) };
+  }
+
+  private withTimeout<T>(p: Promise<T>): Promise<T> {
+    const ms = this.cfg.steps.engineTimeoutMs;
+    let timer: NodeJS.Timeout;
+    const t = new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(new Error(`seçenek sorgusu ${ms} ms içinde tamamlanmadı`)), ms);
+    });
+    return Promise.race([p, t]).finally(() => clearTimeout(timer));
+  }
+
+  /** Birden çok kapsamda (ölçüde) geçen terim: herhangi birinde mümkün olan değer kalır */
+  private async possible(ctx: QlikContext, appId: string, fields: FieldMeta[], field: string, sets: PlanFilter[][], candidates?: string[]): Promise<PossibleValues> {
+    const uniq = new Map<string, PlanFilter[]>();
+    for (const s of sets) {
+      const f = narrowingFilters(field, s);
+      uniq.set(JSON.stringify(f), f);
+    }
+    const rs = await this.withTimeout(
+      Promise.all([...uniq.values()].map((f) => possibleValues(this.qlik, ctx, appId, fields, field, f, { candidates, max: this.opts.maxOptions }))),
+    );
+    if (rs.length === 1) return rs[0];
+    const got = new Set(rs.flatMap((r) => r.values));
+    const values = candidates ? [...new Set(candidates)].filter((v) => got.has(v)) : [...got].slice(0, this.opts.maxOptions);
+    return { values, total: candidates ? values.length : Math.max(got.size, ...rs.map((r) => r.total)) };
+  }
+
+  /** Kesinleşmiş terimlerden filtreler (except hariç) */
+  private filtersOf(results: TermResultOut[], scope: TermScope, except = -1): PlanFilter[] {
+    const out: PlanFilter[] = [];
+    for (const t of scope.terms) {
+      const r = results[t.index];
+      if (t.index === except || !r || !settled(r)) continue;
+      const f: PlanFilter = isFamily(r)
+        ? { field: r.suggestedFilter!.field, op: t.negate ? 'not_in' : 'like', values: [...r.suggestedFilter!.values] }
+        : { field: r.matches[0].field, op: t.negate ? 'not_in' : 'in', values: [r.matches[0].value] };
+      if (isFamily(r) && t.negate) continue; // "… içerenler hariç" değer listesine çevrilmez; daraltmada kullanılmaz
+      const same = out.find((x) => x.field === f.field && x.op === f.op);
+      if (same) same.values.push(...f.values.filter((v) => !same.values.includes(v)));
+      else out.push(f);
+    }
+    return out;
+  }
+
+  private describe(filters: PlanFilter[], fields: FieldMeta[]): string[] {
+    return filters.map((f) => `${fields.find((x) => x.name === f.field)?.label ?? f.field}: ${f.values.join(', ').replace(/\*/g, '')}${f.op === 'not_in' ? ' hariç' : ''}`);
+  }
+
+  /** match_values + kullanıcıya sorulacak adayların önceki seçimlere göre daraltılması. scopes verilmezse tüm terimler VE'lenir. */
+  async match(ctx: QlikContext, req: MatchRequest, scopes?: TermScope[]) {
+    if (!this.opts.narrow) return { ...(await this.matcher.matchValues(ctx, req)) } as Awaited<ReturnType<MatchService['matchValues']>> & { results: NarrowedResult[] };
+    const m = await this.matcher.matchValues(ctx, { ...req, candidateLimit: this.opts.candidateLimit });
+    const { fields } = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: false });
+    const base = m.results as NarrowedResult[];
+    const list = scopes ?? [{ own: base.map((_, i) => i), terms: base.map((r, index) => ({ index, negate: r.negate === true })) }];
+    // terimler birbirinden bağımsız daraltılır: yalnız eşleştirmede kesinleşenler süzgeçtir
+    const results = await Promise.all(base.map((r, i) => this.narrowOne(ctx, req.appId, fields, base, r, i, list)));
+    const summary = { matched: 0, ambiguous: 0, fuzzy: 0, not_found: 0 } as Record<string, number>;
+    for (const r of results) {
+      summary[r.status]++;
+      r.matches = r.matches.slice(0, req.limit ?? 10);
+      r.suggestions = r.suggestions.slice(0, this.cfg.matching.maxSuggestions);
+    }
+    return { ...m, results, summary, needsClarification: results.some((r) => r.status === 'ambiguous' || (r.status === 'not_found' && !r.fieldMatches?.length)) };
+  }
+
+  private async narrowOne(ctx: QlikContext, appId: string, fields: FieldMeta[], all: TermResultOut[], r: NarrowedResult, i: number, scopes: TermScope[]): Promise<NarrowedResult> {
+    // kesin eşleşme ve "tüm X" ailesi sorulmaz; "kayıt mı, tümü mü" sorusunun seçenekleri değer listesi değildir
+    if (settled(r) || r.quantifier) return r;
+    const sets = scopes.filter((s) => s.own.includes(i)).map((s) => this.filtersOf(all, s, i));
+    if (!sets.length) sets.push([]);
+    const label = (f: string) => fields.find((x) => x.name === f)?.label ?? f;
+    const cands = [...r.matches, ...r.suggestions];
+    const hinted = r.searchedFields?.length === 1 ? r.searchedFields[0] : undefined;
+    const by = (field?: string) => [...new Set(sets.flatMap((s) => this.describe(field ? narrowingFilters(field, s) : s, fields)))];
+    if (!cands.length && (!hinted || !by(hinted).length || r.fieldMatches?.length)) return r;
+    try {
+      const names = [...new Set(cands.map((c) => c.field))];
+      const ok = new Map(await Promise.all(names.map(async (f) => [f, new Set((await this.possible(ctx, appId, fields, f, sets, cands.filter((c) => c.field === f).map((c) => c.value))).values)] as const)));
+      const keep = (c: { field: string; value: string }) => ok.get(c.field)?.has(c.value) === true;
+      const matches = r.matches.filter(keep);
+      const suggestions = r.suggestions.filter(keep);
+      const removed = cands.length - matches.length - suggestions.length;
+      const out: NarrowedResult = { ...r, matches, suggestions };
+      const used = [...new Set((names.length ? names : [hinted!]).flatMap((f) => by(f)))];
+      if (removed) out.narrowed = { by: used, removed };
+      if (r.status === 'ambiguous' && matches.length > 1) {
+        if (removed && r.suggestedFilter) out.suggestedFilter = { ...r.suggestedFilter, covers: matches.length };
+        return out;
+      }
+      if (r.status === 'ambiguous' && matches.length === 1) {
+        delete out.suggestedFilter;
+        out.status = 'matched';
+        out.note = `'${r.term}': ${used.length ? `önceki seçimlere (${used.join('; ')}) uyan` : 'kullanıcının görebildiği'} tek değer '${matches[0].value}' (${label(matches[0].field)}).`;
+        return out;
+      }
+      if (matches.length) return out; // yaklaşık eşleşme duruyor, yalnız önerileri daraldı
+      out.status = 'not_found';
+      delete out.suggestedFilter;
+      if (suggestions.length) return out;
+      out.narrowedOut = cands.length > 0;
+      // uyan aday kalmadı: alan belliyse, önceki seçimlere uyan değerlerin kendisi sunulur
+      const field = hinted ?? (names.length === 1 ? names[0] : undefined);
+      if (field && by(field).length) {
+        out.narrowed = { by: by(field), removed };
+        const p = await this.possible(ctx, appId, fields, field, sets);
+        out.choices = { field, values: p.total > this.opts.maxOptions ? [] : p.values, total: p.total };
+      }
+      if (out.narrowedOut) out.note = `Adaylar önceki seçimlere uymuyor${used.length ? ` (${used.join('; ')})` : ''}.`;
+      return out;
+    } catch (e: any) {
+      this.log.warn(`Seçenekler okunamadı ${appId}, '${r.term}': ${e?.message ?? e}`);
+      const out: NarrowedResult = { ...r, status: 'not_found', matches: [], suggestions: [], unread: true, note: 'Seçenekler Qlik oturumunda doğrulanamadı.' };
+      delete out.suggestedFilter;
+      return out;
+    }
+  }
+
+  /** Daraltma sonucu sorulması gereken ilk terim (öncesinde başka bir belirsiz terim varsa sıra ondadır → undefined) */
+  question(results: NarrowedResult[], fields: FieldMeta[]): { question: string; options: string[] } | undefined {
+    for (const r of results) {
+      if (settled(r) || (r.status === 'not_found' && r.fieldMatches?.length && !r.unread && !r.narrowedOut)) continue;
+      if (r.unread) return { question: `'${r.term}' için seçenekleri Qlik'ten okuyamadım. Değeri tam adıyla yazar mısınız?`, options: [] };
+      if (!r.choices && !r.narrowedOut) return undefined;
+      const by = r.narrowed?.by ?? [];
+      if (!by.length) return { question: `'${r.term}' değerini bulamadım. Yazımını kontrol edip tekrar yazar mısınız?`, options: [] };
+      const head = `Seçiminize (${by.join('; ')}) uyan '${r.term}' değeri yok.`;
+      const c = r.choices;
+      const label = c ? fields.find((f) => f.name === c.field)?.label ?? c.field : '';
+      if (c?.values.length) return { question: `${head} ${label} için hangisini kastettiniz?`, options: c.values };
+      if (c && c.total > 0) return { question: `${head} ${label} için uygun ${c.total} değer var; birini yazar mısınız?`, options: [] };
+      return { question: `${head} Başka bir değer yazar mısınız?`, options: [] };
+    }
+    return undefined;
+  }
+
+  /** Tek değere inen terimler için "Şöyle anladım" notu */
+  notes(results: NarrowedResult[], fields: FieldMeta[]): string[] {
+    return results
+      .filter((r) => r.status === 'matched' && r.narrowed?.by.length && r.matches.length === 1)
+      .map((r) => `'${r.term}' → ${r.matches[0].value} (${fields.find((f) => f.name === r.matches[0].field)?.label ?? r.matches[0].field}); ${r.narrowed!.by.join('; ')} seçimine uyan tek değer`);
+  }
+
+  /** Seçenek düğmelerinin alanı: aynı değer iki alanda varsa seçenek zaten "Değer (Alan)" biçimindedir */
+  pins(results: NarrowedResult[], fields: FieldMeta[]): OptionPin[] {
+    const label = (f: string) => fields.find((x) => x.name === f)?.label ?? f;
+    const by = new Map<string, OptionPin[]>();
+    const add = (field: string, value: string, r: NarrowedResult) => {
+      const list = by.get(value) ?? [];
+      if (!list.some((x) => x.field === field)) list.push({ option: value, value, field, label: label(field), term: r.term, ...(r.negate ? { negate: true } : {}) });
+      by.set(value, list);
+    };
+    for (const r of results) {
+      if (settled(r) || r.quantifier) continue;
+      for (const c of [...r.matches, ...r.suggestions]) add(c.field, c.value, r);
+      for (const v of r.choices?.values ?? []) add(r.choices!.field, v, r);
+    }
+    return [...by.values()].flatMap((l) => (l.length === 1 ? l : l.map((x) => ({ ...x, option: `${x.value} (${x.label})` }))));
+  }
+
+  /**
+   * v1: planlayıcı LLM'in sorduğu soru. Soru tek bir alanı anıyorsa ("Hangi ili kastettiniz?") ve seçenekler eşleştirmeden
+   * gelmediyse, o alanın önceki seçimlere uyan değerleriyle düzeltilir: LLM'in yazdığı değerlerden uyanlar, hiç
+   * seçenek yoksa alanın uyan değerleri. Alan değeri olmayan seçeneklere ("Olay sayısı", "Tümü") dokunulmaz.
+   */
+  async plannerOptions(ctx: QlikContext, appId: string, question: string, options: string[], results: NarrowedResult[], fields: FieldMeta[]): Promise<{ options: string[]; pins: OptionPin[] }> {
+    const same = { options, pins: this.pins(results, fields) };
+    if (!this.opts.narrow) return same;
+    const known = new Set(same.pins.flatMap((p) => [normalize(p.option), normalize(p.value)]));
+    if (options.some((o) => known.has(normalize(o)))) return same;
+    const named = fieldsInText(question, fields.filter((f) => f.role === 'dimension'));
+    if (named.length !== 1 || !/(^|\s)(hangi|seç)/iu.test(question)) return same;
+    const field = named[0];
+    const filters = this.filtersOf(results, { own: [], terms: results.map((r, index) => ({ index, negate: r.negate === true })) });
+    try {
+      let isValue = new Set<string>();
+      if (options.length) {
+        isValue = new Set((await this.possible(ctx, appId, fields, field, [[]], options)).values);
+        if (!isValue.size) return same;
+      }
+      const others = options.filter((o) => !isValue.has(o));
+      const fit = options.length ? (await this.possible(ctx, appId, fields, field, [filters], [...isValue])).values : [];
+      let values = fit;
+      if (!fit.length) {
+        const p = await this.possible(ctx, appId, fields, field, [filters]);
+        values = p.total > this.opts.maxOptions ? [] : p.values;
+      }
+      // "Tümü" gibi genel seçenekler kalır; alanda bulunmayan (LLM'in uydurduğu ya da yetki dışı) değerler atılır
+      const general = others.filter((o) => /^(tüm|hepsi|bütün)/iu.test(o.trim()));
+      return { options: [...values, ...general], pins: values.map((v) => ({ option: v, value: v, field, label: fields.find((f) => f.name === field)?.label ?? field })) };
+    } catch (e: any) {
+      this.log.warn(`Planlayıcı seçenekleri doğrulanamadı ${appId}/${field}: ${e?.message ?? e}`);
+      return { options: [], pins: [] };
+    }
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/clarify-options.service.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/services/conversation.store.ts >>>>>>>>>>
 import { LruCache } from '../core/cache/lru-cache';
 
@@ -22449,7 +22962,9 @@ export interface ConversationTurn {
   /** Kullanıcıya gösterilen "Şöyle anladım" satırları (durdurulan turda rewriter'a iletilir) */
   understood?: string[];
   /** Kullanıcının netleştirmede seçtiği alan ("Açık (Statü)" → Statu = Açık); sonraki turlarda da geçerli */
-  pins?: Array<{ value: string; field: string }>;
+  pins?: Array<{ value: string; field: string; negate?: boolean }>;
+  /** Netleştirme düğmelerinin alanı: kullanıcı "Akdeniz"e basarsa Bölge = Akdeniz kesin ipucu olur */
+  optionPins?: Array<{ option: string; value: string; field: string; label: string; term?: string; negate?: boolean; additive?: boolean }>;
   /** Kullanıcı onayı bekleyen ayrıştırma ("Şöyle anladım, doğru mu?"): onaylanırsa aynı ayrıştırma yeniden üretilmeden kullanılır */
   pending?: { kind: 'confirm_understood'; question: string; dec: unknown };
   at: number;
@@ -22996,6 +23511,8 @@ export interface MatchRequest {
    */
   pins?: Array<{ value: string; field: string }>;
   limit?: number;
+  /** Seçenek daraltma için (ClarifyOptionsService): belirsiz terimde dönen aday sayısı bu sınıra çıkar; kırpma çağırana kalır */
+  candidateLimit?: number;
 }
 
 /** Değerin başka alanlarda da bulunduğu yer */
@@ -23494,7 +24011,8 @@ export class MatchService {
 
     const md = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: false });
     const searchable = md.fields.filter((f) => f.role === 'dimension');
-    const limit = req.limit ?? 10;
+    const limit = Math.max(req.limit ?? 10, req.candidateLimit ?? 0);
+    const wide = Math.max(th.maxSuggestions, req.candidateLimit ?? 0);
     const aliases = this.aliasesFor(req.appId);
     const lease = await this.acquireIndex(ctx, md);
     const reader = lease.reader;
@@ -23522,6 +24040,7 @@ export class MatchService {
         : ti.fieldWord ? [ti.fieldWord] : undefined;
       const hintNames = ownHint?.length ? ownHint : Array.isArray(req.fieldHints) ? req.fieldHints : req.fieldHints?.[ti.text];
       const hintSource: TermResultOut['hintSource'] = !hintNames?.length ? undefined : pinned ? 'user' : !ownHint?.length ? 'request' : ti.fieldHint ? 'llm' : 'user';
+      let mth = th;
       const search = async (textsIn: string[], onlyField?: string): Promise<TermResultOut> => {
       const texts = textsIn.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
       let best: TermResultOut | undefined;
@@ -23542,7 +24061,7 @@ export class MatchService {
         ...(await this.engineCandidates(ctx, req.appId, high, term)),
       ];
 
-      let r: TermResultOut = matchTerm(term, fvs, aliases, th);
+      let r: TermResultOut = matchTerm(term, fvs, aliases, mth);
       // Alan ipucuyla bulunamadıysa tüm alanlarda tekrar dene
       if (r.status === 'not_found' && !onlyField && hintNames?.length && scope !== searchable) {
         const rest = searchable.filter((f) => !scope.includes(f));
@@ -23552,7 +24071,7 @@ export class MatchService {
           ...(await this.lowFieldValues(ctx, req.appId, md.cacheKey, reader, lowR, term, aliases)),
           ...(await this.engineCandidates(ctx, req.appId, highR, term)),
         ];
-        const r2 = matchTerm(term, more, aliases, th);
+        const r2 = matchTerm(term, more, aliases, mth);
         if (r2.status !== 'not_found') {
           r = { ...r2, note: [r2.note, 'Belirtilen alanlarda bulunamadı; başka alanda bulundu.'].filter(Boolean).join(' ') };
           scope = rest;
@@ -23574,6 +24093,7 @@ export class MatchService {
       const q = parsed ?? (ti.family ? { word: 'tümü', core: ti.text.trim() } : undefined);
       let r: TermResultOut;
       if (!q) {
+        mth = { ...th, maxSuggestions: wide };
         r = await search([ti.text, ...(ti.variants ?? [])]);
         let source = hintSource;
         // LLM'in fieldHint'i kullanıcının kendi alan kelimesiyle aynı alana çıkıyorsa kullanıcı ipucu sayılır
@@ -23661,7 +24181,7 @@ export class MatchService {
       if (r.matchedVariant === ti.text || r.status === 'not_found') delete r.matchedVariant;
       if (ti.negate) r.negate = true;
       r.matches = r.matches.slice(0, limit);
-      r.suggestions = r.suggestions.slice(0, th.maxSuggestions);
+      r.suggestions = r.suggestions.slice(0, wide);
       if (th.includeFieldMatches) {
         const fm = matchFieldNames(ti.text, md.fields, th.fieldMatchMinScore);
         if (fm.length) r.fieldMatches = fm;
@@ -23894,6 +24414,61 @@ export class MetadataService {
 
 <<<<<<<<<< BUNDLE END: src/services/metadata.service.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/services/possible-values.ts >>>>>>>>>>
+import { bracket, PlanCompiler } from '../core/compiler/plan-compiler';
+import { PlanFilter } from '../core/compiler/plan-types';
+import { FieldMeta } from '../core/metadata/types';
+import { QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+
+export interface PossibleValues {
+  values: string[];
+  /** Uyan tüm değerlerin sayısı (values max ile sınırlıdır) */
+  total: number;
+}
+
+/** Aynı alandaki filtre daraltmaz ("Akdeniz ve Ege": iki değer VEYA'lanır); "boş" filtresi sayım anahtarı ister, atlanır */
+export const narrowingFilters = (field: string, filters: PlanFilter[]): PlanFilter[] => filters.filter((f) => f.field !== field && f.op !== 'empty' && f.values.length > 0);
+
+/**
+ * Alanın, verilen filtreler seçiliyken Qlik'te "mümkün" (beyaz) kalan değerleri. Sorgu isteği yapanın oturumunda (ctx)
+ * çalışır; section access uygulamayı açarken uygulandığı için kullanıcının göremediği değer dönmez. Sonuç önbelleğe
+ * ALINMAZ: disk indeksi ve değer önbelleği uygulama bazındadır, kullanıcının yetkisini bilmez.
+ *
+ * candidates verilirse yalnız bunların mümkün olanları döner (sıra korunur).
+ */
+export async function possibleValues(
+  qlik: QlikGateway,
+  ctx: QlikContext,
+  appId: string,
+  fields: FieldMeta[],
+  field: string,
+  filters: PlanFilter[],
+  opts: { candidates?: string[]; max: number },
+): Promise<PossibleValues> {
+  const cands = opts.candidates ? [...new Set(opts.candidates)] : undefined;
+  if (cands && !cands.length) return { values: [], total: 0 };
+  const compiler = new PlanCompiler(fields);
+  const all: PlanFilter[] = [...narrowingFilters(field, filters), ...(cands ? [{ field, op: 'in' as const, values: cands }] : [])];
+  const set = compiler.buildSet(all, undefined, true, [], new Set());
+  const label = fields.find((f) => f.name === field)?.label ?? field;
+  const r = await qlik.runHyperCube(ctx, appId, {
+    dimensions: [{ field, label, sortAscending: true }],
+    measures: [{ expression: `Count(${set} DISTINCT ${bracket(field)})`, label: '__mumkun' }],
+    interColumnSortOrder: [0, 1],
+    maxRows: cands ? cands.length : opts.max,
+    suppressZero: true,
+    suppressMissing: true,
+    suppressNullDimensions: true,
+  });
+  const got = r.rows.map((x) => x[0]).filter((v): v is string | number => v !== null && v !== undefined && v !== '').map(String);
+  if (!cands) return { values: got, total: r.totalRows };
+  const ok = new Set(got);
+  const values = cands.filter((v) => ok.has(v));
+  return { values, total: values.length };
+}
+
+<<<<<<<<<< BUNDLE END: src/services/possible-values.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: src/services/query.service.ts >>>>>>>>>>
 import { FieldMeta } from '../core/metadata/types';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -23902,10 +24477,11 @@ import { PlanCompiler } from '../core/compiler/plan-compiler';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
 import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
 import { computeVerdict } from '../core/compiler/verdict';
-import { CompiledPlan, ExtraSet } from '../core/compiler/plan-types';
+import { CompiledPlan, ExtraSet, PlanFilter } from '../core/compiler/plan-types';
 import { ToolError } from '../core/util/errors';
 import { HyperCubeRequest, HyperCubeResult, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
+import { narrowingFilters, possibleValues } from './possible-values';
 
 export interface CompileRunOptions {
   dryRun?: boolean;
@@ -24036,7 +24612,7 @@ export class QueryService {
    * Dikey (crosstable) fact: ölçü alanı COMMENT'inde pivot=A,B varsa A ve B ya tek değerle filtrelenmeli
    * ya da kırılım olmalı. Değilse PIVOT_SELECTION_REQUIRED (seçenekler alanın değerleri) → asistan kullanıcıya sorar.
    */
-  private async checkPivots(ctx: QlikContext, appId: string, plan: ParsedPlanInput, fields: Array<{ name: string; label: string; pivot?: string[] }>) {
+  private async checkPivots(ctx: QlikContext, appId: string, plan: ParsedPlanInput, fields: FieldMeta[]) {
     const byName = new Map(fields.map((f) => [f.name, f]));
     const dims = new Set(plan.dimensions.map((d) => d.field));
     const single = (list: Array<{ field: string; op: string; values: unknown[] }>, f: string) => list.some((x) => x.field === f && x.op === 'in' && x.values.length === 1);
@@ -24054,7 +24630,7 @@ export class QueryService {
       for (const p of f?.pivot ?? []) {
         if ((u.dimsOk && dims.has(p)) || single(u.filters, p)) continue;
         const pf = byName.get(p);
-        const options = pf ? await this.qlik.getFieldValues(ctx, appId, p, 12).catch(() => []) : [];
+        const options = pf ? await this.pivotOptions(ctx, appId, fields, p, u.filters as PlanFilter[]) : [];
         throw new ToolError(
           'PIVOT_SELECTION_REQUIRED',
           `'${f!.label}' ölçüsü için '${pf?.label ?? p}' seçilmeli (${u.ctx}).`,
@@ -24063,6 +24639,19 @@ export class QueryService {
         );
       }
     }
+  }
+
+  /** Pivot seçenekleri: planın filtrelerine (önceki seçimlere) uyan değerler; uyan yoksa ya da okunamazsa alanın değerleri */
+  private async pivotOptions(ctx: QlikContext, appId: string, fields: FieldMeta[], field: string, filters: PlanFilter[]): Promise<string[]> {
+    if (this.cfg.assistant?.clarifyOptions?.narrow !== false && narrowingFilters(field, filters).length) {
+      try {
+        const r = await this.withTimeout(possibleValues(this.qlik, ctx, appId, fields, field, filters, { max: 12 }), 'Seçenek sorgusu');
+        if (r.values.length) return r.values;
+      } catch (e: any) {
+        this.log.warn(`Pivot seçenekleri daraltılamadı ${appId}/${field}: ${e?.message ?? e}`);
+      }
+    }
+    return this.qlik.getFieldValues(ctx, appId, field, 12).catch(() => []);
   }
 
   /**
@@ -25549,6 +26138,223 @@ describe('grafik: eksen sıralaması', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/charts.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/clarify-options.spec.ts >>>>>>>>>>
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { loadConfig } from '../src/config/app-config';
+import { composePick, lostParts } from '../src/core/structure/rewrite-guard';
+import { fieldsInText } from '../src/core/structure/field-word';
+import { MockGateway } from '../src/qlik/mock-gateway';
+import { HyperCubeRequest, QlikContext } from '../src/qlik/qlik-gateway';
+import { ClarifyOptionsService, scopesOf } from '../src/services/clarify-options.service';
+
+const ctx: QlikContext = { identityKey: 'x' };
+const T0 = { text: '', type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+const V = (text: string, fieldHint: string, negate = false) => ({ text, variants: [], fieldWord: '', fieldHint, negate });
+const split = (field: string, values: unknown[]) => ({
+  intent: 'query', multiPart: false, queryType: ['kpi'], steps: [], filterFrom: [], dimensions: [], measures: [{ text: 'ölçü', field, agg: 'sum' }], values,
+  time: { ...T0, text: '2026', type: 'year', year: 2026 }, unresolved: [],
+});
+
+/** Section access: bu kullanıcı Antalya'yı göremez; calls: çalışan seçenek sorguları */
+class Gw extends MockGateway {
+  hidden = new Set<string>();
+  fail = false;
+  calls: Array<{ user: string; expr: string }> = [];
+  async runHyperCube(c: QlikContext, appId: string, req: HyperCubeRequest) {
+    if (req.measures[0]?.label !== '__mumkun') return super.runHyperCube(c, appId, req);
+    this.calls.push({ user: c.identityKey, expr: req.measures[0].expression });
+    if (this.fail) throw new Error('bağlantı yok');
+    const r = await super.runHyperCube(c, appId, { ...req, maxRows: 10000 });
+    const rows = r.rows.filter((x) => !this.hidden.has(String(x[0])));
+    return { ...r, rows: rows.slice(0, req.maxRows), totalRows: rows.length };
+  }
+}
+
+type Step = (user: string, n: number) => unknown;
+async function make(steps: Record<string, Step> = {}, pipeline: 'v1' | 'v2' = 'v1') {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.assistant.pipeline = pipeline;
+  cfg.rejections.enabled = false;
+  const gw = new Gw(cfg.qlik.mockFixture as string);
+  const log: Array<{ step: string; user: string }> = [];
+  const llm = {
+    async chat(messages: Array<{ content: string }>, opts: { step: string; json?: boolean }) {
+      const user = messages[messages.length - 1].content;
+      const n = log.filter((x) => x.step === opts.step).length;
+      log.push({ step: opts.step, user });
+      const out = steps[opts.step]?.(user, n) ?? 'tamam';
+      return opts.json ? { text: JSON.stringify(out), json: out, elapsedMs: 1 } : { text: String(out), elapsedMs: 1 };
+    },
+  };
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, gw, llm as never)] }).compile();
+  const app = mod.createNestApplication({ logger: false });
+  await app.init();
+  let id: string | undefined;
+  const ask = async (appId: string, question: string) => {
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId, question, conversationId: id, debug: true }).expect(200);
+    id = r.body.conversationId;
+    return r.body;
+  };
+  return { app, gw, cfg, log, ask, svc: app.get(ClarifyOptionsService) };
+}
+const matchOf = (user: string) => JSON.parse(user.split('\nMATCH: ')[1].split('\nÖNCEKİ HATA')[0]);
+
+describe('seçenekler önceki seçimlere göre daralır', () => {
+  it('Akdeniz seçiliyken bulunamayan il için yalnız Akdeniz illeri; bölge yoksa davranış aynı', async () => {
+    const { app, gw, svc, cfg } = await make();
+    const fields = (await (svc as any).metadata.getMetadata(ctx, 'demo-satis', {})).fields;
+    const terms = [{ text: 'Akdeniz', fieldHint: 'Bölge' }, { text: 'Zzzqqq', fieldHint: 'Şehir' }];
+    const m = await svc.match(ctx, { appId: 'demo-satis', terms });
+    expect(m.results[1]).toMatchObject({ status: 'not_found', choices: { field: 'Şehir', values: ['Adana', 'Antalya', 'Mersin'], total: 3 } });
+    expect(svc.question(m.results, fields)).toEqual({ question: "Seçiminize (Satış Bölgesi: Akdeniz) uyan 'Zzzqqq' değeri yok. Şehir için hangisini kastettiniz?", options: ['Adana', 'Antalya', 'Mersin'] });
+    expect(gw.calls[0].expr).toBe("Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [Şehir])");
+    const alone = await svc.match(ctx, { appId: 'demo-satis', terms: [terms[1]] });
+    expect(alone.results[0]).not.toHaveProperty('choices');
+    // çok sayıda uyan değer varsa liste yerine yazması istenir
+    cfg.assistant.clarifyOptions = { maxOptions: 2 };
+    const many = await svc.match(ctx, { appId: 'demo-satis', terms });
+    expect(svc.question(many.results, fields)).toMatchObject({ options: [], question: expect.stringContaining('uygun 3 değer var') });
+    await app.close();
+  });
+
+  it('section access: kullanıcının göremediği il hiçbir seçenekte çıkmaz; Qlik okunamazsa doğrulanmamış aday gösterilmez', async () => {
+    const { app, gw, svc } = await make();
+    gw.hidden.add('Antalya');
+    const terms = [{ text: 'Akdeniz', fieldHint: 'Bölge' }, { text: 'Zzzqqq', fieldHint: 'Şehir' }];
+    const user2: QlikContext = { identityKey: 'AD\\ayse' };
+    expect((await svc.match(user2, { appId: 'demo-satis', terms })).results[1].choices?.values).toEqual(['Adana', 'Mersin']);
+    expect(gw.calls.every((c) => c.user === 'AD\\ayse')).toBe(true);
+    gw.fail = true;
+    const r = await svc.match(user2, { appId: 'demo-satis', terms });
+    expect(r.results[1]).toMatchObject({ status: 'not_found', unread: true, matches: [], suggestions: [] });
+    await app.close();
+  });
+
+  it('belirsiz terim: uymayan adaylar düşer, tek aday kalırsa sorulmadan alınır, "hariç" de uygulanır', async () => {
+    const { app, svc } = await make();
+    const fields = (await (svc as any).metadata.getMetadata(ctx, 'demo-satis', {})).fields;
+    const amb = (values: string[]) => ({ term: 'x', status: 'ambiguous' as const, suggestions: [], matches: values.map((value) => ({ field: 'Şehir', value, score: 80, matchType: 'fuzzy' as const })) });
+    const region = (value: string, negate = false) => ({ term: value, status: 'matched' as const, suggestions: [], matches: [{ field: 'Bölge', value, score: 100, matchType: 'exact' as const }], negate });
+    const run = async (results: any[]) => {
+      jest.spyOn((svc as any).matcher, 'matchValues').mockResolvedValueOnce({ results } as never);
+      return (await svc.match(ctx, { appId: 'demo-satis', terms: ['x'] })).results;
+    };
+    expect((await run([region('Akdeniz'), amb(['Ankara', 'Mersin', 'Adana'])]))[1]).toMatchObject({ status: 'ambiguous', matches: [{ value: 'Mersin' }, { value: 'Adana' }] });
+    const one = await run([region('Akdeniz'), amb(['Ankara', 'Mersin'])]);
+    expect(one[1]).toMatchObject({ status: 'matched', matches: [{ value: 'Mersin' }] });
+    expect(svc.notes(one, fields)[0]).toContain('Mersin (Şehir); Satış Bölgesi: Akdeniz seçimine uyan tek değer');
+    expect((await run([region('Akdeniz', true), amb(['Ankara', 'Mersin', 'İzmir'])]))[1].matches.map((x) => x.value)).toEqual(['Ankara', 'İzmir']);
+    // iki bölge: ikisinin illeri
+    expect((await run([region('Akdeniz'), region('Ege'), amb(['Ankara', 'Mersin', 'İzmir'])]))[2].matches.map((x) => x.value)).toEqual(['Mersin', 'İzmir']);
+    await app.close();
+  });
+
+  it('v2 kapsamı: başka ölçünün filtresi daraltmaz, sonuç cümlesininki daraltır', () => {
+    const v = {};
+    expect(scopesOf([{ owner: 'm1', term: 0, value: v }, { owner: 'm2', term: 1, value: v }, { owner: 'result', term: 2, value: v }])[1]).toEqual({ own: [1], terms: [{ index: 1, negate: false }, { index: 2, negate: false }] });
+    expect(scopesOf([{ owner: 'm1', term: 0, value: v }, { owner: 'result', term: 1, value: v }])).toHaveLength(1);
+  });
+
+  it('planlayıcının "Hangi ili kastettiniz?" sorusu: önce bölge, sonra yalnız o bölgenin illeri', async () => {
+    const t = await make({
+      splitter: (_u, n) => split('Satış Tutarı', n === 0 ? [] : [V('Akdeniz', 'Bölge')]),
+      planner: (_u, n) => (n === 0 ? { action: 'clarify', question: 'Hangi bölgeyi kastettiniz?', options: [] } : { action: 'clarify', question: 'Hangi ili kastettiniz?', options: ['Ankara', 'Adana', 'İzmir', 'Tüm iller'] }),
+      rewriter: () => ({ question: 'Akdeniz bölgesinin satışı', followUp: true }),
+    });
+    const a = await t.ask('demo-satis', 'satış tutarı');
+    expect(a.options).toHaveLength(7);
+    const b = await t.ask('demo-satis', 'Akdeniz');
+    expect(b.options).toEqual(['Adana', 'Tüm iller']);
+    await t.app.close();
+  });
+});
+
+describe('zorunlu seçimlerde döngü yok', () => {
+  const planner = () => ({ action: 'run', question: '', options: [], plan: { measures: [{ field: 'HedefDeger', agg: 'sum' }], dimensions: [], filters: [], time: {} } });
+
+  it('düğmeyle seçim: rewriter çağrılmaz; ayırıcı ve planlayıcı seçimi hiç yazmasa da her soru bir kez sorulur', async () => {
+    const t = await make({ splitter: () => split('HedefDeger', []), planner });
+    const a = await t.ask('test-app', '2026 hedefi');
+    const b = await t.ask('test-app', a.options[0]);
+    const c = await t.ask('test-app', b.options[1]);
+    expect([a.status, b.status, c.status]).toEqual(['clarify', 'clarify', 'answered']);
+    expect(b.question).not.toBe(a.question);
+    expect(c.resolvedQuestion).toBe('2026 hedefi (HedefTipi: Olay Kapatma) (Senaryo: Revize)'.replace('HedefTipi', a.error.details.fieldLabel).replace('Senaryo', b.error.details.fieldLabel));
+    expect(c.plan.filters).toEqual(expect.arrayContaining([{ field: 'HedefTipi', op: 'in', values: ['Olay Kapatma'] }, { field: 'Senaryo', op: 'in', values: ['Revize'] }]));
+    expect(t.log.some((x) => x.step === 'rewriter')).toBe(false);
+    // takip sorusunda seçimler geçerli kalır, yeniden sorulmaz
+    const steps = t.log.length;
+    expect((await t.ask('test-app', 'peki 2025?')).status).not.toBe('error');
+    expect(t.log.slice(steps)[0].step).toBe('rewriter');
+    await t.app.close();
+  });
+
+  it('v2: art arda iki zorunlu seçim, plan LLM çıktısında hiç yokken de döngüye girmez', async () => {
+    const m1 = { id: 'm1', text: '2026 hedefi', field: 'HedefDeger', agg: 'sum', time: { ...T0, text: '2026', type: 'year', year: 2026 }, values: [] };
+    const t = await make(
+      {
+        decomposer: () => ({ intent: 'query', reject: '', rejectWhy: '', items: [{ id: 'm1', kind: 'measure', text: '2026 hedefi' }, { id: 'r', kind: 'result', text: 'm1' }] }),
+        structurer: () => ({ measures: [m1], sets: [], calcs: [], result: { show: ['m1'], dimensions: [], values: [], time: T0, from: [], sort: { by: '', direction: '', topN: 0 } }, check: { kind: '', left: '', op: '', right: '', value: 0, subject: '' }, unresolved: [] }),
+      },
+      'v2',
+    );
+    const a = await t.ask('test-app', '2026 hedefi');
+    const b = await t.ask('test-app', a.options[0]);
+    const c = await t.ask('test-app', b.options[0]);
+    expect([a.status, b.status, c.status]).toEqual(['clarify', 'clarify', 'answered']);
+    expect(c.trace.pivotPins.map((p: any) => p.field).sort()).toEqual(['HedefTipi', 'Senaryo']);
+    await t.app.close();
+  });
+
+  it('elle yazılan yanıtta rewriter önceki seçimi ve yılı düşürürse kodla geri eklenir', async () => {
+    const t = await make({ splitter: () => split('HedefDeger', []), planner, rewriter: () => ({ question: 'revize hedefi', followUp: true }) });
+    const a = await t.ask('test-app', '2026 hedefi');
+    await t.ask('test-app', a.options[0]);
+    const c = await t.ask('test-app', 'revize olsun');
+    expect(c.trace.rewriteLost).toEqual(['2026 yılı', 'HedefTipi: Olay Kapatma']);
+    expect(c.resolvedQuestion).toContain('HedefTipi: Olay Kapatma');
+    await t.app.close();
+  });
+
+  it('belirsiz terimde seçim terimin yerine yazılır ve sonraki turda kesin eşleşir', async () => {
+    const t = await make({
+      splitter: (u) => split('OlayNo', [V(/Gençlik/.test(u) ? 'Nolimit Gençlik Paketi' : 'Nolimit', 'Tarife')]),
+      planner: (u) => {
+        const r = matchOf(u)[0];
+        return r.status === 'ambiguous' ? { action: 'clarify', question: 'Hangisi?', options: r.matches.map((x: any) => x.value) } : { action: 'run', plan: { measures: [{ field: 'OlayNo', agg: 'countDistinct' }], filters: [{ field: 'Tarife', op: 'in', values: [r.matches[0].value] }] } };
+      },
+    });
+    const a = await t.ask('test-app', "2026'da Nolimit tarifesinin olay sayısı");
+    expect(a.status).toBe('clarify');
+    const b = await t.ask('test-app', a.options.find((o: string) => /Gençlik/.test(o)));
+    expect(b).toMatchObject({ status: 'answered', resolvedQuestion: "2026'da Nolimit Gençlik Paketi tarifesinin olay sayısı" });
+    await t.app.close();
+  });
+
+  it('kaybolan parça denetimi: düzeltmede eski değer aranmaz, yeni yıl eskisinin yerine geçer', () => {
+    const clarify = { question: '2026 Nolimit ilk 5 olay', values: [{ value: 'Nolimit', term: 'nolmit', label: 'Takım' }], picks: [] };
+    expect(lostParts({ rewritten: 'Kritik olay', message: 'kritik', clarify })).toEqual(['2026 yılı', 'ilk 5 olay', 'Takım: Nolimit']);
+    expect(lostParts({ rewritten: '2025 Turbo olay', message: 'Nolimit değil Turbo, 2025', clarify })).toEqual([]);
+    expect(lostParts({ rewritten: '2025 Nolimit olay', message: '2025', clarify })).toEqual([]);
+    expect(lostParts({ rewritten: 'Nolimit olay sayısı', message: "peki 2025'te?" })).toEqual(['2025 yılı']);
+    expect(composePick('nolimitin olayları, nolimit', { value: 'A', label: 'T', term: 'nolimit' })).toBeUndefined();
+    expect(composePick('hedef', { value: 'Bütçe', label: 'Senaryo' })).toBe('hedef (Senaryo: Bütçe)');
+  });
+
+  it('iki harfli alan adı: "ili" İl alanıdır, "ile" değildir', () => {
+    const f = [{ name: 'IL', label: 'İl', syn: [] }];
+    expect(fieldsInText('Hangi ili kastettiniz?', f)).toEqual(['IL']);
+    expect(fieldsInText('Hangi değer ile?', f)).toEqual([]);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/clarify-options.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/comment-parser.spec.ts >>>>>>>>>>
 import { parseFieldComment } from '../src/core/metadata/comment-parser';
@@ -29024,6 +29830,27 @@ export function fieldWordsNear(question: string, texts: string[], others: string
   if (new Set(per.map((x) => x[0].field ?? '')).size > 1) return { points: [], unclear: false };
   const points = per[0].filter((x): x is { field: string; word: string } => !!x.field);
   return { points, unclear: per.some((x) => x[0].unclear === true) };
+}
+
+/** İki harfli alan adları ("İl") inflection'da yalnız yalın eşleşir; belirsiz olmayan ekleri burada tanınır ("ile" hariç) */
+const SHORT_SUFFIX = /^(?:i|in|ini|de|den|ler|leri|lerin|lerden)$/;
+
+/** Metinde adı geçen alanlar ("Hangi ili kastettiniz?" → İl). Birden çok alana uyan kelime sayılmaz. */
+export function fieldsInText(text: string, fields: WordField[]): string[] {
+  const qt = questionTokens(text);
+  const out = new Set<string>();
+  for (let i = 0; i < qt.length; ) {
+    const p = phraseAt(qt, fields, i);
+    if (p) {
+      if (p.field) out.add(p.field);
+      i += p.length;
+      continue;
+    }
+    const short = fields.filter((f) => aliasesOf(f).some((al) => al.length === 1 && al[0].length === 2 && qt[i].norm.startsWith(al[0]) && SHORT_SUFFIX.test(qt[i].norm.slice(2))));
+    if (short.length === 1) out.add(short[0].name);
+    i++;
+  }
+  return [...out];
 }
 
 <<<<<<<<<< BUNDLE END: src/core/structure/field-word.ts >>>>>>>>>>
