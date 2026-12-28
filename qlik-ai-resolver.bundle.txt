@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 109
+# Dosya sayısı: 115
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -56,7 +56,9 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "port": 3000,
     "globalPrefix": "",
     "errorsAsHttp200": true,
-    "bodyLimit": "2mb"
+    "bodyLimit": "2mb",
+    "https": { "certFile": null, "keyFile": null, "caFile": null },
+    "_aciklama_https": "certFile+keyFile verilirse servis https ile açılır (qps kimlik modunda gerekli: Qlik oturum çerezi Secure). Ortam: HTTPS_CERT_FILE, HTTPS_KEY_FILE"
   },
   "ui": {
     "agentUrl": "",
@@ -80,10 +82,43 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     },
     "openWithoutData": false,
     "maxOpenApps": 30,
+    "sessionPrefix": "ai-resolver",
+    "engineSessionTtlSec": 300,
+    "maxSessionsPerUser": 3,
     "sessionIdleMs": 600000,
+    "userSessionIdleMs": 300000,
     "sessionMaxAgeMs": 3600000,
     "requestTimeoutMs": 60000,
-    "appInfoTtlMs": 10000
+    "appInfoTtlMs": 10000,
+    "_aciklama_oturum": "Uygulama oturumları kimlik+uygulama başına açılır. maxOpenApps: toplam açık oturum (300-500 eşzamanlı kullanıcıda kullanıcı sayısı x ortalama uygulama kadar olmalı); maxSessionsPerUser: kullanıcı başına (aşılırsa kullanıcının en eski boştaki oturumu kapanır); userSessionIdleMs: son kullanıcı oturumlarının boşta kalma süresi (servis kullanıcısı sessionIdleMs ile ısınmış kalır). Oturumlar kullanıcının hub'daki varsayılan oturumundan ayrıdır: adrese otomatik /identity/<sessionPrefix> eklenir (hub'daki seçimler sohbeti etkilemez, Engine oturum listesinde bu önekle görünür) ve engineSessionTtlSec > 0 ise /ttl/<sn> (bağlantı koparsa Engine oturumu bu süre canlı tutar; varsayılan 300 sn = 5 dk). Oturumlar havuzda tutulup yeniden kullanılır; boşta kalan son kullanıcı oturumu userSessionIdleMs (varsayılan 5 dk) sonra kapanır. Ortam: QLIK_SESSION_PREFIX, QLIK_SESSION_TTL_SEC"
+  },
+  "identity": {
+    "mode": "static",
+    "_aciklama": "Son kullanıcı kimliği. static: herkes servis kullanıcısıyla (qlik.auth.userId; section access uygulanmaz) · qps: Qlik virtual proxy oturum çerezi (qps.cookieName) QPS API'sinde (qps.url, 4243, qlik.auth sertifikalarıyla) doğrulanır, kullanıcı adına Engine oturumu açılır; çerez yoksa/geçersizse 401 AUTH_REQUIRED + loginUrl · header: kimlik güvenilen başlıktan (headerName, 'DOMAIN\\kullanici'), sharedSecret verilirse sharedSecretHeader ile aynı olmalı (ajan/ters vekil/dev). anonymous: kimliksiz istek reject (401) | service (servis kullanıcısıyla, yalnız dev). Ortam: IDENTITY_MODE, IDENTITY_SHARED_SECRET, QPS_URL, QPS_PREFIX, QPS_COOKIE_NAME, QPS_LOGIN_URL",
+    "headerName": "X-Ai-User",
+    "sharedSecret": "",
+    "sharedSecretHeader": "X-Ai-Secret",
+    "anonymous": "reject",
+    "qps": {
+      "url": "https://qlik-server.sirket.local:4243",
+      "prefix": "ai",
+      "cookieName": "X-Qlik-Session-ai",
+      "cacheTtlMs": 60000,
+      "loginUrl": "https://qlik-server.sirket.local/ai/extensions/ai-giris/giris.html?geri={geri}",
+      "timeoutMs": 10000
+    }
+  },
+  "security": {
+    "verifyValues": "auto",
+    "_aciklama": "Section access. Disk indeksi ve paylaşımlı önbellekler servis kullanıcısıyla (tüm değerler) kurulur; kullanıcıya dönmeden önce eşleşen değerler, alternatifler ve örnek değerler kullanıcının kendi Engine oturumunda doğrulanır, göremediği değer hiç gösterilmez. auto: identity.mode static değilse açık · on · off. apps.<appId>.verifyValues: section access olmayan uygulamada off ile doğrulama atlanır. verifyFieldsPerCube/verifyValuesPerField: tek doğrulama hiperküpündeki alan (ölçü) ve alan başına değer sınırı.",
+    "verifyFieldsPerCube": 50,
+    "verifyValuesPerField": 300,
+    "verifyCacheEntries": 200000,
+    "apps": {}
+  },
+  "apps": {
+    "cacheTtlMs": 300000,
+    "_aciklama": "GET /apps kullanıcının kimliğiyle GetDocList çağırır (QMC güvenlik kuralları uygulanır); sonuç kullanıcı başına bu süre kadar önbellekte tutulur."
   },
   "cache": {
     "maxCachedValues": 1000000,
@@ -9375,6 +9410,7 @@ CMD ["node", "dist/main.js"]
   button.primary:hover:not(:disabled) { background: #095c42; }
   .spacer { flex: 1; }
   #appMeta { color: var(--muted); font-size: 12px; }
+  #who { color: var(--muted); font-size: 12px; margin-right: 8px; }
   main { flex: 1; display: flex; min-height: 0; }
   #chatCol { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   /* Mesaj listesi düz blok akışında (flex sütun değil): kaydırma sırasında yeniden çizim/üst üste binme sorunlarını önler */
@@ -9545,6 +9581,7 @@ CMD ["node", "dist/main.js"]
   <label>Uygulama <select id="app" aria-label="Uygulama"></select></label>
   <span id="appMeta"></span>
   <span class="spacer"></span>
+  <span id="who" title="Oturumdaki Qlik kullanıcısı"></span>
   <button id="newChat" title="Konuşma geçmişini sıfırlar">Yeni konuşma</button>
   <button id="toggleDebug" aria-pressed="true">Debug</button>
 </header>
@@ -9571,6 +9608,28 @@ CMD ["node", "dist/main.js"]
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  // Kimlik: 401 AUTH_REQUIRED gelirse Qlik girişine yönlendirilir (loginUrl içindeki {geri} = bu sayfa).
+  // Ajana (başka adres) giden isteklerde Qlik oturum çerezi de gönderilir (credentials: include).
+  const nativeFetch = window.fetch.bind(window);
+  let redirecting = false;
+  window.fetch = async (url, opts = {}) => {
+    const cross = /^https?:/i.test(String(url)) && !String(url).startsWith(location.origin);
+    const res = await nativeFetch(url, cross ? { credentials: 'include', ...opts } : opts);
+    if (res.status === 401 && !redirecting) {
+      try {
+        const j = await res.clone().json();
+        const lu = j && j.error && j.error.details && j.error.details.loginUrl;
+        if (lu) {
+          redirecting = true;
+          location.href = String(lu).replace('{geri}', encodeURIComponent(location.href));
+        }
+      } catch (e) { /* JSON değil */ }
+    }
+    return res;
+  };
+  fetch('auth/me').then((r) => r.json()).then((j) => {
+    if (j && j.ok && j.user) $('who').textContent = j.user;
+  }).catch(() => {});
   const state = { streams: [], apps: [], conversationId: null, busy: false, ac: null, pending: null };
   // Ajan (qlik-ai-agent): config ui.agentUrl verilmişse stream listesinde "Otomatik (ajan seçer)" çıkar
   const AGENT = String((window.QA_CONFIG || {}).agentUrl || '').replace(/\/+$/, '');
@@ -10926,6 +10985,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
 - [Disk indeksi (match_values ve metadata)](#disk-indeksi-match_values-ve-metadata)
+- [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)
 - [Mimari](#mimari)
 - [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
@@ -12097,6 +12157,74 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 ---
 
+## Kullanıcı kimliği ve section access
+
+Servis Engine oturumlarını **son kullanıcının kimliğiyle** açabilir. Bu durumda QMC güvenlik kuralları (hangi uygulamalar) ve section access (REDUCE) o kullanıcıya göre uygulanır. Varsayılan `identity.mode = static` eski davranıştır: herkes servis kullanıcısıyla çalışır.
+
+### Kimlik modları (`identity`)
+
+| mode | Kimlik nereden gelir | Ne zaman |
+|---|---|---|
+| `static` | `qlik.auth.userDirectory/userId` (servis kullanıcısı) | Dev, section access yok |
+| `qps` | Tarayıcının Qlik virtual proxy oturum çerezi (`qps.cookieName`), QPS API'sinde (`qps.url`, 4243) doğrulanır | Üretim (önerilen) |
+| `header` | Güvenilen başlık `X-Ai-User: DOMAIN\kullanici` + `X-Ai-Secret: <sharedSecret>` | Ajan, iş akışı aracı, test |
+
+`qps` modunda `sharedSecret` doluysa gizli başlıklı istekler de kabul edilir. İş akışı aracı (Dinamik Tool) ve ajanın katalog toplaması bu yolla gelir. Başlık servis kullanıcısını gösteriyorsa istek servis bağlamında çalışır. Kimliği çözülemeyen istek **HTTP 401** `AUTH_REQUIRED` ile döner ve gövdesinde `details.loginUrl` bulunur. Chat ekranı bu durumda tarayıcıyı Qlik girişine yönlendirir.
+
+### Qlik virtual proxy kurulumu (qps modu)
+
+1. QMC > Virtual proxies > yeni proxy oluşturun: **Prefix** `ai`, **Session cookie header name** `X-Qlik-Session-ai`. Kimlik doğrulama hub'la aynı kalır (Windows SSO ya da AD kullanıcı/şifre formu). Proxy'yi ilgili Proxy servisine bağlayın ve **Load balancing** düğümlerini ekleyin.
+2. **Session cookie domain** alanına sohbet ekranıyla Qlik'in ortak üst alan adını yazın, ör. `sirket.local`. Sohbet ekranı `https://ai-asistan.sirket.local` gibi bu alan adının altında ve **https** ile açılmalıdır. Çerez Secure olduğu için servisi `server.https` (ya da önündeki ters vekil) ile https'ten sunun.
+3. `qlik-giris/` klasöründeki `giris.html` ve `ai-giris.qext` dosyalarını zip'leyip QMC > Extensions'tan yükleyin. `giris.html` içindeki `IZINLI` listesine sohbet ekranının adresini yazın (açık yönlendirme olmasın).
+4. Resolver'da `config/local.json`:
+
+```json
+{
+  "identity": {
+    "mode": "qps",
+    "sharedSecret": "<uzun-rastgele>",
+    "qps": {
+      "url": "https://qlik-server.sirket.local:4243",
+      "prefix": "ai",
+      "cookieName": "X-Qlik-Session-ai",
+      "loginUrl": "https://qlik-server.sirket.local/ai/extensions/ai-giris/giris.html?geri={geri}"
+    }
+  },
+  "server": { "https": { "certFile": "./certs/ai-asistan.pem", "keyFile": "./certs/ai-asistan_key.pem" } }
+}
+```
+
+QPS API çağrısı `qlik.auth` sertifikalarını (`client.pem`, `client_key.pem`, `root.pem`) kullanır. Doğrulanan oturum `qps.cacheTtlMs` (60 sn) boyunca önbellekte kalır.
+
+5. Ajan (`qlik-ai-agent`) kullanılıyorsa ajanın config'inde `resolver.forwardHeaders: ["cookie"]`, `server.corsOrigins: ["https://ai-asistan.sirket.local"]` ve `resolver.serviceHeaders: {"X-Ai-User": "INTERNAL\\sa_engine", "X-Ai-Secret": "<sharedSecret>"}` ayarlarını yapın.
+
+### Engine oturumları
+
+- Oturum **kullanıcı + uygulama** başına açılır ve havuzda tekrar kullanılır. Kullanıcının hub'daki varsayılan oturumundan **ayrıdır**: adrese `/identity/<qlik.sessionPrefix>` (varsayılan `ai-resolver`) eklenir. Hub'da yapılan seçimler sohbeti etkilemez, Engine oturum listesinde bu önekle görünür.
+- `qlik.engineSessionTtlSec` (varsayılan 300 sn) adrese `/ttl/300` olarak eklenir. Bağlantı koparsa Engine oturumu bu süre canlı tutar ve yeniden bağlanınca aynı oturum kullanılır (uygulama zaten açıksa `GetActiveDoc`).
+- Servis tarafında boşta kalan son kullanıcı oturumu `qlik.userSessionIdleMs` (5 dk) sonra kapanır. Kullanıcı başına en fazla `qlik.maxSessionsPerUser` (3) oturum açılabilir, toplam sınır `qlik.maxOpenApps`'tir. 300-500 eşzamanlı kullanıcı için `maxOpenApps` değerini kullanıcı sayısı × ortalama uygulama kadar ayarlayın. Servis kullanıcısının ısıttığı oturumlar `sessionIdleMs` ile açık kalır; havuz dolunca önce kullanıcı oturumları kapanır.
+- `/cache/stats` çıktısı `userSessions`, `users` ve `abortedRequests` sayılarını da gösterir.
+
+### Section access (`security`)
+
+- Disk indeksi ve paylaşımlı metadata (alanlar, COMMENT'ler, örnek değerler) **servis kullanıcısıyla** (tüm değerler) kurulur. Böylece yüzlerce kullanıcı için tekrar kurulmaz.
+- Kullanıcıya dönmeden önce indeksten gelen adaylar ve örnek değerler **kullanıcının kendi oturumunda doğrulanır**. Tek hiperküp kurulur ve her alan bir ölçü olur: `Concat({1<[Alan]={'a','b'}>} DISTINCT [Alan], Chr(31))`. Kullanıcının görmediği değer eşleşmelerde, alternatiflerde, önerilerde, `alsoIn`'de, örneklerde ve netleştirme seçeneklerinde hiç çıkmaz. Sonuçlar kullanıcı|uygulama|reload|alan|değer anahtarıyla önbelleğe alınır.
+- Kullanıcı oturumundan gelen değerler (bellekteki listeler, Engine araması, sorgu sonuçları) zaten indirgenmiş olduğu için ayrıca doğrulanmaz. Section access varken **disk indeksini açık tutun**, yoksa her kullanıcı alan değerlerini kendi oturumundan yükler.
+- `security.verifyValues`: `auto` değerinde (varsayılan) kimlik modu static değilse açıktır. `security.apps.<appId>.verifyValues: "off"` section access olmayan uygulamada doğrulamayı atlar.
+- Doğrulama hata verirse istek `ACCESS_CHECK_FAILED` ile döner ve değer gösterilmez.
+- **OMIT** şu an desteklenmez: paylaşımlı alan listesinde gizli alan adları görünebilir.
+
+### Kullanıcı başına ayrılanlar
+
+- Konuşma geçmişi `kullanıcı|conversationId` anahtarıyla tutulur. Başka kullanıcının conversationId'si gönderilirse boş geçmiş görülür.
+- `GET /apps` kullanıcının kimliğiyle `GetDocList` çağırır (QMC kuralları) ve sonucu `apps.cacheTtlMs` (5 dk) boyunca önbellekte tutar. Yetkisiz uygulamaya gelen istek `APP_NOT_FOUND` ile döner.
+- Ret kayıtlarına (`rejections.jsonl`) `user` alanı eklenir.
+- `GET /auth/me` oturumdaki kullanıcıyı döner. Chat ekranı kullanıcı adını başlıkta gösterir.
+
+### Durdur
+
+Chat'te Durdur'a basılınca (ya da bağlantı kapanınca) istek sinyali Engine katmanına iletilir. O isteğin gönderdiği ve henüz yanıtlanmamış Engine çağrıları `Global.AbortRequest(requestId)` ile kesilir. Aynı oturumdaki diğer istekler etkilenmez.
+
 ## Mimari
 
 ```
@@ -12153,13 +12281,13 @@ src/
 
 ## Bilinen sınırlar ve sonraki adımlar
 
-- **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
+- **Kimlik:** varsayılan `identity.mode = static`. Bu modda section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner. Üretimde `qps` kullanın (bkz. [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)). QPS oturum sorgusu, `AbortRequest` ve `Concat` doğrulama ifadesi gerçek Engine'de henüz denenmedi (sahte Engine ve mock ile test edildi).
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Satır sırası soruları** (ardışık aylar, bir önceki kayda göre, kümülatif) henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`).
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
-- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
+- Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
 
 <<<<<<<<<< BUNDLE END: README.md >>>>>>>>>>
 
@@ -12206,7 +12334,7 @@ export class AdminController {
       uptimeSec: Math.round(process.uptime()),
     };
     if (toBool(deep, false)) {
-      const engine = await this.qlik.ping(this.identity.resolve(req.headers));
+      const engine = await this.qlik.ping(this.identity.service());
       out.engine = engine;
       out.ok = engine.ok;
       out.status = engine.ok ? 'up' : 'degraded';
@@ -12243,6 +12371,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { requireString, toBool, toInt } from '../core/util/coerce';
 import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
 import { AskEvent, AskRequest, AssistantService } from '../services/assistant.service';
+import { AppListService } from '../services/app-list.service';
 
 /**
  * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
@@ -12256,14 +12385,23 @@ export class AssistantController {
     @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
     private readonly assistant: AssistantService,
     @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+    private readonly apps: AppListService,
   ) {}
 
   /** Erişilebilir stream ve uygulamalar: GET /apps */
   @Get(['apps', 'tools/list_apps'])
   async listApps(@Req() req: Request) {
     const t0 = Date.now();
-    const list = await this.qlik.listApps(this.identity.resolve(req.headers));
-    return { ok: true, ...list, elapsedMs: Date.now() - t0 };
+    const ctx = await this.identity.resolve(req.headers);
+    const { list, cached } = await this.apps.list(ctx);
+    return { ok: true, ...list, user: ctx.isService ? undefined : ctx.identityKey, cached, elapsedMs: Date.now() - t0 };
+  }
+
+  /** Oturumdaki kullanıcı: GET /auth/me → {ok, mode, user?, loginUrl?}. Kimlik yoksa 401 AUTH_REQUIRED (+ loginUrl). */
+  @Get(['auth/me'])
+  async me(@Req() req: Request) {
+    const ctx = await this.identity.resolve(req.headers);
+    return { ok: true, ...this.identity.describe(), user: ctx.isService ? undefined : ctx.identityKey, service: ctx.isService === true };
   }
 
   private parse(body: Record<string, unknown>, req: Request): AskRequest {
@@ -12286,6 +12424,8 @@ export class AssistantController {
    */
   @Post(['ask/stream', 'tools/ask/stream'])
   async askStream(@Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
+    // kimlik akış başlamadan çözülür: yoksa 401 AUTH_REQUIRED düz JSON olarak döner
+    const ctx = await this.identity.resolve(req.headers);
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -12303,7 +12443,7 @@ export class AssistantController {
     });
     try {
       const r = { ...this.parse(body, req), signal: ac.signal };
-      const out = await this.assistant.ask(this.identity.resolve(req.headers), r, (e: AskEvent) => send(e));
+      const out = await this.assistant.ask(ctx, r, (e: AskEvent) => send(e));
       send({ type: 'result', at: Date.now() - t0, data: { ok: true, ...out } });
     } catch (e) {
       const te = e as { code?: string; message?: string; hint?: string; details?: unknown };
@@ -12324,16 +12464,16 @@ export class AssistantController {
     res.on('close', () => {
       if (!res.writableFinished) ac.abort();
     });
-    const out = await this.assistant.ask(this.identity.resolve(req.headers), { ...this.parse(body, req), signal: ac.signal });
+    const out = await this.assistant.ask(await this.identity.resolve(req.headers), { ...this.parse(body, req), signal: ac.signal });
     return { ok: true, ...out };
   }
 
   /** Konuşma geçmişini siler: POST /ask/reset {conversationId} */
   @Post(['ask/reset', 'tools/ask/reset'])
   @HttpCode(200)
-  reset(@Body() body: Record<string, unknown>) {
+  async reset(@Body() body: Record<string, unknown>, @Req() req: Request) {
     const id = requireString(body?.conversationId, 'conversationId');
-    this.assistant.resetConversation(id);
+    this.assistant.resetConversation(await this.identity.resolve(req.headers), id);
     return { ok: true, conversationId: id };
   }
 }
@@ -12454,7 +12594,7 @@ export class ChartController {
         : undefined,
     };
     const rows: Array<Record<string, unknown>> = Array.isArray(body?.rows) ? body.rows.filter((r: unknown) => r && typeof r === 'object').slice(0, 2000) : [];
-    const ctx = this.identity.resolve(req.headers as any);
+    const ctx = await this.identity.resolve(req.headers as any);
     const { compiled, steps } = await this.query.compileForExport(ctx, appId, body.plan);
 
     const date = new Date().toLocaleDateString('tr-TR');
@@ -12522,7 +12662,7 @@ export class ChartController {
     let labelOf: (f: string) => string | undefined = () => undefined;
     if (appId && body?.plan) {
       try {
-        const md = await this.metadata.getMetadata(this.identity.resolve(req.headers as any), appId, { includeSamples: false });
+        const md = await this.metadata.getMetadata(await this.identity.resolve(req.headers as any), appId, { includeSamples: false });
         labelOf = (f) => md.fields.find((x) => x.name === f)?.label;
       } catch {
         /* etiketsiz devam */
@@ -12558,7 +12698,7 @@ export class ChartController {
     const appId = typeof body?.appId === 'string' ? body.appId : '';
     if (appId && fields.size) {
       try {
-        const md = await this.metadata.getMetadata(this.identity.resolve(req.headers as any), appId, { includeSamples: false });
+        const md = await this.metadata.getMetadata(await this.identity.resolve(req.headers as any), appId, { includeSamples: false });
         const lines = [...fields].slice(0, 15).map((f) => {
           const m = md.fields.find((x) => x.name === f);
           if (!m) return `- ${f}`;
@@ -12790,7 +12930,8 @@ export class IndexController {
     const appId = String(body?.appId ?? q.appId ?? '').trim();
     if (!appId) return { ok: false, error: { code: 'MISSING_PARAM', message: 'appId gerekli.' } };
     if (!this.store.enabledFor(appId)) return { ok: false, error: { code: 'INDEX_DISABLED', message: `Bu uygulama için indeks kapalı (index.enabled ya da index.apps.${appId}.enabled = false).` } };
-    const ctx = this.identity.resolve(req.headers as Record<string, string>);
+    // indeks uygulama başına ve servis kullanıcısıyla (tüm değerler) kurulur; kullanıcıya dönerken section access doğrulanır
+    const ctx = this.identity.service();
     // reload zamanı yeniden okunsun (cache'teki eski zamana göre klasör açılmasın)
     this.metadata.invalidate(appId);
     const p = this.builder.build(ctx, appId);
@@ -12805,7 +12946,8 @@ export class IndexController {
   @Get('status')
   async status(@Query('appId') appId: string, @Req() req: Request) {
     if (!appId) return { ok: false, error: { code: 'MISSING_PARAM', message: 'appId gerekli.' } };
-    const ctx = this.identity.resolve(req.headers as Record<string, string>);
+    await this.identity.resolve(req.headers as Record<string, string>);
+    const ctx = this.identity.service();
     const info = await this.metadata.getAppInfo(ctx, appId);
     const meta = this.store.meta(appId, info.lastReloadTime);
     const dir = this.store.dirFor(appId, info.lastReloadTime);
@@ -12913,7 +13055,7 @@ export class ToolsController {
     const includeSamples = toBool(p.includeSamples, this.cfg.metadata.includeSamples);
     const roles = toStringArray(p.roles, 'roles') as FieldRole[];
     const format = String(p.format ?? 'json').toLowerCase();
-    const md = await this.metadata.getMetadata(this.ctx(req), appId, { includeSamples });
+    const md = await this.metadata.getMetadata(await this.ctx(req), appId, { includeSamples });
     let fields = md.fields;
     if (roles.length) fields = fields.filter((f) => roles.includes(f.role));
     const warnings = fields.map((f) => unknownAggWarning(f)).filter((w): w is string => !!w);
@@ -12945,7 +13087,7 @@ export class ToolsController {
     const pr = tryParseJson(p.pins);
     const pins = Array.isArray(pr) ? pr.filter((x: any) => x && x.value && x.field).map((x: any) => ({ value: String(x.value), field: String(x.field) })) : undefined;
     const question = p.question === undefined ? undefined : String(p.question);
-    const res = await this.matcher.matchValues(this.ctx(req), { appId, terms, fieldHints, limit, measureFields, pins, question });
+    const res = await this.matcher.matchValues(await this.ctx(req), { appId, terms, fieldHints, limit, measureFields, pins, question });
     return { ok: true, ...res };
   }
 
@@ -12963,7 +13105,7 @@ export class ToolsController {
     }
     if (plan === undefined) throw new ToolError('MISSING_PARAM', "'plan' parametresi zorunlu.");
     toObject(plan, 'plan'); // erken biçim kontrolü
-    const res = await this.query.compileAndRun(this.ctx(req), appId, plan, {
+    const res = await this.query.compileAndRun(await this.ctx(req), appId, plan, {
       dryRun: toBool(p.dryRun, false),
       maxRows: p.maxRows !== undefined ? toInt(p.maxRows, 'maxRows', this.cfg.query.defaultRows, 1, this.cfg.query.maxRows) : undefined,
     });
@@ -12989,7 +13131,7 @@ export class ToolsController {
     const dec = parseDecomposition(tryParseJson(p.decomposition));
     const understood = understoodLines(dec);
     if (dec.intent === 'smalltalk' || dec.intent === 'out_of_scope') return { ok: true, action: dec.intent, understood };
-    const md = await this.metadata.getMetadata(this.ctx(req), appId, {});
+    const md = await this.metadata.getMetadata(await this.ctx(req), appId, {});
     const a = this.cfg.assistant;
     if (dec.intent === 'reject') {
       const kind = dec.reject ?? 'unsupported';
@@ -13002,6 +13144,7 @@ export class ToolsController {
       }
       const { code, reason } = classifyReject(kind);
       const logged = await this.rejections.write({
+        user: (await this.ctx(req)).identityKey,
         at: new Date().toISOString(), appId, conversationId: String(p.conversationId ?? ''), message: question, question, code, reason,
         detail: dec.rejectWhy ?? '', pipeline: 'workflow', understood, decomposition: dec,
       });
@@ -13012,6 +13155,7 @@ export class ToolsController {
       const { code, reason } = classifyReject(dec.reject);
       const msg = a.rejectAnswers?.[dec.reject] ?? '';
       const logged = await this.rejections.write({
+        user: (await this.ctx(req)).identityKey,
         at: new Date().toISOString(), appId, conversationId: String(p.conversationId ?? ''), message: question, question, code, reason,
         detail: dec.rejectWhy ?? '', pipeline: 'workflow', understood, decomposition: dec, partial: true,
       });
@@ -13023,7 +13167,7 @@ export class ToolsController {
       return { ok: true, action: 'retry', issues, issuesText: issuesText(issues), retryStage: issues.some((x) => x.stage === 'decompose') ? 'decompose' : 'structure', understood };
     }
     const { terms, refs } = collectTerms(st);
-    const match = terms.length ? (await this.matcher.matchValues(this.ctx(req), { appId, terms, question })).results : [];
+    const match = terms.length ? (await this.matcher.matchValues(await this.ctx(req), { appId, terms, question })).results : [];
     const resultItem = dec.items.find((x) => x.kind === 'result');
     const texts = Object.fromEntries([...dec.items.map((x) => [x.id, x.text]), ...(resultItem ? [['result', resultItem.text]] : [])]);
     const built = buildPlan(st, match as never, refs, md.fields, { fuzzyClarifyBelow: 80, texts });
@@ -13036,11 +13180,12 @@ export class ToolsController {
   // ---------- log_rejection (iş akışı: compile_and_run NOT_SUPPORTED_YET döndüğünde) ----------
   @Post('tools/log_rejection')
   @HttpCode(200)
-  async logRejection(@Body() body: Params) {
+  async logRejection(@Body() body: Params, @Req() req: Request) {
     const p = body ?? {};
     const code = String(p.code ?? '') as RejectionCode;
     if (!REJECTION_CODES.includes(code)) throw new ToolError('BAD_PARAM', `code şunlardan biri olmalı: ${REJECTION_CODES.join(', ')}`);
     const logged = await this.rejections.write({
+        user: (await this.ctx(req)).identityKey,
       at: new Date().toISOString(),
       appId: requireString(p.appId, 'appId'),
       conversationId: String(p.conversationId ?? ''),
@@ -13141,7 +13286,9 @@ import { UiController } from './api/ui.controller';
 import { ToolsController } from './api/tools.controller';
 import { APP_CONFIG, AppConfig } from './config/app-config';
 import { EnigmaGateway } from './qlik/enigma-gateway';
-import { IDENTITY_RESOLVER, StaticIdentityResolver } from './qlik/identity';
+import { ConfigIdentityResolver, IDENTITY_RESOLVER, IdentityResolver } from './qlik/identity';
+import { AppListService } from './services/app-list.service';
+import { AccessService } from './services/access.service';
 import { MockGateway } from './qlik/mock-gateway';
 import { QLIK_GATEWAY, QlikGateway } from './qlik/qlik-gateway';
 import { HttpLlmClient, LLM_CLIENT, LlmClient } from './llm/llm-client';
@@ -13158,7 +13305,7 @@ import { IndexStoreService } from './services/index-store.service';
 @Module({})
 export class AppModule {
   /** gateway / llm verilirse (testlerde) onları kullanır; yoksa config'e göre seçer. */
-  static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient): DynamicModule {
+  static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient, identity?: IdentityResolver): DynamicModule {
     return {
       module: AppModule,
       controllers: [ToolsController, AdminController, AssistantController, UiController, ChartController, IndexController],
@@ -13169,9 +13316,11 @@ export class AppModule {
           useFactory: () =>
             gateway ?? (cfg.qlik.mode === 'mock' ? new MockGateway(cfg.qlik.mockFixture as string) : new EnigmaGateway(cfg)),
         },
-        { provide: IDENTITY_RESOLVER, useFactory: () => new StaticIdentityResolver(cfg) },
+        { provide: IDENTITY_RESOLVER, useFactory: () => identity ?? new ConfigIdentityResolver(cfg) },
         { provide: LLM_CLIENT, useFactory: () => llm ?? new HttpLlmClient(cfg.llm) },
         IndexStoreService,
+        AccessService,
+        AppListService,
         MetadataService,
         IndexBuilderService,
         MatchService,
@@ -13179,7 +13328,7 @@ export class AppModule {
         AssistantService,
         RejectionLogService,
       ],
-      exports: [IndexStoreService, IndexBuilderService, MetadataService, MatchService, QueryService, AssistantService, RejectionLogService, QLIK_GATEWAY],
+      exports: [AccessService, AppListService, IDENTITY_RESOLVER, IndexStoreService, IndexBuilderService, MetadataService, MatchService, QueryService, AssistantService, RejectionLogService, QLIK_GATEWAY],
     };
   }
 }
@@ -13205,7 +13354,9 @@ export class ToolErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     if (exception instanceof ToolError) {
-      return res.status(this.errorsAsHttp200 ? 200 : 400).json({
+      // kimlik hatası her zaman 401: tarayıcı/ajan giriş sayfasına yönlendirebilsin
+      const status = exception.code === 'AUTH_REQUIRED' ? 401 : this.errorsAsHttp200 ? 200 : 400;
+      return res.status(status).json({
         ok: false,
         error: { code: exception.code, ...(exception.reason ? { reason: exception.reason } : {}), message: exception.message, hint: exception.hint, details: exception.details },
       });
@@ -13244,8 +13395,54 @@ export interface QlikAuthConfig {
   extraHeaders: Record<string, string>;
 }
 
+/** Son kullanıcı kimliği: kimin adına Engine oturumu açılacağı (bkz. src/qlik/identity.ts) */
+export interface IdentityConfig {
+  /**
+   * static: herkes servis kullanıcısıyla (qlik.auth.userDirectory/userId; eski davranış) ·
+   * header: kimlik güvenilen bir başlıktan (ör. ters vekil, dev) · qps: Qlik virtual proxy oturum çerezi QPS API'sinde doğrulanır
+   */
+  mode: 'static' | 'header' | 'qps';
+  /** header modu: kullanıcı başlığı ("DOMAIN\\kullanici" veya "UserDirectory=..; UserId=..") */
+  headerName: string;
+  /** header modu: başlık yalnızca bu gizli değer de gönderilirse kabul edilir (boş: kontrol yok, yalnız dev) */
+  sharedSecret: string;
+  sharedSecretHeader: string;
+  /** Kimliği olmayan istek: reject (401 AUTH_REQUIRED) | service (servis kullanıcısıyla devam; yalnız dev) */
+  anonymous: 'reject' | 'service';
+  qps: {
+    /** QPS API adresi, ör. https://qlik-server.sirket.local:4243 (sertifikalar qlik.auth ile aynı) */
+    url: string;
+    /** Virtual proxy öneki (QMC > Virtual proxies > Prefix), ör. ai */
+    prefix: string;
+    /** Virtual proxy'nin oturum çerezi adı (QMC > Session cookie header name), ör. X-Qlik-Session-ai */
+    cookieName: string;
+    /** Doğrulanan oturumun önbellek süresi */
+    cacheTtlMs: number;
+    /** Oturumu olmayan kullanıcının yönlendirileceği Qlik sayfası; {geri} = sohbet adresi (URL kodlu) */
+    loginUrl: string;
+    timeoutMs: number;
+  };
+}
+
+/** Section access: paylaşımlı (servis kullanıcısıyla kurulmuş) indeks/önbellek değerlerinin kullanıcı oturumunda doğrulanması */
+export interface SecurityConfig {
+  /** auto: kimlik modu static değilse açık · on · off (paylaşımlı değerlere güven) */
+  verifyValues: 'auto' | 'on' | 'off';
+  /** Bir hiperküpte doğrulanan en fazla alan (her alan bir ölçü) ve alan başına değer */
+  verifyFieldsPerCube: number;
+  verifyValuesPerField: number;
+  /** Doğrulama sonucu önbelleği (kullanıcı|app|reload|alan|değer) */
+  verifyCacheEntries: number;
+  /** Uygulama bazında: { "<appId>": { "verifyValues": "off" } } (section access olmayan uygulama) */
+  apps?: Record<string, { verifyValues?: 'auto' | 'on' | 'off' }>;
+}
+
 export interface AppConfig {
-  server: { port: number; globalPrefix: string; errorsAsHttp200: boolean; bodyLimit: string };
+  server: { port: number; globalPrefix: string; errorsAsHttp200: boolean; bodyLimit: string; https?: { certFile?: string | null; keyFile?: string | null; caFile?: string | null } };
+  identity: IdentityConfig;
+  security: SecurityConfig;
+  /** GET /apps: kullanıcı başına liste önbelleği */
+  apps?: { cacheTtlMs: number };
   /** Chat ekranı: agentUrl verilirse stream listesinde "Otomatik (ajan seçer)" çıkar ve sorular qlik-ai-agent'a gider */
   ui?: { agentUrl?: string };
   qlik: {
@@ -13255,7 +13452,15 @@ export interface AppConfig {
     auth: QlikAuthConfig;
     openWithoutData: boolean;
     maxOpenApps: number;
+    /** Engine oturum öneki: adrese /identity/<önek> eklenir; kullanıcının hub oturumundan ayrı, Engine'de önekle görünür */
+    sessionPrefix: string;
+    /** Engine tarafı oturum TTL'i (sn): bağlantı koparsa oturum bu süre canlı kalır (/ttl/<sn>); 0 = eklenmez */
+    engineSessionTtlSec: number;
+    /** Bir kullanıcının aynı anda açık tutabileceği en fazla uygulama oturumu (aşılırsa en eski boştaki kapanır) */
+    maxSessionsPerUser: number;
     sessionIdleMs: number;
+    /** Son kullanıcı oturumları için (servis kullanıcısı hariç) boşta kalma süresi */
+    userSessionIdleMs: number;
     sessionMaxAgeMs: number;
     requestTimeoutMs: number;
     appInfoTtlMs: number;
@@ -13455,6 +13660,35 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.QLIK_USER_ID) cfg.qlik.auth.userId = env.QLIK_USER_ID;
   if (env.QLIK_REJECT_UNAUTHORIZED) cfg.qlik.auth.rejectUnauthorized = env.QLIK_REJECT_UNAUTHORIZED !== 'false';
   if (env.QLIK_MOCK_FIXTURE) cfg.qlik.mockFixture = env.QLIK_MOCK_FIXTURE;
+  cfg.qlik.maxSessionsPerUser = cfg.qlik.maxSessionsPerUser ?? 3;
+  cfg.qlik.sessionPrefix = cfg.qlik.sessionPrefix ?? 'ai-resolver';
+  cfg.qlik.engineSessionTtlSec = cfg.qlik.engineSessionTtlSec ?? 300;
+  if (env.QLIK_SESSION_PREFIX !== undefined) cfg.qlik.sessionPrefix = env.QLIK_SESSION_PREFIX;
+  if (env.QLIK_SESSION_TTL_SEC !== undefined) cfg.qlik.engineSessionTtlSec = Number(env.QLIK_SESSION_TTL_SEC);
+  cfg.qlik.userSessionIdleMs = cfg.qlik.userSessionIdleMs ?? 300_000;
+  cfg.identity = deepMerge(
+    {
+      mode: 'static',
+      headerName: 'X-Ai-User',
+      sharedSecret: '',
+      sharedSecretHeader: 'X-Ai-Secret',
+      anonymous: 'reject',
+      qps: { url: '', prefix: '', cookieName: '', cacheTtlMs: 60_000, loginUrl: '', timeoutMs: 10_000 },
+    } as IdentityConfig,
+    cfg.identity,
+  );
+  if (env.IDENTITY_MODE) cfg.identity.mode = env.IDENTITY_MODE as IdentityConfig['mode'];
+  if (env.IDENTITY_SHARED_SECRET !== undefined) cfg.identity.sharedSecret = env.IDENTITY_SHARED_SECRET;
+  if (env.QPS_URL) cfg.identity.qps.url = env.QPS_URL;
+  if (env.QPS_PREFIX !== undefined) cfg.identity.qps.prefix = env.QPS_PREFIX;
+  if (env.QPS_COOKIE_NAME) cfg.identity.qps.cookieName = env.QPS_COOKIE_NAME;
+  if (env.QPS_LOGIN_URL !== undefined) cfg.identity.qps.loginUrl = env.QPS_LOGIN_URL;
+  cfg.security = deepMerge(
+    { verifyValues: 'auto', verifyFieldsPerCube: 50, verifyValuesPerField: 300, verifyCacheEntries: 200_000, apps: {} } as SecurityConfig,
+    cfg.security,
+  );
+  if (env.SECURITY_VERIFY_VALUES) cfg.security.verifyValues = env.SECURITY_VERIFY_VALUES as SecurityConfig['verifyValues'];
+  cfg.apps = { cacheTtlMs: 300_000, ...(cfg.apps ?? {}) };
 
   if (env.LLM_URL) cfg.llm.url = env.LLM_URL;
   if (env.LLM_MODEL) cfg.llm.model = env.LLM_MODEL;
@@ -13489,6 +13723,13 @@ export function loadConfig(root = process.cwd()): AppConfig {
   // Göreli yolları proje köküne göre çöz
   const abs = (p?: string | null) => (p ? path.resolve(root, p) : p);
   cfg.qlik.auth.certDir = abs(cfg.qlik.auth.certDir) as string;
+  if (cfg.server.https) {
+    if (env.HTTPS_CERT_FILE) cfg.server.https.certFile = env.HTTPS_CERT_FILE;
+    if (env.HTTPS_KEY_FILE) cfg.server.https.keyFile = env.HTTPS_KEY_FILE;
+    cfg.server.https = { certFile: abs(cfg.server.https.certFile), keyFile: abs(cfg.server.https.keyFile), caFile: abs(cfg.server.https.caFile) };
+  } else if (env.HTTPS_CERT_FILE && env.HTTPS_KEY_FILE) {
+    cfg.server.https = { certFile: abs(env.HTTPS_CERT_FILE), keyFile: abs(env.HTTPS_KEY_FILE) };
+  }
   cfg.metadata.dictionaryFile = abs(cfg.metadata.dictionaryFile);
   cfg.matching.aliasesFile = abs(cfg.matching.aliasesFile);
   for (const k of Object.keys(cfg.assistant.prompts) as Array<keyof AppConfig['assistant']['prompts']>) {
@@ -16834,6 +17075,28 @@ export function buildFieldIndex(field: string, raw: string[], complete = true, m
     else byCompact.set(v.compact, [i]);
   });
   return { field, values, complete, df, tri, byCompact };
+}
+
+/**
+ * Değer listesini süzer (section access: kullanıcının görmediği adaylar çıkarılır). df/total korunur (IDF alanın
+ * tamamına göre kalır; değer sızdırmaz), trigram ve boşluksuz dizinleri yeni sıraya göre kurulur.
+ */
+export function restrictFieldValues(fv: FieldValues, keep: (value: string) => boolean): FieldValues {
+  const idx: number[] = [];
+  fv.values.forEach((v, i) => {
+    if (keep(v.value)) idx.push(i);
+  });
+  if (idx.length === fv.values.length) return fv;
+  const remap = new Map(idx.map((old, n) => [old, n] as const));
+  const mapList = (m: Map<string, number[]>) => {
+    const o = new Map<string, number[]>();
+    for (const [k, l] of m) {
+      const nl = l.map((i) => remap.get(i)).filter((i): i is number => i !== undefined);
+      if (nl.length) o.set(k, nl);
+    }
+    return o;
+  };
+  return { ...fv, values: idx.map((i) => fv.values[i]), tri: mapList(fv.tri), byCompact: mapList(fv.byCompact) };
 }
 
 export interface ValueMatch {
@@ -20352,6 +20615,7 @@ export class HttpLlmClient implements LlmClient {
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import * as fs from 'fs';
 import { json } from 'express';
 import { AppModule } from './app.module';
 import { ToolErrorFilter } from './common/tool-error.filter';
@@ -20359,13 +20623,16 @@ import { loadConfig } from './config/app-config';
 
 async function bootstrap() {
   const cfg = loadConfig();
-  const app = await NestFactory.create(AppModule.forRoot(cfg), { bodyParser: false });
+  // HTTPS: Qlik oturum çerezi Secure olduğundan qps kimlik modunda sohbet ekranı https üzerinden açılmalı
+  const h = cfg.server.https;
+  const httpsOptions = h?.certFile && h?.keyFile ? { cert: fs.readFileSync(h.certFile), key: fs.readFileSync(h.keyFile), ...(h.caFile ? { ca: fs.readFileSync(h.caFile) } : {}) } : undefined;
+  const app = await NestFactory.create(AppModule.forRoot(cfg), { bodyParser: false, ...(httpsOptions ? { httpsOptions } : {}) });
   app.use(json({ limit: cfg.server.bodyLimit }));
   app.useGlobalFilters(new ToolErrorFilter(cfg.server.errorsAsHttp200));
   if (cfg.server.globalPrefix) app.setGlobalPrefix(cfg.server.globalPrefix);
   app.enableShutdownHooks();
   await app.listen(cfg.server.port);
-  new Logger('Bootstrap').log(`qlik-ai-resolver :${cfg.server.port} portunda (${cfg.qlik.mode} modu)`);
+  new Logger('Bootstrap').log(`qlik-ai-resolver ${httpsOptions ? 'https' : 'http'} :${cfg.server.port} portunda (${cfg.qlik.mode} modu, kimlik: ${cfg.identity.mode})`);
 }
 
 void bootstrap();
@@ -20378,6 +20645,7 @@ import { Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import WebSocket from 'ws';
+import { AsyncLocalStorage } from 'async_hooks';
 import { AppConfig } from '../config/app-config';
 import { ToolError } from '../core/util/errors';
 import {
@@ -20399,10 +20667,31 @@ import { localizeFormats } from '../core/qlik-viz/viz-builder';
 
 const enigma = require('enigma.js');
 
+/** withDoc içinde gönderilen Engine isteklerinin kimlikleri (Durdur → AbortRequest) */
+interface RequestTracker {
+  ids: Set<number>;
+}
+const tracking = new AsyncLocalStorage<RequestTracker>();
+/** Oturum → (istek kimliği → izleyici): yanıt gelince izleyiciden düşülür (Engine istek kimlikleri oturum başınadır) */
+const pendingBySession = new WeakMap<object, Map<number, RequestTracker>>();
+function forget(sess: object, request: { id?: number }) {
+  if (typeof request?.id !== 'number') return;
+  const m = pendingBySession.get(sess);
+  const t = m?.get(request.id);
+  if (t) {
+    t.ids.delete(request.id);
+    m!.delete(request.id);
+  }
+}
+
 interface PoolEntry {
   key: string;
   appId: string;
+  /** Servis kullanıcısı oturumu (ısınmış uygulama) mı, son kullanıcı oturumu mu */
+  isService: boolean;
+  identity: string;
   session: any;
+  globalPromise: Promise<any>;
   docPromise: Promise<any>;
   openedAt: number;
   lastUsed: number;
@@ -20410,6 +20699,50 @@ interface PoolEntry {
 }
 
 const MAX_CELLS = 10000;
+
+/**
+ * Engine adresi. Servisin oturumları kullanıcının hub'daki varsayılan oturumundan ayrıdır: adrese
+ * /identity/<sessionPrefix> eklenir (hub'da yapılan seçimler sohbeti etkilemez; Engine oturum listesinde önekle görünür).
+ * engineSessionTtlSec > 0 ise /ttl/<sn> eklenir: bağlantı koparsa Engine oturumu bu süre kadar canlı tutar.
+ * engineUrl içinde /identity/ veya /ttl/ zaten varsa ya da {identity} yer tutucusu kullanılıyorsa dokunulmaz.
+ */
+export function engineSessionUrl(cfg: AppConfig, appId: string, identityKey: string): string {
+  let url = cfg.qlik.engineUrl.replace('{appId}', encodeURIComponent(appId)).replace('{identity}', encodeURIComponent(identityKey));
+  const q = url.indexOf('?');
+  let base = q >= 0 ? url.slice(0, q) : url;
+  const query = q >= 0 ? url.slice(q) : '';
+  base = base.replace(/\/+$/, '');
+  const prefix = (cfg.qlik.sessionPrefix ?? 'ai-resolver').trim();
+  if (prefix && !/\/identity\//i.test(base) && !cfg.qlik.engineUrl.includes('{identity}')) base += `/identity/${encodeURIComponent(prefix)}`;
+  const ttl = Math.floor(cfg.qlik.engineSessionTtlSec ?? 300);
+  if (ttl > 0 && !/\/ttl\//i.test(base)) base += `/ttl/${ttl}`;
+  url = base + query;
+  return url;
+}
+
+function cancelled() {
+  return new ToolError('CANCELLED', 'İstek kullanıcı tarafından durduruldu.');
+}
+
+/** Concat ayracı (değerlerde geçmeyen kontrol karakteri) */
+export const VISIBLE_SEP = '\u001f';
+
+/**
+ * Kullanıcının oturumunda var olan değerler: Concat({1<[Alan]={'a','b'}>} DISTINCT [Alan], Chr(31)).
+ * Tek tırnak içeren değer çift tırnakla (arama) yazılır, sonuç kodda birebir karşılaştırılır; ikisini birden içeren
+ * değer doğrulanamaz (güvenli tarafta kalır: gösterilmez).
+ */
+export function visibleExpression(field: string, values: string[]): string | undefined {
+  const els: string[] = [];
+  for (const v of values) {
+    if (v.includes('$(')) continue; // $-genişletmesi ifadeyi bozar
+    if (!v.includes("'")) els.push(`'${v}'`);
+    else if (!v.includes('"')) els.push(`"${v}"`);
+  }
+  if (!els.length) return undefined;
+  const f = `[${field.replace(/]/g, ']]')}]`;
+  return `Concat({1<${f}={${els.join(',')}}>} DISTINCT ${f}, Chr(31))`;
+}
 
 /** Ölçü hücresi: sayı ya da null. dual verilmişse (Only) metin/tarih değerinin metni döner. */
 export function measureValue(c: { qNum?: unknown; qText?: string; qIsNull?: boolean }, dual?: 'auto' | 'text'): string | number | null {
@@ -20429,6 +20762,8 @@ export class EnigmaGateway implements QlikGateway {
   readonly kind = 'enigma' as const;
   private readonly log = new Logger('EnigmaGateway');
   private readonly pool = new Map<string, PoolEntry>();
+  /** AbortRequest ile kesilen istek sayısı (stats) */
+  private aborted = 0;
   private readonly schema: unknown;
   private tls?: { ca?: Buffer; cert?: Buffer; key?: Buffer };
   private sweeper: NodeJS.Timeout;
@@ -20455,9 +20790,7 @@ export class EnigmaGateway implements QlikGateway {
   }
 
   private buildUrl(appId: string, ctx: QlikContext): string {
-    return this.cfg.qlik.engineUrl
-      .replace('{appId}', encodeURIComponent(appId))
-      .replace('{identity}', encodeURIComponent(ctx.identityKey));
+    return engineSessionUrl(this.cfg, appId, ctx.identityKey);
   }
 
   private buildHeaders(ctx: QlikContext): Record<string, string> {
@@ -20476,6 +20809,34 @@ export class EnigmaGateway implements QlikGateway {
       schema: this.schema,
       url,
       suspendOnClose: false,
+      // istek kimliği, isteği gönderen withDoc çağrısının izleyicisine yazılır (Durdur'da yalnız o istekler kesilir)
+      requestInterceptors: [
+        {
+          onFulfilled: (sess: object, request: { id?: number }) => {
+            const t = tracking.getStore();
+            if (t && typeof request?.id === 'number') {
+              t.ids.add(request.id);
+              let m = pendingBySession.get(sess);
+              if (!m) pendingBySession.set(sess, (m = new Map()));
+              m.set(request.id, t);
+            }
+            return request;
+          },
+        },
+      ],
+      // yanıtı gelen istek artık kesilecek listede değil
+      responseInterceptors: [
+        {
+          onFulfilled: (sess: object, request: { id?: number }, result: unknown) => {
+            forget(sess, request);
+            return result;
+          },
+          onRejected: (sess: object, request: { id?: number }, error: unknown) => {
+            forget(sess, request);
+            throw error;
+          },
+        },
+      ],
       createSocket: (u: string) =>
         new WebSocket(u, {
           ...(this.tls ?? {}),
@@ -20501,8 +20862,13 @@ export class EnigmaGateway implements QlikGateway {
     }
   }
 
-  /** Havuzdan doc döner; yoksa açar. */
+  /**
+   * Havuzdan doc döner; yoksa açar. Oturum kimlik+uygulama başınadır (section access kullanıcının kendi oturumunda).
+   * ctx.signal verilirse (Durdur) bu çağrının gönderdiği Engine istekleri Global.AbortRequest ile kesilir;
+   * aynı oturumu kullanan diğer istekler etkilenmez.
+   */
   private async withDoc<T>(ctx: QlikContext, appId: string, fn: (doc: any) => Promise<T>): Promise<T> {
+    if (ctx.signal?.aborted) throw cancelled();
     const key = `${ctx.identityKey}|${appId}`;
     let entry = this.pool.get(key);
     if (entry && Date.now() - entry.openedAt > this.cfg.qlik.sessionMaxAgeMs && entry.inflight === 0) {
@@ -20510,29 +20876,68 @@ export class EnigmaGateway implements QlikGateway {
       entry = undefined;
     }
     if (!entry) {
-      this.evictIfNeeded();
+      this.evictIfNeeded(ctx);
       const session = this.createSession(appId, ctx);
+      const globalPromise: Promise<any> = session.open();
       const docPromise = (async () => {
-        const global = await session.open();
-        return global.openDoc(appId, '', '', '', this.cfg.qlik.openWithoutData);
+        const global = await globalPromise;
+        try {
+          return await global.openDoc(appId, '', '', '', this.cfg.qlik.openWithoutData);
+        } catch (err: any) {
+          // /ttl/ ile canlı kalan Engine oturumuna yeniden bağlanıldı: uygulama zaten açık (LOCERR_APP_ALREADY_OPEN)
+          if (err?.code === 1009) return global.getActiveDoc();
+          throw err;
+        }
       })();
-      entry = { key, appId, session, docPromise, openedAt: Date.now(), lastUsed: Date.now(), inflight: 0 };
+      entry = { key, appId, isService: ctx.isService !== false, identity: ctx.identityKey, session, globalPromise, docPromise, openedAt: Date.now(), lastUsed: Date.now(), inflight: 0 };
+      const created = entry;
       this.pool.set(key, entry);
       session.on('closed', () => {
-        if (this.pool.get(key) === entry) this.pool.delete(key);
+        if (this.pool.get(key) === created) this.pool.delete(key);
       });
-      docPromise.catch(() => this.pool.delete(key));
+      docPromise.catch(() => {
+        if (this.pool.get(key) === created) this.pool.delete(key);
+      });
     }
-    entry.inflight++;
-    entry.lastUsed = Date.now();
+    const e = entry;
+    e.inflight++;
+    e.lastUsed = Date.now();
+    const tracker: RequestTracker = { ids: new Set() };
+    let onAbort: (() => void) | undefined;
     try {
-      const doc = await this.withTimeout(entry.docPromise, `Uygulama açma (${appId})`);
-      return await this.withTimeout(fn(doc), `Engine çağrısı (${appId})`);
-    } catch (e: any) {
-      throw this.mapError(e, appId);
+      const doc = await this.withTimeout(e.docPromise, `Uygulama açma (${appId})`);
+      const work = tracking.run(tracker, () => fn(doc));
+      if (!ctx.signal) return await this.withTimeout(work, `Engine çağrısı (${appId})`);
+      const aborted = new Promise<never>((_, rej) => {
+        onAbort = () => {
+          void this.abortRequests(e, tracker);
+          rej(cancelled());
+        };
+        ctx.signal!.addEventListener('abort', onAbort, { once: true });
+      });
+      work.catch(() => undefined);
+      return await this.withTimeout(Promise.race([work, aborted]), `Engine çağrısı (${appId})`);
+    } catch (err: any) {
+      if (ctx.signal?.aborted) throw cancelled();
+      throw this.mapError(err, appId);
     } finally {
-      entry.inflight--;
-      entry.lastUsed = Date.now();
+      if (onAbort) ctx.signal?.removeEventListener('abort', onAbort);
+      e.inflight--;
+      e.lastUsed = Date.now();
+    }
+  }
+
+  /** Çalışan istekleri keser (Global.AbortRequest). Bitmiş isteğin kimliği Engine'de yok sayılır. */
+  private async abortRequests(e: PoolEntry, tracker: RequestTracker) {
+    const ids = [...tracker.ids];
+    if (!ids.length) return;
+    this.aborted += ids.length;
+    try {
+      const global = await e.globalPromise;
+      await Promise.all(ids.map((id) => global.abortRequest(id).catch(() => undefined)));
+      this.log.log(`Durduruldu: ${e.appId} (${e.identity}) ${ids.length} Engine isteği AbortRequest ile kesildi`);
+    } catch (err: any) {
+      this.log.warn(`AbortRequest başarısız (${e.appId}): ${err?.message ?? err}`);
     }
   }
 
@@ -20552,17 +20957,30 @@ export class EnigmaGateway implements QlikGateway {
     return new ToolError('QLIK_ERROR', `Qlik Engine hatası: ${msg}`, { code });
   }
 
-  private evictIfNeeded() {
+  /**
+   * Yeni oturumdan önce: kullanıcının oturum sayısı maxSessionsPerUser'a ulaştıysa onun en eski boştaki oturumu,
+   * toplam maxOpenApps'e ulaştıysa önce son kullanıcı oturumlarından en eski boştaki kapanır (servis oturumları ısınmış kalsın).
+   */
+  private evictIfNeeded(ctx?: QlikContext) {
+    const lru = (list: PoolEntry[]) => list.filter((e) => e.inflight === 0).sort((a, b) => a.lastUsed - b.lastUsed)[0];
+    if (ctx && ctx.isService === false) {
+      const mine = [...this.pool.values()].filter((e) => e.identity === ctx.identityKey);
+      if (mine.length >= Math.max(1, this.cfg.qlik.maxSessionsPerUser ?? 3)) {
+        const v = lru(mine);
+        if (v) void this.closeEntry(v);
+      }
+    }
     if (this.pool.size < this.cfg.qlik.maxOpenApps) return;
-    const idle = [...this.pool.values()].filter((e) => e.inflight === 0).sort((a, b) => a.lastUsed - b.lastUsed);
-    const victim = idle[0];
+    const all = [...this.pool.values()];
+    const victim = lru(all.filter((e) => !e.isService)) ?? lru(all);
     if (victim) void this.closeEntry(victim);
   }
 
   private sweep() {
     const now = Date.now();
     for (const e of this.pool.values()) {
-      if (e.inflight === 0 && now - e.lastUsed > this.cfg.qlik.sessionIdleMs) void this.closeEntry(e);
+      const idle = e.isService ? this.cfg.qlik.sessionIdleMs : (this.cfg.qlik.userSessionIdleMs ?? this.cfg.qlik.sessionIdleMs);
+      if (e.inflight === 0 && now - e.lastUsed > idle) void this.closeEntry(e);
     }
   }
 
@@ -20780,6 +21198,45 @@ export class EnigmaGateway implements QlikGateway {
     );
   }
 
+  async visibleValues(ctx: QlikContext, appId: string, items: Array<{ field: string; values: string[] }>): Promise<Map<string, Set<string>>> {
+    const out = new Map<string, Set<string>>(items.map((i) => [i.field, new Set<string>()]));
+    const perField = Math.max(1, this.cfg.security?.verifyValuesPerField ?? 300);
+    const perCube = Math.max(1, this.cfg.security?.verifyFieldsPerCube ?? 50);
+    // alan × değer parçaları: her parça bir ölçü
+    const parts: Array<{ field: string; expr: string }> = [];
+    for (const it of items) {
+      const vals = [...new Set(it.values)].filter((v) => v !== '');
+      for (let i = 0; i < vals.length; i += perField) {
+        const expr = visibleExpression(it.field, vals.slice(i, i + perField));
+        if (expr) parts.push({ field: it.field, expr });
+      }
+    }
+    for (let i = 0; i < parts.length; i += perCube) {
+      const chunk = parts.slice(i, i + perCube);
+      const def = {
+        qInfo: { qType: 'ai-resolver-visible' },
+        qHyperCubeDef: {
+          qDimensions: [],
+          qMeasures: chunk.map((c, k) => ({ qDef: { qDef: c.expr, qLabel: `v${k}` } })),
+          qInitialDataFetch: [{ qTop: 0, qLeft: 0, qWidth: chunk.length, qHeight: 1 }],
+        },
+      };
+      const row = await this.withDoc(ctx, appId, (doc) =>
+        this.withSessionObject(doc, def, async (obj) => {
+          const hc = (await obj.getLayout())?.qHyperCube;
+          if (hc?.qError) throw new ToolError('QLIK_CALC_ERROR', `Değer doğrulama hatası: ${JSON.stringify(hc.qError)}`);
+          return (hc?.qDataPages?.[0]?.qMatrix?.[0] ?? []) as Array<{ qText?: string; qIsNull?: boolean }>;
+        }),
+      );
+      chunk.forEach((c, k) => {
+        const cell = row[k];
+        if (!cell || cell.qIsNull || !cell.qText || cell.qText === '-') return;
+        for (const v of cell.qText.split(VISIBLE_SEP)) if (v) out.get(c.field)!.add(v);
+      });
+    }
+    return out;
+  }
+
   /**
    * Kişisel "AI Yanıtları" sayfası + yerel grafik nesnesi.
    * - Sayfalar SheetList ile bulunur; yalnızca yayınlanmamış (kişisel) ve adı eşleşen sayfalar kullanılır.
@@ -20971,10 +21428,15 @@ export class EnigmaGateway implements QlikGateway {
   stats() {
     return {
       openSessions: this.pool.size,
+      userSessions: [...this.pool.values()].filter((e) => !e.isService).length,
+      users: new Set([...this.pool.values()].filter((e) => !e.isService).map((e) => e.identity)).size,
       maxOpenApps: this.cfg.qlik.maxOpenApps,
+      maxSessionsPerUser: this.cfg.qlik.maxSessionsPerUser,
+      abortedRequests: this.aborted,
       sessions: [...this.pool.values()].map((e) => ({
         appId: e.appId,
-        identity: e.key.split('|')[0],
+        identity: e.identity,
+        service: e.isService,
         inflight: e.inflight,
         idleSec: Math.round((Date.now() - e.lastUsed) / 1000),
       })),
@@ -20990,30 +21452,195 @@ export class EnigmaGateway implements QlikGateway {
 <<<<<<<<<< BUNDLE END: src/qlik/enigma-gateway.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/qlik/identity.ts >>>>>>>>>>
+import { Logger } from '@nestjs/common';
+import * as fs from 'fs';
+import * as https from 'https';
+import * as path from 'path';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { AppConfig } from '../config/app-config';
+import { ToolError } from '../core/util/errors';
 import { QlikContext } from './qlik-gateway';
 
+type Headers = Record<string, string | string[] | undefined>;
+
 /**
- * Kimlik çözümleyici. Şimdilik herkes tek servis kullanıcısıyla bağlanır (auth yok, dev test).
+ * Kimlik çözümleyici: gelen isteğin kimin adına çalışacağını bulur.
  *
- * İleride section access için: bu sınıfın yerine gelen isteğin JWT/ticket'ından kullanıcıyı
- * çıkaran bir çözümleyici yazılır ve `identityKey` kullanıcıya özel olur. Böylece bağlantı havuzu
- * ve tüm cache anahtarları kullanıcı bazında ayrışır; geri kalan kod değişmez.
+ * - static: herkes servis kullanıcısıyla (eski davranış; section access uygulanmaz)
+ * - qps: Qlik virtual proxy oturum çerezi (ör. X-Qlik-Session-ai) QPS API'sine sorulur → UserDirectory/UserId.
+ *   Çerezin sohbet adresine de gitmesi için virtual proxy'de "Session cookie domain" ortak üst alan adı olmalı.
+ * - header: güvenilen başlık ("DOMAIN\\kullanici"); sharedSecret verilirse gizli başlık da eşleşmeli (ajan, dev)
+ *
+ * Servis kullanıcısı bağlamı (service()) ısıtma, indeks kurma ve paylaşımlı metadata için kullanılır.
  */
 export interface IdentityResolver {
-  resolve(headers: Record<string, string | string[] | undefined>): QlikContext;
-}
-
-export class StaticIdentityResolver implements IdentityResolver {
-  constructor(private readonly cfg: AppConfig) {}
-
-  resolve(): QlikContext {
-    const a = this.cfg.qlik.auth;
-    return { identityKey: `${a.userDirectory}\\${a.userId}`, userDirectory: a.userDirectory, userId: a.userId };
-  }
+  resolve(headers: Headers): Promise<QlikContext>;
+  service(): QlikContext;
+  /** Arayüz için: kimlik modu ve giriş adresi */
+  describe(): { mode: string; loginUrl?: string };
 }
 
 export const IDENTITY_RESOLVER = Symbol('IDENTITY_RESOLVER');
+
+/** Servis kullanıcısı bağlamı (qlik.auth.userDirectory/userId): ısıtma, indeks, paylaşımlı veriler */
+export function serviceContext(cfg: AppConfig): QlikContext {
+  const a = cfg.qlik.auth;
+  return { identityKey: `${a.userDirectory}\\${a.userId}`, userDirectory: a.userDirectory, userId: a.userId, isService: true };
+}
+
+/** "DOMAIN\\kullanici", "DOMAIN/kullanici" veya "UserDirectory=X; UserId=Y" */
+export function parseUser(raw: string): { userDirectory: string; userId: string } | undefined {
+  const s = raw.trim();
+  if (!s) return undefined;
+  const kv = /userdirectory\s*=\s*([^;]+);\s*userid\s*=\s*([^;]+)/i.exec(s);
+  if (kv) return { userDirectory: kv[1].trim(), userId: kv[2].trim() };
+  const m = /^([^\\/]+)[\\/](.+)$/.exec(s);
+  if (m && m[1].trim() && m[2].trim()) return { userDirectory: m[1].trim(), userId: m[2].trim() };
+  return undefined;
+}
+
+export function userContext(userDirectory: string, userId: string): QlikContext {
+  // Qlik kullanıcı adları büyük/küçük harf duyarsız: anahtar tek biçimde
+  return { identityKey: `${userDirectory.toUpperCase()}\\${userId.toLowerCase()}`, userDirectory, userId, isService: false };
+}
+
+function header(h: Headers, name: string): string | undefined {
+  const v = h[name.toLowerCase()];
+  return Array.isArray(v) ? v[0] : v;
+}
+
+export function readCookie(h: Headers, name: string): string | undefined {
+  const raw = header(h, 'cookie');
+  if (!raw || !name) return undefined;
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim().toLowerCase() === name.toLowerCase()) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return undefined;
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** QPS oturum sorgusu: kullanıcı ya da (oturum yoksa) undefined */
+export type QpsLookup = (sessionId: string) => Promise<{ userDirectory: string; userId: string } | undefined>;
+
+export class ConfigIdentityResolver implements IdentityResolver {
+  private readonly log = new Logger('Identity');
+  private readonly cache = new Map<string, { ctx?: QlikContext; exp: number }>();
+  private readonly lookup: QpsLookup;
+
+  constructor(private readonly cfg: AppConfig, lookup?: QpsLookup) {
+    this.lookup = lookup ?? ((id) => this.qpsSession(id));
+  }
+
+  service(): QlikContext {
+    return serviceContext(this.cfg);
+  }
+
+  describe() {
+    const id = this.cfg.identity;
+    return { mode: id.mode, ...(id.mode === 'qps' && id.qps.loginUrl ? { loginUrl: id.qps.loginUrl } : {}) };
+  }
+
+  private anonymous(why: string): QlikContext {
+    if (this.cfg.identity.anonymous === 'service') return this.service();
+    const loginUrl = this.cfg.identity.mode === 'qps' ? this.cfg.identity.qps.loginUrl || undefined : undefined;
+    throw new ToolError('AUTH_REQUIRED', `Kullanıcı kimliği doğrulanamadı: ${why}`, loginUrl ? { loginUrl } : undefined, loginUrl ? 'Qlik ile giriş yapıp sohbet sayfasını yenileyin.' : undefined);
+  }
+
+  async resolve(h: Headers): Promise<QlikContext> {
+    const id = this.cfg.identity;
+    if (id.mode === 'static') return this.service();
+
+    // Ajan / ters vekil: güvenilen başlık (gizli anahtarla). qps modunda da kabul edilir (ajan çerezi iletemezse).
+    const hv = header(h, id.headerName);
+    if (hv && (id.mode === 'header' || id.sharedSecret)) {
+      if (id.sharedSecret) {
+        const sec = header(h, id.sharedSecretHeader) ?? '';
+        if (!safeEqual(sec, id.sharedSecret)) return this.anonymous(`${id.headerName} başlığı gizli anahtarsız geldi`);
+      }
+      const u = parseUser(hv);
+      if (!u) return this.anonymous(`${id.headerName} başlığı okunamadı ("DOMAIN\\kullanici" bekleniyor)`);
+      // ajanın katalog toplaması gibi servis çağrıları: başlık servis kullanıcısını gösteriyorsa servis bağlamı
+      const svc = this.cfg.qlik.auth;
+      if (u.userDirectory.toLowerCase() === svc.userDirectory.toLowerCase() && u.userId.toLowerCase() === svc.userId.toLowerCase()) return this.service();
+      return userContext(u.userDirectory, u.userId);
+    }
+    if (id.mode === 'header') return this.anonymous(`${id.headerName} başlığı yok`);
+
+    const sid = readCookie(h, id.qps.cookieName);
+    if (!sid) return this.anonymous(`${id.qps.cookieName} çerezi yok`);
+    const now = Date.now();
+    const hit = this.cache.get(sid);
+    if (hit && hit.exp > now) return hit.ctx ?? this.anonymous('Qlik oturumu geçersiz veya süresi dolmuş');
+    let user: { userDirectory: string; userId: string } | undefined;
+    try {
+      user = await this.lookup(sid);
+    } catch (e: any) {
+      this.log.error(`QPS oturum sorgusu başarısız: ${e?.message ?? e}`);
+      throw new ToolError('QPS_ERROR', `Qlik oturumu doğrulanamadı (QPS): ${e?.message ?? e}`);
+    }
+    if (this.cache.size > 20_000) this.cache.clear();
+    if (!user) {
+      this.cache.set(sid, { exp: now + 5_000 });
+      return this.anonymous('Qlik oturumu geçersiz veya süresi dolmuş');
+    }
+    const ctx = userContext(user.userDirectory, user.userId);
+    this.cache.set(sid, { ctx, exp: now + id.qps.cacheTtlMs });
+    return ctx;
+  }
+
+  private tlsOptions(): https.AgentOptions {
+    const a = this.cfg.qlik.auth;
+    const read = (f: string) => {
+      const p = path.join(a.certDir, f);
+      return fs.existsSync(p) ? fs.readFileSync(p) : undefined;
+    };
+    return { ca: read(a.caFile), cert: read(a.certFile), key: read(a.keyFile), rejectUnauthorized: a.rejectUnauthorized };
+  }
+
+  /** GET /qps/{prefix}/session/{id} (QPS API, sertifikalı). 404 / boş yanıt = oturum yok. */
+  private qpsSession(sessionId: string): Promise<{ userDirectory: string; userId: string } | undefined> {
+    const q = this.cfg.identity.qps;
+    if (!q.url) throw new Error('identity.qps.url tanımlı değil');
+    const xrf = randomBytes(8).toString('hex'); // 16 karakter
+    const prefix = q.prefix ? `/${encodeURIComponent(q.prefix)}` : '';
+    const url = new URL(`${q.url.replace(/\/+$/, '')}/qps${prefix}/session/${encodeURIComponent(sessionId)}?xrfkey=${xrf}`);
+    return new Promise((resolve, reject) => {
+      const req = https.request(url, { method: 'GET', headers: { 'X-Qlik-Xrfkey': xrf, Accept: 'application/json' }, timeout: q.timeoutMs, ...this.tlsOptions() }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (body += c));
+        res.on('end', () => {
+          if (res.statusCode === 404) return resolve(undefined);
+          if ((res.statusCode ?? 500) >= 400) return reject(new Error(`HTTP ${res.statusCode}: ${body.slice(0, 200)}`));
+          try {
+            const j = body.trim() ? JSON.parse(body) : null;
+            if (!j || !j.UserId) return resolve(undefined);
+            resolve({ userDirectory: String(j.UserDirectory), userId: String(j.UserId) });
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+      req.on('timeout', () => req.destroy(new Error(`QPS ${q.timeoutMs} ms içinde yanıt vermedi`)));
+      req.on('error', reject);
+      req.end();
+    });
+  }
+}
+
+/** Geriye uyumluluk: eski ad (testler / dış kod) */
+export class StaticIdentityResolver extends ConfigIdentityResolver {
+  constructor(cfg: AppConfig) {
+    super({ ...cfg, identity: { ...cfg.identity, mode: 'static' } } as AppConfig);
+  }
+}
 
 <<<<<<<<<< BUNDLE END: src/qlik/identity.ts >>>>>>>>>>
 
@@ -21046,6 +21673,16 @@ interface MockApp {
   variables?: Record<string, string>;
 }
 
+/**
+ * Section access simülasyonu (fixture kökünde "sectionAccess" ya da setAccess): kimlik anahtarı ("DIR\\kullanici") →
+ * apps: erişebildiği uygulamalar (yoksa hepsi) · reduce: appId → alan → görebildiği değerler (REDUCE benzeri).
+ * Servis kullanıcısı (isService) her şeyi görür.
+ */
+export interface MockAccessRule {
+  apps?: string[];
+  reduce?: Record<string, Record<string, string[]>>;
+}
+
 /** Basit deterministik sayı üreteci (aynı girdi -> aynı sahte değer). */
 function hashNum(s: string): number {
   let h = 2166136261;
@@ -21064,8 +21701,51 @@ export class MockGateway implements QlikGateway {
   readonly kind = 'mock' as const;
   private readonly apps: Record<string, MockApp>;
 
+  private readonly accessRules = new Map<string, MockAccessRule>();
+  /** Test: runHyperCube bu kadar bekler (Durdur denemesi); bekleme sırasında sinyal gelirse CANCELLED */
+  delayMs = 0;
+  /** Test: durdurulan hiperküp sayısı ve çağrı sayıları */
+  readonly counters = { aborted: 0, visibleCalls: 0, hyperCubes: 0, listApps: 0 };
+
   constructor(fixtureFile: string) {
-    this.apps = JSON.parse(fs.readFileSync(fixtureFile, 'utf8')).apps;
+    const raw = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'));
+    this.apps = raw.apps;
+    for (const [k, v] of Object.entries((raw.sectionAccess ?? {}) as Record<string, MockAccessRule>)) if (!k.startsWith('_')) this.setAccess(k, v);
+  }
+
+  setAccess(identityKey: string, rule: MockAccessRule | undefined) {
+    if (rule) this.accessRules.set(identityKey.toLowerCase(), rule);
+    else this.accessRules.delete(identityKey.toLowerCase());
+  }
+
+  private rule(ctx: QlikContext): MockAccessRule | undefined {
+    if (ctx.isService !== false) return undefined;
+    return this.accessRules.get(ctx.identityKey.toLowerCase());
+  }
+
+  /** Kullanıcının uygulamayı açma yetkisi (QMC): yoksa Engine gibi erişim hatası */
+  private appFor(ctx: QlikContext, appId: string): MockApp {
+    const a = this.app(appId);
+    const r = this.rule(ctx);
+    if (r?.apps && !r.apps.includes(appId)) throw new ToolError('APP_NOT_FOUND', `Uygulama bulunamadı veya erişim yok: ${appId}`);
+    return a;
+  }
+
+  /** REDUCE: kullanıcının görebildiği değerler */
+  private fieldVals(ctx: QlikContext, appId: string, field: string): string[] {
+    const all = this.appFor(ctx, appId).values[field] ?? [];
+    const allowed = this.rule(ctx)?.reduce?.[appId]?.[field];
+    return allowed ? all.filter((v) => allowed.includes(v)) : all;
+  }
+
+  async visibleValues(ctx: QlikContext, appId: string, items: Array<{ field: string; values: string[] }>): Promise<Map<string, Set<string>>> {
+    this.counters.visibleCalls++;
+    const out = new Map<string, Set<string>>();
+    for (const it of items) {
+      const vis = new Set(this.fieldVals(ctx, appId, it.field));
+      out.set(it.field, new Set(it.values.filter((v) => vis.has(v))));
+    }
+    return out;
   }
 
   /** Qlik'e gönderilen grafikler (bellekte): appId → kişisel sayfalar */
@@ -21117,13 +21797,13 @@ export class MockGateway implements QlikGateway {
     return new Set(this.app(appId).tables.flatMap((t) => t.qFields.map((f) => f.qName)));
   }
 
-  async getAppInfo(_ctx: QlikContext, appId: string): Promise<AppInfo> {
-    const a = this.app(appId);
+  async getAppInfo(ctx: QlikContext, appId: string): Promise<AppInfo> {
+    const a = this.appFor(ctx, appId);
     return { appId, title: a.title, lastReloadTime: a.lastReloadTime };
   }
 
-  async getTablesAndKeys(_ctx: QlikContext, appId: string): Promise<TableRecord[]> {
-    return this.app(appId).tables;
+  async getTablesAndKeys(ctx: QlikContext, appId: string): Promise<TableRecord[]> {
+    return this.appFor(ctx, appId).tables;
   }
 
   async getVariables(_ctx: QlikContext, appId: string, prefix: string): Promise<Record<string, string>> {
@@ -21131,16 +21811,16 @@ export class MockGateway implements QlikGateway {
     return Object.fromEntries(Object.entries(this.app(appId).variables ?? {}).filter(([k]) => k.toLowerCase().startsWith(p)));
   }
 
-  async getFieldValues(_ctx: QlikContext, appId: string, field: string, max: number): Promise<string[]> {
-    return (this.app(appId).values[field] ?? []).slice(0, max);
+  async getFieldValues(ctx: QlikContext, appId: string, field: string, max: number): Promise<string[]> {
+    return this.fieldVals(ctx, appId, field).slice(0, max);
   }
 
-  async searchFieldValues(_ctx: QlikContext, appId: string, fields: string[], terms: string[], limit: number) {
-    const a = this.app(appId);
+  async searchFieldValues(ctx: QlikContext, appId: string, fields: string[], terms: string[], limit: number) {
+    this.appFor(ctx, appId);
     const out: Array<{ field: string; value: string }> = [];
     const ts = terms.map((t) => normalize(t.replace(/\*/g, ''))).filter(Boolean);
     for (const f of fields) {
-      for (const v of a.values[f] ?? []) {
+      for (const v of this.fieldVals(ctx, appId, f)) {
         const n = normalize(v);
         if (ts.some((t) => n.includes(t))) out.push({ field: f, value: v });
         if (out.length >= limit) return out;
@@ -21166,14 +21846,27 @@ export class MockGateway implements QlikGateway {
     return extractBracketFields(expression);
   }
 
-  async runHyperCube(_ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult> {
-    const a = this.app(appId);
+  async runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult> {
+    this.appFor(ctx, appId);
+    this.counters.hyperCubes++;
+    if (ctx.signal?.aborted) throw new ToolError('CANCELLED', 'İstek kullanıcı tarafından durduruldu.');
+    if (this.delayMs > 0) {
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, this.delayMs);
+        ctx.signal?.addEventListener('abort', () => {
+          clearTimeout(t);
+          this.counters.aborted++;
+          reject(new ToolError('CANCELLED', 'İstek kullanıcı tarafından durduruldu.'));
+        }, { once: true });
+      });
+    }
     let combos: string[][] = [[]];
     // MOCK_REALISTIC=1: grafik prototipi için makul büyüklükte değerler ve zaman kırılımı (yalnızca demo)
     const real = process.env.MOCK_REALISTIC === '1';
     const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
     for (const d of req.dimensions) {
-      let vals = (a.values[d.field] ?? ['(boş)']).slice(0, 10);
+      const fv = this.fieldVals(ctx, appId, d.field);
+      let vals = (fv.length ? fv : ['(boş)']).slice(0, 10);
       if (real && d.expression && /month/i.test(d.expression)) vals = MONTHS.map((m) => `${m} 2026`);
       combos = combos.flatMap((c) => vals.map((v) => [...c, v]));
     }
@@ -21230,9 +21923,11 @@ export class MockGateway implements QlikGateway {
     };
   }
 
-  async listApps(): Promise<AppList> {
+  async listApps(ctx?: QlikContext): Promise<AppList> {
+    this.counters.listApps++;
     const streams = new Map<string, string>();
-    const apps: AppListEntry[] = Object.entries(this.apps).map(([id, a]) => {
+    const r = ctx ? this.rule(ctx) : undefined;
+    const apps: AppListEntry[] = Object.entries(this.apps).filter(([id]) => !r?.apps || r.apps.includes(id)).map(([id, a]) => {
       const name = (a as MockApp & { stream?: string }).stream;
       const sid = name ? `stream-${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : undefined;
       if (sid && name) streams.set(sid, name);
@@ -21260,17 +21955,20 @@ export class MockGateway implements QlikGateway {
  */
 
 /**
- * İstek bağlamı. Şimdilik tek servis kullanıcısı (auth yok).
- * İleride section access için: kullanıcının kimliği (JWT/ticket) buradan taşınır ve
- * bağlantı havuzu anahtarına girer (her kullanıcı kendi oturumuyla açar).
+ * İstek bağlamı: kimin adına Engine oturumu açılacağı. identityKey havuz ve önbellek anahtarlarına girer,
+ * böylece her kullanıcı kendi oturumuyla (section access + QMC kuralları) çalışır.
  */
 export interface QlikContext {
-  /** Havuz anahtarı; aynı kimliği paylaşan istekler aynı oturumu kullanır */
+  /** Havuz anahtarı; aynı kimliği paylaşan istekler aynı oturumu kullanır ("DIRECTORY\\userId") */
   identityKey: string;
   userDirectory?: string;
   userId?: string;
+  /** Servis kullanıcısı (ısıtma, indeks kurma, paylaşımlı metadata). Son kullanıcı bağlamında false. */
+  isService?: boolean;
   /** Örn. Authorization: Bearer <jwt> veya qlikTicket */
   authHeaders?: Record<string, string>;
+  /** Kullanıcı durdurursa (Durdur) çalışan Engine istekleri AbortRequest ile kesilir */
+  signal?: AbortSignal;
 }
 
 export interface AppInfo {
@@ -21386,6 +22084,11 @@ export interface QlikGateway {
   checkExpression(ctx: QlikContext, appId: string, expression: string): Promise<ExpressionCheck>;
   getFieldsFromExpression(ctx: QlikContext, appId: string, expression: string): Promise<string[]>;
   runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult>;
+  /**
+   * Section access doğrulaması: verilen alan/değerlerden kullanıcının oturumunda gerçekten var olanlar.
+   * Tek hiperküp, alan başına bir ölçü: Concat({1<[Alan]={'a','b'}>} DISTINCT [Alan], ayraç).
+   */
+  visibleValues(ctx: QlikContext, appId: string, items: Array<{ field: string; values: string[] }>): Promise<Map<string, Set<string>>>;
   /** Kullanıcının erişebildiği stream ve uygulamalar (Global.GetDocList + GetStreamList) */
   listApps(ctx: QlikContext): Promise<AppList>;
   /** Grafiği kullanıcının kişisel (yayınlanmamış) "AI Yanıtları" sayfasına ekler ya da günceller */
@@ -21577,8 +22280,13 @@ export class AssistantService {
     this.store = new ConversationStore(a.maxConversations, a.conversationTtlMs, a.historyTurns);
   }
 
-  resetConversation(id: string) {
-    this.store.reset(id);
+  /** Konuşma geçmişi kullanıcı başına: başka kullanıcının conversationId'si gelirse boş geçmiş görülür */
+  static convKey(ctx: QlikContext, id: string): string {
+    return `${ctx.identityKey}|${id}`;
+  }
+
+  resetConversation(ctx: QlikContext, id: string) {
+    this.store.reset(AssistantService.convKey(ctx, id));
   }
 
   /** Geçmişi yeniden yazıcı prompt'u için metne çevirir: soru, eşleşen değerler, cevap özeti ve veri tablosu. */
@@ -21735,12 +22443,14 @@ export class AssistantService {
   async ask(ctx: QlikContext, req: AskRequest, onEvent?: AskEventHandler) {
     const conversationId = req.conversationId?.trim() || randomUUID();
     const live: LiveState = { stage: '', understood: [], question: '' };
+    // Durdur: Engine istekleri de bu sinyalle kesilir (AbortRequest)
+    ctx = req.signal ? { ...ctx, signal: req.signal } : ctx;
     try {
       return await this.askFlow(ctx, { ...req, conversationId }, onEvent, live);
     } catch (e) {
       if (req.signal?.aborted && !req.history) {
         const message = req.clarification ? `${req.question} (${req.clarification})` : req.question;
-        this.store.append(conversationId, {
+        this.store.append(AssistantService.convKey(ctx, conversationId), {
           message,
           question: live.question || message,
           status: 'stopped',
@@ -21842,7 +22552,7 @@ export class AssistantService {
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(conversationId, { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
+      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
@@ -21868,7 +22578,7 @@ export class AssistantService {
     };
 
     // 0) konuşma bağlamı: LLM stateless olduğu için önceki turlar prompt'a eklenir ve soru tek başına anlaşılır hale getirilir
-    const turns = req.history ? [] : this.store.get(conversationId);
+    const turns = req.history ? [] : this.store.get(AssistantService.convKey(ctx, conversationId));
     const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
     // "Şöyle anladım, doğru mu?" sorusuna onay: aynı ayrıştırma yeniden üretilmeden kullanılır (rewriter ve ayrıştırıcı atlanır)
     const lastTurn = turns[turns.length - 1];
@@ -22004,6 +22714,7 @@ export class AssistantService {
     const logReject = async (code: RejectionCode, reason: string, detail: string, extra: { plan?: unknown; details?: unknown; understood?: string[]; partial?: boolean } = {}) => {
       this.log.warn(`Reddedildi${extra.partial ? ' (kısmi)' : ''} ${code}/${reason}: ${detail}`);
       const logged = await this.rejections.write({
+        user: ctx.identityKey,
         at: new Date().toISOString(),
         appId: req.appId,
         conversationId,
@@ -22487,6 +23198,7 @@ export class ConversationStore {
 <<<<<<<<<< BUNDLE END: src/services/conversation.store.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/services/index-builder.service.ts >>>>>>>>>>
+import { serviceContext } from '../qlik/identity';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -22534,14 +23246,17 @@ export class IndexBuilderService {
   }
 
   /** İndeks taze değilse arka planda oluşturmayı başlat (beklemez) */
-  ensure(ctx: QlikContext, appId: string, reloadTime: string | undefined) {
+  /** ctx yok sayılır: indeks her zaman servis kullanıcısıyla (tüm değerler) kurulur, kullanıcıya dönerken AccessService süzer */
+  ensure(_ctx: QlikContext, appId: string, reloadTime: string | undefined) {
+    const ctx = serviceContext(this.cfg);
     const s = this.store.settings(appId);
     if (!s.enabled || !s.autoBuild || this.running.has(appId)) return;
     if (this.store.meta(appId, reloadTime)) return;
     this.build(ctx, appId).catch(() => undefined);
   }
 
-  build(ctx: QlikContext, appId: string): Promise<BuildStatus> {
+  build(_ctx: QlikContext, appId: string): Promise<BuildStatus> {
+    const ctx = serviceContext(this.cfg);
     const run = this.running.get(appId);
     if (run) return run;
     const p = this.doBuild(ctx, appId).finally(() => this.running.delete(appId));
@@ -22880,6 +23595,7 @@ import {
   FieldValues,
   matchFieldNames,
   matchTerm,
+  restrictFieldValues,
   TermResult,
 } from '../core/matching/value-matcher';
 import { AppMetadata, FieldMeta } from '../core/metadata/types';
@@ -22892,6 +23608,7 @@ import { normalize } from '../core/text/normalize';
 import { ToolError } from '../core/util/errors';
 import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { MetadataService } from './metadata.service';
+import { AccessService } from './access.service';
 
 /** Terim: düz metin ya da terim ayırıcı LLM'in ürettiği nesne. */
 export interface TermInput {
@@ -23072,6 +23789,7 @@ export class MatchService {
     private readonly metadata: MetadataService,
     private readonly indexStore: IndexStoreService,
     private readonly indexBuilder: IndexBuilderService,
+    private readonly access: AccessService,
   ) {
     this.values = new LruCache<FieldValues>(cfg.cache.maxCachedValues, cfg.cache.valuesTtlMs);
     this.loadAliases();
@@ -23138,10 +23856,17 @@ export class MatchService {
       // hedefleri için boş liste eklenir (matchTerm izinli alan kümesi)
       const got = new Set(fvs.map((f) => f.field));
       const aliasFields = new Set((aliases.get(normalize(term)) ?? []).map((a) => a.field).filter((f): f is string => !!f));
-      out.push(...fvs, ...inIdx.filter((f) => !got.has(f.name) && aliasFields.has(f.name)).map((f) => buildFieldIndex(f.name, [], true, th.minStem)));
+      out.push(...(await this.visibleFvs(ctx, appId, cacheKey, fvs)), ...inIdx.filter((f) => !got.has(f.name) && aliasFields.has(f.name)).map((f) => buildFieldIndex(f.name, [], true, th.minStem)));
     }
     out.push(...(await Promise.all(rest.map((f) => this.localValues(ctx, appId, cacheKey, f)))));
     return out;
+  }
+
+  /** İndeks (servis kullanıcısı) adaylarından kullanıcının görmediklerini çıkarır */
+  private async visibleFvs(ctx: QlikContext, appId: string, cacheKey: string, fvs: FieldValues[]): Promise<FieldValues[]> {
+    if (!fvs.length || !this.access.enabled(ctx, appId)) return fvs;
+    const vis = await this.access.visible(ctx, appId, cacheKey, fvs.map((f) => ({ field: f.field, values: f.values.map((v) => v.value) })));
+    return fvs.map((f) => restrictFieldValues(f, (v) => vis.get(f.field)?.has(v) === true)).filter((f) => f.values.length);
   }
 
   /** Alanın tüm tekil değerlerini (normalize edilmiş) cache'ten döner; yoksa Engine'den yükler. */
@@ -23175,7 +23900,8 @@ export class MatchService {
     const th = this.cfg.matching;
     const [inIdx, notIdx] = this.splitIndexed(reader, fields.filter((x) => x.cardinality <= th.localMaxCardinality));
     if (reader && inIdx.length) {
-      for (const v of familyCandidates(reader, nc, inIdx.map((f) => f.name), limit)) out.push({ ...v, matchType: 'normalized', score: normalize(v.value) === nc ? 100 : 90 });
+      const cands = await this.access.filterPairs(ctx, appId, cacheKey, familyCandidates(reader, nc, inIdx.map((f) => f.name), limit));
+      for (const v of cands) out.push({ ...v, matchType: 'normalized', score: normalize(v.value) === nc ? 100 : 90 });
     }
     for (const f of notIdx) {
       const fv = await this.localValues(ctx, appId, cacheKey, f);
@@ -23210,7 +23936,7 @@ export class MatchService {
     const [inIdx, notIdx] = this.splitIndexed(reader, fields);
     if (reader && inIdx.length) {
       try {
-      for (const c of phraseCandidates(reader, qt, inIdx.map((f) => f.name))) {
+      for (const c of await this.access.filterPairs(ctx, appId, md.cacheKey, phraseCandidates(reader, qt, inIdx.map((f) => f.name)))) {
         const toks = normalize(c.value).split(' ').filter(Boolean);
         if (toks.length < 2 || toks.length > maxWords || QUANT_WORDS.has(toks[0])) continue;
         const list = byFirst.get(toks[0]) ?? [];
@@ -23352,7 +24078,7 @@ export class MatchService {
     const high = fields.filter((f) => f.role === 'dimension' && f.cardinality > this.cfg.matching.localMaxCardinality && !exclude.has(f.name));
     const lowDims = fields.filter((f) => f.role === 'dimension' && f.cardinality <= this.cfg.matching.localMaxCardinality);
     const [inIdx, notIdx] = this.splitIndexed(reader, lowDims);
-    const fromIndex = reader && inIdx.length ? exactElsewhere(reader, nv, inIdx.map((f) => f.name)) : [];
+    const fromIndex = reader && inIdx.length ? await this.access.filterPairs(ctx, appId, cacheKey, exactElsewhere(reader, nv, inIdx.map((f) => f.name))) : [];
     const [idx, remote] = await Promise.all([
       notIdx.length ? this.reverseIndex(ctx, appId, cacheKey + (reader ? '|rest' : ''), notIdx) : Promise.resolve(new Map<string, AlsoIn[]>()),
       high.length
@@ -23692,6 +24418,7 @@ export class MatchService {
 
   invalidate(appId?: string) {
     this.reverse.clear();
+    this.access.invalidate(appId);
     if (!appId) this.values.clear();
     else this.values.deleteWhere((k) => k.includes(`|${appId}|`));
     this.loadAliases();
@@ -23713,6 +24440,8 @@ import { applyTableConcatenated, applyTablePivots, buildFieldMeta, mergeTableFie
 import { AppMetadata, FieldMeta, METADATA_VERSION } from '../core/metadata/types';
 import { AppInfo, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
 import { IndexStoreService } from './index-store.service';
+import { AccessService } from './access.service';
+import { serviceContext } from '../qlik/identity';
 
 /** Liste girdisi: birebir alan adı veya `re:<regex>` */
 function matchesList(name: string, list: string[] | undefined): boolean {
@@ -23745,6 +24474,7 @@ export class MetadataService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
     private readonly index: IndexStoreService,
+    private readonly access: AccessService,
   ) {
     this.cache = new LruCache<AppMetadata>(cfg.cache.maxMetadataEntries, 0);
     this.infoCache = new LruCache<AppInfo>(5000, cfg.qlik.appInfoTtlMs);
@@ -23787,6 +24517,44 @@ export class MetadataService {
    * fromEngine: indeks atlanır (indeks oluşturulurken kullanılır).
    */
   async getMetadata(ctx: QlikContext, appId: string, opts: { includeSamples?: boolean; fromEngine?: boolean } = {}): Promise<AppMetadata> {
+    if (!opts.fromEngine && this.access.enabled(ctx, appId)) return this.userMetadata(ctx, appId, opts);
+    return this.sharedOrOwn(ctx, appId, opts);
+  }
+
+  /**
+   * Section access açıkken: alan yapısı servis kullanıcısıyla kurulan paylaşımlı metadata'dan (yüzlerce kullanıcı için
+   * GetTablesAndKeys + örnek değer okuması tekrarlanmaz); örnek değerler kullanıcının oturumunda doğrulanır, göremediği
+   * örnek çıkarılır. Uygulamayı açma yetkisi getAppInfo ile (kullanıcının oturumu) kontrol edilir.
+   * Not: OMIT kullanılırsa gizli alan adları da paylaşımlı listede görünür; o durumda security.apps.<appId>.verifyValues=off
+   * yapılıp metadata kullanıcı oturumundan okunmalı (ileride ayrı ayar).
+   */
+  private async userMetadata(ctx: QlikContext, appId: string, opts: { includeSamples?: boolean }): Promise<AppMetadata> {
+    const info = await this.getAppInfo(ctx, appId);
+    const key = this.cacheKeyFor(ctx, info);
+    const wantSamples = opts.includeSamples ?? this.cfg.metadata.includeSamples;
+    const hasSamples = (m: AppMetadata) => m.fields.every((f) => f.samples !== undefined || f.role === 'measure' || f.role === 'key');
+    const cached = this.cache.get(key);
+    if (cached && (!wantSamples || hasSamples(cached))) return cached;
+    const flightKey = `${key}|${wantSamples}|user`;
+    const running = this.inflight.get(flightKey);
+    if (running) return running;
+    const p = (async () => {
+      const shared = await this.sharedOrOwn(serviceContext(this.cfg), appId, { includeSamples: wantSamples });
+      const fields = shared.fields.map((f) => ({ ...f }));
+      const withSamples = fields.filter((f) => f.samples?.length);
+      if (withSamples.length) {
+        const vis = await this.access.visible(ctx, appId, key, withSamples.map((f) => ({ field: f.name, values: f.samples! })));
+        for (const f of withSamples) f.samples = f.samples!.filter((v) => vis.get(f.name)?.has(v));
+      }
+      const md: AppMetadata = { ...shared, cacheKey: key, appTitle: info.title ?? shared.appTitle, fields };
+      this.cache.set(key, md);
+      return md;
+    })().finally(() => this.inflight.delete(flightKey));
+    this.inflight.set(flightKey, p);
+    return p;
+  }
+
+  private async sharedOrOwn(ctx: QlikContext, appId: string, opts: { includeSamples?: boolean; fromEngine?: boolean } = {}): Promise<AppMetadata> {
     const info = await this.getAppInfo(ctx, appId);
     const key = this.cacheKeyFor(ctx, info);
     const wantSamples = opts.includeSamples ?? this.cfg.metadata.includeSamples;
@@ -24310,6 +25078,8 @@ export interface RejectionRecord {
   at: string;
   appId: string;
   conversationId: string;
+  /** Soruyu soran kullanıcı (kimlik modu static ise servis kullanıcısı) */
+  user?: string;
   /** Kullanıcının yazdığı mesaj */
   message: string;
   /** Geçmişle tamamlanmış soru */
@@ -29230,4 +30000,523 @@ describe('/ask: alan kelimesi uçtan uca', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/field-word.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: qlik-giris/ai-giris.qext >>>>>>>>>>
+{
+  "name": "ai-giris",
+  "description": "Qlik Asistan sohbet ekranı için giriş/geri dönüş sayfası (mashup)",
+  "type": "mashup",
+  "version": "1.0.0",
+  "author": "qlik-ai-resolver"
+}
+
+<<<<<<<<<< BUNDLE END: qlik-giris/ai-giris.qext >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: qlik-giris/giris.html >>>>>>>>>>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Qlik Asistan girişi</title>
+<style>body{font-family:system-ui,sans-serif;margin:40px;color:#333}</style>
+</head>
+<body>
+<p id="m">Qlik oturumu açıldı, sohbet ekranına dönülüyor…</p>
+<script>
+// Bu sayfa Qlik'te "ai" virtual proxy'si altında açılır (…/ai/extensions/ai-giris/giris.html?geri=…).
+// Sayfaya ulaşmak için Qlik girişi (Windows SSO ya da AD kullanıcı/şifre) gerekir; giriş sonrası proxy
+// X-Qlik-Session-ai çerezini ortak alan adına yazar ve kullanıcı sohbet ekranına geri gönderilir.
+// GÜVENLİK: yalnız aşağıdaki adreslere dönülür (açık yönlendirme olmasın). Sohbet ekranınızın adresini yazın.
+var IZINLI = ['https://ai-asistan.sirket.local'];
+(function () {
+  var geri = new URLSearchParams(location.search).get('geri') || '';
+  var ok = false;
+  try {
+    var u = new URL(geri);
+    ok = IZINLI.some(function (o) { return u.origin === new URL(o).origin; });
+  } catch (e) { ok = false; }
+  if (ok) location.replace(geri);
+  else document.getElementById('m').textContent = 'Qlik oturumu açıldı. Dönüş adresi izinli listede değil: ' + geri;
+})();
+</script>
+</body>
+</html>
+
+<<<<<<<<<< BUNDLE END: qlik-giris/giris.html >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/access.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { LruCache } from '../core/cache/lru-cache';
+import { ToolError } from '../core/util/errors';
+import { QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+
+/**
+ * Section access koruması. Disk indeksi ve indeksten okunan örnek değerler servis kullanıcısıyla (tüm değerler)
+ * kurulur; son kullanıcıya dönmeden önce bu değerler kullanıcının kendi Engine oturumunda doğrulanır.
+ * Kullanıcının görmediği değer eşleşmelerde, alternatiflerde, önerilerde, örneklerde ve netleştirme seçeneklerinde çıkmaz.
+ *
+ * Engine'den kullanıcının oturumuyla gelen değerler (bellek listeleri, Engine araması, sorgu sonuçları) zaten
+ * indirgenmiş olduğu için doğrulanmaz. Doğrulama hata verirse istek hata ile döner (güvenli taraf: değer gösterilmez).
+ */
+@Injectable()
+export class AccessService {
+  private readonly log = new Logger('AccessService');
+  private readonly cache: LruCache<boolean>;
+  private calls = 0;
+  private checked = 0;
+  private hidden = 0;
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+  ) {
+    this.cache = new LruCache<boolean>(cfg.security?.verifyCacheEntries ?? 200_000, cfg.cache.valuesTtlMs);
+  }
+
+  /** Bu kullanıcı/uygulama için doğrulama gerekli mi */
+  enabled(ctx: QlikContext, appId: string): boolean {
+    if (ctx.isService !== false) return false;
+    const sec = this.cfg.security;
+    const mode = sec?.apps?.[appId]?.verifyValues ?? sec?.verifyValues ?? 'auto';
+    if (mode === 'off') return false;
+    if (mode === 'on') return true;
+    return (this.cfg.identity?.mode ?? 'static') !== 'static';
+  }
+
+  /**
+   * Alan → kullanıcının gördüğü değerler. scopeKey: önbellek kapsamı (kullanıcı|uygulama|reload; metadata cacheKey).
+   * Doğrulama kapalıysa verilen değerlerin tümü döner.
+   */
+  async visible(ctx: QlikContext, appId: string, scopeKey: string, items: Array<{ field: string; values: string[] }>): Promise<Map<string, Set<string>>> {
+    const out = new Map<string, Set<string>>();
+    if (!this.enabled(ctx, appId)) {
+      for (const it of items) out.set(it.field, new Set([...(out.get(it.field) ?? []), ...it.values]));
+      return out;
+    }
+    const scope = `${ctx.identityKey}|${scopeKey}`;
+    const ask = new Map<string, Set<string>>();
+    for (const it of items) {
+      const set = out.get(it.field) ?? new Set<string>();
+      out.set(it.field, set);
+      for (const v of it.values) {
+        const hit = this.cache.get(`${scope}|${it.field}|${v}`);
+        if (hit === true) set.add(v);
+        else if (hit === undefined) {
+          const a = ask.get(it.field) ?? new Set<string>();
+          a.add(v);
+          ask.set(it.field, a);
+        }
+      }
+    }
+    if (!ask.size) return out;
+    const req = [...ask].map(([field, vals]) => ({ field, values: [...vals] }));
+    let got: Map<string, Set<string>>;
+    try {
+      this.calls++;
+      got = await this.qlik.visibleValues(ctx, appId, req);
+    } catch (e: any) {
+      if (e instanceof ToolError && e.code === 'CANCELLED') throw e;
+      this.log.error(`Section access doğrulaması başarısız (${appId}, ${ctx.identityKey}): ${e?.message ?? e}`);
+      throw new ToolError('ACCESS_CHECK_FAILED', `Değerlerin yetki kontrolü yapılamadı: ${e?.message ?? e}`);
+    }
+    for (const r of req) {
+      const vis = got.get(r.field) ?? new Set<string>();
+      for (const v of r.values) {
+        const ok = vis.has(v);
+        this.checked++;
+        if (!ok) this.hidden++;
+        this.cache.set(`${scope}|${r.field}|${v}`, ok);
+        if (ok) out.get(r.field)!.add(v);
+      }
+    }
+    return out;
+  }
+
+  /** {field, value} listesinden kullanıcının görmediklerini çıkarır (sıra korunur) */
+  async filterPairs<T extends { field: string; value: string }>(ctx: QlikContext, appId: string, scopeKey: string, list: T[]): Promise<T[]> {
+    if (!list.length || !this.enabled(ctx, appId)) return list;
+    const by = new Map<string, string[]>();
+    for (const x of list) by.set(x.field, [...(by.get(x.field) ?? []), x.value]);
+    const vis = await this.visible(ctx, appId, scopeKey, [...by].map(([field, values]) => ({ field, values })));
+    return list.filter((x) => vis.get(x.field)?.has(x.value));
+  }
+
+  invalidate(appId?: string) {
+    if (!appId) this.cache.clear();
+    else this.cache.deleteWhere((k) => k.includes(`|${appId}|`));
+  }
+
+  stats() {
+    return { verifyCalls: this.calls, valuesChecked: this.checked, valuesHidden: this.hidden };
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/access.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/app-list.service.ts >>>>>>>>>>
+import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AppList, QLIK_GATEWAY, QlikContext, QlikGateway } from '../qlik/qlik-gateway';
+
+/**
+ * GET /apps: kullanıcının kimliğiyle GetDocList (QMC güvenlik kuralları Engine tarafında uygulanır).
+ * Sonuç kullanıcı başına apps.cacheTtlMs kadar tutulur; aynı anda gelen istekler tek çağrıyı paylaşır.
+ */
+@Injectable()
+export class AppListService {
+  private readonly cache = new Map<string, { at: number; p: Promise<AppList> }>();
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
+  ) {}
+
+  async list(ctx: QlikContext): Promise<{ list: AppList; cached: boolean }> {
+    const ttl = this.cfg.apps?.cacheTtlMs ?? 300_000;
+    const now = Date.now();
+    const hit = this.cache.get(ctx.identityKey);
+    if (hit && now - hit.at < ttl) return { list: await hit.p, cached: true };
+    if (this.cache.size > 5000) for (const [k, v] of this.cache) if (now - v.at >= ttl) this.cache.delete(k);
+    const p = this.qlik.listApps({ ...ctx, signal: undefined });
+    this.cache.set(ctx.identityKey, { at: now, p });
+    p.catch(() => this.cache.delete(ctx.identityKey));
+    return { list: await p, cached: false };
+  }
+
+  invalidate(identityKey?: string) {
+    if (identityKey) this.cache.delete(identityKey);
+    else this.cache.clear();
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/app-list.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/engine-abort.spec.ts >>>>>>>>>>
+/**
+ * EnigmaGateway + sahte Engine (WebSocket JSON-RPC): Durdur'da çalışan GetLayout isteği Global.AbortRequest ile kesilir,
+ * aynı oturumdaki diğer istekler etkilenmez; kullanıcı başına oturum sınırı.
+ */
+import { AddressInfo } from 'net';
+import * as path from 'path';
+import { WebSocketServer } from 'ws';
+import { loadConfig } from '../src/config/app-config';
+import { EnigmaGateway, engineSessionUrl } from '../src/qlik/enigma-gateway';
+import { userContext } from '../src/qlik/identity';
+
+type Msg = { id: number; method: string; handle: number; params: any };
+
+function fakeEngine() {
+  const wss = new WebSocketServer({ port: 0 });
+  const seen: Msg[] = [];
+  const opened: string[] = [];
+  wss.on('connection', (ws, req) => {
+    opened.push(`${req.url} ${String(req.headers['x-qlik-user'] ?? '')}`);
+    let next = 10;
+    let docOpen = false;
+    const held = new Map<number, Msg>();
+    const send = (o: unknown) => ws.send(JSON.stringify(o));
+    send({ jsonrpc: '2.0', method: 'OnConnected', params: { qSessionState: 'SESSION_CREATED' } });
+    ws.on('message', (raw) => {
+      const m = JSON.parse(String(raw)) as Msg;
+      seen.push(m);
+      const ok = (result: unknown) => send({ jsonrpc: '2.0', id: m.id, result });
+      switch (m.method) {
+        case 'OpenDoc':
+          // aynı bağlantıda ikinci açılış: Engine "zaten açık" der (TTL ile canlı kalan oturuma yeniden bağlanma)
+          if (docOpen || req.url?.includes('acik')) return send({ jsonrpc: '2.0', id: m.id, error: { code: 1009, parameter: '', message: 'App already open' } });
+          docOpen = true;
+          return ok({ qReturn: { qType: 'Doc', qHandle: 1, qGenericId: 'app' } });
+        case 'GetActiveDoc':
+          return ok({ qReturn: { qType: 'Doc', qHandle: 1, qGenericId: 'app' } });
+        case 'CreateSessionObject':
+          return ok({ qReturn: { qType: 'GenericObject', qHandle: next++, qGenericId: `o${next}` } });
+        case 'GetLayout':
+          // yavaş hesaplama: AbortRequest gelene kadar yanıt yok
+          held.set(m.id, m);
+          return;
+        case 'AbortRequest': {
+          const id = (m.params?.qRequestId ?? m.params?.[0]) as number;
+          if (held.has(id)) {
+            send({ jsonrpc: '2.0', id, error: { code: 15, parameter: '', message: 'Request aborted' } });
+            held.delete(id);
+          }
+          return ok({});
+        }
+        case 'DestroySessionObject':
+          return ok({ qSuccess: true });
+        case 'GetAppLayout':
+          return ok({ qLayout: { qTitle: 'T', qLastReloadTime: 'r' } });
+        default:
+          return ok({});
+      }
+    });
+  });
+  return { wss, seen, opened, port: () => (wss.address() as AddressInfo).port };
+}
+
+describe('EnigmaGateway: Durdur ve oturum sınırları', () => {
+  const eng = fakeEngine();
+  let gw: EnigmaGateway;
+  beforeAll(() => {
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    cfg.qlik.engineUrl = `ws://127.0.0.1:${eng.port()}/app/{appId}`;
+    cfg.qlik.auth = { ...cfg.qlik.auth, type: 'header' };
+    cfg.qlik.maxSessionsPerUser = 2;
+    cfg.qlik.requestTimeoutMs = 5000;
+    gw = new EnigmaGateway(cfg);
+  });
+  afterAll(async () => {
+    await gw.onModuleDestroy();
+    eng.wss.close();
+  });
+
+  it('runHyperCube durdurulunca GetLayout AbortRequest ile kesilir', async () => {
+    const ac = new AbortController();
+    const ctx = { ...userContext('SIRKET', 'ayse'), signal: ac.signal };
+    const p = gw.runHyperCube(ctx, 'app1', { dimensions: [], measures: [{ expression: 'Sum(x)', label: 'm' }], interColumnSortOrder: [0], maxRows: 10, suppressZero: false, suppressMissing: false });
+    await new Promise((r) => setTimeout(r, 150));
+    const layout = eng.seen.find((m) => m.method === 'GetLayout');
+    expect(layout).toBeDefined();
+    ac.abort();
+    await expect(p).rejects.toMatchObject({ code: 'CANCELLED' });
+    await new Promise((r) => setTimeout(r, 100));
+    const abort = eng.seen.find((m) => m.method === 'AbortRequest');
+    expect(abort).toBeDefined();
+    expect(abort!.handle).toBe(-1);
+    const id = abort!.params?.qRequestId ?? abort!.params?.[0];
+    expect(id).toBe(layout!.id);
+    expect(eng.opened[0]).toContain('UserId=ayse');
+    // hub'daki varsayılan oturumdan ayrı, önekli ve TTL'li oturum
+    expect(eng.opened[0]).toMatch(/^\/app\/app1\/identity\/ai-resolver\/ttl\/300 /);
+    expect(gw.stats()).toMatchObject({ abortedRequests: 1, userSessions: 1 });
+  });
+
+  it('TTL ile canlı kalan oturuma yeniden bağlanınca açık uygulama kullanılır', async () => {
+    const info = await gw.getAppInfo(userContext('SIRKET', 'zeynep'), 'acik-app');
+    expect(info.title).toBe('T');
+    expect(eng.seen.some((m) => m.method === 'GetActiveDoc')).toBe(true);
+  });
+
+  it('kullanıcı başına en fazla maxSessionsPerUser oturum', async () => {
+    const ctx = userContext('SIRKET', 'mehmet');
+    for (const a of ['a1', 'a2', 'a3']) await gw.getAppInfo(ctx, a);
+    await new Promise((r) => setTimeout(r, 50));
+    const mine = (gw.stats().sessions as Array<{ identity: string }>).filter((s) => s.identity === ctx.identityKey);
+    expect(mine.length).toBe(2);
+  });
+});
+
+describe('engineSessionUrl', () => {
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  it('önek ve TTL eklenir; elle verilmişse dokunulmaz', () => {
+    cfg.qlik.engineUrl = 'wss://q:4747/app/{appId}';
+    expect(engineSessionUrl(cfg, 'a b', 'X\\y')).toBe('wss://q:4747/app/a%20b/identity/ai-resolver/ttl/300');
+    cfg.qlik.engineSessionTtlSec = 0;
+    cfg.qlik.sessionPrefix = 'qa';
+    expect(engineSessionUrl(cfg, 'a', 'k')).toBe('wss://q:4747/app/a/identity/qa');
+    cfg.qlik.engineUrl = 'wss://q:4747/app/{appId}/identity/ozel/ttl/60';
+    expect(engineSessionUrl(cfg, 'a', 'k')).toBe('wss://q:4747/app/a/identity/ozel/ttl/60');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/engine-abort.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/user-identity.spec.ts >>>>>>>>>>
+/**
+ * Son kullanıcı kimliği + section access (mock): kimlik çözümleme (qps / header), kullanıcı başına uygulama listesi,
+ * indeks ve örnek değerlerin kullanıcı oturumunda süzülmesi, konuşma anahtarı ve Durdur (Engine isteğinin kesilmesi).
+ */
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+import { ConfigIdentityResolver, parseUser, readCookie, serviceContext, userContext } from '../src/qlik/identity';
+import { visibleExpression } from '../src/qlik/enigma-gateway';
+import { MockGateway } from '../src/qlik/mock-gateway';
+import { AssistantService } from '../src/services/assistant.service';
+import { IndexBuilderService } from '../src/services/index-builder.service';
+import { QueryService } from '../src/services/query.service';
+import { AccessService } from '../src/services/access.service';
+
+function baseConfig(): AppConfig {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  return cfg;
+}
+
+describe('kimlik çözümleme', () => {
+  it('parseUser / readCookie', () => {
+    expect(parseUser('SIRKET\\serhan')).toEqual({ userDirectory: 'SIRKET', userId: 'serhan' });
+    expect(parseUser('UserDirectory=SIRKET; UserId=ayse')).toEqual({ userDirectory: 'SIRKET', userId: 'ayse' });
+    expect(parseUser('serhan')).toBeUndefined();
+    expect(readCookie({ cookie: 'a=1; X-Qlik-Session-ai=abc%2D1; b=2' }, 'x-qlik-session-ai')).toBe('abc-1');
+    expect(userContext('sirket', 'Serhan').identityKey).toBe('SIRKET\\serhan');
+  });
+
+  it('static: herkes servis kullanıcısı', async () => {
+    const cfg = baseConfig();
+    const r = new ConfigIdentityResolver(cfg);
+    expect(await r.resolve({})).toMatchObject({ isService: true, userId: cfg.qlik.auth.userId });
+  });
+
+  it('qps: çerez QPS\'te doğrulanır, önbelleğe alınır; çerezsiz istek 401 + loginUrl', async () => {
+    const cfg = baseConfig();
+    cfg.identity.mode = 'qps';
+    const calls: string[] = [];
+    const r = new ConfigIdentityResolver(cfg, async (sid) => {
+      calls.push(sid);
+      return sid === 'iyi' ? { userDirectory: 'SIRKET', userId: 'serhan' } : undefined;
+    });
+    const h = { cookie: `${cfg.identity.qps.cookieName}=iyi` };
+    expect(await r.resolve(h)).toMatchObject({ identityKey: 'SIRKET\\serhan', isService: false });
+    await r.resolve(h);
+    expect(calls).toEqual(['iyi']);
+    await expect(r.resolve({})).rejects.toMatchObject({ code: 'AUTH_REQUIRED', details: { loginUrl: cfg.identity.qps.loginUrl } });
+    await expect(r.resolve({ cookie: `${cfg.identity.qps.cookieName}=kotu` })).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+    // gizli anahtar yokken başlık yok sayılır (taklit edilemez)
+    await expect(r.resolve({ 'x-ai-user': 'SIRKET\\patron' })).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+  });
+
+  it('header: gizli anahtar zorunlu; servis kullanıcısı başlığı servis bağlamı verir', async () => {
+    const cfg = baseConfig();
+    cfg.identity.mode = 'header';
+    cfg.identity.sharedSecret = 'gizli';
+    const r = new ConfigIdentityResolver(cfg);
+    expect(await r.resolve({ 'x-ai-user': 'SIRKET\\ayse', 'x-ai-secret': 'gizli' })).toMatchObject({ identityKey: 'SIRKET\\ayse', isService: false });
+    await expect(r.resolve({ 'x-ai-user': 'SIRKET\\ayse', 'x-ai-secret': 'yanlis' })).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+    const svc = `${cfg.qlik.auth.userDirectory}\\${cfg.qlik.auth.userId}`;
+    expect(await r.resolve({ 'x-ai-user': svc, 'x-ai-secret': 'gizli' })).toMatchObject({ isService: true });
+  });
+
+  it('konuşma anahtarı kullanıcı başına', () => {
+    expect(AssistantService.convKey(userContext('S', 'a'), 'c1')).not.toBe(AssistantService.convKey(userContext('S', 'b'), 'c1'));
+  });
+
+  it('doğrulama ifadesi: tırnak, köşeli parantez, $-genişletme', () => {
+    expect(visibleExpression('Bölge', ['Ege', "Kuzey'in"])).toBe(`Concat({1<[Bölge]={'Ege',"Kuzey'in"}>} DISTINCT [Bölge], Chr(31))`);
+    expect(visibleExpression('a]b', ['x'])).toContain('[a]]b]');
+    expect(visibleExpression('F', ['$(v)'])).toBeUndefined();
+  });
+});
+
+describe('section access (mock, header kimliği)', () => {
+  const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qar-sa-'));
+  let app: INestApplication;
+  let gw: MockGateway;
+  const AYSE = { 'x-ai-user': 'SIRKET\\ayse', 'x-ai-secret': 's' };
+  const MEHMET = { 'x-ai-user': 'SIRKET\\mehmet', 'x-ai-secret': 's' };
+
+  beforeAll(async () => {
+    const cfg = baseConfig();
+    cfg.identity.mode = 'header';
+    cfg.identity.sharedSecret = 's';
+    cfg.index = { ...cfg.index, enabled: true, engine: 'file', dir: DIR, autoBuild: false };
+    gw = new MockGateway(cfg.qlik.mockFixture as string);
+    // Ayşe: yalnız demo-satis ve demo-olay, satışta yalnız Akdeniz + Antalya/Adana
+    gw.setAccess('SIRKET\\ayse', { apps: ['demo-satis', 'demo-olay'], reduce: { 'demo-satis': { Bölge: ['Akdeniz'], Şehir: ['Antalya', 'Adana'] } } });
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, gw)] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+  });
+  afterAll(async () => {
+    await app.close();
+    fs.rmSync(DIR, { recursive: true, force: true });
+  });
+
+  it('kimliksiz istek 401 AUTH_REQUIRED', async () => {
+    const r = await request(app.getHttpServer()).get('/apps').expect(401);
+    expect(r.body.error.code).toBe('AUTH_REQUIRED');
+    const me = await request(app.getHttpServer()).get('/auth/me').set(AYSE).expect(200);
+    expect(me.body).toMatchObject({ ok: true, mode: 'header', user: 'SIRKET\\ayse' });
+  });
+
+  it('GET /apps: yalnız yetkili uygulamalar, kullanıcı başına önbellek', async () => {
+    const before = gw.counters.listApps;
+    const a = await request(app.getHttpServer()).get('/apps').set(AYSE).expect(200);
+    expect(a.body.apps.map((x: any) => x.id).sort()).toEqual(['demo-olay', 'demo-satis']);
+    const again = await request(app.getHttpServer()).get('/apps').set(AYSE).expect(200);
+    expect(again.body.cached).toBe(true);
+    const m = await request(app.getHttpServer()).get('/apps').set(MEHMET).expect(200);
+    expect(m.body.apps.length).toBeGreaterThan(2);
+    expect(gw.counters.listApps - before).toBe(2);
+  });
+
+  it('yetkisiz uygulama: bulunamadı', async () => {
+    const r = await request(app.getHttpServer()).post('/tools/get_metadata').set(AYSE).send({ appId: 'demo-kanal' }).expect(200);
+    expect(r.body).toMatchObject({ ok: false, error: { code: 'APP_NOT_FOUND' } });
+  });
+
+  it('match_values (bellek yolu): görmediği değer bulunamaz, gördüğü bulunur', async () => {
+    const s = app.getHttpServer();
+    const a = await request(s).post('/tools/match_values').set(AYSE).send({ appId: 'demo-satis', terms: ['ege', 'akdeniz', 'izmir'] }).expect(200);
+    const by = Object.fromEntries(a.body.results.map((r: any) => [r.term, r]));
+    expect(by.akdeniz.status).toBe('matched');
+    for (const t of ['ege', 'izmir']) {
+      const all = JSON.stringify(by[t]);
+      expect(all).not.toMatch(/Ege|İzmir/);
+    }
+    const m = await request(s).post('/tools/match_values').set(MEHMET).send({ appId: 'demo-satis', terms: ['ege'] }).expect(200);
+    expect(m.body.results[0]).toMatchObject({ status: 'matched', matches: [{ value: 'Ege' }] });
+  });
+
+  it('match_values (disk indeksi, servis kullanıcısıyla kurulu): adaylar kullanıcı oturumunda süzülür', async () => {
+    const st = await app.get(IndexBuilderService).build(userContext('SIRKET', 'ayse'), 'demo-satis');
+    expect(st.state).toBe('done');
+    const calls = gw.counters.visibleCalls;
+    const s = app.getHttpServer();
+    const a = await request(s).post('/tools/match_values').set(AYSE).send({ appId: 'demo-satis', terms: ['egee', 'karadeniz', 'antalya', 'izmir'] }).expect(200);
+    expect(gw.counters.visibleCalls).toBeGreaterThan(calls);
+    const txt = JSON.stringify(a.body.results);
+    expect(txt).not.toMatch(/"Ege"|Karadeniz|İzmir/);
+    expect(a.body.results.find((r: any) => r.term === 'antalya')).toMatchObject({ status: 'matched' });
+    // indeks servis kullanıcısıyla kurulduğu için diğer kullanıcı tüm değerleri bulur
+    const m = await request(s).post('/tools/match_values').set(MEHMET).send({ appId: 'demo-satis', terms: ['karadeniz'] }).expect(200);
+    expect(m.body.results[0]).toMatchObject({ status: 'matched', matches: [{ value: 'Karadeniz' }] });
+    expect(app.get(AccessService).stats().valuesHidden).toBeGreaterThan(0);
+  });
+
+  it('get_metadata: örnek değerler kullanıcının gördükleriyle sınırlı', async () => {
+    const s = app.getHttpServer();
+    const a = await request(s).post('/tools/get_metadata').set(AYSE).send({ appId: 'demo-satis', includeSamples: true }).expect(200);
+    const fields = a.body.fields ?? a.body.metadata?.fields;
+    const bolge = fields.find((f: any) => f.name === 'Bölge');
+    expect(bolge.samples).toEqual(['Akdeniz']);
+    const m = await request(s).post('/tools/get_metadata').set(MEHMET).send({ appId: 'demo-satis', includeSamples: true }).expect(200);
+    const mb = (m.body.fields ?? m.body.metadata?.fields).find((f: any) => f.name === 'Bölge');
+    expect(mb.samples.length).toBeGreaterThan(1);
+  });
+
+  it('Durdur: çalışan Engine hesaplaması kesilir', async () => {
+    gw.delayMs = 3000;
+    try {
+      const ac = new AbortController();
+      const ctx = { ...userContext('SIRKET', 'mehmet'), signal: ac.signal };
+      const plan = { measures: [{ field: 'Satış Tutarı', agg: 'sum' }], dimensions: [{ field: 'Bölge' }] };
+      const t0 = Date.now();
+      const p = app.get(QueryService).compileAndRun(ctx, 'demo-satis', plan);
+      setTimeout(() => ac.abort(), 100);
+      await expect(p).rejects.toMatchObject({ code: 'CANCELLED' });
+      expect(Date.now() - t0).toBeLessThan(2000);
+      expect(gw.counters.aborted).toBe(1);
+    } finally {
+      gw.delayMs = 0;
+    }
+  });
+
+  it('servis bağlamı doğrulama yapmaz', () => {
+    const acc = app.get(AccessService);
+    expect(acc.enabled(serviceContext(baseConfig()), 'demo-satis')).toBe(false);
+    expect(acc.enabled(userContext('SIRKET', 'ayse'), 'demo-satis')).toBe(true);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/user-identity.spec.ts >>>>>>>>>>
 

@@ -29,6 +29,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Örnek akış (workflow) kurgusu](#örnek-akış-workflow-kurgusu)
 - [Eşleştirme mantığı ve eşikler](#eşleştirme-mantığı-ve-eşikler)
 - [Disk indeksi (match_values ve metadata)](#disk-indeksi-match_values-ve-metadata)
+- [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)
 - [Mimari](#mimari)
 - [Test uygulaması (Qlik script)](#test-uygulaması-qlik-script)
 - [Bilinen sınırlar ve sonraki adımlar](#bilinen-sınırlar-ve-sonraki-adımlar)
@@ -1200,6 +1201,74 @@ Aynı değer birden fazla alanda birebir bulunursa (ör. "Ege" hem Bölge'de hem
 
 ---
 
+## Kullanıcı kimliği ve section access
+
+Servis Engine oturumlarını **son kullanıcının kimliğiyle** açabilir. Bu durumda QMC güvenlik kuralları (hangi uygulamalar) ve section access (REDUCE) o kullanıcıya göre uygulanır. Varsayılan `identity.mode = static` eski davranıştır: herkes servis kullanıcısıyla çalışır.
+
+### Kimlik modları (`identity`)
+
+| mode | Kimlik nereden gelir | Ne zaman |
+|---|---|---|
+| `static` | `qlik.auth.userDirectory/userId` (servis kullanıcısı) | Dev, section access yok |
+| `qps` | Tarayıcının Qlik virtual proxy oturum çerezi (`qps.cookieName`), QPS API'sinde (`qps.url`, 4243) doğrulanır | Üretim (önerilen) |
+| `header` | Güvenilen başlık `X-Ai-User: DOMAIN\kullanici` + `X-Ai-Secret: <sharedSecret>` | Ajan, iş akışı aracı, test |
+
+`qps` modunda `sharedSecret` doluysa gizli başlıklı istekler de kabul edilir. İş akışı aracı (Dinamik Tool) ve ajanın katalog toplaması bu yolla gelir. Başlık servis kullanıcısını gösteriyorsa istek servis bağlamında çalışır. Kimliği çözülemeyen istek **HTTP 401** `AUTH_REQUIRED` ile döner ve gövdesinde `details.loginUrl` bulunur. Chat ekranı bu durumda tarayıcıyı Qlik girişine yönlendirir.
+
+### Qlik virtual proxy kurulumu (qps modu)
+
+1. QMC > Virtual proxies > yeni proxy oluşturun: **Prefix** `ai`, **Session cookie header name** `X-Qlik-Session-ai`. Kimlik doğrulama hub'la aynı kalır (Windows SSO ya da AD kullanıcı/şifre formu). Proxy'yi ilgili Proxy servisine bağlayın ve **Load balancing** düğümlerini ekleyin.
+2. **Session cookie domain** alanına sohbet ekranıyla Qlik'in ortak üst alan adını yazın, ör. `sirket.local`. Sohbet ekranı `https://ai-asistan.sirket.local` gibi bu alan adının altında ve **https** ile açılmalıdır. Çerez Secure olduğu için servisi `server.https` (ya da önündeki ters vekil) ile https'ten sunun.
+3. `qlik-giris/` klasöründeki `giris.html` ve `ai-giris.qext` dosyalarını zip'leyip QMC > Extensions'tan yükleyin. `giris.html` içindeki `IZINLI` listesine sohbet ekranının adresini yazın (açık yönlendirme olmasın).
+4. Resolver'da `config/local.json`:
+
+```json
+{
+  "identity": {
+    "mode": "qps",
+    "sharedSecret": "<uzun-rastgele>",
+    "qps": {
+      "url": "https://qlik-server.sirket.local:4243",
+      "prefix": "ai",
+      "cookieName": "X-Qlik-Session-ai",
+      "loginUrl": "https://qlik-server.sirket.local/ai/extensions/ai-giris/giris.html?geri={geri}"
+    }
+  },
+  "server": { "https": { "certFile": "./certs/ai-asistan.pem", "keyFile": "./certs/ai-asistan_key.pem" } }
+}
+```
+
+QPS API çağrısı `qlik.auth` sertifikalarını (`client.pem`, `client_key.pem`, `root.pem`) kullanır. Doğrulanan oturum `qps.cacheTtlMs` (60 sn) boyunca önbellekte kalır.
+
+5. Ajan (`qlik-ai-agent`) kullanılıyorsa ajanın config'inde `resolver.forwardHeaders: ["cookie"]`, `server.corsOrigins: ["https://ai-asistan.sirket.local"]` ve `resolver.serviceHeaders: {"X-Ai-User": "INTERNAL\\sa_engine", "X-Ai-Secret": "<sharedSecret>"}` ayarlarını yapın.
+
+### Engine oturumları
+
+- Oturum **kullanıcı + uygulama** başına açılır ve havuzda tekrar kullanılır. Kullanıcının hub'daki varsayılan oturumundan **ayrıdır**: adrese `/identity/<qlik.sessionPrefix>` (varsayılan `ai-resolver`) eklenir. Hub'da yapılan seçimler sohbeti etkilemez, Engine oturum listesinde bu önekle görünür.
+- `qlik.engineSessionTtlSec` (varsayılan 300 sn) adrese `/ttl/300` olarak eklenir. Bağlantı koparsa Engine oturumu bu süre canlı tutar ve yeniden bağlanınca aynı oturum kullanılır (uygulama zaten açıksa `GetActiveDoc`).
+- Servis tarafında boşta kalan son kullanıcı oturumu `qlik.userSessionIdleMs` (5 dk) sonra kapanır. Kullanıcı başına en fazla `qlik.maxSessionsPerUser` (3) oturum açılabilir, toplam sınır `qlik.maxOpenApps`'tir. 300-500 eşzamanlı kullanıcı için `maxOpenApps` değerini kullanıcı sayısı × ortalama uygulama kadar ayarlayın. Servis kullanıcısının ısıttığı oturumlar `sessionIdleMs` ile açık kalır; havuz dolunca önce kullanıcı oturumları kapanır.
+- `/cache/stats` çıktısı `userSessions`, `users` ve `abortedRequests` sayılarını da gösterir.
+
+### Section access (`security`)
+
+- Disk indeksi ve paylaşımlı metadata (alanlar, COMMENT'ler, örnek değerler) **servis kullanıcısıyla** (tüm değerler) kurulur. Böylece yüzlerce kullanıcı için tekrar kurulmaz.
+- Kullanıcıya dönmeden önce indeksten gelen adaylar ve örnek değerler **kullanıcının kendi oturumunda doğrulanır**. Tek hiperküp kurulur ve her alan bir ölçü olur: `Concat({1<[Alan]={'a','b'}>} DISTINCT [Alan], Chr(31))`. Kullanıcının görmediği değer eşleşmelerde, alternatiflerde, önerilerde, `alsoIn`'de, örneklerde ve netleştirme seçeneklerinde hiç çıkmaz. Sonuçlar kullanıcı|uygulama|reload|alan|değer anahtarıyla önbelleğe alınır.
+- Kullanıcı oturumundan gelen değerler (bellekteki listeler, Engine araması, sorgu sonuçları) zaten indirgenmiş olduğu için ayrıca doğrulanmaz. Section access varken **disk indeksini açık tutun**, yoksa her kullanıcı alan değerlerini kendi oturumundan yükler.
+- `security.verifyValues`: `auto` değerinde (varsayılan) kimlik modu static değilse açıktır. `security.apps.<appId>.verifyValues: "off"` section access olmayan uygulamada doğrulamayı atlar.
+- Doğrulama hata verirse istek `ACCESS_CHECK_FAILED` ile döner ve değer gösterilmez.
+- **OMIT** şu an desteklenmez: paylaşımlı alan listesinde gizli alan adları görünebilir.
+
+### Kullanıcı başına ayrılanlar
+
+- Konuşma geçmişi `kullanıcı|conversationId` anahtarıyla tutulur. Başka kullanıcının conversationId'si gönderilirse boş geçmiş görülür.
+- `GET /apps` kullanıcının kimliğiyle `GetDocList` çağırır (QMC kuralları) ve sonucu `apps.cacheTtlMs` (5 dk) boyunca önbellekte tutar. Yetkisiz uygulamaya gelen istek `APP_NOT_FOUND` ile döner.
+- Ret kayıtlarına (`rejections.jsonl`) `user` alanı eklenir.
+- `GET /auth/me` oturumdaki kullanıcıyı döner. Chat ekranı kullanıcı adını başlıkta gösterir.
+
+### Durdur
+
+Chat'te Durdur'a basılınca (ya da bağlantı kapanınca) istek sinyali Engine katmanına iletilir. O isteğin gönderdiği ve henüz yanıtlanmamış Engine çağrıları `Global.AbortRequest(requestId)` ile kesilir. Aynı oturumdaki diğer istekler etkilenmez.
+
 ## Mimari
 
 ```
@@ -1256,10 +1325,10 @@ src/
 
 ## Bilinen sınırlar ve sonraki adımlar
 
-- **Kimlik doğrulama yok** (dev test). Servisi yalnızca iç ağda çalıştırın. Section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner.
+- **Kimlik:** varsayılan `identity.mode = static`. Bu modda section access tanımlı uygulamalarda servis kullanıcısının gördüğü veri döner. Üretimde `qps` kullanın (bkz. [Kullanıcı kimliği ve section access](#kullanıcı-kimliği-ve-section-access)). QPS oturum sorgusu, `AbortRequest` ve `Concat` doğrulama ifadesi gerçek Engine'de henüz denenmedi (sahte Engine ve mock ile test edildi).
 - **Tarih karşılaştırmaları** `$(=Date(...))` genişletmesi kullanır ve uygulamanın `DateFormat` değişkenine dayanır. Standart tarih alanlarında sorun çıkmaz. Tarih alanı metin olarak yüklendiyse (dual değilse) `range` filtreleri çalışmaz. Bu durumda alanı `Date#()` ile dual yükleyin.
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Satır sırası soruları** (ardışık aylar, bir önceki kayda göre, kümülatif) henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`).
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
-- Sonraki adımlar: MCP sarmalayıcı, kullanıcı bazlı kimlik (section access), Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
+- Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri, satır sırası kalıpları (Above/RangeSum).
