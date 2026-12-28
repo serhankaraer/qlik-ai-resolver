@@ -249,7 +249,9 @@ multiPart = true: soru, her biri kendi ölçüsü, dönemi veya filtresi olan B�
   - dönem sırası: "aylık kümülatif talep", "3 aylık hareketli ortalama", "her ay bir önceki aya göre değişim", "art arda 3 ay artan çalışanlar"
   - grup içinde ilk N ("her bölgede en çok talep açan 3 takım"), sıra sorma ("Nolimit kaçıncı sırada"), aralıklara dağılım ("0-5, 6-10, 10+ gün izin kullananlar"),
     iki tarih arası süre ("açılıştan kapanışa ortalama kaç gün"), ilk/son kaydın değeri ("her müşterinin son talebinin durumu"), "%80'i hangi ürünlerden", artışa/düşüşe katkı ("artış en çok hangi takımlardan geldi"),
-    FARKLI alanlardaki değerlerin "veya" ile bağlanması ("kritik öncelikli veya Nolimit takımına ait olaylar")
+    FARKLI alanlardaki değerlerin "veya" ile bağlanması ("kritik öncelikli veya Nolimit takımına ait olaylar"),
+    birleşimi hariç tutma ("Nolimit'in kritik olayları hariç"), iki koşuldan yalnız birine uyanlar ("ikisi birden olmayan"), en sık değer ("en sık görülen kategori"),
+    ağırlıklı ortalama, değerleri tek hücrede listeleme, N'inci kayıt ("sondan ikinci talebi")
 multiPart = false: tek parçacık. Tek ya da birden çok ölçü aynı dönem ve filtreyle, kırılım, sıralama/ilk N, dönem karşılaştırması (bu yıl / geçen yıl), basit oran veya pay, evet/hayır,
   ve condition ile yazılan tek koşullu sayım ("76'dan fazla talep açan takım sayısı", "aylık ortalama izni 1 günden fazla olan çalışan sayısı"): koşulu sağlayan varlıkların kendisi sayılıyorsa tek parçacıktır.
 multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis soruyu daha ayrıntılı bir ayrıştırıcıya yönlendirir.

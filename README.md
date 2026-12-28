@@ -1051,8 +1051,17 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | "En çok hangi gün / saatte" | `timeGrain: "weekday"`, `"hour"`, `"monthOfYear"` | `WeekDay()`, `Hour()`, `Month()`. Saat için alanda saat bilgisi gerekir (`NO_TIME_OF_DAY`) |
 | "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. `measure` yoksa alanın kendisi bölünür. Sınır söylenmezse chat sorar |
 | "Her müşterinin son talebinin durumu" | `agg: "last"` (ya da `first`), `by: "Tarih"` | `FirstSortedValue(DISTINCT [Statu], -[Tarih])`. Aynı tarihte iki farklı değer varsa hücre boş kalır |
+| "Her müşterinin sondan ikinci talebinin durumu" | `agg: "last", nth: 2, by: "Tarih"` | `If(not IsNull(FirstSortedValue(DISTINCT [TalepNo], -[Tarih])) and …, FirstSortedValue(DISTINCT [Statu], -[Tarih], 2))`. Daha yeni bir günde birden fazla kayıt varsa sıra bilinemez, hücre boş kalır. Tabloda kayıtları tek tek ayıran bir anahtar olmalı (`NTH_NEEDS_KEY`); en fazla 10. kayıt |
+| "Nolimit'in kritik olayları hariç tüm olaylar" | Filtrelerde aynı `except` etiketi | `{1<kapsam>-1<kapsam,[Takim]={'Nolimit'},[Oncelik]={'Kritik'}>}`. Yalnız ikisine birden uyan kayıtlar çıkar; önceliği boş olan Nolimit olayları kalır |
+| "Kritik ya da Nolimit'e ait ama ikisi birden olmayan olaylar" | İki filtrede aynı `xor` etiketi | `{1<[Oncelik]={'Kritik'}>/1<[Takim]={'Nolimit'}>}`. Tam iki koşul (`XOR_TWO`) |
+| "s1 ve s2'den yalnız birinde olan çalışanlar" | `filterFrom[].op: "xor"` (iki küme) | `[CalisanNo]=(P(…)/P(…))` |
+| "Her takımda en sık görülen kategori" | `agg: "mode", by: "OlayNo"` | `FirstSortedValue([Kategori], -Aggr(Count({…} DISTINCT [OlayNo]), [Takim], [Kategori]))`. `by` yoksa `Mode([Kategori])`. Eşitlikte hücre boş kalır |
+| "Adede göre ağırlıklı ortalama fiyat" | `agg: "avg", weight: "Adet"` | `Sum([Fiyat] * [Adet]) / Sum(If(not IsNull([Fiyat]), [Adet]))`. İki alan aynı tabloda olmalı (`WEIGHT_TABLES`) |
+| "Her takımın çalışanlarını tek hücrede listele" | `agg: "concat"` | `Concat(DISTINCT [Calisan], ', ')`. 100'den fazla farklı değer varsa yalnızca sayısı yazılır. Koşul, sıralama ve hesapta kullanılamaz (`TEXT_MEASURE`) |
 | "Taleplerin %80'i hangi ürünlerden" | `cumulativePct` + `limit: 80` | Bkz. 8 |
 | "Artış en çok hangi takımlardan geldi" | `calcs: [{kind: "contrib", left: "m1", right: "m2"}]` | `(m1 - m2) / (m1 TOTAL - m2 TOTAL)` |
+
+**`except` ve `xor` nerede hesaplanır:** küme işlemi kayıt düzeyindedir. Sayılan anahtar birden çok tabloda geçiyorsa (ör. `CalisanNo`) hangi tablonun kayıtlarının sayılacağı belirsiz kalmasın diye işlem anahtarın değerleri üzerinde kurulur: `[CalisanNo]-=P({1<kapsam,A,B>} [CalisanNo])`. Bu durumda birleşime uyan kaydı olan çalışan tümüyle çıkar. Parantezli karma birleşimler ("(A ve B) veya (C ve D)") desteklenmez.
 
 ## Dinamik Tool tanımları (Admin UI)
 
