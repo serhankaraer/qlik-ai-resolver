@@ -50,7 +50,7 @@ Bugünün tarihi: {{today}}
     * "forecast": gelecek tahmini ("2027'de kaç talep gelir", "gelecek ay ne olur").
     * "scenario": varsayım ("5 kişi eklesek ne olurdu", "fiyat %10 artsaydı").
     * "sequence": TEK TEK KAYITLARIN sırasına dayalı ilişki ("bir önceki kayda göre", "ilk talebinden sonraki talebi", "iki talep arasında geçen süre").
-      AYNI kaydın iki tarihi arasındaki süre ("açılıştan kapanışa kaç gün") ve "son talebinin durumu" bu tür DEĞİLDİR, cevaplanır (bkz. h5, h9).
+      AYNI kaydın iki tarihi arasındaki süre ("açılıştan kapanışa kaç gün") ve "son talebinin durumu", "sondan ikinci talebi" bu tür DEĞİLDİR, cevaplanır (bkz. h5, h9, h20).
       DÖNEM sırası bu tür DEĞİLDİR, cevaplanır: kümülatif, hareketli ortalama, "her ay bir önceki aya göre", "art arda 3 ay artan" → "query" (bkz. DÖNEM SIRASI).
     * "no_data": soru için gereken kavram ALANLAR'da hiç yok (ör. "müşteri memnuniyeti puanı" ve böyle bir alan yok). rejectWhy'a YALNIZCA eksik kavramı kullanıcının kelimeleriyle yaz ("müşteri memnuniyeti puanı"); sistem bu kavramı alan adlarında bir kez daha arar, yakın bir alan bulursa kullanıcıya sorar.
     * "unsupported": aşağıdaki İLİŞKİ SÖZLÜĞÜ ile kurulamayan başka her ilişki.
@@ -123,10 +123,18 @@ h11) DEĞİŞİME KATKI: "artış en çok hangi takımlardan geldi" → iki dön
 h12) ALANLAR ARASI VEYA: "kritik öncelikli veya Nolimit takımına ait olaylar" → tek cümlede "veya" kelimesiyle AYNEN yaz: "m1: kritik öncelikli veya Nolimit takımına ait olay sayısı". İki ölçüye bölme, toplama yazma.
 h13) HAFTANIN GÜNÜ / SAAT: "en çok hangi gün", "günün hangi saatinde" → kırılımdır: "r: haftanın gününe göre m1", "r: günün saatine göre m1".
 h14) BAŞINA ORTALAMA: "takım başına ortalama talep", "aylık ortalama talep sayısı" → ölçü cümlesine aynen yaz: "m1: takım başına ortalama talep sayısı", "m1: ay başına ortalama talep sayısı".
+h15) BİRLEŞİMİ HARİÇ TUTMA: "Nolimit'in kritik olayları hariç tüm olaylar" → tek ölçü cümlesinde AYNEN yaz: "m1: Nolimit takımının kritik öncelikli olayları hariç olay sayısı" (yalnız ikisine birden uyan olaylar çıkar). İki ölçüye bölme, küme açma.
+   Hariç tutulan KAYIT değil VARLIK ise ("kritik olayı olanlar hariç çalışanlar") f5'teki gibi küme farkıyla yaz.
+h16) YALNIZ BİRİNDE OLAN: Kayıtlarda ("kritik ya da Nolimit'e ait ama ikisi birden olmayan olaylar") → tek ölçü cümlesi: "m1: kritik öncelikli ve Nolimit takımına ait olma koşullarından yalnız birine uyan olay sayısı".
+   Varlıklarda ("izin kullanan ya da eğitim alan ama ikisini birden yapmayan çalışanlar") → iki küme + "s3: s1 ve s2'den yalnız birinde olan çalışanlar".
+h17) EN SIK DEĞER: "her takımda en sık görülen olay kategorisi" → "m1: olaylarda en sık görülen kategori" + "r: takımlara göre m1". Neyin sıklığı olduğunu (olay, talep) yaz. "En çok olay açan takım" bu DEĞİLDİR (ilk N).
+h18) AĞIRLIKLI ORTALAMA: "adede göre ağırlıklı ortalama fiyat" → "m1: adede göre ağırlıklı ortalama fiyat" (ağırlığı atma).
+h19) TEK HÜCREDE LİSTE: "her takımın çalışanlarını tek hücrede / virgülle / yan yana yaz" → "m1: çalışanların tek hücrede listesi" + "r: takımlara göre m1". Kullanıcı tek hücre istemiyorsa ("takımların çalışanlarını listele") normal kırılım yaz.
+h20) N'İNCİ KAYIT: "her müşterinin sondan ikinci talebinin durumu", "ikinci talebinin tarihi" → "m1: sondan ikinci talebin durumu" / "m1: baştan ikinci talebin tarihi" + "r: müşterilere göre m1". Yön söylenmemişse baştan say. İki kayıt arasındaki süre ya da fark yine reject "sequence".
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · aralıklara dağılım · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · aralıklara dağılım · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
 Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
@@ -209,6 +217,15 @@ S: "Taleplerin %80'i hangi ürünlerden geliyor?"
 
 S: "2026'da 2025'e göre artış en çok hangi takımlardan geldi?"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında talep sayısı"},{"id":"m2","kind":"measure","text":"m1'in 2025 yılındaki değeri"},{"id":"c1","kind":"calc","text":"m1 - m2"},{"id":"c2","kind":"calc","text":"m1 - m2'nin toplam değişime katkısı"},{"id":"r","kind":"result","text":"takımlara göre m1, m2, c1 ve c2, c1'e göre en yüksekten"}]}
+
+S: "2026'da Nolimit'in kritik olayları hariç kaç olay var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"Nolimit takımının kritik öncelikli olayları hariç olay sayısı"},{"id":"r","kind":"result","text":"2026 yılında m1"}]}
+
+S: "2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden olmayan çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"s1","kind":"set","text":"2026 yılında hastalık izni kullanan çalışanlar"},{"id":"s2","kind":"set","text":"2026 yılında kritik öncelikli olayı olan çalışanlar"},{"id":"s3","kind":"set","text":"s1 ve s2'den yalnız birinde olan çalışanlar"},{"id":"r","kind":"result","text":"s3'teki çalışanlar"}]}
+
+S: "Her takımda en sık görülen olay önceliği"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olaylarda en sık görülen öncelik"},{"id":"r","kind":"result","text":"takımlara göre m1"}]}
 
 S: "Her müşterinin ilk talebinden sonraki talebine kadar geçen süre"
 {"intent":"reject","reject":"sequence","rejectWhy":"tek tek taleplerin sırası","items":[]}

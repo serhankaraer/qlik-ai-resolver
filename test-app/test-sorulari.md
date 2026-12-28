@@ -352,6 +352,13 @@ Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler
 | S62 | "2026'da 2025'e göre talep artışı en çok hangi takımlardan geldi?" | Takım, iki yıl, fark, katkı; katkıların toplamı %100 |
 | S63 | "2026'da kümülatif talep açan çalışan sayısı" | NOT_SUPPORTED_YET, CUMULATIVE_DISTINCT (aynı çalışan birden çok ayda) |
 | S64 | "En uzun talep artış serisi kaç ay?" | NOT_SUPPORTED_YET, WINDOW_STREAK_LENGTH |
+| S69 | "2026'da Nolimit'in kritik olayları hariç kaç olay var?" | 2026 olay sayısı − 2026 kritik Nolimit olayları |
+| S70 | "2026'da kritik ya da Nolimit'e ait ama ikisi birden olmayan olay sayısı" | Kritik olaylar + Nolimit olayları − 2 × ikisi birden olanlar |
+| S71 | "2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden olmayan çalışanlar" | İki kümeden yalnız birinde olan çalışanlar |
+| S72 | "2026'da her takımda en sık görülen olay önceliği" | Takım başına tek öncelik; eşitlikte boş. Kontrol: takım ve önceliğe göre olay sayısı |
+| S73 | "Her takımın çalışanlarını tek hücrede listele" | Takım başına virgülle ayrılmış liste |
+| S74 | "Her çalışanın sondan ikinci talebinin durumu" | Son iki talebi aynı günde olan çalışanlarda boş |
+| S75 | "Çalışma süresine göre ağırlıklı ortalama izin günü" | NOT_SUPPORTED_YET, WEIGHT_TABLES (iki alan ayrı tablolarda) |
 
 ### Ret sınıfları (status `rejected`, `logs/rejections.jsonl`'e yazılır)
 
