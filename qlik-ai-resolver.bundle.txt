@@ -19688,7 +19688,7 @@ export interface FieldMeta {
  * Yorum ayrıştırma kuralları değişince artırılır: disk indeksindeki eski sürümle yazılmış metadata kullanılmaz,
  * Engine'den yeniden okunur (2: agg=only ve unknownAgg, 3: median/stdev/pNN).
  */
-export const METADATA_VERSION = 3;
+export const METADATA_VERSION = 4;
 
 export interface AppMetadata {
   version?: number;
