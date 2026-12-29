@@ -37,6 +37,7 @@
 | [19. Bilgi soruları](#b19) | [19.1](#s19-1), [19.2](#s19-2), [19.3](#s19-3), [19.4](#s19-4), [19.5](#s19-5), [19.6](#s19-6), [19.7](#s19-7) |
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
 | [21. Devam önerileri](#b21) | [21.1](#s21-1), [21.2](#s21-2), [21.3](#s21-3), [21.4](#s21-4), [21.5](#s21-5) |
+| [22. Yanıt düzeni ve Ayarlar](#b22) | [22.1](#s22-1), [22.2](#s22-2), [22.3](#s22-3), [22.4](#s22-4) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
 
@@ -1052,9 +1053,34 @@ Yanıtın altındaki düğmeler. Hepsinde debug panelinde düğmenin kaydında L
 **Kontrol:** Farklı beş çalışan, azdan çoğa sıralı gelir. İzni hiç olmayan çalışan listede yer almaz.
 
 <a id="s21-5"></a>
-### 21.5. "Öneriler: açık" düğmesine basıp yeni soru sorma ⏳
+### 21.5. Ayarlar panelinde devam önerilerini kapatıp yeni soru sorma ⏳
 
 **Kontrol:** Var olan öneriler gizlenir, yeni yanıtta öneri çıkmaz; sayfa yenilenince tercih korunur.
+
+<a id="b22"></a>
+## 22. Yanıt düzeni ve Ayarlar
+
+Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altta açılıp kapanır.
+
+<a id="s22-1"></a>
+### 22.1. "2026'da olay sayısı" ⏳
+
+**Kontrol:** Büyük yazılan sayı, cümledeki sayı ve Qlik'teki değer aynıdır. Kapsam "2026 yılı", veri yükleme zamanı uygulamanın son yüklenmesidir. Tek sayı için ayrıca tablo çıkmaz.
+
+<a id="s22-2"></a>
+### 22.2. "Geçen yıla göre olay sayısı en çok artan 3 takım" ⏳
+
+**Kontrol:** Ana sayı ilk takımın güncel değeridir; altındaki önceki değer, fark ve yüzde tablonun ilk satırıyla aynıdır.
+
+<a id="s22-3"></a>
+### 22.3. Birkaç farklı soruda cümle denetimi ⏳
+
+**Kontrol:** Cümledeki her sayı tabloda ya da ana sayıda vardır. Debug'da `summarizer` iki kez çalıştıysa ikinci isteğin sonunda "ÖNCEKİ HATA" yazar; bu sık oluyorsa hangi sayının reddedildiğini bildirin.
+
+<a id="s22-4"></a>
+### 22.4. Ayarlar panelinde Kısa, Standart, Ayrıntılı ⏳
+
+**Kontrol:** Kısa'da ayrıntılar kapanır, Standart'ta tablo, Ayrıntılı'da tablo, grafik ve "Şöyle anladım" açık gelir. Sayfa yenilenince seçim korunur. Telefonda cümle ve ana sayı kaydırmadan görünür.
 
 <a id="ek-a"></a>
 ## Ek A. Yönlendirme ve tarih biçimi
