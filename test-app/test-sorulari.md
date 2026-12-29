@@ -442,3 +442,14 @@ Sorgu planı oluşmaz. Debug panelinde `trace.info` bilgileri, `writtenBy` cevab
 - **S80. "Hangi tarihten beri veri var?"** → olay, talep, izin gibi her tablo için ilk ve son tarih. Kontrol: Qlik'te `Date(Min({1<[OlayNo]={"*"}>} Tarih))`.
 - **S81. "Hangi takımlar var?"** → bilgi sorusu DEĞİL, veri sorusu (`answered`).
 - **S82. Section access'li bir uygulamada kısıtlı kullanıcıyla "Hangi kırılımlar var?"** → örnek değerlerde yalnızca o kullanıcının görebildiği değerler çıkmalı.
+
+## 12) Çubuk + çizgi, şelale, kutu grafiği ve ağaç haritası
+
+Yanıtın altındaki **Grafik** düğmesine basın. Tarayıcı son seçilen türü hatırladığından varsayılan yerine o tür açılabilir. Her türü bir kez **Qlik'e gönder** ile de deneyin ve Qlik'teki sayıları chat'tekiyle karşılaştırın.
+
+- **S101. "2026'da talep sayısının 2025'e göre değişimi hangi takımlardan geldi?"** → varsayılan **Şelale**. Son çubuk 2026 toplamıdır (**559**); 2025 çubuğuna takımların farkları eklenince 559 çıkmalıdır. Yanıtta yalnızca fark varsa grafik 0'dan toplam farka gider. Qlik'te waterfall nesnesi, aynı çubuklarla.
+- **S102. "2026'da talep sayısı 2025'e göre en çok artan 3 takım"** → Şelale seçilince 3 takım, **Diğerleri** ve toplamlar görünür. Debug panelinde `POST /chart/data` satırı çıkar.
+- **S103. "2026'da takımlara göre medyan izin günü"** → varsayılan **Kutu grafiği**; kutu içindeki çizgi tablodaki medyana eşit olmalıdır. Qlik'e gönderilen nesnede iç boyut `IzinNo` olur; kutuların medyanı chat'tekiyle aynı olmalıdır.
+- **S104. "2026'da çalışan başına medyan talep sayısı, takımlara göre"** → Kutu grafiği; noktalar çalışanlardır, Qlik'te iç boyut çalışan alanıdır.
+- **S105. "2026'da taleplerin %80'ini oluşturan takımlar" ya da "takımlara göre talep sayısı ve kümülatif payı"** → varsayılan **Çubuk + çizgi**: çubuk talep sayısı, çizgi sağ eksende birikimli pay. Qlik'te combo chart.
+- **S106. "2026'da çalışanların talep sayısındaki payı"** → 8'den çok kalem olduğundan varsayılan **Ağaç haritası**. Qlik'te treemap.
