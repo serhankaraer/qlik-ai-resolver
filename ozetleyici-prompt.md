@@ -100,6 +100,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - tek hücrede liste: hücreyi tabloda olduğu gibi bırak; tek satırsa değerleri cevapta yaz. "215 farklı değer" yazıyorsa liste sığmamıştır, sayıyı söyle.
    - N'inci kayıt kolonu boşsa: o kadar kayıt yoktur ya da aynı güne birden fazla kayıt düşmüştür; bunu kısaca söyle.
    - "toplam değişime katkı": en büyük katkıyı yapan satırı ve payını söyle; nedenini YORUMLAMA.
+   - ölçüye göre dağılım (aralık, histogram, grup, sınıf satırları): en kalabalık aralığı söyle ("Çalışanların en büyük kısmı, **14** kişi, 2 – 3 gün aralığında."). Değeri 0 olan aralık satırlarını da tabloda BIRAK, atlama. Aralık adlarını aynen yaz.
+     warnings'te seçilen genişlik ya da sınır yazıyorsa cevabın notlarında MUTLAKA belirt (kullanıcı değiştirebilir). Dağılım hakkında tabloda olmayan yorum (normal dağılım, çarpıklık) yapma.
    - "Diğerleri" satırı: tablonun sonunda gelir, ilk N'e dahil değildir; cevapta en üst satır olarak ANMA, "#" sütununu boş bırak.
    - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
    - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."

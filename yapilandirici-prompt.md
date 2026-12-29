@@ -70,7 +70,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
-  "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg".
+  "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg". "bir aydaki en yüksek izin günü" → per "YilAy", agg "max"; "en düşük" → "min".
+  Kaydı olmayan ayı, ili, çalışanı sistem 0 sayar. Cümlede "yalnızca izin kullanılan aylarda", "yalnızca satışı olan iller" yazıyorsa "perOnly":true ekle; yoksa perOnly yazma.
+- having (yalnızca "aylara göre … m1 >= 3 olan çalışan sayısı" gibi KIRILIM İÇİNDE KOŞULLU SAYIM için yaz): "m2: m1 >= 3 olan çalışan sayısı" → field CalisanNo, agg "countDistinct", "having":{"measure":"m1","op":">=","value":3,"value2":0}. m1 yalnız having'de kullanılıyorsa show'a yazma. Kırılım yoksa having değil rule "condition" kümesi kullan.
 - since, unit (yalnızca SÜRE için yaz): "açılış tarihinden kapanış tarihine ortalama süre (gün)" → field = BİTİŞ tarihi alanı, "since" = BAŞLANGIÇ tarihi alanı, "unit" "day"|"hour"|"minute", agg "avg" (sum|min|max|median|pNN de olur).
 - agg "first" / "last" (İLK / SON KAYIT): "son talebin durumu" → field = değeri istenen alan (Statu), agg "last", "by" = kayıtları sıralayan tarih alanı.
 - nth (N'İNCİ KAYIT): "sondan ikinci talebin durumu" → agg "last", "nth":2, by = tarih alanı; "baştan üçüncü" → agg "first", "nth":3.
@@ -88,8 +90,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
       record = kümenin hangi kayda göre kurulduğu: ALANLAR'da role=measure ya da key olan alan ("olay kaydı olan bölgeler" → OlayNo, "hastalık izni kullanan" → IzinGun, "yüksek öncelikli talebi olan" → TalepNo). "… kaydı olan" kümesinde değer yoksa record ZORUNLUDUR; boş kalırsa bütün bölgeler seçilir. Kayıt anılmıyorsa ("Nolimit takımındaki çalışanlar") "". Diğer kurallarda "".
   * "condition": "m1 > 10" → measure "m1", op ">", value 10. "m1 10 ile 20 arasında" → op "between", value 10, value2 20 (sınırlar dahil). Diğer kurallarda value2 0.
+      "istisnasız her ayda m1 >= 3" → ayrıca "every" = hazır ay alanı (ör. "YilAy"); ölçüye per YAZMA. Her ay koşulu yoksa every yazma.
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
-  * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
+  * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc"). "m1'i en yüksek %25'lik dilimdeki" → topN 0, "percent":25, direction "desc".
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
       Seviye YAZILMAMIŞSA ("m1 > ortalama", "tüm şirket ortalaması") group = "" bırak: boyutsuz, tüm veri üzerinden hesaplanır. Seviye uydurma.
       Ortalama m1 ile aynı filtre ve dönemle hesaplanır.
@@ -114,8 +117,13 @@ Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara
 - show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
   timeGrain: hazır alan yoksa tarih alanıyla "year"|"quarter"|"month"|"week"|"day". "haftanın günü" → "weekday", "günün saati" → "hour", yıldan bağımsız ay adı → "monthOfYear" (hazır alan varsa onu kullan, timeGrain "").
-  bins (yalnızca ARALIK için yaz): "çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" → {"text":"çalışanların dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","edges":[5,10],"width":0}}; show []. edges = üst sınırlar.
-    Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar" → edges [], width 10. Sınır söylenmemişse edges [] ve width 0 (kullanıcıya sorulur).
+  bins (yalnızca ÖLÇÜYE GÖRE DAĞILIM için yaz): "çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" → {"text":"çalışanların dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"range","edges":[5,10],"width":0}}; edges = üst sınırlar. field = sınıflanan varlığın anahtarı. Varlık sayısı kendiliğinden gösterilir: başka ölçü istenmiyorsa show [].
+    Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar", "10 genişliğinde" → edges [], width 10. "aralık seçilmedi", histogram → mode "range", edges [], width 0 (genişliği sistem seçer).
+    mode "exact" (birebir değer): "değerler 1, 2, 3" → edges [1,2,3]; "1, 2, 3 ve üzeri" → edges [1,2,3], "more":true; "her değer ayrı" → edges [].
+    mode "groups" (eşit grup): "4 eşit grubu" → "count":4. Ad verilmişse "labels" DÜŞÜKTEN YÜKSEĞE count adet: ["Düşük","Orta","Yüksek"].
+    mode "average" / "median": ortalamanın / medyanın üstü ve altı; başka alan yazma.
+    Adlı sınır: "aralıklar 5, 10: düşük, orta, yüksek" → mode "range", edges [5,10], "labels":["Düşük","Orta","Yüksek"] (sınır sayısı + 1).
+    count, more, labels yalnızca gerekince yazılır. measure her zaman bir m'dir (c olamaz).
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
 - sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Kırılıma göre sıralama ("takım adına göre", "alfabetik", "eskiden yeniye") → by = kırılımın alan adı, "azdan çoğa" → direction "asc". "(tüm liste)" → topN 0, değer olarak yazma. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
@@ -189,6 +197,27 @@ CÜMLELER: m1 "olaylarda en sık görülen öncelik", r "takımlara göre m1"
 
 CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i art arda 3 ay artan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"sequence","measure":"m1","op":"","value":0,"right":"","topN":3,"direction":"up","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "açılan talep sayısı", r "çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3"
+{"measures":[{"id":"m1","text":"açılan talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"exact","edges":[1,2,3],"width":0}}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "izin günü toplamı", m2 "talep sayısı", r "2026 yılında çalışanların m1'e göre 4 eşit grubu için m2"
+{"measures":[{"id":"m1","text":"izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]},{"id":"m2","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m2"],"dimensions":[{"text":"çalışanların m1'e göre 4 eşit grubu","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"groups","edges":[],"width":0,"count":4}}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "ay başına ortalama izin günü", r "2026 yılında çalışanların m1'e göre dağılımı, aralık seçilmedi"
+{"measures":[{"id":"m1","text":"ay başına ortalama izin günü","field":"IzinGun","agg":"avg","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"per":"YilAy"}],"sets":[],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanların m1'e göre dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"range","edges":[],"width":0}}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında bir aydaki en yüksek izin günü", s1 "m1 >= 3 olan çalışanlar", m2 "çalışan sayısı", r "s1'deki çalışanlar için m2"
+{"measures":[{"id":"m1","text":"2026 yılında bir aydaki en yüksek izin günü","field":"IzinGun","agg":"max","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"per":"YilAy"},{"id":"m2","text":"çalışan sayısı","field":"CalisanNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 >= 3 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"condition","record":"","measure":"m1","op":">=","value":3,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m2"],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "istisnasız her ayda m1 >= 1 olan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"istisnasız her ayda m1 >= 1 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"condition","record":"","measure":"m1","op":">=","value":1,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"every":"YilAy"}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "izin günü toplamı", m2 "m1 >= 3 olan çalışan sayısı", r "2026 yılında aylara göre m2"
+{"measures":[{"id":"m1","text":"izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]},{"id":"m2","text":"m1 >= 3 olan çalışan sayısı","field":"CalisanNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"having":{"measure":"m1","op":">=","value":3,"value2":0}}],"sets":[],"calcs":[],"result":{"show":["m2"],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk dilimdeki çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i en yüksek %10'luk dilimdeki çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"top","record":"","measure":"m1","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"desc","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"percent":10}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 ````
 
 ## 4. Structured output şeması
@@ -218,6 +247,10 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           "per": {
             "type": "string",
             "description": "isteğe bağlı: \"… başına\" alanı"
+          },
+          "perOnly": {
+            "type": "boolean",
+            "description": "isteğe bağlı: true = kaydı olmayanlar 0 sayılmaz (\"yalnızca izin kullanılan aylarda\")"
           },
           "base": {
             "type": "string",
@@ -345,6 +378,27 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           "weight": {
             "type": "string",
             "description": "isteğe bağlı, ağırlıklı ortalama: ağırlık alanı"
+          },
+          "having": {
+            "type": "object",
+            "description": "isteğe bağlı, kırılım içinde koşullu sayım: yalnız koşulu sağlayan değerler sayılır",
+            "properties": {
+              "measure": {
+                "type": "string",
+                "description": "koşulun ölçüsü (m1)"
+              },
+              "op": {
+                "type": "string",
+                "description": "> | >= | < | <= | = | != | between"
+              },
+              "value": {
+                "type": "number"
+              },
+              "value2": {
+                "type": "number",
+                "description": "op 'between' için üst sınır; yoksa 0"
+              }
+            }
           }
         },
         "required": [
@@ -406,6 +460,14 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
           "per": {
             "type": "string",
             "description": "isteğe bağlı (sequence): dönem alanı"
+          },
+          "percent": {
+            "type": "number",
+            "description": "isteğe bağlı (top): ilk %N'lik dilim, topN yerine"
+          },
+          "every": {
+            "type": "string",
+            "description": "isteğe bağlı (condition): koşulun her değerinde sağlanacağı dönem alanı (istisnasız her ay)"
           },
           "perGrain": {
             "type": "string",
@@ -640,11 +702,15 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
               },
               "bins": {
                 "type": "object",
-                "description": "isteğe bağlı, aralıklar",
+                "description": "isteğe bağlı, ölçüye göre dağılım",
                 "properties": {
                   "measure": {
                     "type": "string",
                     "description": "varlık başına bölünecek ölçü ya da \"\""
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "range | exact | groups | average | median"
                   },
                   "edges": {
                     "type": "array",
@@ -653,7 +719,23 @@ CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "
                     }
                   },
                   "width": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "range: aralık genişliği; 0 = sistem seçer"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "description": "isteğe bağlı, groups: grup sayısı"
+                  },
+                  "more": {
+                    "type": "boolean",
+                    "description": "isteğe bağlı, exact: son değer \"ve üzeri\""
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "isteğe bağlı, sınıf adları düşükten yükseğe"
                   }
                 }
               }
