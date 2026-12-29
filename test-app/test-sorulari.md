@@ -4,13 +4,13 @@
 
 ## Nasıl okunur
 
-- Sorular konuya göre gruplandı. Numara sorunun kimliğidir, sırayı göstermez; bir soruyu `S57.` diye aratarak bulabilirsiniz.
+- Sorular konuya göre gruplandı. Soru numarası "bölüm.sıra" biçimindedir: `7.3`, 7. bölümün 3. sorusudur.
 - **Beklenen:** gelmesi gereken sayı, liste ya da davranış.
 - **Kontrol:** kesin sonuç yazılmadı; cevabın doğru kurulduğunu nasıl anlayacağınız yazılıdır.
 - ⏳ Gerçek uygulamada henüz doğrulanmadı. Doğruladığınızda işareti silin.
 - Planlar ve "Şöyle anladım" ayrıntıları soruların altında kapalı durur, tıklayınca açılır. Planlar `compile_and_run` için örnektir: LLM farklı ama eşdeğer bir plan üretebilir, önemli olan sayıdır. "Şöyle anladım" cümleleri de birebir aynı olmak zorunda değildir.
 - m1, m2 ölçüleri, s1, s2 ara kümeleri, c1 hesapları gösterir. Bu ayrıştırma `assistant.pipeline = "v2"` yolunda oluşur.
-- Yeni soru eklerken sıradaki numarayı (**S120**) kullanın ve soruyu ilgili konuya koyun.
+- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 21. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
 
 ## İçindekiler
 
@@ -19,25 +19,25 @@
 | [1. Kurulum ve kontrol](#b1) |  |
 | [2. Araç testi: get_metadata](#b2) |  |
 | [3. Araç testi: match_values](#b3) |  |
-| [4. Tek sayı ve filtreler](#b4) | [S1](#s1), [S2](#s2), [S3](#s3), [S4](#s4), [S5](#s5), [S6](#s6), [S20](#s20), [S51](#s51), [S52](#s52), [S53](#s53), [S118](#s118), [S96](#s96), [S57](#s57), [S69](#s69), [S70](#s70) |
-| [5. Kırılım, liste ve trend](#b5) | [S7](#s7), [S8](#s8), [S9](#s9), [S10](#s10), [S45](#s45), [S58](#s58), [S44](#s44), [S61](#s61), [S74](#s74), [S73](#s73) |
-| [6. Sıralama ve ilk N](#b6) | [S11](#s11), [S12](#s12), [S54](#s54), [S55](#s55), [S116](#s116) |
-| [7. Dönem karşılaştırma ve dönem sırası](#b7) | [S13](#s13), [S14](#s14), [S28](#s28), [S62](#s62), [S110](#s110), [S111](#s111), [S112](#s112), [S113](#s113) |
-| [8. Pay ve oran](#b8) | [S15](#s15), [S16](#s16), [S17](#s17), [S27](#s27), [S60](#s60) |
-| [9. Ortalama, medyan ve en sık değer](#b9) | [S56](#s56), [S97](#s97), [S114](#s114), [S115](#s115), [S72](#s72) |
-| [10. Koşullu sayım ve ara küme](#b10) | [S18](#s18), [S19](#s19), [S50](#s50), [S21](#s21), [S22](#s22), [S71](#s71) |
-| [11. İki ölçüyü ya da grubu kıyaslama](#b11) | [S23](#s23), [S24](#s24), [S43](#s43), [S29](#s29), [S25](#s25), [S26](#s26) |
-| [12. Bağlam zinciri ve durdurma](#b12) | [S46](#s46), [S47](#s47), [S48](#s48), [S119](#s119) |
-| [13. Kaydı olmayanlar ve hariç tutma](#b13) | [S30](#s30), [S49](#s49), [S65](#s65), [S66](#s66), [S67](#s67), [S68](#s68) |
-| [14. Hedefler (pivot alanlı tablo)](#b14) | [S31](#s31), [S32](#s32), [S33](#s33) |
-| [15. Aralıklar, gruplar ve histogram](#b15) | [S59](#s59), [S83](#s83), [S84](#s84), [S85](#s85), [S86](#s86), [S87](#s87), [S88](#s88), [S89](#s89), [S90](#s90), [S91](#s91), [S92](#s92) |
-| [16. "Ayda N" koşulu](#b16) | [S93](#s93), [S98](#s98), [S94](#s94), [S95](#s95) |
-| [17. Kümeleme](#b17) | [S99](#s99), [S100](#s100), [S101](#s101), [S102](#s102), [S103](#s103) |
-| [18. Grafikler](#b18) | [S104](#s104), [S105](#s105), [S106](#s106), [S107](#s107), [S108](#s108), [S109](#s109) |
-| [19. Bilgi soruları](#b19) | [S76](#s76), [S77](#s77), [S78](#s78), [S79](#s79), [S80](#s80), [S81](#s81), [S82](#s82) |
-| [20. Ret ve sınır soruları](#b20) | [S34](#s34), [S35](#s35), [S36](#s36), [S37](#s37), [S38](#s38), [S39](#s39), [S40](#s40), [S41](#s41), [S42](#s42), [S117](#s117), [S63](#s63), [S64](#s64), [S75](#s75) |
-| [21. Yönlendirme ve tarih biçimi](#b21) |  |
-| [22. Numarası değişen sorular](#b22) |  |
+| [4. Tek sayı ve filtreler](#b4) | [4.1](#s4-1), [4.2](#s4-2), [4.3](#s4-3), [4.4](#s4-4), [4.5](#s4-5), [4.6](#s4-6), [4.7](#s4-7), [4.8](#s4-8), [4.9](#s4-9), [4.10](#s4-10), [4.11](#s4-11), [4.12](#s4-12), [4.13](#s4-13), [4.14](#s4-14), [4.15](#s4-15) |
+| [5. Kırılım, liste ve trend](#b5) | [5.1](#s5-1), [5.2](#s5-2), [5.3](#s5-3), [5.4](#s5-4), [5.5](#s5-5), [5.6](#s5-6), [5.7](#s5-7), [5.8](#s5-8), [5.9](#s5-9), [5.10](#s5-10) |
+| [6. Sıralama ve ilk N](#b6) | [6.1](#s6-1), [6.2](#s6-2), [6.3](#s6-3), [6.4](#s6-4), [6.5](#s6-5) |
+| [7. Dönem karşılaştırma ve dönem sırası](#b7) | [7.1](#s7-1), [7.2](#s7-2), [7.3](#s7-3), [7.4](#s7-4), [7.5](#s7-5), [7.6](#s7-6), [7.7](#s7-7), [7.8](#s7-8) |
+| [8. Pay ve oran](#b8) | [8.1](#s8-1), [8.2](#s8-2), [8.3](#s8-3), [8.4](#s8-4), [8.5](#s8-5) |
+| [9. Ortalama, medyan ve en sık değer](#b9) | [9.1](#s9-1), [9.2](#s9-2), [9.3](#s9-3), [9.4](#s9-4), [9.5](#s9-5) |
+| [10. Koşullu sayım ve ara küme](#b10) | [10.1](#s10-1), [10.2](#s10-2), [10.3](#s10-3), [10.4](#s10-4), [10.5](#s10-5), [10.6](#s10-6) |
+| [11. İki ölçüyü ya da grubu kıyaslama](#b11) | [11.1](#s11-1), [11.2](#s11-2), [11.3](#s11-3), [11.4](#s11-4), [11.5](#s11-5), [11.6](#s11-6) |
+| [12. Bağlam zinciri ve durdurma](#b12) | [12.1](#s12-1), [12.2](#s12-2), [12.3](#s12-3), [12.4](#s12-4) |
+| [13. Kaydı olmayanlar ve hariç tutma](#b13) | [13.1](#s13-1), [13.2](#s13-2), [13.3](#s13-3), [13.4](#s13-4), [13.5](#s13-5), [13.6](#s13-6) |
+| [14. Hedefler (pivot alanlı tablo)](#b14) | [14.1](#s14-1), [14.2](#s14-2), [14.3](#s14-3) |
+| [15. Aralıklar, gruplar ve histogram](#b15) | [15.1](#s15-1), [15.2](#s15-2), [15.3](#s15-3), [15.4](#s15-4), [15.5](#s15-5), [15.6](#s15-6), [15.7](#s15-7), [15.8](#s15-8), [15.9](#s15-9), [15.10](#s15-10), [15.11](#s15-11) |
+| [16. "Ayda N" koşulu](#b16) | [16.1](#s16-1), [16.2](#s16-2), [16.3](#s16-3), [16.4](#s16-4) |
+| [17. Kümeleme](#b17) | [17.1](#s17-1), [17.2](#s17-2), [17.3](#s17-3), [17.4](#s17-4), [17.5](#s17-5) |
+| [18. Grafikler](#b18) | [18.1](#s18-1), [18.2](#s18-2), [18.3](#s18-3), [18.4](#s18-4), [18.5](#s18-5), [18.6](#s18-6) |
+| [19. Bilgi soruları](#b19) | [19.1](#s19-1), [19.2](#s19-2), [19.3](#s19-3), [19.4](#s19-4), [19.5](#s19-5), [19.6](#s19-6), [19.7](#s19-7) |
+| [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
+| [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
+| [Ek B. Eski soru numaraları](#ek-b) |  |
 
 <a id="b1"></a>
 ## 1. Kurulum ve kontrol
@@ -124,8 +124,8 @@ Aşağıdaki sonuçlar servisin kendi eşleştiricisi (`value-matcher`) bu uygul
 
 Plan tipi `kpi`. Değer eşleştirme, yazım hatası, belirsiz değer, dönem ve filtre birleşimleri.
 
-<a id="s1"></a>
-### S1. Nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
+<a id="s4-1"></a>
+### 4.1. Nolimit takımının 2026'da tamamlanan olay kaydı sayısı kaç?
 
 **Beklenen:** **74**
 
@@ -143,75 +143,75 @@ Statü filtresi olmadan (tüm statüler): **123**.
 
 </details>
 
-<a id="s2"></a>
-### S2. nolmiit ekibinin 2025 talep sayısı
+<a id="s4-2"></a>
+### 4.2. nolmiit ekibinin 2025 talep sayısı
 
 **Beklenen:** **82**
 
 Not: yazım hatalı
 
-<a id="s3"></a>
-### S3. be1001 sicilli çalışanın 2026 izin günü ve olay sayısı
+<a id="s4-3"></a>
+### 4.3. be1001 sicilli çalışanın 2026 izin günü ve olay sayısı
 
 **Beklenen:** İzin günü **9,5**, olay **27**
 
-<a id="s4"></a>
-### S4. Kritik öncelikli olayların 2026 ortalama çözüm süresi
+<a id="s4-4"></a>
+### 4.4. Kritik öncelikli olayların 2026 ortalama çözüm süresi
 
 **Beklenen:** **23,84 saat** (186 olay, toplam 4433,5 saat). Alan yorumsuz olduğu için varsayılan agg `sum` gelir; planlayıcının "ortalama" kelimesinden `agg: "avg"` seçmesi gerekir. `sum` seçerse sonuç 4433,5 olur.
 
-<a id="s5"></a>
-### S5. Nolimit tarifeleriyle ilgili 2026 olay sayısı
+<a id="s4-5"></a>
+### 4.5. Nolimit tarifeleriyle ilgili 2026 olay sayısı
 
 **Beklenen:** **188** (Nolimit 20GB Faturalı Tarife 95 + Nolimit Gençlik Paketi 93), `Tarife like *Nolimit*`.
 
-<a id="s6"></a>
-### S6. 2026'da açık olay sayısı
+<a id="s4-6"></a>
+### 4.6. 2026'da açık olay sayısı
 
 **Beklenen:** soru belirsizdir; servis `ambiguous` dönmeli. Statu = Açık: **76**. StatuGrubu = Açık: **224**. Kapalı grup: **521**.
 
-<a id="s20"></a>
-### S20. Çağrı merkezi kanalından gelen 2026 talepleri kaç?
+<a id="s4-7"></a>
+### 4.7. Çağrı merkezi kanalından gelen 2026 talepleri kaç?
 
 **Beklenen:** önce `ambiguous` (Takim mı, Talep Kanalı mı). Kullanıcı "kanal" derse `Talep Kanalı = Çağrı Merkezi` → **137** (statüye göre: Tamamlandı 81, Açık 12, İşlemde 16, Beklemede 15, İptal Edildi 13).
 
-<a id="s51"></a>
-### S51. Mart 2026'dan beri gelen talep sayısı
+<a id="s4-8"></a>
+### 4.8. Mart 2026'dan beri gelen talep sayısı
 
 **Beklenen:** dönem yalnızca `from` (`>=01.03.2026`) → **458**.
 
-<a id="s52"></a>
-### S52. 2026'da Haziran sonuna kadar gelen talep sayısı
+<a id="s4-9"></a>
+### 4.9. 2026'da Haziran sonuna kadar gelen talep sayısı
 
 **Beklenen:** `from 2026-01-01`, `to 2026-06-30` → **306**.
 
-<a id="s53"></a>
-### S53. Takımı boş olan talep sayısı
+<a id="s4-10"></a>
+### 4.10. Takımı boş olan talep sayısı
 
 **Beklenen:** filtre `empty`: `[TalepNo]=E({1<[Takim]={"*"}>} [TalepNo])`. Test uygulamasında takımı boş talep yok, beklenen **0** (sorgu hatasız dönmeli). "Takımı dolu olan" → `[Takim]={"*"}`.
 
-<a id="s118"></a>
-### S118. Kurumsal ile başlayan / kurumsal ile biten segmentler
+<a id="s4-11"></a>
+### 4.11. Kurumsal ile başlayan / kurumsal ile biten segmentler
 
 **Beklenen:** mock uygulama `demo-kanal`, Segment alanı: "kurumsal ile başlayan" → `Kurumsal*` (Kurumsal Altın, Kurumsal Gümüş), "kurumsal ile biten" → `*Kurumsal` (Bayi Kurumsal).
 
-<a id="s96"></a>
-### S96. Yüksek, orta ve düşük öncelikli olaylar ⏳
+<a id="s4-12"></a>
+### 4.12. Yüksek, orta ve düşük öncelikli olaylar ⏳
 
 **Beklenen:** sınıflama DEĞİL, değer filtresi (Olay Önceliği).
 
-<a id="s57"></a>
-### S57. 2026'da kritik öncelikli veya Nolimit takımına ait olay sayısı ⏳
+<a id="s4-13"></a>
+### 4.13. 2026'da kritik öncelikli veya Nolimit takımına ait olay sayısı ⏳
 
 **Kontrol:** Kritik olaylar + Nolimit olayları − ikisi birden olanlar
 
-<a id="s69"></a>
-### S69. 2026'da Nolimit'in kritik olayları hariç kaç olay var? ⏳
+<a id="s4-14"></a>
+### 4.14. 2026'da Nolimit'in kritik olayları hariç kaç olay var? ⏳
 
 **Kontrol:** 2026 olay sayısı − 2026 kritik Nolimit olayları
 
-<a id="s70"></a>
-### S70. 2026'da kritik ya da Nolimit'e ait ama ikisi birden olmayan olay sayısı ⏳
+<a id="s4-15"></a>
+### 4.15. 2026'da kritik ya da Nolimit'e ait ama ikisi birden olmayan olay sayısı ⏳
 
 **Kontrol:** Kritik olaylar + Nolimit olayları − 2 × ikisi birden olanlar
 
@@ -220,8 +220,8 @@ Not: yazım hatalı
 
 Plan tipi `grouped`.
 
-<a id="s7"></a>
-### S7. Takım bazında 2026 izin günü ve çalışma süresi
+<a id="s5-1"></a>
+### 5.1. Takım bazında 2026 izin günü ve çalışma süresi
 
 **Beklenen:**
 
@@ -245,8 +245,8 @@ Plan tipi `grouped`.
 
 </details>
 
-<a id="s8"></a>
-### S8. 2026 aylık talep sayısı (trend)
+<a id="s5-2"></a>
+### 5.2. 2026 aylık talep sayısı (trend)
 
 **Beklenen:**
 
@@ -261,47 +261,47 @@ Plan tipi `grouped`.
 
 </details>
 
-<a id="s9"></a>
-### S9. 2026 çeyrek bazında olay sayısı
+<a id="s5-3"></a>
+### 5.3. 2026 çeyrek bazında olay sayısı
 
 **Beklenen:** Ç1 **203**, Ç2 **201**, Ç3 **202**, Ç4 **139** (Ç4 yalnızca Ekim-Kasım).
 
 Not: `Ceyrek` alanı ya da `timeGrain: quarter`
 
-<a id="s10"></a>
-### S10. 2026 izin türlerine göre izin günü
+<a id="s5-4"></a>
+### 5.4. 2026 izin türlerine göre izin günü
 
 **Beklenen:** Yıllık İzin **82**, Mazeret İzni **109**, Hastalık İzni **98,5**, Ücretsiz İzin **87**.
 
-<a id="s45"></a>
-### S45. 2026 Ocak'ta günlük Nolimit olay sayısı
+<a id="s5-5"></a>
+### 5.5. 2026 Ocak'ta günlük Nolimit olay sayısı
 
 **Beklenen:** gün değerleri `01.01.2026` biçiminde.
 
 Not: timeGrain day
 
-<a id="s58"></a>
-### S58. 2026'da en çok talep haftanın hangi günü geliyor? ⏳
+<a id="s5-6"></a>
+### 5.6. 2026'da en çok talep haftanın hangi günü geliyor? ⏳
 
 **Kontrol:** 7 satıra kadar gün kırılımı, en yüksek gün cevapta
 
-<a id="s44"></a>
-### S44. Ayşe Yılmaz'ın işe giriş tarihi
+<a id="s5-7"></a>
+### 5.7. Ayşe Yılmaz'ın işe giriş tarihi
 
 **Beklenen:** boyut `=Date([İşe Giriş Tarihi], 'DD MMMM YYYY')` → **15 Mart 2018**.
 
-<a id="s61"></a>
-### S61. Her çalışanın son talebinin durumu ⏳
+<a id="s5-8"></a>
+### 5.8. Her çalışanın son talebinin durumu ⏳
 
 **Kontrol:** `FirstSortedValue`; aynı gün iki farklı statü varsa boş
 
-<a id="s74"></a>
-### S74. Her çalışanın sondan ikinci talebinin durumu ⏳
+<a id="s5-9"></a>
+### 5.9. Her çalışanın sondan ikinci talebinin durumu ⏳
 
 **Kontrol:** Son iki talebi aynı günde olan çalışanlarda boş
 
-<a id="s73"></a>
-### S73. Her takımın çalışanlarını tek hücrede listele ⏳
+<a id="s5-10"></a>
+### 5.10. Her takımın çalışanlarını tek hücrede listele ⏳
 
 **Kontrol:** Takım başına virgülle ayrılmış liste
 
@@ -310,8 +310,8 @@ Not: timeGrain day
 
 Plan tipi `topN`.
 
-<a id="s11"></a>
-### S11. 2025'te en çok izin kullanan 3 çalışan
+<a id="s6-1"></a>
+### 6.1. 2025'te en çok izin kullanan 3 çalışan
 
 **Beklenen:**
 
@@ -330,8 +330,8 @@ Plan tipi `topN`.
 
 </details>
 
-<a id="s12"></a>
-### S12. 2026'da en az olay kaydı olan 3 takım
+<a id="s6-2"></a>
+### 6.2. 2026'da en az olay kaydı olan 3 takım
 
 **Beklenen:**
 
@@ -346,18 +346,18 @@ Plan tipi `topN`.
 
 </details>
 
-<a id="s54"></a>
-### S54. Her bölgede en çok talep açan 3 takım ⏳
+<a id="s6-3"></a>
+### 6.3. Her bölgede en çok talep açan 3 takım ⏳
 
 **Kontrol:** Bölge başına en fazla 3 takım (eşitlikte daha fazla olabilir), bölge içinde çoktan aza
 
-<a id="s55"></a>
-### S55. 2026'da Nolimit takımı olay sayısında kaçıncı sırada? ⏳
+<a id="s6-4"></a>
+### 6.4. 2026'da Nolimit takımı olay sayısında kaçıncı sırada? ⏳
 
 **Kontrol:** Sıra + sıralanan takım sayısı. Karşılaştırın: "2026'da takımlara göre olay sayısı" listesindeki yeri
 
-<a id="s116"></a>
-### S116. 2026'da en çok talep açan 3 takım ve diğerleri ⏳
+<a id="s6-5"></a>
+### 6.5. 2026'da en çok talep açan 3 takım ve diğerleri ⏳
 
 **Kontrol:** 3 takım + sonda "Diğerleri"; her talep tek takıma bağlıysa 4 satırın toplamı **559**
 
@@ -366,8 +366,8 @@ Plan tipi `topN`.
 
 Plan tipi `timeCompare`; kümülatif, hareketli ortalama ve art arda artış.
 
-<a id="s13"></a>
-### S13. Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
+<a id="s7-1"></a>
+### 7.1. Bu yıl talep sayısı geçen yılın aynı dönemine göre ne kadar arttı?
 
 **Beklenen:** Güncel **559**, önceki **445**, fark **+114**, değişim **%25,6**
 
@@ -385,8 +385,8 @@ Not: YTD vs PYTD, anchor=max=30.11.2026
 
 </details>
 
-<a id="s14"></a>
-### S14. Geçen yıla göre olay sayısı en çok artan 3 takım
+<a id="s7-2"></a>
+### 7.2. Geçen yıla göre olay sayısı en çok artan 3 takım
 
 **Beklenen:**
 
@@ -411,8 +411,8 @@ Not: 2026 vs 2025 tam yıl
 
 </details>
 
-<a id="s28"></a>
-### S28. Bölgelere göre 2026 talep sayısının 2025'e göre değişim yüzdesi
+<a id="s7-3"></a>
+### 7.3. Bölgelere göre 2026 talep sayısının 2025'e göre değişim yüzdesi
 
 **Beklenen:** Akdeniz 96 / 86 = **%11,6**, Doğu Anadolu 73 / 65 = **%12,3**, Ege 152 / 128 = **%18,8**, Marmara 162 / 143 = **%13,3**, İç Anadolu 76 / 67 = **%13,4**.
 
@@ -423,28 +423,28 @@ m1 = 2026 talep sayısı, m2 = 2025 talep sayısı, c1 = (m1 − m2) / m2 (`pct`
 
 </details>
 
-<a id="s62"></a>
-### S62. 2026'da 2025'e göre talep artışı en çok hangi takımlardan geldi? ⏳
+<a id="s7-4"></a>
+### 7.4. 2026'da 2025'e göre talep artışı en çok hangi takımlardan geldi? ⏳
 
 **Kontrol:** Takım, iki yıl, fark, katkı; katkıların toplamı %100
 
-<a id="s110"></a>
-### S110. 2026'da aylık kümülatif talep sayısı ⏳
+<a id="s7-5"></a>
+### 7.5. 2026'da aylık kümülatif talep sayısı ⏳
 
 **Kontrol:** Aylık talep + kümülatif kolon. Son ayın kümülatifi 2026 toplamına (**559**) eşit. Hesap Qlik ifadesidir, grafik olarak gönderilebilir
 
-<a id="s111"></a>
-### S111. 2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması ⏳
+<a id="s7-6"></a>
+### 7.6. 2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması ⏳
 
 **Kontrol:** Ocak ve Şubat'ta hareketli ortalama boş; Mart = Ocak, Şubat ve Mart'ın ortalaması
 
-<a id="s112"></a>
-### S112. 2026'da her ay bir önceki aya göre talep sayısı değişimi ⏳
+<a id="s7-7"></a>
+### 7.7. 2026'da her ay bir önceki aya göre talep sayısı değişimi ⏳
 
 **Kontrol:** Ocak boş; diğer aylarda ay ile önceki ayın farkı
 
-<a id="s113"></a>
-### S113. Art arda 3 ay talep sayısı artan çalışanlar ⏳
+<a id="s7-8"></a>
+### 7.8. Art arda 3 ay talep sayısı artan çalışanlar ⏳
 
 **Kontrol:** Çalışan listesi. Not: 3 artış = 4 ay boyunca kesintisiz artış; kaydı olmayan ay 0
 
@@ -453,15 +453,15 @@ m1 = 2026 talep sayısı, m2 = 2025 talep sayısı, c1 = (m1 − m2) / m2 (`pct`
 
 Plan tipi `ratio`.
 
-<a id="s15"></a>
-### S15. 2026'da takımların toplam izin günündeki payı
+<a id="s8-1"></a>
+### 8.1. 2026'da takımların toplam izin günündeki payı
 
 **Beklenen:** Kurumsal Satış **%17,00**, Çağrı Merkezi **%16,47**, Nolimit **%16,20**, Bireysel Destek **%14,48**, Ağ Operasyon **%12,35**, Faturalama **%11,82**, İş Zekâsı **%11,69**
 
 Not: `ratio.kind: share`, toplam 376,5
 
-<a id="s16"></a>
-### S16. Nolimit'in 2026 toplam olay sayısı içindeki payı
+<a id="s8-2"></a>
+### 8.2. Nolimit'in 2026 toplam olay sayısı içindeki payı
 
 **Beklenen:** 123 / 745 = **%16,51**
 
@@ -475,15 +475,15 @@ Not: `ratio.kind: share`, toplam 376,5
 
 </details>
 
-<a id="s17"></a>
-### S17. Takım bazında 2026 izin günü / çalışma saati oranı
+<a id="s8-3"></a>
+### 8.3. Takım bazında 2026 izin günü / çalışma saati oranı
 
 **Beklenen:** Kurumsal Satış **0,00907**, Bireysel Destek **0,00780**, Çağrı Merkezi **0,00701**, Nolimit **0,00687**, Ağ Operasyon **0,00668**, Faturalama **0,00638**, İş Zekâsı **0,00617**
 
 Not: `ratio.kind: divide`
 
-<a id="s27"></a>
-### S27. Takımlara göre 2026 yüksek öncelikli talep sayısının toplam talep sayısına oranı
+<a id="s8-4"></a>
+### 8.4. Takımlara göre 2026 yüksek öncelikli talep sayısının toplam talep sayısına oranı
 
 **Beklenen:** Nolimit 21/87 = **%24,1**, Kurumsal Satış 23/75 = **%30,7**, Bireysel Destek 21/76 = **%27,6**, Ağ Operasyon 14/73 = **%19,2**, Faturalama 19/77 = **%24,7**, Çağrı Merkezi 22/96 = **%22,9**, İş Zekâsı 20/75 = **%26,7**. Toplam 140/559 = %25,0.
 
@@ -494,36 +494,36 @@ m1 = 2026 yüksek öncelikli talep sayısı, m2 = 2026 talep sayısı, c1 = m1 /
 
 </details>
 
-<a id="s60"></a>
-### S60. 2026'da taleplerin %80'i hangi takımlardan geliyor? ⏳
+<a id="s8-5"></a>
+### 8.5. 2026'da taleplerin %80'i hangi takımlardan geliyor? ⏳
 
 **Kontrol:** Çoktan aza takımlar; son satırın kümülatif payı ilk kez %80'e ulaşır ya da geçer
 
 <a id="b9"></a>
 ## 9. Ortalama, medyan ve en sık değer
 
-<a id="s56"></a>
-### S56. 2026'da takım başına ortalama talep sayısı / aylık ortalama talep sayısı ⏳
+<a id="s9-1"></a>
+### 9.1. 2026'da takım başına ortalama talep sayısı / aylık ortalama talep sayısı ⏳
 
 **Beklenen:** Tek sayı: 559 / 7 takım = **79,9** / 559 / 11 ay = **50,8**. Notta kaça bölündüğü yazar
 
-<a id="s97"></a>
-### S97. Ocak 2026'da çalışan başına ortalama talep sayısı ⏳
+<a id="s9-2"></a>
+### 9.2. Ocak 2026'da çalışan başına ortalama talep sayısı ⏳
 
 **Beklenen:** 50 / 30 = **1,67**; talebi olmayan 3 çalışan 0 sayılır, notta 30'a bölündüğü yazar. Devamında "yalnızca talebi olan çalışanlara göre" → 50 / 27 = **1,85**.
 
-<a id="s114"></a>
-### S114. 2026'da takımlara göre medyan izin günü ⏳
+<a id="s9-3"></a>
+### 9.3. 2026'da takımlara göre medyan izin günü ⏳
 
 **Kontrol:** `Median([IzinGun])`, takım başına bir satır
 
-<a id="s115"></a>
-### S115. 2026'da çalışan başına medyan talep sayısı ⏳
+<a id="s9-4"></a>
+### 9.4. 2026'da çalışan başına medyan talep sayısı ⏳
 
 **Kontrol:** `Median(Aggr(…, [CalisanNo]))`, tek sayı. "başına" yazılmazsa neyin başına olduğu sorulur
 
-<a id="s72"></a>
-### S72. 2026'da her takımda en sık görülen olay önceliği ⏳
+<a id="s9-5"></a>
+### 9.5. 2026'da her takımda en sık görülen olay önceliği ⏳
 
 **Kontrol:** Takım başına tek öncelik; eşitlikte boş. Karşılaştırın: takım ve önceliğe göre olay sayısı
 
@@ -532,8 +532,8 @@ m1 = 2026 yüksek öncelikli talep sayısı, m2 = 2026 talep sayısı, c1 = m1 /
 
 Plan tipi `nested` ve `steps`.
 
-<a id="s18"></a>
-### S18. 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
+<a id="s10-1"></a>
+### 10.1. 2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı
 
 **Beklenen:** **19**. Koşul > 1,5 için → **3** (Şule Doğan 22,5; Emre Aydın 18; Çağrı Kurt 18 gün / 11 ay).
 
@@ -551,8 +551,8 @@ Not: İzin kullanılmayan ay 0 sayılır; bölen 2026'da izin kaydı bulunan ay 
 
 </details>
 
-<a id="s19"></a>
-### S19. 2026'da 76'dan fazla talep açan takım sayısı
+<a id="s10-2"></a>
+### 10.2. 2026'da 76'dan fazla talep açan takım sayısı
 
 **Beklenen:** **3** (Çağrı Merkezi 96, Nolimit 87, Faturalama 77). Sınırda: Bireysel Destek 76, Kurumsal Satış 75, İş Zekâsı 75, Ağ Operasyon 73.
 
@@ -567,13 +567,13 @@ Not: İzin kullanılmayan ay 0 sayılır; bölen 2026'da izin kaydı bulunan ay 
 
 </details>
 
-<a id="s50"></a>
-### S50. 2026'da talep sayısı 15 ile 17 arasında olan çalışanlar
+<a id="s10-3"></a>
+### 10.3. 2026'da talep sayısı 15 ile 17 arasında olan çalışanlar
 
 **Beklenen:** koşul `between` (sınırlar dahil) → **9 çalışan**: Zeynep Demir, Emre Aydın, Burak Arslan, Hakan Aslan, Merve Çetin, Ebru Erdoğan, Nur Acar, Gökçe Ateş, Barış Kara.
 
-<a id="s21"></a>
-### S21. 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
+<a id="s10-4"></a>
+### 10.4. 2025'te 10 günden fazla hastalık izni kullanan çalışanlarım 2026 yılındaki yüksek öncelikli talepleri karşılamalarının aylara göre dağılımı nedir?
 
 **Beklenen:** toplam **2** (Mar 2026 1, Nis 2026 1), filtre `TalepOnceligi = Yüksek` ise.
 
@@ -599,17 +599,17 @@ ara küme s1 = 2025'te `IzinTuru = Hastalık İzni` izin günü toplamı > 10 ol
 
 </details>
 
-<a id="s22"></a>
-### S22. 2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı
+<a id="s10-5"></a>
+### 10.5. 2025'te 10 günden fazla hastalık izni kullanan çalışanların 2026'daki yüksek öncelikli olaylarının aylara göre dağılımı
 
 **Beklenen:** toplam **7**: Oca 2026 1, Nis 2026 1, May 2026 1, Ağu 2026 1, Eyl 2026 2, Kas 2026 1.
 
 Koşul "5 günden fazla" ile → 8 çalışan (1001, 1003, 1004, 1005, 1008, 1020, 1025, 1029), toplam **52**: Oca 7, Şub 5, Mar 4, Nis 5, May 4, Haz 1, Tem 4, Ağu 5, Eyl 6, Eki 5, Kas 6.
 
-Not: S21'in veri modeline uyan hâli: ölçü `OlayNo`
+Not: 10.4 numaralı sorunun veri modeline uyan hâli: ölçü `OlayNo`
 
-<a id="s71"></a>
-### S71. 2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden olmayan çalışanlar ⏳
+<a id="s10-6"></a>
+### 10.6. 2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden olmayan çalışanlar ⏳
 
 **Kontrol:** İki kümeden yalnız birinde olan çalışanlar
 
@@ -620,8 +620,8 @@ Her ölçü kendi dönemi ve filtresiyle ayrılmalı, ilişki kimlikle (m1 > m2)
 
 Talep önceliği dağılımı: 2026 → Düşük 142, Orta 142, Yüksek 140, Kritik 135 (toplam 559). 2025 → Yüksek 125, Orta 124, Kritik 122, Düşük 118.
 
-<a id="s23"></a>
-### S23. 2026 yılında düşük öncelikli taleplerinin sayısı 2025 yılındaki yüksek öncelikli taleplerinin sayısından fazla olan çalışanların bölgeleri
+<a id="s11-1"></a>
+### 11.1. 2026 yılında düşük öncelikli taleplerinin sayısı 2025 yılındaki yüksek öncelikli taleplerinin sayısından fazla olan çalışanların bölgeleri
 
 **Beklenen:** s1 = **11 çalışan**: Ayşe Yılmaz 5>4, Elif Şahin 7>3, Şule Doğan 5>4, Emre Aydın 6>2, Çağrı Kurt 5>3, Selin Özdemir 7>1, Serkan Polat 6>2, Ebru Erdoğan 5>3, Uğur Şimşek 4>1, Cem Bulut 6>2, Barış Kara 6>1.
 
@@ -642,13 +642,13 @@ Plan özeti: `measures` m1 (TalepNo, `TalepOnceligi = Düşük`, 2026) ve m2 (Ta
 
 </details>
 
-<a id="s24"></a>
-### S24. 2026'daki düşük öncelikli talep sayısı 2025'teki yüksek öncelikli talep sayısını geçen çalışanları iki sayıyla birlikte listele
+<a id="s11-2"></a>
+### 11.2. 2026'daki düşük öncelikli talep sayısı 2025'teki yüksek öncelikli talep sayısını geçen çalışanları iki sayıyla birlikte listele
 
 **Beklenen:** Aynı s1 (11 çalışan), `dimensions [Calisan]`, `show [m1, m2]`. Toplamlar: m1 **62**, m2 **26**.
 
-<a id="s43"></a>
-### S43. 2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri
+<a id="s11-3"></a>
+### 11.3. 2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri
 
 **Beklenen:** s1 = **16 çalışan**; bölgeler (**5**): Akdeniz 2, Doğu Anadolu 3, Ege 4, Marmara 5, İç Anadolu 2 (çalışan sayısı).
 
@@ -669,8 +669,8 @@ m2 = `base: m1` → `TalepNo`, `TalepOnceligi = Düşük` m1'den gelir, dönem 2
 
 </details>
 
-<a id="s29"></a>
-### S29. 2026'da Nolimit takımının düşük öncelikli talepleri yüksek öncelikli taleplerinden fazla mı?
+<a id="s11-4"></a>
+### 11.4. 2026'da Nolimit takımının düşük öncelikli talepleri yüksek öncelikli taleplerinden fazla mı?
 
 **Beklenen:** **Evet**: 22 > 21.
 
@@ -681,8 +681,8 @@ m1 = Nolimit 2026 düşük öncelikli talep sayısı, m2 = Nolimit 2026 yüksek 
 
 </details>
 
-<a id="s25"></a>
-### S25. 2026'da talep sayısı kendi takımının ortalamasının üzerinde olan çalışanlar
+<a id="s11-5"></a>
+### 11.5. 2026'da talep sayısı kendi takımının ortalamasının üzerinde olan çalışanlar
 
 **Beklenen:** **14 çalışan**: Nolimit (ort. 17,4): Ayşe Yılmaz 19, Mehmet Kaya 18, Elif Şahin 20 · Kurumsal Satış (18,75): Mustafa Yıldız 20, Şule Doğan 20 · Bireysel Destek (19): Fatma Koç 21, Çağrı Kurt 22 · Ağ Operasyon (18,25): Selin Özdemir 21, Oğuz Kılıç 20 · Faturalama (19,25): Serkan Polat 23 · Çağrı Merkezi (19,2): Esra Tekin 22, Cem Bulut 20 · İş Zekâsı (18,75): İlker Uçar 19, Özge Tunç 23.
 
@@ -698,18 +698,18 @@ Plan özeti: s1 `condition {op ">", group {field Takim, agg avg}}` → `m1 > Avg
 
 </details>
 
-<a id="s26"></a>
-### S26. 2026'da talep sayısı ortalamanın üzerinde olan çalışanlar
+<a id="s11-6"></a>
+### 11.6. 2026'da talep sayısı ortalamanın üzerinde olan çalışanlar
 
-**Beklenen:** seviye yazılmadığı için **soru sorulmaz**, ortalama boyutsuz (tüm veri) hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. 2026 ortalaması 559 / 30 = **18,63** → **15 çalışan**: Serkan Polat 23, Özge Tunç 23, Çağrı Kurt 22, Esra Tekin 22, Fatma Koç 21, Selin Özdemir 21, Elif Şahin 20, Mustafa Yıldız 20, Şule Doğan 20, Oğuz Kılıç 20, Cem Bulut 20, Ayşe Yılmaz 19, Derya Yıldırım 19, Uğur Şimşek 19, İlker Uçar 19. ("Kendi takımının ortalaması" denirse S25.)
+**Beklenen:** seviye yazılmadığı için **soru sorulmaz**, ortalama boyutsuz (tüm veri) hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. 2026 ortalaması 559 / 30 = **18,63** → **15 çalışan**: Serkan Polat 23, Özge Tunç 23, Çağrı Kurt 22, Esra Tekin 22, Fatma Koç 21, Selin Özdemir 21, Elif Şahin 20, Mustafa Yıldız 20, Şule Doğan 20, Oğuz Kılıç 20, Cem Bulut 20, Ayşe Yılmaz 19, Derya Yıldırım 19, Uğur Şimşek 19, İlker Uçar 19. ("Kendi takımının ortalaması" denirse 11.5 geçerlidir.)
 
 <a id="b12"></a>
 ## 12. Bağlam zinciri ve durdurma
 
 İlişkili soru parçacıkları, aksi söylenmedikçe dayandıkları ölçünün filtresini, dönemini ve kırılımını alır. Miras alınan kısımlar "Şöyle anladım"da `↳` ile ayrıca görünür; soru sorulmaz.
 
-<a id="s46"></a>
-### S46. 2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster
+<a id="s12-1"></a>
+### 12.1. 2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster
 
 **Beklenen** (4 takım):
 
@@ -730,30 +730,30 @@ Yanlış okumanın işareti: sonuçta tüm zamanlar/tüm kanallar talep sayısı
 
 </details>
 
-<a id="s47"></a>
-### S47. S46'yı "tüm kanallarda" ile sorma
+<a id="s12-2"></a>
+### 12.2. 12.1 numaralı soruyu "tüm kanallarda" ile sorma
 
 **Beklenen:** kanal filtresi yok; Nolimit 24/21, Faturalama 22/19, İş Zekâsı 23/21.
 
 Soru: "… 2026 1. çeyrekte talep sayısı tüm kanallarda 2. çeyreğe göre …"
 
-<a id="s48"></a>
-### S48. 2026 1. çeyrekte mobil talep sayısı 2025 yılındakinden fazla olan takımlar
+<a id="s12-3"></a>
+### 12.3. 2026 1. çeyrekte mobil talep sayısı 2025 yılındakinden fazla olan takımlar
 
 **Beklenen:** m2 dönemi 2025-01-01…2025-03-31 olur (çeyrek m1'den, yıl kendisi).
 
-<a id="s119"></a>
-### S119. Durdur + düzelt: S46'yı durdurup "hayır, tüm kanallarda" yazma
+<a id="s12-4"></a>
+### 12.4. Durdur + düzelt: 12.1 numaralı soruyu durdurup "hayır, tüm kanallarda" yazma
 
-**Beklenen:** S46'yı sorup "Şöyle anladım" göründükten sonra **Durdur**'a basın, ardından "hayır, tüm kanallarda" yazın. Soru tamamlayıcı durdurulan soruyla birleştirir ("Anlaşılan soru: … tüm kanallarda …") ve S47 sonucu gelir.
+**Beklenen:** 12.1 numaralı soruyu sorup "Şöyle anladım" göründükten sonra **Durdur**'a basın, ardından "hayır, tüm kanallarda" yazın. Soru tamamlayıcı durdurulan soruyla birleştirir ("Anlaşılan soru: … tüm kanallarda …") ve 12.2 numaralı sorunun sonucu gelir.
 
 <a id="b13"></a>
 ## 13. Kaydı olmayanlar ve hariç tutma
 
-S65-S68'de küme her zaman sorudaki kayda bağlanır (`[OlayNo]={"*"}`) ve dönem yalnızca kayda uygulanır, listelenen üyelere uygulanmaz.
+13.3 – 13.6 arasındaki sorularda küme her zaman sorudaki kayda bağlanır (`[OlayNo]={"*"}`) ve dönem yalnızca kayda uygulanır, listelenen üyelere uygulanmaz.
 
-<a id="s30"></a>
-### S30. 2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar
+<a id="s13-1"></a>
+### 13.1. 2025'te hastalık izni kullanan ama 2026'nın ilk çeyreğinde yüksek öncelikli talebi olmayan çalışanlar
 
 **Beklenen:** **3 çalışan**: Burak Arslan, Hakan Aslan, Ebru Erdoğan.
 
@@ -764,46 +764,46 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 
 </details>
 
-<a id="s49"></a>
-### S49. Ocak 2026'da hiç kritik olayı olmayan çalışanlar
+<a id="s13-2"></a>
+### 13.2. Ocak 2026'da hiç kritik olayı olmayan çalışanlar
 
 **Beklenen:** s1 "Ocak 2026'da kritik öncelikli olayı olan çalışanlar", r "s1'de olmayan çalışanlar" (`[CalisanNo]-=P(…)`, Qlik E() karşılığı) → **13 çalışan**: Mehmet Kaya, Elif Şahin, Emre Aydın, Burak Arslan, Selin Özdemir, Oğuz Kılıç, Serkan Polat, Büşra Korkmaz, Uğur Şimşek, Esra Tekin, Nur Acar, Gökçe Ateş, Barış Kara.
 
-<a id="s65"></a>
-### S65. 6-8 Kasım 2026 arasında olay kaydı olmayan bölgeler
+<a id="s13-3"></a>
+### 13.3. 6-8 Kasım 2026 arasında olay kaydı olmayan bölgeler
 
 **Beklenen:** **Akdeniz, Doğu Anadolu**. İki bölgenin de o günlerde talebi vardır; cevap boş geliyorsa olay yerine herhangi bir kayda bakılıyordur.
 
-<a id="s66"></a>
-### S66. Haziran 2026'da Nolimit takımında hiç talep almamış çalışanlar
+<a id="s13-4"></a>
+### 13.4. Haziran 2026'da Nolimit takımında hiç talep almamış çalışanlar
 
 **Beklenen:** **Ayşe Yılmaz, Zeynep Demir**. Başka takımlardan isim (Şule Doğan, Tolga Aksoy …) geliyorsa takım filtresi sonuca değil kayda yazılmıştır.
 
-<a id="s67"></a>
-### S67. Haziran 2026'da olay kaydı olmayan çalışan sayısı
+<a id="s13-5"></a>
+### 13.5. Haziran 2026'da olay kaydı olmayan çalışan sayısı
 
 **Beklenen:** **3** (Cem Bulut, İlker Uçar, Barış Kara).
 
-<a id="s68"></a>
-### S68. Haziran 2026'da kaydı olmayan çalışanlar
+<a id="s13-6"></a>
+### 13.6. Haziran 2026'da kaydı olmayan çalışanlar
 
 **Beklenen:** hangi kayıt olduğu söylenmediği için sorulur (Olay Sayısı, Talep Sayısı …).
 
 <a id="b14"></a>
 ## 14. Hedefler (pivot alanlı tablo)
 
-<a id="s31"></a>
-### S31. Nolimit takımının olay kapatma hedefi ne?
+<a id="s14-1"></a>
+### 14.1. Nolimit takımının olay kapatma hedefi ne?
 
 **Beklenen:** `Hedefler` tablo yorumunda `pivot=HedefTipi,Senaryo`; servis bunu tablodaki ölçüye (`HedefDeger`) uygular (get_metadata'da `HedefDeger` için `pivot` görünmeli). HedefTipi seçildi, **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250**, "Revize" → **270**.
 
-<a id="s32"></a>
-### S32. Takımlara göre bütçe senaryosundaki talep karşılama hedefleri
+<a id="s14-2"></a>
+### 14.2. Takımlara göre bütçe senaryosundaki talep karşılama hedefleri
 
 **Beklenen:** iki pivot alanı da tek değer → çalışır: Nolimit 90, Kurumsal Satış 80, Bireysel Destek 85, Ağ Operasyon 70, Faturalama 88, Çağrı Merkezi 110, İş Zekâsı 75 (toplam 598).
 
-<a id="s33"></a>
-### S33. Takımların hedefleri
+<a id="s14-3"></a>
+### 14.3. Takımların hedefleri
 
 **Beklenen:** HedefTipi ve Senaryo seçilmedi → clarify (önce Hedef Tipi). Hedef Tipi ve Senaryo kırılım (boyut) olarak istenirse ("takım, hedef tipi ve senaryoya göre hedefler") soru sorulmaz.
 
@@ -812,58 +812,58 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 
 Beklenen sayılar script'in veri üretimi Python'da aynen yürütülerek bulundu; gerçek Engine'de henüz doğrulanmadı. 2026'da 30 çalışanın hepsinin izni vardır (toplam 376,5 gün).
 
-<a id="s59"></a>
-### S59. 2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı ⏳
+<a id="s15-1"></a>
+### 15.1. 2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı ⏳
 
 **Beklenen:** ≤ 5 **0**, > 5 – 10 **9**, > 10 **21** (boş aralık da görünür; toplam 30)
 
-<a id="s83"></a>
-### S83. Ocak 2026'da 1, 2, 3 kez talep açan kaç çalışan var? ⏳
+<a id="s15-2"></a>
+### 15.2. Ocak 2026'da 1, 2, 3 kez talep açan kaç çalışan var? ⏳
 
 **Beklenen:** 1 kez **11**, 2 kez **10**, 3 kez **5**. (4 kez açan 1 kişi tabloda yoktur, notta belirtilir.)
 
-<a id="s84"></a>
-### S84. Ocak 2026'da 1, 2, 3 ve üzeri kez talep açan kaç çalışan var? ⏳
+<a id="s15-3"></a>
+### 15.3. Ocak 2026'da 1, 2, 3 ve üzeri kez talep açan kaç çalışan var? ⏳
 
 **Beklenen:** 11, 10, "3 ve üzeri" **6**.
 
-<a id="s85"></a>
-### S85. 2026'da çalışanları izin gününe göre 4 eşit gruba böl, grupların talep sayısını göster ⏳
+<a id="s15-4"></a>
+### 15.4. 2026'da çalışanları izin gününe göre 4 eşit gruba böl, grupların talep sayısını göster ⏳
 
 **Beklenen:** sınırlar 9,625 / 12,25 / 14,875; talep sayısı 1. grup **160**, 2. grup **121**, 3. grup **133**, 4. grup **145** (toplam 559). Grupların çalışan sayısı 8, 7, 7, 8.
 
-<a id="s86"></a>
-### S86. 2026'da çalışanları izin gününe göre yüksek, orta, düşük diye ayır ⏳
+<a id="s15-5"></a>
+### 15.5. 2026'da çalışanları izin gününe göre yüksek, orta, düşük diye ayır ⏳
 
 **Beklenen:** Yüksek (> 14) **9**, Orta (> 10,5 – 14) **10**, Düşük (≤ 10,5) **11**.
 
-<a id="s87"></a>
-### S87. 2026'da izin günü ortalamanın üstünde ve altında olan çalışanların talep sayısını karşılaştır ⏳
+<a id="s15-6"></a>
+### 15.6. 2026'da izin günü ortalamanın üstünde ve altında olan çalışanların talep sayısını karşılaştır ⏳
 
 **Beklenen:** sınır **12,55**; üstü 13 çalışan **249** talep, altı 17 çalışan **310** talep.
 
-<a id="s88"></a>
-### S88. 2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar ⏳
+<a id="s15-7"></a>
+### 15.7. 2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar ⏳
 
 **Beklenen:** eşik 16,65; Şule Doğan **22,5**, Çağrı Kurt **18**, Emre Aydın **18**.
 
-<a id="s89"></a>
-### S89. 2026'da çalışanların izin günlerinin histogramı ⏳
+<a id="s15-8"></a>
+### 15.8. 2026'da çalışanların izin günlerinin histogramı ⏳
 
 **Beklenen:** genişlik 2 seçilir; 4 – 6'dan 22 – 24'e **1, 1, 6, 4, 7, 6, 2, 2, 0, 1**. 20 – 22 aralığı 0 ile görünmelidir. Grafik varsayılanı Histogram.
 
-<a id="s90"></a>
-### S90. S89'dan sonra "5'er gün yap" ⏳
+<a id="s15-9"></a>
+### 15.9. 15.8 numaralı sorudan sonra "5'er gün yap" ⏳
 
 **Beklenen:** 5 – 10 **8**, 10 – 15 **14**, 15 – 20 **7**, 20 – 25 **1**.
 
-<a id="s91"></a>
-### S91. 2026'da ortalama aylık izin kullanımlarının dağılımı ⏳
+<a id="s15-10"></a>
+### 15.10. 2026'da ortalama aylık izin kullanımlarının dağılımı ⏳
 
 **Beklenen:** genişlik 0,2; 0,4 – 0,6'dan 2 – 2,2'ye **1, 3, 7, 6, 7, 3, 2, 0, 1** (izin kullanılmayan ay 0, 11 aya bölünür). Devamında "yalnızca izin kullandıkları aylara göre" → genişlik 0,5; 1 – 1,5'ten 4 – 4,5'e **1, 7, 7, 8, 4, 2, 1**.
 
-<a id="s92"></a>
-### S92. 2026'da tek seferde kullanılan izin günlerinin dağılımı, 1'er gün ⏳
+<a id="s15-11"></a>
+### 15.11. 2026'da tek seferde kullanılan izin günlerinin dağılımı, 1'er gün ⏳
 
 **Beklenen:** 0 – 1 **27**, 1 – 2 **64**, 2 – 3 **34**, 3 – 4 **32**, 4 – 5 **0**, 5 – 6 **27** kayıt.
 
@@ -872,8 +872,8 @@ Not: kayıt düzeyi
 <a id="b16"></a>
 ## 16. "Ayda N" koşulu
 
-<a id="s93"></a>
-### S93. 2026'da ayda 3 gün ve üstü izin kullanan kaç kişi var? ⏳
+<a id="s16-1"></a>
+### 16.1. 2026'da ayda 3 gün ve üstü izin kullanan kaç kişi var? ⏳
 
 **Beklenen:** anlam sorulur, dört seçenek çıkar:
 
@@ -882,18 +882,18 @@ Not: kayıt düzeyi
 - İstisnasız her ayda → **0** (kimsenin 7'den fazla ayda izni yok)
 - Her ay için ayrı ayrı → Ocak'tan Kasım'a **9, 3, 3, 9, 7, 5, 6, 10, 5, 5, 2**
 
-<a id="s98"></a>
-### S98. S93'te "Aylık ortalamada" seçilip "yalnızca izin kullandığı aylara göre" dendikten sonra "izin kullanmadığı ayları da say" ⏳
+<a id="s16-2"></a>
+### 16.2. 16.1 numaralı soruda "Aylık ortalamada" seçilip "yalnızca izin kullandığı aylara göre" dendikten sonra "izin kullanmadığı ayları da say" ⏳
 
 **Beklenen:** yeniden **0**.
 
-<a id="s94"></a>
-### S94. 2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var? ⏳
+<a id="s16-3"></a>
+### 16.3. 2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var? ⏳
 
 **Beklenen:** soru sorulmadan **29**.
 
-<a id="s95"></a>
-### S95. 2026'da ayda en çok kaç gün izin kullandığına göre çalışan dağılımı, her değer ayrı ⏳
+<a id="s16-4"></a>
+### 16.4. 2026'da ayda en çok kaç gün izin kullandığına göre çalışan dağılımı, her değer ayrı ⏳
 
 **Beklenen:** 2,5 → 1, 3 → 6, 4 → 3, 5 → 12, 5,5 → 1, 6 → 2, 7 → 2, 8 → 2, 9 → 1.
 
@@ -902,63 +902,63 @@ Not: kayıt düzeyi
 
 Sunucunun Şubat 2021 ya da daha yeni olması gerekir. Sayılar script'in veri üretimi Python'da yürütülüp k-means ve z-skor ile bulundu; Qlik'in başlangıç noktaları farklı olduğu için sınırdaki birkaç çalışan başka kümeye düşebilir.
 
-<a id="s99"></a>
-### S99. 2026'da çalışanları talep sayısı ve izin gününe göre 3 kümeye ayır ⏳
+<a id="s17-1"></a>
+### 17.1. 2026'da çalışanları talep sayısı ve izin gününe göre 3 kümeye ayır ⏳
 
 **Beklenen:** üç küme, yaklaşık 7 / 12 / 11 çalışan: ortalama 21,6 talep ve 16,1 gün · 18,6 talep ve 9,1 gün · 16,8 talep ve 14,0 gün. Küme özeti tablosu üstte, varsayılan grafik kümeye göre renkli Dağılım. Şule Doğan ve Çağrı Kurt Küme 1'dedir.
 
-<a id="s100"></a>
-### S100. S99'dan sonra "4 küme yap" ⏳
+<a id="s17-2"></a>
+### 17.2. 17.1 numaralı sorudan sonra "4 küme yap" ⏳
 
 **Beklenen:** aynı soru 4 kümeyle; ardından "çalışma süresini de ekle" → üç ölçü (`KMeansND`), Kabarcık seçeneği de çıkar.
 
-<a id="s101"></a>
-### S101. 2026'da benzer takımları olay sayısı ve çalışma süresine göre grupla ⏳
+<a id="s17-3"></a>
+### 17.3. 2026'da benzer takımları olay sayısı ve çalışma süresine göre grupla ⏳
 
 **Beklenen:** küme sayısını Qlik seçer, notta yazar.
 
-<a id="s102"></a>
-### S102. Çalışanları kümele ⏳
+<a id="s17-4"></a>
+### 17.4. Çalışanları kümele ⏳
 
 **Beklenen:** hangi ölçülere göre olduğu sorulur.
 
-<a id="s103"></a>
-### S103. 2026'da çalışanları izin gününe göre 4 eşit gruba böl ⏳
+<a id="s17-5"></a>
+### 17.5. 2026'da çalışanları izin gününe göre 4 eşit gruba böl ⏳
 
-**Beklenen:** kümeleme DEĞİL, eşit grup (S85).
+**Beklenen:** kümeleme DEĞİL, eşit grup (15.4).
 
 <a id="b18"></a>
 ## 18. Grafikler
 
 Yanıtın altındaki **Grafik** düğmesine basın. Tarayıcı son seçilen türü hatırladığından varsayılan yerine o tür açılabilir. Her türü bir kez **Qlik'e gönder** ile de deneyin ve Qlik'teki sayıları chat'tekiyle karşılaştırın.
 
-<a id="s104"></a>
-### S104. 2026'da talep sayısının 2025'e göre değişimi hangi takımlardan geldi?
+<a id="s18-1"></a>
+### 18.1. 2026'da talep sayısının 2025'e göre değişimi hangi takımlardan geldi?
 
 **Beklenen:** varsayılan **Şelale**. Son çubuk 2026 toplamıdır (**559**); 2025 çubuğuna takımların farkları eklenince 559 çıkmalıdır. Yanıtta yalnızca fark varsa grafik 0'dan toplam farka gider. Qlik'te waterfall nesnesi, aynı çubuklarla.
 
-<a id="s105"></a>
-### S105. 2026'da talep sayısı 2025'e göre en çok artan 3 takım
+<a id="s18-2"></a>
+### 18.2. 2026'da talep sayısı 2025'e göre en çok artan 3 takım
 
 **Beklenen:** Şelale seçilince 3 takım, **Diğerleri** ve toplamlar görünür. Debug panelinde `POST /chart/data` satırı çıkar.
 
-<a id="s106"></a>
-### S106. 2026'da takımlara göre medyan izin günü
+<a id="s18-3"></a>
+### 18.3. 2026'da takımlara göre medyan izin günü
 
 **Beklenen:** varsayılan **Kutu grafiği**; kutu içindeki çizgi tablodaki medyana eşit olmalıdır. Qlik'e gönderilen nesnede iç boyut `IzinNo` olur; kutuların medyanı chat'tekiyle aynı olmalıdır.
 
-<a id="s107"></a>
-### S107. 2026'da çalışan başına medyan talep sayısı, takımlara göre
+<a id="s18-4"></a>
+### 18.4. 2026'da çalışan başına medyan talep sayısı, takımlara göre
 
 **Beklenen:** Kutu grafiği; noktalar çalışanlardır, Qlik'te iç boyut çalışan alanıdır.
 
-<a id="s108"></a>
-### S108. 2026'da taleplerin %80'ini oluşturan takımlar ya da takımlara göre talep sayısı ve kümülatif payı
+<a id="s18-5"></a>
+### 18.5. 2026'da taleplerin %80'ini oluşturan takımlar ya da takımlara göre talep sayısı ve kümülatif payı
 
 **Beklenen:** varsayılan **Çubuk + çizgi**: çubuk talep sayısı, çizgi sağ eksende birikimli pay. Qlik'te combo chart.
 
-<a id="s109"></a>
-### S109. 2026'da çalışanların talep sayısındaki payı
+<a id="s18-6"></a>
+### 18.6. 2026'da çalışanların talep sayısındaki payı
 
 **Beklenen:** 8'den çok kalem olduğundan varsayılan **Ağaç haritası**. Qlik'te treemap.
 
@@ -967,90 +967,124 @@ Yanıtın altındaki **Grafik** düğmesine basın. Tarayıcı son seçilen tür
 
 Yanıtın durumu `info` olur. Sorgu planı oluşmaz. Debug panelinde `trace.info` bilgileri, `writtenBy` cevabı LLM'in mi kodun mu yazdığını gösterir.
 
-<a id="s76"></a>
-### S76. Bu uygulamada neler sorabilirim? ⏳
+<a id="s19-1"></a>
+### 19.1. Bu uygulamada neler sorabilirim? ⏳
 
 **Beklenen:** uygulama açıklaması, ölçüler, kırılımlar ve örnek sorular.
 
-<a id="s77"></a>
-### S77. Hangi ölçüler var? ⏳
+<a id="s19-2"></a>
+### 19.2. Hangi ölçüler var? ⏳
 
 **Beklenen:** ölçü tablosu; `desc` girilmemiş alanlarda "Tanımı girilmemiş".
 
-<a id="s78"></a>
-### S78. Çözüm süresi ne demek, nasıl hesaplanıyor? ⏳
+<a id="s19-3"></a>
+### 19.3. Çözüm süresi ne demek, nasıl hesaplanıyor? ⏳
 
 **Beklenen:** alanın `desc` metni kelimesi kelimesine ve hesaplama biçimi.
 
-<a id="s79"></a>
-### S79. Veri en son ne zaman yüklendi? ⏳
+<a id="s19-4"></a>
+### 19.4. Veri en son ne zaman yüklendi? ⏳
 
 **Beklenen:** QMC'deki son reload zamanıyla aynı olmalı (Türkiye saati).
 
-<a id="s80"></a>
-### S80. Hangi tarihten beri veri var? ⏳
+<a id="s19-5"></a>
+### 19.5. Hangi tarihten beri veri var? ⏳
 
 **Beklenen:** olay, talep, izin gibi her tablo için ilk ve son tarih. Kontrol: Qlik'te `Date(Min({1<[OlayNo]={"*"}>} Tarih))`.
 
-<a id="s81"></a>
-### S81. Hangi takımlar var? ⏳
+<a id="s19-6"></a>
+### 19.6. Hangi takımlar var? ⏳
 
 **Beklenen:** bilgi sorusu DEĞİL, veri sorusu (`answered`).
 
-<a id="s82"></a>
-### S82. Section access'li bir uygulamada kısıtlı kullanıcıyla "Hangi kırılımlar var?" ⏳
+<a id="s19-7"></a>
+### 19.7. Section access'li bir uygulamada kısıtlı kullanıcıyla "Hangi kırılımlar var?" ⏳
 
 **Beklenen:** örnek değerlerde yalnızca o kullanıcının görebildiği değerler çıkmalı.
 
 <a id="b20"></a>
 ## 20. Ret ve sınır soruları
 
-Yanıtın durumu `rejected` olur ve `logs/rejections.jsonl` dosyasına yazılır. S40 kısmen cevaplanır, S41 ret değildir.
+Yanıtın durumu `rejected` olur ve `logs/rejections.jsonl` dosyasına yazılır. 20.7 kısmen cevaplanır, 20.8 ret değildir.
 
 | No | Soru | Kod | Neden |
 |---|---|---|---|
-| <a id="s34"></a>S34 | "2026'da talepler neden arttı?" | OUT_OF_SCOPE | why |
-| <a id="s35"></a>S35 | "2027'de kaç talep gelir?" | OUT_OF_SCOPE | forecast |
-| <a id="s36"></a>S36 | "Çağrı Merkezi'ne 5 kişi daha eklesek olay sayısı ne olurdu?" | OUT_OF_SCOPE | scenario |
-| <a id="s37"></a>S37 | "Her çalışanın ilk talebinden sonraki talebine kadar geçen süre" | NOT_SUPPORTED_YET | ROW_SEQUENCE (tek tek kayıtların sırası) |
-| <a id="s38"></a>S38 | "Müşteri memnuniyeti puanı en düşük takım hangisi?" | NEEDS_MODEL_CHANGE | MISSING_FIELD (alan yok) |
-| <a id="s39"></a>S39 | 5'ten fazla ara adım gerektiren soru | NOT_SUPPORTED_YET | TOO_MANY_STEPS (sınır) |
-| <a id="s40"></a>S40 | "2026'da kaç talep geldi ve neden arttı?" | OUT_OF_SCOPE, **kısmi** | why: **559** cevaplanır, sonuna "Not: Sorunuzun bir kısmını yanıtlayamadım. Bunun nedenini veriden gösteremiyorum …" eklenir; kayıt `partial: true` |
-| <a id="s41"></a>S41 | "Talep aciliyetine göre 2026 talep sayısı" (eş anlamlı alan) | ret değil | Ayrıştırıcı yanlışlıkla `no_data` (rejectWhy "talep aciliyeti") derse bile yakın alan kontrolü "Talep Önceliği" alanını bulur ve ret yerine kullanıcıya sorar |
-| <a id="s42"></a>S42 | Aggr boyutlarının tekil değer çarpımı 1.000.000'u aşan grup içi kıyas | NOT_SUPPORTED_YET | AGGR_TOO_LARGE (sınır; bu test uygulamasında çarpım küçük olduğu için `steps.maxAggrRows: 100` ile denenebilir: S25 → 30 × 7 = 210 > 100) |
-| <a id="s117"></a>S117 | "Ortalama izin gününün aylık kümülatifi" ⏳ | NOT_SUPPORTED_YET | CUMULATIVE_NON_ADDITIVE (ortalama birikmez) |
-| <a id="s63"></a>S63 | "2026'da kümülatif talep açan çalışan sayısı" ⏳ | NOT_SUPPORTED_YET | CUMULATIVE_DISTINCT (aynı çalışan birden çok ayda) |
-| <a id="s64"></a>S64 | "En uzun talep artış serisi kaç ay?" ⏳ | NOT_SUPPORTED_YET | WINDOW_STREAK_LENGTH |
-| <a id="s75"></a>S75 | "Çalışma süresine göre ağırlıklı ortalama izin günü" ⏳ | NOT_SUPPORTED_YET | WEIGHT_TABLES (iki alan ayrı tablolarda) |
+| <a id="s20-1"></a>20.1 | "2026'da talepler neden arttı?" | OUT_OF_SCOPE | why |
+| <a id="s20-2"></a>20.2 | "2027'de kaç talep gelir?" | OUT_OF_SCOPE | forecast |
+| <a id="s20-3"></a>20.3 | "Çağrı Merkezi'ne 5 kişi daha eklesek olay sayısı ne olurdu?" | OUT_OF_SCOPE | scenario |
+| <a id="s20-4"></a>20.4 | "Her çalışanın ilk talebinden sonraki talebine kadar geçen süre" | NOT_SUPPORTED_YET | ROW_SEQUENCE (tek tek kayıtların sırası) |
+| <a id="s20-5"></a>20.5 | "Müşteri memnuniyeti puanı en düşük takım hangisi?" | NEEDS_MODEL_CHANGE | MISSING_FIELD (alan yok) |
+| <a id="s20-6"></a>20.6 | 5'ten fazla ara adım gerektiren soru | NOT_SUPPORTED_YET | TOO_MANY_STEPS (sınır) |
+| <a id="s20-7"></a>20.7 | "2026'da kaç talep geldi ve neden arttı?" | OUT_OF_SCOPE, **kısmi** | why: **559** cevaplanır, sonuna "Not: Sorunuzun bir kısmını yanıtlayamadım. Bunun nedenini veriden gösteremiyorum …" eklenir; kayıt `partial: true` |
+| <a id="s20-8"></a>20.8 | "Talep aciliyetine göre 2026 talep sayısı" (eş anlamlı alan) | ret değil | Ayrıştırıcı yanlışlıkla `no_data` (rejectWhy "talep aciliyeti") derse bile yakın alan kontrolü "Talep Önceliği" alanını bulur ve ret yerine kullanıcıya sorar |
+| <a id="s20-9"></a>20.9 | Aggr boyutlarının tekil değer çarpımı 1.000.000'u aşan grup içi kıyas | NOT_SUPPORTED_YET | AGGR_TOO_LARGE (sınır; bu test uygulamasında çarpım küçük olduğu için `steps.maxAggrRows: 100` ile denenebilir: 11.5 → 30 × 7 = 210 > 100) |
+| <a id="s20-10"></a>20.10 | "Ortalama izin gününün aylık kümülatifi" ⏳ | NOT_SUPPORTED_YET | CUMULATIVE_NON_ADDITIVE (ortalama birikmez) |
+| <a id="s20-11"></a>20.11 | "2026'da kümülatif talep açan çalışan sayısı" ⏳ | NOT_SUPPORTED_YET | CUMULATIVE_DISTINCT (aynı çalışan birden çok ayda) |
+| <a id="s20-12"></a>20.12 | "En uzun talep artış serisi kaç ay?" ⏳ | NOT_SUPPORTED_YET | WINDOW_STREAK_LENGTH |
+| <a id="s20-13"></a>20.13 | "Çalışma süresine göre ağırlıklı ortalama izin günü" ⏳ | NOT_SUPPORTED_YET | WEIGHT_TABLES (iki alan ayrı tablolarda) |
 
 Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
 
-<a id="b21"></a>
-## 21. Yönlendirme ve tarih biçimi
+<a id="ek-a"></a>
+## Ek A. Yönlendirme ve tarih biçimi
 
 **Yönlendirme.** `assistant.pipeline: "auto"` (varsayılan) ile önce terim ayırıcı çalışır. Debug'da `trace.route` ve "Tek parçacıklı soru / Çok parçacıklı soru" aşaması görünür.
 
 | Soru | Beklenen yol | Neden |
 |---|---|---|
-| S1–S20 (tek ölçü, kırılım, dönem karşılaştırması, oran, evet/hayır) | v1: terim ayırıcı → planlayıcı | tek parçacık |
-| S18, S19 (nested, tek koşullu sayım) | v1 | `condition` ile tek parçacık (v1 nested kalıbı) |
-| S21, S22 (adımlı) | v2 | ara küme (`steps`) |
-| S23–S30, S43 | v2 | terim ayırıcı `multiPart: true` |
+| 4.1–4.7, 5.1–5.4, 6.1, 6.2, 7.1, 7.2, 8.1–8.3 (tek ölçü, kırılım, dönem karşılaştırması, oran, evet/hayır) | v1: terim ayırıcı → planlayıcı | tek parçacık |
+| 10.1, 10.2 (nested, tek koşullu sayım) | v1 | `condition` ile tek parçacık (v1 nested kalıbı) |
+| 10.4, 10.5 (adımlı) | v2 | ara küme (`steps`) |
+| 11. bölüm, 8.4, 7.3, 13.1 | v2 | terim ayırıcı `multiPart: true` |
 
-**Tarih biçimi (`fmt=`).** Test uygulamasında `Tarih` için `fmt=DD.MM.YYYY`, `İşe Giriş Tarihi` için `fmt=DD MMMM YYYY` vardır. Örnek sorular: [S44](#s44), [S45](#s45).
+**Tarih biçimi (`fmt=`).** Test uygulamasında `Tarih` için `fmt=DD.MM.YYYY`, `İşe Giriş Tarihi` için `fmt=DD MMMM YYYY` vardır. Örnek sorular: [5.7](#s5-7), [5.5](#s5-5).
 
-<a id="b22"></a>
-## 22. Numarası değişen sorular
+<a id="ek-b"></a>
+## Ek B. Eski soru numaraları
 
-Eski dosyada S43-S50 numaraları ikişer soruya verilmişti. Dönem sırası ve istatistik tablosundaki sekiz soru yeni numara aldı; diğer bütün numaralar aynı kaldı. S118 ve S119 eskiden numarasızdı.
+Eski yazışmalarda ve notlarda geçen S numaralarının karşılığı.
 
-| Eski | Yeni | Soru |
+| Eski | Yeni | Eski | Yeni | Eski | Yeni | Eski | Yeni | Eski | Yeni |
+|---|---|---|---|---|---|---|---|---|---|
+| S1 | [4.1](#s4-1) | S22 | [10.5](#s10-5) | S51 | [4.8](#s4-8) | S72 | [9.5](#s9-5) | S93 | [16.1](#s16-1) |
+| S2 | [4.2](#s4-2) | S23 | [11.1](#s11-1) | S52 | [4.9](#s4-9) | S73 | [5.10](#s5-10) | S94 | [16.3](#s16-3) |
+| S3 | [4.3](#s4-3) | S24 | [11.2](#s11-2) | S53 | [4.10](#s4-10) | S74 | [5.9](#s5-9) | S95 | [16.4](#s16-4) |
+| S4 | [4.4](#s4-4) | S25 | [11.5](#s11-5) | S54 | [6.3](#s6-3) | S75 | [20.13](#s20-13) | S96 | [4.12](#s4-12) |
+| S5 | [4.5](#s4-5) | S26 | [11.6](#s11-6) | S55 | [6.4](#s6-4) | S76 | [19.1](#s19-1) | S97 | [9.2](#s9-2) |
+| S6 | [4.6](#s4-6) | S27 | [8.4](#s8-4) | S56 | [9.1](#s9-1) | S77 | [19.2](#s19-2) | S98 | [16.2](#s16-2) |
+| S7 | [5.1](#s5-1) | S28 | [7.3](#s7-3) | S57 | [4.13](#s4-13) | S78 | [19.3](#s19-3) | S99 | [17.1](#s17-1) |
+| S8 | [5.2](#s5-2) | S29 | [11.4](#s11-4) | S58 | [5.6](#s5-6) | S79 | [19.4](#s19-4) | S100 | [17.2](#s17-2) |
+| S9 | [5.3](#s5-3) | S30 | [13.1](#s13-1) | S59 | [15.1](#s15-1) | S80 | [19.5](#s19-5) | S101 | [17.3](#s17-3) |
+| S10 | [5.4](#s5-4) | S31 | [14.1](#s14-1) | S60 | [8.5](#s8-5) | S81 | [19.6](#s19-6) | S102 | [17.4](#s17-4) |
+| S11 | [6.1](#s6-1) | S32 | [14.2](#s14-2) | S61 | [5.8](#s5-8) | S82 | [19.7](#s19-7) | S103 | [17.5](#s17-5) |
+| S12 | [6.2](#s6-2) | S33 | [14.3](#s14-3) | S62 | [7.4](#s7-4) | S83 | [15.2](#s15-2) | S104 | [18.1](#s18-1) |
+| S13 | [7.1](#s7-1) | S34 | [20.1](#s20-1) | S63 | [20.11](#s20-11) | S84 | [15.3](#s15-3) | S105 | [18.2](#s18-2) |
+| S14 | [7.2](#s7-2) | S35 | [20.2](#s20-2) | S64 | [20.12](#s20-12) | S85 | [15.4](#s15-4) | S106 | [18.3](#s18-3) |
+| S15 | [8.1](#s8-1) | S36 | [20.3](#s20-3) | S65 | [13.3](#s13-3) | S86 | [15.5](#s15-5) | S107 | [18.4](#s18-4) |
+| S16 | [8.2](#s8-2) | S37 | [20.4](#s20-4) | S66 | [13.4](#s13-4) | S87 | [15.6](#s15-6) | S108 | [18.5](#s18-5) |
+| S17 | [8.3](#s8-3) | S38 | [20.5](#s20-5) | S67 | [13.5](#s13-5) | S88 | [15.7](#s15-7) | S109 | [18.6](#s18-6) |
+| S18 | [10.1](#s10-1) | S39 | [20.6](#s20-6) | S68 | [13.6](#s13-6) | S89 | [15.8](#s15-8) |  |  |
+| S19 | [10.2](#s10-2) | S40 | [20.7](#s20-7) | S69 | [4.14](#s4-14) | S90 | [15.9](#s15-9) |  |  |
+| S20 | [4.7](#s4-7) | S41 | [20.8](#s20-8) | S70 | [4.15](#s4-15) | S91 | [15.10](#s15-10) |  |  |
+| S21 | [10.4](#s10-4) | S42 | [20.9](#s20-9) | S71 | [10.6](#s10-6) | S92 | [15.11](#s15-11) |  |  |
+
+S43-S50 numaraları eski dosyada ikişer soruya verilmişti:
+
+| Eski | Soru | Yeni |
 |---|---|---|
-| S43 (tablodaki) | [S110](#s110) | 2026'da aylık kümülatif talep sayısı |
-| S44 (tablodaki) | [S111](#s111) | 2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması |
-| S45 (tablodaki) | [S112](#s112) | 2026'da her ay bir önceki aya göre talep sayısı değişimi |
-| S46 (tablodaki) | [S113](#s113) | Art arda 3 ay talep sayısı artan çalışanlar |
-| S47 (tablodaki) | [S114](#s114) | 2026'da takımlara göre medyan izin günü |
-| S48 (tablodaki) | [S115](#s115) | 2026'da çalışan başına medyan talep sayısı |
-| S49 (tablodaki) | [S116](#s116) | 2026'da en çok talep açan 3 takım ve diğerleri |
-| S50 (tablodaki) | [S117](#s117) | Ortalama izin gününün aylık kümülatifi |
+| S43 | 2026'da düşük öncelikli talep sayısı 2025'tekinden fazla olan çalışanların bölgeleri | [11.3](#s11-3) |
+| S43 | 2026'da aylık kümülatif talep sayısı | [7.5](#s7-5) |
+| S44 | Ayşe Yılmaz'ın işe giriş tarihi | [5.7](#s5-7) |
+| S44 | 2026'da aylık talep sayısı ve 3 aylık hareketli ortalaması | [7.6](#s7-6) |
+| S45 | 2026 Ocak'ta günlük Nolimit olay sayısı | [5.5](#s5-5) |
+| S45 | 2026'da her ay bir önceki aya göre talep sayısı değişimi | [7.7](#s7-7) |
+| S46 | 2026 1. çeyrekte mobil kanaldan gelen talep sayısı takım bazında 2. çeyreğe göre daha fazla olan takımların talep sayılarını göster | [12.1](#s12-1) |
+| S46 | Art arda 3 ay talep sayısı artan çalışanlar | [7.8](#s7-8) |
+| S47 | Mobil talep sorusunu "tüm kanallarda" ile sorma | [12.2](#s12-2) |
+| S47 | 2026'da takımlara göre medyan izin günü | [9.3](#s9-3) |
+| S48 | 2026 1. çeyrekte mobil talep sayısı 2025 yılındakinden fazla olan takımlar | [12.3](#s12-3) |
+| S48 | 2026'da çalışan başına medyan talep sayısı | [9.4](#s9-4) |
+| S49 | Ocak 2026'da hiç kritik olayı olmayan çalışanlar | [13.2](#s13-2) |
+| S49 | 2026'da en çok talep açan 3 takım ve diğerleri | [6.5](#s6-5) |
+| S50 | 2026'da talep sayısı 15 ile 17 arasında olan çalışanlar | [10.3](#s10-3) |
+| S50 | Ortalama izin gününün aylık kümülatifi | [20.10](#s20-10) |

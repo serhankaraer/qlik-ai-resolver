@@ -505,7 +505,7 @@ Workflow aracının LLM node'unda "structured output" alanına girilecek şema.
 | `steps[]` | `steps: [{ id, field, filters (values[step=id] MATCH sonuçları), time, measure {field, agg}, condition {op, value}, topN, direction, filterFrom, independent:false }]` |
 | `filterFrom` | `filterFrom` (aynen) |
 
-Örnek: *"2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı"* split'i (bkz. ÖRNEKLER) şu plana çevrilir ve test uygulamasında **19** döner (test-app/test-sorulari.md, S18):
+Örnek: *"2026'da aylık ortalama izni 1 günden fazla olan çalışan sayısı"* split'i (bkz. ÖRNEKLER) şu plana çevrilir ve test uygulamasında **19** döner (test-app/test-sorulari.md, 10.1):
 
 ```json
 { "queryType": "nested", "time": { "type": "year", "year": 2026 },
@@ -553,4 +553,4 @@ Count({1<[Takım]={'Nolimit'}, [Statü]={'Tamamlandı'}, [Açılış Tarihi]={">
 - **Karşılaştırmada güncel dönem:** "Geçen yıla göre artan" gibi güncel dönemi söylenmeyen sorularda `time.type` boş kalır; servis bu durumda güncel dönem olarak YTD (yılbaşından bugüne) kullanır ve geçen yılın aynı dönemiyle karşılaştırır (yanıtta uyarı olarak belirtilir). Belirli bir dönem isteniyorsa kullanıcı söylemelidir ("bu yıl", "2026'da").
 - **"ekip" ve "Ekim":** Alan kelimeleri values'a girerse fuzzy eşleştirme "ekip" → Ay = Ekim gibi yanlış bir filtre üretebilir. Prompt bu yüzden alan kelimelerini fieldWord/dimension'a yönlendirir.
 - **Yönlendirme (`pipeline: auto`):** Servis bu prompt'un çıktısına bakarak karar verir: `multiPart: true` ya da dolu `steps` varsa soru ayrıştırıcıya (v2) gider, yoksa doğrudan planlayıcıya. Tek koşullu sayım (`condition`) bilerek tek parçacık sayılır; aylık ortalama gibi `per`/`outerAgg` kalıbı yalnızca planlayıcıda vardır. Model `multiPart`'ı yanlış false derse soru planlayıcıya gider ve orada ya cevaplanır ya da netleştirme sorulur.
-- **Test önerisi:** test-app/test-sorulari.md'deki S1–S22 sorularını bu prompt'tan geçirip çıktıları ÖRNEKLER ile karşılaştırın, ardından gerçek kullanıcı sorularından 30-50 tanesini bu prompt'tan geçirip `values`, `time` ve `measures` alanlarını kontrol edin. Hatalı çıkanları bu dosyadaki ÖRNEKLER bölümüne ekleyin. Az sayıda iyi örnek, uzun kurallardan daha etkilidir.
+- **Test önerisi:** test-app/test-sorulari.md'deki 4–10. bölümlerin sorularını bu prompt'tan geçirip çıktıları ÖRNEKLER ile karşılaştırın, ardından gerçek kullanıcı sorularından 30-50 tanesini bu prompt'tan geçirip `values`, `time` ve `measures` alanlarını kontrol edin. Hatalı çıkanları bu dosyadaki ÖRNEKLER bölümüne ekleyin. Az sayıda iyi örnek, uzun kurallardan daha etkilidir.
