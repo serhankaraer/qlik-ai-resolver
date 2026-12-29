@@ -13261,7 +13261,7 @@ src/
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar. Tarih gösterim biçimi `fmt=` ile: `İşe Giriş Tarihi` (`DD MMMM YYYY`) ve `Tarih` (`DD.MM.YYYY`).
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
 
-`test-app/test-sorulari.md` reload kontrol değerlerini, match_values beklentilerini, sorgu tiplerinin her biri için soru, plan ve **beklenen sayısal cevabı**, v2 bölümünde (S23–S39) "Şöyle anladım" cümlelerini, crosstable ve ret örneklerini, son bölümde `pipeline: auto` yönlendirme tablosunu ve `fmt` örneklerini (S44–S45) içerir.
+`test-app/test-sorulari.md` test sorularını konuya göre gruplar: reload kontrol değerleri, `get_metadata` ve `match_values` beklentileri, her soru için **beklenen cevap** ya da kontrol, kapalı duran plan ve "Şöyle anladım" ayrıntıları, ret örnekleri, `pipeline: auto` yönlendirme tablosu ve `fmt` örnekleri (5.5 ve 5.7). Soru numaraları "bölüm.sıra" biçimindedir; gerçek uygulamada henüz doğrulanmamış sorular ⏳ ile işaretlidir.
 
 ---
 
@@ -13272,8 +13272,8 @@ src/
 - **Tek tırnaklı değerlerde** `*` veya `?` varsa Qlik bunları joker karakter olarak yorumlayabilir. Bu tür değerler nadirdir.
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
-- **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S76-S82 ile kontrol edin.
-- **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S83-S96 ile kontrol edin.
+- **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 19. bölümdeki sorularla kontrol edin.
+- **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 15. ve 16. bölümlerdeki sorularla ve 4.12 ile kontrol edin.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
 
