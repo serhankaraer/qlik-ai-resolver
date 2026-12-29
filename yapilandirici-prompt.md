@@ -109,6 +109,7 @@ kind: "ratio" (m1 / m2), "diff" (m1 - m2), "pct" (m1'in m2'ye göre değişim y�
 DÖNEM SIRASI (left = ölçü, right ""): "cumulative" (kümülatif/birikimli), "cumulativePct" (kümülatif pay, Pareto), "movingAvg" (hareketli ortalama; n = dönem sayısı, ör. "3 aylık" → "n":3), "change" (bir önceki döneme göre fark), "changePct" (bir önceki döneme göre değişim yüzdesi), "streakUp" (art arda artış; n = aranan sayı), "streakDown" (art arda azalış; n = aranan sayı).
 SIRA: "m1'e göre takımlar arasındaki sırası" → kind "rank", left "m1", right "", "over":"Takim" (sıralanan alan; en düşükten başlanacaksa "direction":"asc").
 KATKI: "m1 - m2'nin toplam değişime katkısı" → kind "contrib", left "m1", right "m2".
+KÜMELEME: "takımların m1 ve m2'ye göre 3 kümesi" → kind "cluster", left "m1", right "m2", üçüncü ve sonraki ölçüler "with":["m3"], "over":"Takim" (kümelenen alan), "n":3. Sayı yoksa n 0 (sistem seçer). Tek ölçü → right "". "ölçü söylenmedi" → left "", right "". Kırılım aynı alandır; bins yazma.
 PARETO KESMESİ: "kümülatif payı, %80'e kadar" → kind "cumulativePct", left "m1", right "", "limit":80. Kırılım dönem değil, sorulan alandır (ürün, takım).
 Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara göre" → YilAy) ve show'a hem ölçü hem hesap yazılır.
 
@@ -218,6 +219,9 @@ CÜMLELER: m1 "izin günü toplamı", m2 "m1 >= 3 olan çalışan sayısı", r "
 
 CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk dilimdeki çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"2026 yılında izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i en yüksek %10'luk dilimdeki çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"top","record":"","measure":"m1","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"desc","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"percent":10}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "olay sayısı", m2 "çalışma süresi", c1 "takımların m1 ve m2'ye göre 3 kümesi", r "2026 yılında takımlara göre m1, m2 ve c1"
+{"measures":[{"id":"m1","text":"olay sayısı","field":"OlayNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]},{"id":"m2","text":"çalışma süresi","field":"CalismaSaat","agg":"sum","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[{"id":"c1","kind":"cluster","left":"m1","right":"m2","over":"Takim","n":3,"label":"Küme"}],"result":{"show":["m1","m2","c1"],"dimensions":[{"text":"takımlara göre","field":"Takim","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 ````
 
 ## 4. Structured output şeması
@@ -639,7 +643,7 @@ CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk
           },
           "kind": {
             "type": "string",
-            "description": "ratio | diff | pct | share | sum | cumulative | cumulativePct | movingAvg | change | changePct | streakUp | streakDown | rank | contrib"
+            "description": "ratio | diff | pct | share | sum | cumulative | cumulativePct | movingAvg | change | changePct | streakUp | streakDown | rank | contrib | cluster"
           },
           "left": {
             "type": "string"
@@ -649,7 +653,14 @@ CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk
           },
           "n": {
             "type": "integer",
-            "description": "isteğe bağlı: movingAvg dönem sayısı"
+            "description": "isteğe bağlı: movingAvg dönem sayısı; cluster küme sayısı (0 = sistem seçer)"
+          },
+          "with": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "isteğe bağlı (cluster): üçüncü ve sonraki ölçülerin id'leri"
           },
           "label": {
             "type": "string"

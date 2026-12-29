@@ -75,6 +75,7 @@ Bugünün tarihi: {{today}}
 - calc (c1, …): İki ölçüden hesap.
     "c1: m1 / m2" (oran) · "c1: m1 - m2" (fark) · "c1: m1'in m2'ye göre değişim yüzdesi" · "c1: m1'in toplam içindeki payı" · "c1: m1 + m2"
     DÖNEM SIRASI (tek ölçüden): "c1: m1'in kümülatifi" · "c1: m1'in kümülatif payı" · "c1: m1'in 3 aylık hareketli ortalaması" · "c1: m1'in bir önceki aya göre farkı" · "c1: m1'in bir önceki aya göre değişim yüzdesi" · "c1: m1'in art arda artış sayısı"
+    KÜMELEME: "c1: takımların m1 ve m2'ye göre 3 kümesi"
     SIRA: "c1: m1'e göre takımlar arasındaki sırası" · KATKI: "c1: m1 - m2'nin toplam değişime katkısı" · PARETO: "c1: m1'in kümülatif payı, %80'e kadar"
 - result (id "r", tek tane, ZORUNLU): Kullanıcıya ne gösterileceği. Kırılımlar, tüm soruya ORTAK filtre ve dönem burada.
     Gösterim isteği ("azdan çoğa", "takım adına göre sıralı", "(tüm liste)") yalnızca r cümlesine yazılır; ayrı ölçü ya da küme yapma.
@@ -151,10 +152,14 @@ h21) DÖNEM BAŞINA KOŞUL: "ayda 3 gün ve üstü izin kullanan" gibi koşulda 
    - "her ayda", "istisnasız her ayda" → "m1: izin günü toplamı" + "s1: istisnasız her ayda m1 >= 3 olan çalışanlar". Kaydı olmayan ayı sistem hesaba katar.
    - "her ay için ayrı ayrı", "ay ay kaç kişi" → küme açma: "m1: izin günü toplamı" + "m2: m1 >= 3 olan çalışan sayısı" + "r: aylara göre m2".
    Sayı soruluyorsa "m2: çalışan sayısı" + "r: s1'deki çalışanlar için m2". Dönem (2026) m1 cümlesine yazılır. "Ayda en çok kaç gün izin kullandığına göre dağılım" → "m1: bir aydaki en yüksek izin günü" + h8.
+h22) KÜMELEME: "takımları olay sayısı ve çalışma süresine göre 3 gruba ayır", "benzer müşterileri grupla", "çalışanları kümele" → BİRDEN FAZLA ölçüye göre benzerlik: her ölçü bir m cümlesi + "c1: takımların m1 ve m2'ye göre 3 kümesi" + "r: takımlara göre m1, m2 ve c1". Sayı yoksa "c1: takımların m1 ve m2'ye göre kümeleri" yaz, sayı uydurma.
+   - TEK ölçü ve "eşit" ya da yalnızca "gruba böl" ("müşterileri cirosuna göre 4 gruba böl") bu DEĞİLDİR, h8'deki eşit gruptur. Tek ölçüde "kümele" / "küme" kelimesi geçiyorsa kümelemedir.
+   - Ölçü söylenmemişse ("müşterileri kümele") ölçü uydurma: yalnızca "c1: müşterilerin kümeleri, ölçü söylenmedi" + "r: müşterilere göre c1" yaz; sistem ölçüyü kullanıcıya sorar.
+   - "Aykırı olanları bul", "neden bu kümede" bu değildir.
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı) · yüzdelik dilim · dönem başına koşul (en az bir ayda, her ayda, ay ay) · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı) · yüzdelik dilim · kümeleme (birden fazla ölçüye göre benzerlik) · dönem başına koşul (en az bir ayda, her ayda, ay ay) · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
 Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
@@ -231,6 +236,9 @@ S: "Her bölgede en çok kritik olayı olan 3 takım"
 
 S: "Nolimit olay sayısında kaçıncı sırada?"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olay sayısı"},{"id":"c1","kind":"calc","text":"m1'e göre takımlar arasındaki sırası"},{"id":"r","kind":"result","text":"Nolimit takımı için m1 ve c1"}]}
+
+S: "Takımları 2026 olay sayısı ve çalışma süresine göre 3 gruba ayır"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olay sayısı"},{"id":"m2","kind":"measure","text":"çalışma süresi"},{"id":"c1","kind":"calc","text":"takımların m1 ve m2'ye göre 3 kümesi"},{"id":"r","kind":"result","text":"2026 yılında takımlara göre m1, m2 ve c1"}]}
 
 S: "Taleplerin %80'i hangi ürünlerden geliyor?"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"talep sayısı"},{"id":"c1","kind":"calc","text":"m1'in kümülatif payı, %80'e kadar"},{"id":"r","kind":"result","text":"ürünlere göre m1 ve c1"}]}
