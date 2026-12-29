@@ -477,3 +477,14 @@ Sunucunun Şubat 2021 ya da daha yeni olması gerekir. Sayılar aynı yöntemle 
 - **S101. "2026'da benzer takımları olay sayısı ve çalışma süresine göre grupla"** → küme sayısını Qlik seçer, notta yazar.
 - **S102. "Çalışanları kümele"** → hangi ölçülere göre olduğu sorulur.
 - **S103. "2026'da çalışanları izin gününe göre 4 eşit gruba böl"** → kümeleme DEĞİL, eşit grup (S85).
+
+## 13) Çubuk + çizgi, şelale, kutu grafiği ve ağaç haritası
+
+Yanıtın altındaki **Grafik** düğmesine basın. Tarayıcı son seçilen türü hatırladığından varsayılan yerine o tür açılabilir. Her türü bir kez **Qlik'e gönder** ile de deneyin ve Qlik'teki sayıları chat'tekiyle karşılaştırın.
+
+- **S104. "2026'da talep sayısının 2025'e göre değişimi hangi takımlardan geldi?"** → varsayılan **Şelale**. Son çubuk 2026 toplamıdır (**559**); 2025 çubuğuna takımların farkları eklenince 559 çıkmalıdır. Yanıtta yalnızca fark varsa grafik 0'dan toplam farka gider. Qlik'te waterfall nesnesi, aynı çubuklarla.
+- **S105. "2026'da talep sayısı 2025'e göre en çok artan 3 takım"** → Şelale seçilince 3 takım, **Diğerleri** ve toplamlar görünür. Debug panelinde `POST /chart/data` satırı çıkar.
+- **S106. "2026'da takımlara göre medyan izin günü"** → varsayılan **Kutu grafiği**; kutu içindeki çizgi tablodaki medyana eşit olmalıdır. Qlik'e gönderilen nesnede iç boyut `IzinNo` olur; kutuların medyanı chat'tekiyle aynı olmalıdır.
+- **S107. "2026'da çalışan başına medyan talep sayısı, takımlara göre"** → Kutu grafiği; noktalar çalışanlardır, Qlik'te iç boyut çalışan alanıdır.
+- **S108. "2026'da taleplerin %80'ini oluşturan takımlar" ya da "takımlara göre talep sayısı ve kümülatif payı"** → varsayılan **Çubuk + çizgi**: çubuk talep sayısı, çizgi sağ eksende birikimli pay. Qlik'te combo chart.
+- **S109. "2026'da çalışanların talep sayısındaki payı"** → 8'den çok kalem olduğundan varsayılan **Ağaç haritası**. Qlik'te treemap.

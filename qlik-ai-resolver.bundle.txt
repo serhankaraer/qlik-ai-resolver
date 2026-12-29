@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 145
+# Dosya sayısı: 146
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -9021,7 +9021,8 @@ CMD ["node", "dist/main.js"]
  *   boyut: zaman (sıralı, sürekli eksen) | nominal (ayrık), kardinalite, uzun etiket
  *   ölçü : toplanabilir mi (Sum/Count) | oran/ortalama (Avg, Min, Max, yüzde), negatif değer var mı, yüzde mi
  * Bu profile göre uygun grafikler puanlanır; en yüksek puanlı varsayılandır, diğerleri kullanıcıya sunulur.
- * Ek sorgu yapılmaz: yalnızca yanıttaki satırlar kullanılır.
+ * Yanıttaki satırlar kullanılır. İki tür ek veri ister (needsData → POST /chart/data): kutu grafiği (çeyreklikler) ve
+ * ilk N'li yanıtta şelale (kalanların katkısı). Bu sayıları da Qlik hesaplar; burada yalnızca çizim konumu bulunur.
  */
 (function (root, factory) {
   const api = factory();
@@ -9038,9 +9039,6 @@ CMD ["node", "dist/main.js"]
   const trPct = (v) => (typeof v === 'number' ? '%' + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : v == null ? '–' : String(v));
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const str = (v) => (v == null || v === '' ? '(boş)' : String(v));
-  /** Kendi yazdığımız ipucu (tooltip) HTML'dir: veri değerleri kaçışlı yazılır */
-  const html = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
   /** Ölçü ifadesinden toplanabilirlik: Sum/Count toplanır (yığma, pasta anlamlı); Avg/Min/Max/oran toplanmaz */
   function additiveOf(m) {
     if (m.format === 'percent' || m.role === 'ratio' || m.role === 'pct') return false;
@@ -9048,6 +9046,74 @@ CMD ["node", "dist/main.js"]
     if (!e) return m.role === 'value' || !m.role;
     if (/^(Sum|Count)\s*\(/i.test(e) && !/\)\s*[/*]/.test(e)) return true;
     return false;
+  }
+
+  /** Kendi yazdığımız ipucu HTML'dir: veri değerleri kaçışlı yazılır */
+  const html = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** Combo: hangi kolon çubuk, hangisi çizgi, hangi eksende (0 sol, 1 sağ). Uygun değilse null. */
+  function comboOf(rows, meas, prev) {
+    const pcts = meas.filter((m) => m.pct);
+    const vals = meas.filter((m) => !m.pct && m.role !== 'diff' && m.role !== 'previous');
+    if (!vals.length || vals.length + pcts.length < 2) return null;
+    // çubuklar toplanabilir ölçüyle başlar (adet, tutar); ortalama gibi ölçüler çizgide okunur
+    vals.sort((a, b) => Number(b.additive) - Number(a.additive));
+    const maxOf = (m) => Math.max(...rows.map((x) => Math.abs(num(x[m.label]) || 0)), 0);
+    const bars = vals.filter((m, i) => i === 0 || (m.additive && vals[0].additive && maxOf(m) * 10 >= maxOf(vals[0]) && maxOf(vals[0]) * 10 >= maxOf(m)));
+    // çizgi yoksa (yalnızca benzer ölçekli iki adet) ikinci ölçü çizgi olur
+    let lines = [...vals.filter((m) => !bars.includes(m)), ...pcts];
+    if (!lines.length) lines = bars.splice(1);
+    if (prev) bars.unshift(prev);
+    const big = Math.max(...bars.map(maxOf), 0);
+    return [
+      ...bars.map((m) => ({ measure: m.label, kind: 'bar', axis: 0 })),
+      // yüzde sağ eksende; yüzde yoksa ölçeği farklı çizgi sağ eksende
+      ...lines.map((m) => ({ measure: m.label, kind: 'line', axis: m.pct || (!pcts.length && (!m.additive || maxOf(m) * 10 < big || maxOf(m) > big * 10)) ? 1 : 0 })),
+    ];
+  }
+
+  /**
+   * Şelale: başlangıç toplamı → kalemlerin farkı → bitiş toplamı. Kolon adları; fark kolonu yoksa null.
+   * Yanıtta yalnızca fark varsa ('Artış hangi takımlardan geldi?') start / end boştur: 0'dan toplam farka.
+   */
+  function bridgeOf(r, meas, plan) {
+    const by = (role) => meas.find((m) => m.role === role);
+    let start = by('previous');
+    let diff = by('diff');
+    let end = meas.find((m) => m.role === 'value');
+    if (!start && diff) {
+      const calcs = ((plan && plan.calcs) || []).filter((c) => c.kind === 'diff');
+      const label = (id) => ((r.measures || []).find((m) => m.id === id) || {}).label;
+      const c = calcs.find((x) => label(x.id));
+      if (!c) return null;
+      diff = meas.find((m) => m.label === label(c.id));
+      end = meas.find((m) => m.label === label(c.left));
+      start = meas.find((m) => m.label === label(c.right));
+      if (!start || !end) return { start: null, end: null, diff: diff.label };
+    }
+    if (!diff || !start || !end || !start.additive && start.role !== 'previous' || !end.additive) return null;
+    return { start: start.label, end: end.label, diff: diff.label };
+  }
+  /** Kalemlerin farkları iki toplam arasını tam dolduruyor mu (toplamları Qlik verir; birden çok kaleme sayılan kayıt varsa tutmaz) */
+  function bridgeFits(b, rows, totals) {
+    const s = b.start ? num(totals && totals[b.start]) : 0;
+    const e = num(totals && totals[b.end || b.diff]);
+    if (s === null || e === null || rows.some((x) => num(x[b.diff]) === null)) return false;
+    const sum = rows.reduce((a, x) => a + x[b.diff], 0);
+    return Math.abs(s + sum - e) <= 1e-6 * Math.max(1, Math.abs(s), Math.abs(e));
+  }
+  const MAX_STEPS = 25;
+
+  /** Kutu grafiği: gösterilen ilk ölçü bir dağılımın özeti mi (medyan, yüzdelik, sapma → güçlü; ortalama, min, max → uygun) */
+  function boxOf(r, plan) {
+    const m = (r.measures || []).find((x) => (x.role || 'value') === 'value');
+    const e = String((m && m.expression) || '');
+    const pm = plan && plan.measures && m && m.base !== undefined ? plan.measures[m.base] : null;
+    if (!pm || pm.weight || pm.nth || plan.compare || plan.nested || plan.rawExpression || plan.topNPer || plan.others) return null;
+    if ((plan.dimensions || []).some((d) => d.bins) || (r.measures || []).some((x) => x.role === 'previous')) return null;
+    if ((plan.calcs || []).some((c) => /^(cumulative|cumulativePct|movingAvg|change|changePct|streakUp|streakDown|rank|cluster)$/.test(c.kind))) return null;
+    if (/^(Median|Fractile|Stdev)\(/.test(e)) return 'strong';
+    return /^(Avg|Min|Max)\(/.test(e) ? 'ok' : null;
   }
 
   /** Sonuçtan veri profili */
@@ -9081,9 +9147,24 @@ CMD ["node", "dist/main.js"]
       };
     });
     const values = clusterCol ? meas : meas.filter((m) => m.role === 'value' || m.role === 'nested');
+    const totalRows = r.totalRows || rows.length;
+    const topN = (r.queryTypes || []).includes('topN');
+    const bridge = dims.length === 1 ? bridgeOf(r, meas, plan) : null;
+    const complete = totalRows <= rows.length && (!topN || !!r.others);
     return {
       rows,
-      totalRows: r.totalRows || rows.length,
+      totalRows,
+      // satırlar bütünü veriyor mu (ilk N ise "Diğerleri" satırıyla birlikte)
+      complete,
+      others: r.others || null,
+      totals: r.grandTotals || null,
+      combo: dims.length === 1 ? comboOf(rows, meas.filter((m) => m.role !== 'diff'), meas.find((m) => m.role === 'previous')) : null,
+      bridge,
+      bridgeFits: !!bridge && complete && bridgeFits(bridge, rows, r.grandTotals),
+      // ilk N: kalanların katkısı Qlik'ten istenir
+      bridgeAsk: !!bridge && topN && !r.others,
+      box: boxOf(r, plan),
+      cumulative: meas.some((m) => m.pct && ((plan && plan.calcs) || []).some((c) => c.kind === 'cumulativePct' && (r.measures.find((x) => x.id === c.id) || {}).label === m.label)),
       dims,
       meas,
       values,
@@ -9101,6 +9182,7 @@ CMD ["node", "dist/main.js"]
     kpi: 'Gösterge', bar: 'Çubuk', hbar: 'Yatay çubuk', line: 'Çizgi', area: 'Alan', compare: 'Önceki / bu dönem',
     diverging: 'Fark', pie: 'Halka', scatter: 'Dağılım', bubble: 'Kabarcık', stacked: 'Yığılmış çubuk',
     stacked100: '%100 yığılmış', grouped: 'Gruplu çubuk', multiline: 'Çoklu çizgi', heatmap: 'Isı haritası', histogram: 'Histogram',
+    combo: 'Çubuk + çizgi', waterfall: 'Şelale', boxplot: 'Kutu grafiği', treemap: 'Ağaç haritası',
   };
 
   /** Uygun grafikler: [{id, label, score, why}] (puana göre azalan; ilki varsayılan) */
@@ -9116,10 +9198,13 @@ CMD ["node", "dist/main.js"]
     const nonNeg = !p.meas.some((m) => m.hasNeg && m.role !== 'diff' && m.role !== 'pct');
     const additive = v.length > 0 && v.every((m) => m.additive);
 
+    const WHY_BOX = 'Tek sayı yerine dağılım: kutu değerlerin ortadaki yarısı, içindeki çizgi medyan.';
+
     if (!p.dims.length) {
       add('kpi', 100, 'Boyut yok: tek değer(ler) sayı olarak gösterilir.');
       if (p.prev) add('compare', 70, 'Önceki dönem değeri var: iki çubukla kıyas.');
       else if (v.length >= 2 && additive) add('bar', 40, 'Birden çok toplanabilir ölçü yan yana.');
+      if (p.box) add('boxplot', p.box === 'strong' ? 80 : 45, WHY_BOX);
       return sort(out);
     }
 
@@ -9128,6 +9213,14 @@ CMD ["node", "dist/main.js"]
     const many = p.n > 8 || d0.longLabels;
 
     if (p.dims.length === 1) {
+      if (p.combo && !p.cluster && p.n >= 2 && !d0.hist) {
+        const ratio = p.combo.some((x) => x.kind === 'line' && x.axis === 1) && !p.share;
+        if (p.cumulative) add('combo', 102, 'Pareto: çubuk değeri, çizgi birikimli payı gösterir.');
+        else if (p.prev) add('combo', 66, 'Çubuklar iki dönemi, çizgi değişim yüzdesini gösterir.');
+        else add('combo', ratio ? 97 : 58, ratio ? 'Sayı çubukla, oran ya da ortalama ayrı eksende çizgiyle.' : 'Bir ölçü çubuk, diğeri çizgi.');
+      }
+      if (p.box && !d0.hist) add('boxplot', p.box === 'strong' ? 95 : 50, WHY_BOX);
+      if (!d0.time && !d0.hist && (p.bridgeFits || p.bridgeAsk) && p.n >= 2 && p.n <= MAX_STEPS) add('waterfall', 99, 'Toplam değişim adım adım: her kalemin artışa ya da azalışa katkısı.');
       if (p.cluster && v.length >= 2) {
         add('scatter', 110, 'Kümeler: her nokta bir kalem, renk kümesi.');
         if (v.length >= 3) add('bubble', 105, 'Kümeler: üçüncü ölçü nokta büyüklüğü.');
@@ -9149,6 +9242,7 @@ CMD ["node", "dist/main.js"]
         const whole = !p.queryTypes.includes('topN') && p.totalRows <= p.n && !p.prev;
         const pieOk = whole && v.length === 1 && v0.additive && nonNeg && p.n >= 2 && p.n <= 8 && !v0.allZero;
         if (pieOk) add('pie', p.share ? 96 : 70, p.share ? 'Pay sorusu: parçaların bütüne oranı.' : 'Toplanabilir tek ölçü, az kalem: parça-bütün.');
+        if (p.complete && !p.prev && !d0.hist && v.length === 1 && v0.additive && nonNeg && p.n >= 4 && !v0.allZero) add('treemap', p.n > 8 ? (p.share ? 94 : 73) : 42, 'Parça-bütün: alan büyüklüğü payı gösterir, çok kalemde halkadan okunaklıdır.');
         const cont = v.filter((m) => !m.allZero);
         if (cont.length >= 2 && p.n >= 5) add(cont.length >= 3 ? 'bubble' : 'scatter', 72, 'İki sürekli ölçü: aralarındaki ilişki dağılımla görülür.');
         if (cont.length >= 3 && p.n >= 5) add('scatter', 60, 'İlk iki ölçünün ilişkisi.');
@@ -9167,6 +9261,7 @@ CMD ["node", "dist/main.js"]
       if (additive && nonNeg && d1.card <= 10) add('stacked100', 65, `${d0.name} içinde ${d1.name} payları.`);
       if (d1.card <= 6) add('grouped', additive ? 70 : 88, 'Kırılımlar yan yana (toplanamayan ölçüde yığma yanıltır).');
       if (d0.card >= 3 && d1.card >= 3) add('heatmap', !additive || d1.card > 10 ? 92 : 75, 'İki ayrık boyutun matrisi, değer renkle.');
+      if (p.complete && !p.prev && !d0.time && !d1.time && !d0.hist && !d1.hist && v.length === 1 && additive && nonNeg && !v0.allZero) add('treemap', 62, `${d0.name} içinde ${d1.name}: alan büyüklüğü değeri gösterir.`);
     }
     const cont = v.filter((m) => !m.allZero);
     if (cont.length >= 2 && p.n >= 5) add('scatter', 85, `İki sürekli ölçü; nokta rengi ${d1.name}.`);
@@ -9175,6 +9270,26 @@ CMD ["node", "dist/main.js"]
   function sort(list) {
     const seen = new Set();
     return list.sort((a, b) => b.score - a.score).filter((c) => (seen.has(c.id) ? false : seen.add(c.id)));
+  }
+
+  /** Tür, yanıtta olmayan sayılar istiyor mu (POST /chart/data) */
+  function needsData(p, type) {
+    return (type === 'boxplot' && !p.boxData) || (type === 'waterfall' && !p.bridgeFits && !p.bridgeData);
+  }
+  /** Gelen veriyi profile yerleştirir; veri çizime uygun değilse açıklama döner */
+  function setData(p, type, d) {
+    if (type === 'boxplot') {
+      if (!d.rows || !d.rows.length) return 'Seçilen kapsamda dağılımı çizilecek kayıt yok.';
+      p.boxData = { label: d.label, rows: d.rows };
+      return '';
+    }
+    const r = d.result || {};
+    const rows = r.rows || [];
+    if (!r.others || (r.totalRows || 0) > rows.length || !bridgeFits(p.bridge, rows, r.grandTotals)) {
+      return 'Kalemlerin farkları toplam değişime eşit çıkmıyor (ör. aynı kayıt birden çok kalemde sayılıyor); şelale yanıltıcı olurdu.';
+    }
+    p.bridgeData = { rows, totals: r.grandTotals, others: r.others };
+    return '';
   }
 
   /** Kullanıcı ayarları (düğmeler ve yazarak düzenleme aynı nesneyi değiştirir) */
@@ -9376,6 +9491,162 @@ CMD ["node", "dist/main.js"]
       };
     }
 
+    // --- çubuk + çizgi (Pareto, sayı ve oran birlikte) ---
+    if (type === 'combo' && p.combo && d0) {
+      const cat = rows.map((x) => str(x[d0.name]));
+      const M = (label) => p.meas.find((m) => m.label === label);
+      const right = p.combo.filter((x) => x.axis === 1);
+      const left = p.combo.filter((x) => x.axis === 0);
+      const fmtOf = (list) => (list.length && list.every((x) => M(x.measure).pct) ? P : N);
+      const share01 = right.length && right.every((x) => M(x.measure).pct) && p.cumulative;
+      const valAxis = [{ type: 'value', name: axName(st.yName, left.length === 1 ? dn(left[0].measure) : llmY('')), axisLabel: { formatter: fmtOf(left), hideOverlap: true } }];
+      if (right.length) valAxis.push({ type: 'value', name: axName('', right.length === 1 ? dn(right[0].measure) : ''), min: share01 ? 0 : undefined, max: share01 ? 1 : undefined, axisLabel: { formatter: fmtOf(right), hideOverlap: true }, splitLine: { show: false } });
+      return {
+        ...base,
+        legend: legend(true),
+        grid: grid(topFor(true), cat.length > 18 ? 36 : 8),
+        tooltip: { trigger: 'axis', formatter: (xs) => [html(xs[0] && xs[0].name), ...xs.map((x) => `${x.marker || ''}${html(x.seriesName)}: ${F(M(p.combo[x.seriesIndex].measure))(x.value)}`)].join('<br>') },
+        xAxis: { type: 'category', name: axName(st.xName, llmX(dn(d0.name))), data: cat, axisLabel: catLabel(cat.length, false) },
+        yAxis: valAxis,
+        dataZoom: cat.length > 18 ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
+        series: p.combo.map((c) => ({
+          name: c.measure,
+          type: c.kind,
+          yAxisIndex: c.axis,
+          data: rows.map((x) => num(x[c.measure])),
+          label: lbl(F(M(c.measure)), 'top'),
+          ...(c.kind === 'line' ? { symbolSize: 7, z: 3 } : { barMaxWidth: 36, ...(p.prev && c.measure === p.prev.label ? { itemStyle: { color: '#b8c4d6' } } : {}) }),
+        })),
+      };
+    }
+
+    // --- şelale: kalemlerin farkı iki toplam arasında; sayıların hepsi yanıttan, burada yalnızca çubuğun başladığı yer bulunur ---
+    if (type === 'waterfall' && p.bridge && d0) {
+      const src = p.bridgeData || { rows: p.rows, totals: p.totals, others: p.others };
+      const b = p.bridge;
+      const isOther = (x) => !!src.others && x[d0.name] === src.others.value;
+      const list = src.rows.filter((x) => !isOther(x));
+      const mode = catMode(p, st);
+      if (mode === 'vdesc' || mode === 'vasc') list.sort((x, y) => (mode === 'vasc' ? 1 : -1) * (x[b.diff] - y[b.diff]));
+      else if (mode === 'asc' || mode === 'desc') list.sort((x, y) => (mode === 'asc' ? 1 : -1) * nameCompare(false)(str(x[d0.name]), str(y[d0.name])));
+      const items = [...list, ...src.rows.filter(isOther)];
+      const last = b.end || b.diff;
+      const lead = b.start ? 1 : 0;
+      const cat = [...(lead ? [dn(b.start)] : []), ...items.map((x) => str(x[d0.name])), lead ? dn(b.end) : 'Toplam'];
+      const deltas = [...(lead ? [src.totals[b.start]] : []), ...items.map((x) => x[b.diff]), src.totals[last]];
+      const kinds = [...(lead ? ['total'] : []), ...items.map((x) => (x[b.diff] < 0 ? 'down' : 'up')), 'total'];
+      let at = 0;
+      const foot = deltas.map((d, i) => {
+        if (kinds[i] === 'total') { at = d; return Math.min(0, d); }
+        const from = at;
+        at += d;
+        return Math.min(from, at);
+      });
+      const horizontal = st.horizontal === true || (st.horizontal !== false && cat.length > 14);
+      // "Eksen 0'dan başlasın" kapalıysa: toplamların yanında küçük kalan katkılar okunsun diye eksen en düşük düzeyin altından başlar
+      const levels = [];
+      deltas.forEach((d, i) => levels.push(kinds[i] === 'total' ? d : foot[i]));
+      const low = Math.min(...levels);
+      const span = Math.max(...levels, ...deltas.map((d, i) => foot[i] + Math.abs(d))) - low;
+      const step = span > 0 ? 10 ** Math.floor(Math.log10(span)) : 1;
+      const axisMin = st.zeroBase === false && low > 0 && span > 0 ? Math.max(0, Math.floor((low - span / 2) / step) * step) : undefined;
+      const signed = (d, i) => (kinds[i] === 'up' && d > 0 ? '+' : '') + N(d);
+      const flip = (a) => (horizontal ? [...a].reverse() : a);
+      const bar = (name, kind, color) => ({
+        name, type: 'bar', stack: 'w', stackStrategy: 'all', barMaxWidth: 48, itemStyle: { color },
+        data: flip(deltas.map((d, i) => (kinds[i] === kind ? { value: Math.abs(d), at: i } : { value: 0 }))), // boş değer yığını bozar; 0 görünmez
+        label: st.labels ? { show: true, position: horizontal ? 'right' : 'top', formatter: (x) => (x.data.at !== undefined ? signed(deltas[x.data.at], x.data.at) : ''), fontSize: 11 } : undefined,
+      });
+      const catAxis = { type: 'category', name: axName(st.xName, llmX(dn(d0.name))), data: flip(cat), axisLabel: catLabel(cat.length, horizontal) };
+      const valAxis = { type: 'value', name: axName(st.yName, dn(last)), min: axisMin, axisLabel: { formatter: N, hideOverlap: true } };
+      return {
+        ...base,
+        legend: st.legend ? { ...legend(true), data: ['Artış', 'Azalış', 'Toplam'].map(dn) } : undefined,
+        grid: grid(topFor(true), 8),
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (xs) => {
+          const i = horizontal ? cat.length - 1 - xs[0].dataIndex : xs[0].dataIndex;
+          const row = items[i - lead];
+          const ends = row && lead ? `${html(dn(b.start))}: ${N(num(row[b.start]))}<br>${html(dn(b.end))}: ${N(num(row[b.end]))}<br>` : '';
+          return `${html(cat[i])}<br>` + (row ? `${ends}${html(dn(b.diff))}: ${signed(deltas[i], i)}` : `Toplam: ${N(deltas[i])}`);
+        } },
+        xAxis: horizontal ? valAxis : catAxis,
+        yAxis: horizontal ? catAxis : valAxis,
+        series: [
+          { name: '', type: 'bar', stack: 'w', stackStrategy: 'all', silent: true, barMaxWidth: 48, itemStyle: { color: 'transparent' }, tooltip: { show: false }, data: flip(foot) },
+          bar('Artış', 'up', '#1a7f37'), bar('Azalış', 'down', '#cf222e'), bar('Toplam', 'total', '#8c959f'),
+        ],
+      };
+    }
+
+    // --- kutu grafiği: sınırların hepsi Qlik'ten gelir (POST /chart/data) ---
+    if (type === 'boxplot' && p.boxData) {
+      const B = p.boxData;
+      let boxes = [...B.rows];
+      if (d0) {
+        // yanıttaki sıra; kullanıcı değere göre isterse medyana göre
+        const mode = catMode(p, st);
+        const order = new Map(rows.map((x, i) => [str(x[d0.name]), i]));
+        if (mode === 'vdesc' || mode === 'vasc') boxes.sort((x, y) => (mode === 'vasc' ? 1 : -1) * (x.median - y.median));
+        else boxes.sort((x, y) => (order.has(str(x.name)) ? order.get(str(x.name)) : 1e9) - (order.has(str(y.name)) ? order.get(str(y.name)) : 1e9));
+        if (st.maxItems > 0) boxes = boxes.slice(0, st.maxItems);
+      }
+      const horizontal = st.horizontal === true || (st.horizontal !== false && !!d0 && !d0.time && (boxes.length > 8 || d0.longLabels));
+      if (horizontal) boxes.reverse();
+      const cat = boxes.map((x) => (d0 ? str(x.name) : dn(B.label)));
+      const catAxis = { type: 'category', name: d0 ? axName(st.xName, llmX(dn(d0.name))) : undefined, data: cat, axisLabel: catLabel(cat.length, horizontal) };
+      const valAxis = { type: 'value', scale: true, name: axName(st.yName, dn(B.label)), axisLabel: { formatter: N, hideOverlap: true } };
+      const pt = (v, i) => (horizontal ? [v, i] : [i, v]);
+      const ends = boxes.flatMap((x, i) => [x.min < x.low ? { value: pt(x.min, i), at: i } : null, x.max > x.high ? { value: pt(x.max, i), at: i } : null]).filter(Boolean);
+      const tip = (i) => {
+        const x = boxes[i];
+        return [`<b>${html(cat[i])}</b>`, `En yüksek: ${N(x.max)}`, `Üst bıyık: ${N(x.high)}`, `Üst çeyrek: ${N(x.q3)}`, `Medyan: ${N(x.median)}`, `Alt çeyrek: ${N(x.q1)}`, `Alt bıyık: ${N(x.low)}`, `En düşük: ${N(x.min)}`, ...(x.count !== null ? [`Değer sayısı: ${x.count.toLocaleString('tr-TR')}`] : [])].join('<br>');
+      };
+      const zoom = cat.length > 18 && !horizontal;
+      return {
+        ...base,
+        legend: st.legend ? { ...legend(true), data: [dn(B.label), ...(ends.length ? [dn('En düşük / en yüksek')] : [])] } : undefined,
+        grid: grid(topFor(true), zoom ? 36 : 8),
+        tooltip: { trigger: 'item', formatter: (x) => tip(x.seriesType === 'boxplot' ? x.dataIndex : x.data.at) },
+        xAxis: horizontal ? valAxis : catAxis,
+        yAxis: horizontal ? catAxis : valAxis,
+        dataZoom: zoom ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
+        series: [
+          { name: B.label, type: 'boxplot', layout: horizontal ? 'horizontal' : 'vertical', boxWidth: [12, 56], itemStyle: { color: '#dbe6fa', borderColor: '#2f6fdb', borderWidth: 1.5 }, data: boxes.map((x) => [x.low, x.q1, x.median, x.q3, x.high]) },
+          ...(ends.length ? [{ name: 'En düşük / en yüksek', type: 'scatter', symbolSize: 7, itemStyle: { color: '#f28e2b' }, data: ends }] : []),
+          // kutunun kendi etiketi yok: medyan, görünmeyen noktanın etiketi olarak yazılır
+          ...(st.labels ? [{ name: '', type: 'scatter', symbolSize: 1, silent: true, z: 5, itemStyle: { color: 'transparent' }, data: boxes.map((x, i) => ({ value: pt(x.median, i), at: i })), label: { show: true, position: horizontal ? 'right' : 'top', distance: horizontal ? 4 : 2, formatter: (x) => N(boxes[x.data.at].median), fontSize: 11 } }] : []),
+        ],
+      };
+    }
+
+    // --- ağaç haritası ---
+    if (type === 'treemap' && d0) {
+      const m = v[0];
+      const leaf = (name, x) => ({ name, value: num(x[m.label]) || 0 });
+      let data;
+      if (d1) {
+        const groups = new Map();
+        rows.forEach((x) => {
+          const g = str(x[d0.name]);
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(leaf(str(x[d1.name]), x));
+        });
+        data = [...groups].map(([name, children]) => ({ name, children: children.filter((c) => c.value > 0) })).filter((g) => g.children.length);
+      } else data = rows.map((x) => leaf(str(x[d0.name]), x)).filter((x) => x.value > 0);
+      return {
+        ...base,
+        tooltip: { trigger: 'item', formatter: (x) => `${(x.treePathInfo || []).slice(1).map((n) => html(n.name)).join(' · ') || html(x.name)}<br>${html(dn(m.label))}: ${F(m)(x.value)}` },
+        series: [{
+          name: m.label, type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, left: 4, right: 4, bottom: 4, top: st.title ? 44 : 4,
+          label: { show: true, overflow: 'truncate', formatter: (x) => (st.labels ? `${x.name}\n${F(m)(x.value)}` : x.name), fontSize: Number(st.labelSize) || 11 },
+          ...(d1 ? { upperLabel: { show: true, height: 22, color: '#24292f' } } : {}),
+          itemStyle: { borderColor: '#fff', borderWidth: 1, gapWidth: 1 },
+          levels: d1 ? [{ itemStyle: { gapWidth: 3, borderWidth: 0 }, upperLabel: { show: false } }, { itemStyle: { gapWidth: 1, borderWidth: 2, borderColor: '#e6e9ee' } }] : undefined,
+          data,
+        }],
+      };
+    }
+
     if (type === 'pie') {
       const m = v[0];
       return {
@@ -9531,7 +9802,7 @@ CMD ["node", "dist/main.js"]
 
   /** Grafikteki seriler: [{orig, name}] (pasta için dilimler). Ayar panelinde renk ve ad için. */
   function seriesOf(o) {
-    return ((o && o.series) || []).flatMap((s) => (s.type === 'pie'
+    return ((o && o.series) || []).flatMap((s) => (s.type === 'pie' || s.type === 'treemap'
       ? (s.data || []).map((d) => ({ orig: d._o || d.name, name: d.name }))
       : s.name ? [{ orig: (s.id && String(s.id).replace(/^o:/, '')) || s.name, name: s.name }] : []));
   }
@@ -9571,13 +9842,21 @@ CMD ["node", "dist/main.js"]
         s.itemStyle = { ...(s.itemStyle || {}), color: c };
         if (s.type === 'line') s.lineStyle = { ...(s.lineStyle || {}), color: c };
       }
+      if (s.type === 'treemap') {
+        // renk ve görünen ad en üst düzey kalemlerde
+        s.data = s.data.map((d) => ({ ...d, _o: d.name, name: dn(d.name), ...(/^#[0-9a-f]{6}$/i.test(sc[d.name] || '') ? { itemStyle: { color: sc[d.name] } } : {}) }));
+      }
+      if (s.type === 'boxplot') {
+        const box = c || (st.palette && st.palette !== 'varsayilan' && Array.isArray(o.color) ? o.color[0] : '');
+        if (/^#[0-9a-f]{6}$/i.test(box || '')) s.itemStyle = { ...s.itemStyle, color: box + '33', borderColor: box };
+      }
       if (s.type === 'line') {
         s.smooth = !!st.smooth;
-        if (st.area && !s.areaStyle) s.areaStyle = { opacity: 0.18 };
+        if (st.area && !s.areaStyle && type !== 'combo') s.areaStyle = { opacity: 0.18 };
         if (st.showSymbols === false) s.showSymbol = false;
       }
       // veri etiketleri: konum, açı, boyut; çakışan etiketler gizlenir
-      if (s.label && s.label.show !== false && s.type !== 'heatmap') {
+      if (s.label && s.label.show !== false && s.type !== 'heatmap' && s.type !== 'treemap') {
         const pos = labelPosition(st.labelPos, horiz, s.type);
         if (pos && (s.type === 'bar' || s.type === 'line' || s.type === 'pie')) s.label = { ...s.label, position: pos };
         if (s.type !== 'pie') s.label = { ...s.label, rotate: Number(st.labelRotate) || 0, fontSize: Number(st.labelSize) || 11 };
@@ -9610,7 +9889,7 @@ CMD ["node", "dist/main.js"]
     value.forEach((a) => {
       if (st.gridLines === false) a.splitLine = { show: false };
       if (st.zeroBase === false && ['line', 'multiline', 'scatter', 'bubble', 'area'].includes(type)) a.scale = true;
-      if (st.logScale && type !== 'stacked100') { a.type = 'log'; a.logBase = 10; }
+      if (st.logScale && type !== 'stacked100' && type !== 'waterfall' && !(type === 'combo' && a.max === 1)) { a.type = 'log'; a.logBase = 10; }
     });
     cat.forEach((a) => {
       if (st.rotate !== undefined && st.rotate !== 'auto' && a.axisLabel) a.axisLabel = { ...a.axisLabel, rotate: Number(st.rotate) };
@@ -9748,7 +10027,7 @@ CMD ["node", "dist/main.js"]
 
   const LABEL_POS = ['auto', 'outside', 'inside', 'insideEnd', 'insideBase', 'below'];
 
-  return { profile, candidates, buildOption, timeKey, sortedRows, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
+  return { profile, candidates, needsData, setData, buildOption, timeKey, sortedRows, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
 });
 
 <<<<<<<<<< BUNDLE END: public/charts.js >>>>>>>>>>
@@ -9836,6 +10115,9 @@ CMD ["node", "dist/main.js"]
   .chart-btn { font-size: 12px; padding: 2px 10px; }
   .chart-box { width: 100%; margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: #fff; }
   .chart-box .ec { width: 100%; height: 340px; }
+  .ct-why { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ct-msg { padding: 24px 8px; text-align: center; font-size: 13px; color: var(--muted); }
+  .ct-msg.err { color: #9a3b3b; }
   .kpis { display: flex; gap: 12px; flex-wrap: wrap; }
   .kpi { border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; min-width: 160px; }
   .kpi .v { font-size: 26px; font-weight: 600; color: var(--text); }
@@ -10449,7 +10731,7 @@ CMD ["node", "dist/main.js"]
 
   // ---------- grafik (ECharts prototipi) ----------
   // Tür seçimi ve option üretimi public/charts.js'te (QaCharts). Burada yalnızca ekran: tür düğmeleri, ayarlar,
-  // yazarak düzenleme, büyütme ve PNG. Ek sorgu yapılmaz.
+  // yazarak düzenleme, büyütme ve PNG. Yalnızca kutu grafiği ve ilk N'li şelale Qlik'ten ek sayı ister (chart/data).
   const hasChart = (d) => {
     const p = QaCharts.profile(d.result, d.plan);
     return QaCharts.candidates(p).length > 0;
@@ -10497,8 +10779,12 @@ CMD ["node", "dist/main.js"]
     const holder = box.querySelector('.ct-body');
     if (c.chart) { c.chart.dispose(); c.chart = null; }
     if (c.st.type === 'kpi') { holder.innerHTML = kpiHtml(QaCharts.kpiItems(c.p)); return; }
-    holder.innerHTML = '<div class="ec"></div>';
+    c.option = null;
+    if (QaCharts.needsData(c.p, c.st.type) && !(await loadChartData(box, holder))) return;
+    holder.innerHTML = '<div class="ec"></div>' + (NOTES[c.st.type] ? `<div class="ct-why">${esc([NOTES[c.st.type], ...((c.dataNotes || {})[c.st.type] || [])].join(' '))}</div>` : '');
+    const type = c.st.type;
     const ec = await loadECharts();
+    if (c.st.type !== type || c.chart) return; // beklerken başka tür seçildi
     c.chart = ec.init(holder.firstChild, themeName(), { renderer: 'canvas' });
     // boyut değişince yeniden çizilir: eksen etiketlerinin çakışması (gizle / göster) her seferinde yeniden hesaplanır
     let lastW = 0;
@@ -10513,6 +10799,37 @@ CMD ["node", "dist/main.js"]
     if (panel && panel._box === box) fillPanel(box);
     labelChart(box);
   }
+  const NOTES = {
+    boxplot: 'Kutu: değerlerin ortadaki yarısı; içindeki çizgi medyan. Bıyıklar kutu yüksekliğinin en çok 1,5 katına uzanır; turuncu noktalar bıyıkların dışında kalan en düşük / en yüksek değerdir.',
+  };
+  /** Yanıtta bulunmayan sayılar (çeyreklikler, ilk N dışında kalanların katkısı) Qlik'ten; bir kez istenir. false: çizilmedi */
+  async function loadChartData(box, holder) {
+    const c = box._c;
+    const type = c.st.type;
+    const fail = (m) => { holder.innerHTML = `<div class="ct-msg err">${esc(LABEL_OF(c, type))} çizilemedi: ${esc(m)}</div>`; return false; };
+    if (box.closest('.msg') && box.closest('.msg')._readonly) return fail('bu görünümde Qlik\'ten yeni veri istenmez.');
+    holder.innerHTML = '<div class="ct-msg">Qlik\'te hesaplanıyor…</div>';
+    const body = { appId: c.appId, plan: c.plan, type };
+    const t0 = performance.now();
+    c.loading = c.loading || {};
+    const fresh = !c.loading[type];
+    if (fresh) {
+      c.loading[type] = fetch('chart/data', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        .then((x) => x.json()).catch((e) => ({ ok: false, error: { code: 'NETWORK', message: e.message } }));
+    }
+    const r = await c.loading[type];
+    if (!r.ok) delete c.loading[type]; // sonraki tıklamada yeniden denenir
+    const run = box.closest('.msg') && box.closest('.msg')._run;
+    if (fresh && run) addEvent(run, { type: 'call', kind: 'endpoint', name: 'Grafik verisi (POST /chart/data)', ms: performance.now() - t0, ok: !!r.ok, at: performance.now() - run.start,
+      request: body, response: r, error: r.ok ? undefined : (r.error && r.error.message) || 'hata' });
+    if (c.st.type !== type) return false; // beklerken başka tür seçildi
+    if (!r.ok) return fail((r.error && r.error.message) || 'bilinmeyen hata');
+    const bad = QaCharts.setData(c.p, type, r);
+    if (bad) return fail(bad);
+    (c.dataNotes = c.dataNotes || {})[type] = r.warnings || [];
+    return true;
+  }
+  const LABEL_OF = (c, type) => (c.cands.find((x) => x.id === type) || {}).label || 'Grafik';
   function updateChart(box) {
     const c = box._c;
     if (!c.chart) return;
@@ -10608,7 +10925,7 @@ CMD ["node", "dist/main.js"]
       { k: 'axisNameWeight', l: 'Eksen adı yazısı', t: 'select', o: [['bold', 'Kalın'], ['normal', 'Normal']] },
       { k: 'rotate', l: 'Etiket açısı', t: 'select', o: [['auto', 'Otomatik'], ['0', '0°'], ['30', '30°'], ['45', '45°'], ['90', '90°']] },
       { k: 'gridLines', l: 'Izgara çizgileri', t: 'check' },
-      { k: 'zeroBase', l: 'Eksen 0\'dan başlasın (çizgi, dağılım)', t: 'check' },
+      { k: 'zeroBase', l: 'Eksen 0\'dan başlasın (çizgi, dağılım, şelale)', t: 'check' },
       { k: 'logScale', l: 'Logaritmik eksen', t: 'check' } ] },
     { g: 'Sayı biçimi', items: [
       { k: 'decimals', l: 'Ondalık', t: 'select', o: [['auto', 'Otomatik'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']] },
@@ -10654,7 +10971,7 @@ CMD ["node", "dist/main.js"]
     }
     if (it.k === '_series') {
       const list = QaCharts.seriesOf(c.option).slice(0, 12);
-      if (!list.length || c.st.type === 'pie' || c.st.type === 'heatmap') return '';
+      if (!list.length || ['pie', 'heatmap', 'waterfall'].includes(c.st.type)) return '';
       // seçici, serinin o anki rengiyle açılır (palet / tema / tek renk)
       const pal = (c.option && c.option.color) || (chartCfg && chartCfg.theme && chartCfg.theme.color) || ['#2f6fdb', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#9c755f'];
       const hex = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '#2f6fdb');
@@ -10878,7 +11195,7 @@ CMD ["node", "dist/main.js"]
     if (!o) return;
     const k = o.dataset.co;
     if (k === 'settings') return panel && !panel.hidden && panel._box === box ? closePanel() : openPanel(box);
-    if (k === 'zoom') return openZoom(c);
+    if (k === 'zoom') return c.chart && openZoom(c);
     if (k === 'png') return c.chart && savePng(c.chart, chartTitle(c));
     if (k === 'qlik') return sendToQlik(box.closest('.msg'), box.querySelector('.qk-res'), o, qlikChartSpec(c));
   });
@@ -10903,7 +11220,7 @@ CMD ["node", "dist/main.js"]
     if (['scatter', 'bubble'].includes(st.type)) {
       if (vals[0] && valAxes[0] && valAxes[0].name) measureLabels[vals[0].label] = valAxes[0].name;
       if (vals[1] && valAxes[1] && valAxes[1].name) measureLabels[vals[1].label] = valAxes[1].name;
-    } else if (!['pie', 'kpi', 'compare'].includes(st.type) && vals.length === 1 && valAxes[0] && valAxes[0].name) {
+    } else if (!['pie', 'kpi', 'compare', 'combo', 'waterfall', 'boxplot', 'treemap'].includes(st.type) && vals.length === 1 && valAxes[0] && valAxes[0].name) {
       measureLabels[vals[0].label] = valAxes[0].name;
     }
     return {
@@ -10918,6 +11235,8 @@ CMD ["node", "dist/main.js"]
       singleColor: st.palette === 'tek' ? st.singleColor : undefined,
       showSymbols: st.showSymbols !== false,
       dimLabels, measureLabels,
+      ...(st.type === 'combo' ? { combo: c.p.combo } : {}),
+      ...(st.type === 'waterfall' ? { bridge: c.p.bridge } : {}),
     };
   }
   function pivotQlikSpec(bot) {
@@ -12027,7 +12346,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 
 ### Grafik
 
-Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu yapılmaz.
+Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Yanıttaki satırlar kullanılır; ek sorgu yalnızca kutu grafiğinde ve ilk N'li şelalede yapılır (`POST /chart/data`, aşağıda).
 
 - **Uygun grafikler:** Grafik türünü LLM değil kod seçer (`public/charts.js`). Önce verinin profili çıkarılır:
   - Boyut zaman mı (sıralı) yoksa nominal mi (ayrık), kaç farklı değeri var, etiketleri uzun mu?
@@ -12043,6 +12362,11 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
   - Zaman × nominal için çoklu çizgi kullanılır.
   - İki sürekli ölçü ve en az 5 nokta varsa dağılım, üç ölçü varsa kabarcık sunulur.
+  - **Çubuk + çizgi (combo):** tek kırılım ve en az iki ölçü. Adet ve tutar çubuk, yüzde / ortalama / ölçeği çok farklı olan çizgi olur; yüzde ve ortalama sağ eksendedir. Pareto sorusunda (birikimli pay) ve zaman dışı kırılımda "sayı ile ortalama birlikte" sorusunda varsayılandır. Dönem kıyasında iki dönem çubuk, % değişim çizgidir.
+  - **Şelale (waterfall):** yanıtta fark varsa ("Artış hangi takımlardan geldi?"), zaman dışı tek kırılım ve en çok 25 kalemde varsayılandır. Önceki toplamdan yeni toplama, her kalemin farkı adım adım gösterilir; yalnızca fark sorulduysa 0'dan toplam farka gider. Kalemlerin farkları Qlik'in verdiği toplam değişime eşit çıkmıyorsa (ör. bir kayıt birden çok kalemde sayılıyorsa) şelale çizilmez.
+  - **Kutu grafiği:** ölçü medyan, yüzdelik ya da standart sapmaysa varsayılan; ortalama, en düşük ve en yüksekte seçenektir. En çok bir kırılım. Kutu alt ve üst çeyrek, çizgi medyandır; bıyıklar çeyrekler açıklığının 1,5 katını aşmaz (Qlik kutu grafiğinin varsayılan kuralı), dışarıda kalan en düşük / en yüksek değer nokta olarak görünür.
+  - **Ağaç haritası (treemap):** toplanabilir, eksi değeri olmayan tek ölçü ve bütünü gösteren sonuç. 8'den çok kalemli pay sorusunda varsayılandır; iki kırılımda ikinci boyut birincinin içinde gösterilir.
+- **Grafiğin ek verisi:** `POST /chart/data {appId, plan, type: "boxplot" | "waterfall"}`. LLM çağrılmaz, plan yeniden derlenir. Kutu grafiğinde çeyrekler, medyan, bıyıklar, en düşük, en yüksek ve değer sayısı; ilk N'li şelalede listede olmayanların toplam katkısı ("Diğerleri") Qlik ifadesiyle hesaplanır. Tarayıcı yalnızca çubuğun başladığı yeri bulur, gösterilen sayıların hepsi Qlik'ten gelir. En çok 40 kutu çizilir.
 - **Varsayılanlar:** Başlık, LLM'in ürettiği rapor tarzı grafik başlığıdır (ör. "2026 Olay Sayısının Takım Dağılımı", "Takımların 2025/2026 Olay Sayısı Kıyaslaması"). LLM'e soru, "Şöyle anladım" satırları (iş dili ve teknik dil), sonuç kolonları ve plandaki alanların metadata'sı (etiket, rol, eş anlamlılar, açıklama) gider; veri satırı gitmez; LLM yanıt verene ya da yanıt veremezse soru metni gösterilir. Başlıkta her kelimenin ilk harfi büyütülür (kodla; ve/ile/veya/da/de/ki küçük kalır, KPI gibi büyük harfler korunur). Eksen adları da aynı LLM isteğinden gelir (x: boyut, y: ölçü/birim; başlıkla aynı terimler); LLM vermezse boyut ve (tek ölçüde) ölçü adı kullanılır. Lejant tek seride de görünür. Veri etiketleri açıktır; 40'tan çok noktalı grafikte kapalı başlar. Çakışan veri etiketleri gizlenir.
 - **Seri adları:** Seri adı yanıttaki tablonun kolon başlığından alınır. Bunun için kolon sayısı ve ilk satırın boyut değerleri sonuçla aynı olmalıdır; değilse sorgudaki ad kullanılır. Başlık, seri adları, eksen adları ve uzun kategori değerlerinin kısa halleri **tek** LLM isteğinde üretilir (`POST /chart/names`, istem `config/prompts/grafik-seri-adlari.txt`). Seri adları başlıkla uyumludur: başlıkta geçen ve tüm serilerde aynı olan dönem (yıl, ay), tek değerli filtre (değer ve alan adı) ya da boyut adı seri adına yazılmaz; tek seride yalnız ölçü adı kalır ("2026 Temmuz İşlem Adedi" → "İşlem Adedi"), serileri ayıran kısım kalır. Bu kural LLM'den sonra kodla da uygulanır. Ölçü serilerine ayırt edici kısa ad üretilir: serilerde tekrar eden kısım (aynı ölçü adı, dönem, filtre) atılır, en çok `charts.shortNameLength` (varsayılan 30) karakter. İki seri aynı ada düşerse kısa adlar kullanılmaz. Kategori değerleri (takım, bölge …) yalnızca bu sınırı aşıyorsa kısaltılır, anlamı değiştirilmez. Sonuç sunucuda ve tarayıcıda önbelleğe alınır. Kullanıcı panelde "Seri adları" grubundan her seriyi yeniden adlandırabilir. LLM çalışırken başlık, seri adı alanları ve "Yazarak düzenle" kilitlidir; LLM hata verirse alanlar açılır ve "LLM kısa ad üretemedi" notu görünür (hata önbelleğe alınmaz). Öncelik sırası: kullanıcının verdiği ad, kısa ad, tablodaki ad, sorgudaki ad. Renk ve diğer ayarlar sorgudaki ada bağlı kalır.
 - **Taşma ve çakışma:** Lejantta ve halka etiketlerinde uzun adlar kısaltılır; tam ad üzerine gelince görünür. Başlık grafik genişliğine kısaltılır. Eksen etiketleri çakışıyorsa gizlenir. Düz yazılan kategori etiketi önce kendi genişliğine kısaltılır, yine sığmazsa gizlenir. Grafik her yeniden boyutlandırıldığında (pencere, yükseklik ayarı, büyütme) bu hesap yeniden yapılır. Izgara eksen etiketlerini ve eksen adlarını kapsar (ECharts 6 `outerBounds`).
@@ -12052,7 +12376,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   - Başlık: göster/gizle, başlık (boşsa soru), alt başlık, hizalama
   - Veri: kategori ekseni sırası, seri / 2. eksen sırası (iki boyutta), en fazla kalem, çubuk yönü. Sıralar ayrı ayrı seçilir: otomatik, sorgu sırası, ada göre artan/azalan (zaman boyutunda eskiden yeniye / yeniden eskiye), değere (seride toplama) göre büyükten küçüğe / küçükten büyüğe. Otomatikte zaman ekseni (ve zaman serileri) her zaman eskiden yeniye, diğerleri sorgu sırasındadır. Zaman değerleri "Tem 2026", "2026-07", "07.2026", "15.07.2026", "2026-Q3", "3. Çeyrek 2026" gibi biçimlerden anlaşılır.
   - Etiketler ve lejant: veri etiketleri, etiket konumu (dışında, içinde uçta, içinde ortada, içinde tabanda, altında/solunda), etiket açısı, etiket yazı boyu, lejant ve konumu
-  - Eksenler: eksen adlarını göster, X (kategori) ve Y (değer) ekseni adı, eksen adı yazısı (kalın/normal), etiket açısı, ızgara, 0'dan başlama, logaritmik
+  - Eksenler: eksen adlarını göster, X (kategori) ve Y (değer) ekseni adı, eksen adı yazısı (kalın/normal), etiket açısı, ızgara, 0'dan başlama (şelalede kapatılırsa küçük katkılar büyür), logaritmik
   - Seri adları: her seri için yeni ad (boşsa tablodaki ad ya da kısa ad)
   - Sayı biçimi: ondalık, B/Mn/Mr kısaltması, önek/sonek
   - Renkler: palet (varsayılan, kurum teması, pastel, yüksek kontrast, gri, tek renk) ve seri renkleri
@@ -12086,13 +12410,17 @@ Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo �
   | Çizgi, alan, çoklu çizgi | linechart |
   | Halka | piechart (donut) |
   | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez). Kümelemede nokta rengi küme ifadesinden gelir |
+  | Çubuk + çizgi | combochart (çubuklar sol eksende, çizgi ekrandaki eksende) |
+  | Şelale | waterfallchart. Qlik nesnesinde boyut yoktur, her çubuk ayrı ölçüdür: uçlar ara toplam (`SUBTOTAL`), kalemler `Sum({1} Aggr(If(Match(Only({1} [Boyut]), 'değer') > 0, fark), [Boyut]))`. Sayılar canlı, kalem listesi yanıttaki haliyle sabittir. En çok 15 çubuk; fazlası "Diğerleri" olur. Hesaplanmış boyutta fark çubuğu gönderilir |
+  | Kutu grafiği | boxplot: iç boyut kayıt anahtarı ("… başına" sorusunda o alan), dış boyut kırılım, tek ölçü. Çeyrekleri nesne kendisi hesaplar. Ölçünün tablosunda kayıtları tek tek ayıran bir alan (`role=key` ya da `agg=countDistinct`, ör. olay numarası) yoksa nedeni yazılarak gönderilmez. İlk N listesi yanıttaki haliyle sabit yazılır |
+  | Ağaç haritası | treemap (en çok iki boyut) |
   | Isı haritası | pivot-table, hücre rengi değere göre koyulaşır (ölçek yanıttaki en büyük değer) |
   | Çapraz tablo / düz tablo | pivot-table (ekrandaki satır/sütun yerleşimi) / table |
 
 - **Taşınan ayarlar:** başlık, alt başlık, görünen boyut ve seri adları (Qlik'te eksen başlığı boyut/ölçü adıdır; tek ölçüde ekrandaki değer ekseni adı ölçü adı olur), yön, veri etiketleri, lejant ve konumu, kategori sırası (ada / değere göre), en fazla kalem, ondalık ve önek/sonek (uygulamanın ayırıcılarıyla), tek renk (tek seride). Değere özel renkler, etiket kısaltma/çakışma ve zoom Qlik temasına bırakılır.
-- **Kontrol:** Nesne oluşturulunca ilk veri sayfası okunur ve boyut değerlerine göre yanıttaki sayılarla karşılaştırılır. Qlik'te seçim varsa fark normaldir (grafik seçimlere duyarlı).
+- **Kontrol:** Nesne oluşturulunca ilk veri sayfası okunur ve boyut değerlerine göre yanıttaki sayılarla karşılaştırılır. Qlik'te seçim varsa fark normaldir (grafik seçimlere duyarlı). Çapraz tablo, ağaç haritası, şelale ve kutu grafiğinde bu karşılaştırma yapılmaz.
 - **Bağlantılar:** "Qlik'te aç" `<hubUrl>/sense/app/<appId>/sheet/<sheetId>/state/analysis`, "Yalnızca grafik" `<hubUrl>/single/?appid=…&obj=…`. `qlikExport.hubUrl` (ortam `QLIK_HUB_URL`) sanal proxy varsa önekiyle yazılır; boşsa `engineUrl`'deki sunucu adı + https kullanılır.
-- **Uç nokta:** `POST /chart/qlik {appId, key, question?, plan, chart:{type, title, subtitle, showTitle, horizontal, labels, legend, legendPos, catSort, maxItems, decimals, prefix, suffix, singleColor, dimLabels, measureLabels, pivot?}, rows?}` → `{ok, mode: created|updated|replaced, qType, sheetId, sheetTitle, objectId, links{sheet,object}, notes[], warnings[], check?, user}`. Çağrı, sorunun hata ayıklama kaydına da eklenir.
+- **Uç nokta:** `POST /chart/qlik {appId, key, question?, plan, chart:{type, title, subtitle, showTitle, horizontal, labels, legend, legendPos, catSort, maxItems, decimals, prefix, suffix, singleColor, dimLabels, measureLabels, pivot?, combo?: [{measure, kind: bar|line, axis: 0|1}], bridge?: {start?, end?, diff}}, rows?}` → `{ok, mode: created|updated|replaced, qType, sheetId, sheetTitle, objectId, links{sheet,object}, notes[], warnings[], check?, user}`. Çağrı, sorunun hata ayıklama kaydına da eklenir.
 - **Ayarlar** (`config/default.json` → `qlikExport`): `enabled`, `hubUrl`, `sheetTitle`, `sheetDescription`, `grid {columns, rows, colspan, rowspan}`, `doSave` (değişiklikten sonra DoSave; hata verirse uyarı döner), `verify`.
 - **Qlik tarafında gereken:** Kullanıcının yayınlanmış uygulamada kişisel sayfa oluşturma hakkı (QMC'deki varsayılan Stream kuralı bunu verir; kısıtlandıysa güvenlik kuralına bakın).
 
@@ -13176,6 +13504,7 @@ const { sanitizePatch } = require('../../public/charts.js') as { sanitizePatch: 
  * Yanıt grafikleri:
  * - GET /ui/chart-config → { theme } (default.json charts.theme / charts.themeFile)
  * - POST /chart/names {question, names, values} → { ok, title, names } (LLM: sorudan grafik başlığı, ayırt edici kısa seri adları)
+ * - POST /chart/data {appId, plan, type: boxplot|waterfall} → grafiğin gerektirdiği, yanıtta olmayan sayılar (Qlik hesaplar; LLM yok)
  * - POST /chart/edit {request, chart:{type, types:[{id,label}], state, series, columns}} → { ok, patch, note }
  *   LLM isteği yalnızca izinli alanlara (tür, başlık, etiket, lejant, yön, sıralama, eksen adları, renkler) çevirir;
  *   kod alanları tekrar doğrular, JavaScript / serbest ECharts option kabul edilmez.
@@ -13206,6 +13535,16 @@ export class ChartController {
     } catch {
       return '';
     }
+  }
+
+  @Post('chart/data')
+  @HttpCode(200)
+  async data(@Body() body: Record<string, any>, @Req() req: Request) {
+    const appId = typeof body?.appId === 'string' ? body.appId.trim() : '';
+    if (!appId) throw new ToolError('INVALID_INPUT', 'appId gerekli.');
+    if (!body?.plan || typeof body.plan !== 'object') throw new ToolError('INVALID_INPUT', 'plan gerekli.');
+    if (body.type !== 'boxplot' && body.type !== 'waterfall') throw new ToolError('INVALID_INPUT', `Bu tür ek veri istemez: ${String(body.type)}`);
+    return { ok: true, ...(await this.query.chartData(await this.identity.resolve(req.headers as any), appId, body.plan, body.type)) };
   }
 
   /**
@@ -13252,10 +13591,16 @@ export class ChartController {
       pivot: c.pivot && Array.isArray(c.pivot.rows) && Array.isArray(c.pivot.cols)
         ? { rows: c.pivot.rows.filter((n: unknown) => typeof n === 'string'), cols: c.pivot.cols.filter((n: unknown) => typeof n === 'string') }
         : undefined,
+      combo: Array.isArray(c.combo)
+        ? c.combo.slice(0, 15).filter((s: any) => typeof s?.measure === 'string').map((s: any) => ({ measure: s.measure, kind: s.kind === 'line' ? 'line' as const : 'bar' as const, axis: s.axis === 1 ? 1 as const : 0 as const }))
+        : undefined,
+      bridge: typeof c.bridge?.diff === 'string'
+        ? { diff: c.bridge.diff, ...(typeof c.bridge.start === 'string' && typeof c.bridge.end === 'string' ? { start: c.bridge.start, end: c.bridge.end } : {}) }
+        : undefined,
     };
     const rows: Array<Record<string, unknown>> = Array.isArray(body?.rows) ? body.rows.filter((r: unknown) => r && typeof r === 'object').slice(0, 2000) : [];
     const ctx = await this.identity.resolve(req.headers as any);
-    const { compiled, steps } = await this.query.compileForExport(ctx, appId, body.plan);
+    const { compiled, steps } = await this.query.compileForExport(ctx, appId, body.plan, { box: spec.type === 'boxplot' });
 
     const date = new Date().toLocaleDateString('tr-TR');
     const q = str(body?.question, 200);
@@ -14624,7 +14969,7 @@ import { ToolError } from '../util/errors';
 import { applyOp, zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
 import { ClusterCoord, clusterDimension, clusterExpression, KMEANS_MIN_RELEASE, MAX_CLUSTER_MEASURES } from './cluster';
-import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, DurationUnit, ExtraSet, isComboFilter, isCyclicGrain, OnlyCheck, PlanBins, PlanCalc, PlanFilter, PlanGuard, PlanHaving, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledBox, CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, DurationUnit, ExtraSet, isComboFilter, isCyclicGrain, OnlyCheck, PlanBins, PlanCalc, PlanFilter, PlanGuard, PlanHaving, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
 import { isWindowKind, MAX_WINDOW, paretoDimension, paretoExpression, PeriodAxis, PeriodGrain, periodNumber, sequenceExpression, SequenceRule, windowExpression, WindowKind, WindowSpec } from './window';
 
 /** Alan adını köşeli parantezle sarar: `Satış ]X` -> `[Satış ]]X]` */
@@ -14791,6 +15136,8 @@ export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
 export class PlanCompiler {
   /** 'empty' (boş/NULL) filtresinde sayılacak kayıt anahtarı: planın ilk anahtar sayımı ölçüsü ya da ölçü tablosunun anahtarı */
   emptyAnchor?: string;
+  /** Kutu grafiği ifadeleri de üretilsin (POST /chart/data ve Qlik'e gönder) */
+  wantBox = false;
 
   useAnchorFrom(plan: { measures?: Array<{ field: string; agg?: string }>; steps?: Array<{ measure?: { field: string; agg?: string } }> }): void {
     const ms = [...(plan.measures ?? []), ...(plan.steps ?? []).map((s) => s.measure).filter((m): m is { field: string; agg?: string } => !!m)];
@@ -15413,14 +15760,54 @@ export class PlanCompiler {
     return f.tables.some((t) => e.tables.includes(t) && !dates.some((d) => d.tables.includes(t)));
   }
 
+  /** "… başına" değeri: kaydı olmayanlar boş kalır */
+  private perValue(field: MeasureField, per: PerSpec, set: string): string {
+    const inner = this.measureExpression(field, per.inner, set);
+    const has = isAdditiveAgg(per.inner) && per.inner !== 'sum' ? inner : `Count(${set ? `${set} ` : ''}${field.expr ?? bracket(field.name)})`;
+    return `If(${has} > 0, ${inner})`;
+  }
+
+  /** Gösterilen ilk dağılım ölçüsünün (ortalama, medyan, yüzdelik …) kutu grafiği ifadeleri */
+  private compileBox(measures: CompiledMeasure[], meta: Array<{ f: MeasureField; agg: Aggregation; set: string; per?: PerSpec }>): CompiledBox {
+    const at = measures.findIndex((m) => {
+      const b = m.role === 'value' && !m.hidden && m.base !== undefined ? meta[m.base] : undefined;
+      return !!b && (isStatAgg(b.agg) || ['avg', 'min', 'max'].includes(b.agg)) && !b.f.weight && (b.f.role === 'measure' || !!b.per);
+    });
+    if (at < 0) throw new ToolError('NOT_SUPPORTED_YET', 'Kutu grafiği yalnızca ortalama, medyan, yüzdelik, en düşük ya da en yüksek gibi bir ölçünün dağılımını gösterir.', undefined, undefined, 'BOX_MEASURE');
+    const { f, set, per } = meta[measures[at].base!];
+    const e = (agg: Aggregation) => this.measureExpression(f, agg, set, false, per);
+    const [q1, median, q3, min, max] = (['p25', 'median', 'p75', 'min', 'max'] as Aggregation[]).map(e);
+    const reach = `1.5 * (${q3} - ${q1})`;
+    const setPart = set ? `${set} ` : '';
+    let points: CompiledBox['points'];
+    if (per) points = { field: per.field, expression: this.perValue(f, per, set) };
+    else {
+      const keys = [...this.byName.values()].filter((x) => x.name !== f.name && (x.role === 'key' || x.agg === 'countDistinct') && x.tables.some((t) => f.tables.includes(t)));
+      const own = keys.filter((x) => x.tables.length === 1);
+      const k = (own.length ? own : keys).sort((a, b) => b.cardinality - a.cardinality)[0];
+      if (k) {
+        const K = bracket(k.name);
+        points = {
+          field: k.name,
+          expression: `Only(${setPart}${f.expr ?? bracket(f.name)})`,
+          guard: { expression: `If(Count({1} ${K}) <> Count({1} DISTINCT ${K}), 1, 0)`, message: `'${k.label}' alanı '${f.label}' kayıtlarını tek tek ayırmıyor; Qlik kutu grafiği yanıttakinden farklı çıkardı.`, reason: 'BOX_NEEDS_KEY' },
+        };
+      }
+    }
+    return {
+      measure: at,
+      label: per ? `${this.byName.get(per.field)!.label} başına ${f.label}` : f.label,
+      stats: { low: `RangeMax(${q1} - ${reach}, ${min})`, q1, median, q3, high: `RangeMin(${q3} + ${reach}, ${max})`, min, max, count: e('count') },
+      ...(points ? { points } : {}),
+    };
+  }
+
   measureExpression(field: MeasureField, agg: Aggregation, set: string, total = false, per?: PerSpec): string {
     if (per) {
-      const inner = this.measureExpression(field, per.inner, set);
-      const has = isAdditiveAgg(per.inner) && per.inner !== 'sum' ? inner : `Count(${set ? `${set} ` : ''}${field.expr ?? bracket(field.name)})`;
       // TOTAL: bütün üzerinden dağılım; satırın kırılımı Aggr'a girmez
       const by = [per.field, ...(total ? [] : per.dims)].map(bracket).join(', ');
       const scope = `${set ? `${set} ` : ''}${total ? 'TOTAL ' : ''}`;
-      const A = `Aggr(If(${has} > 0, ${inner}), ${by})`;
+      const A = `Aggr(${this.perValue(field, per, set)}, ${by})`;
       return per.count ? countEmpty(agg, scope, A, total ? per.count.all : per.count.row) : aggCall(agg, scope, A);
     }
     const setPart = set ? `${set} ` : '';
@@ -16035,6 +16422,15 @@ export class PlanCompiler {
 
     const others = plan.others ? this.compileOthers(topN, dimensions, measures, sort, winCalcs.length > 0, warnings) : undefined;
 
+    // ---- Kutu grafiği ----
+    let box: CompiledBox | undefined;
+    if (this.wantBox) {
+      if (compare || plan.nested || plan.rawExpression || plan.topNPer || plan.others || winCalcs.length || dimensions.length > 1 || dimensions.some((d) => d.suppressNull)) {
+        throw new ToolError('NOT_SUPPORTED_YET', 'Bu yanıtın dağılımı kutu grafiğiyle gösterilemez: en fazla bir kırılım olmalı; dönem kıyası, aralık, grup içi ilk N ve dönem sırası hesabı bulunmamalı.', undefined, undefined, 'BOX_PLAN');
+      }
+      box = this.compileBox(measures, baseMeta);
+    }
+
     // ---- Uygulanan tipler ----
     const queryTypes: QueryType[] = [];
     if (plan.nested) queryTypes.push('nested');
@@ -16065,7 +16461,7 @@ export class PlanCompiler {
       if (!measures.some((m) => m.expression.includes(u.source))) continue;
       if (!onlyChecks.some((c) => c.expression === u.check.expression)) onlyChecks.push(u.check);
     }
-    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: measures.every((m) => m.hidden) ? (memberSet ?? set) : set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(binLimits.length ? { binLimits } : {}), ...(dimensions.some((d) => d.classes) ? { emptyRow: measures.map((m) => (m.base !== undefined && (m.role === 'value' || m.role === 'ratio') && isAdditiveAgg(baseMeta[m.base].agg) && !baseMeta[m.base].per && (m.role === 'value' || calcList.some((c) => c.id === m.id && c.kind === 'share' && !c.right)) ? 0 : null)) } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}), ...(cluster ? { cluster } : {}) };
+    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: measures.every((m) => m.hidden) ? (memberSet ?? set) : set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(binLimits.length ? { binLimits } : {}), ...(dimensions.some((d) => d.classes) ? { emptyRow: measures.map((m) => (m.base !== undefined && (m.role === 'value' || m.role === 'ratio') && isAdditiveAgg(baseMeta[m.base].agg) && !baseMeta[m.base].per && (m.role === 'value' || calcList.some((c) => c.id === m.id && c.kind === 'share' && !c.right)) ? 0 : null)) } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}), ...(cluster ? { cluster } : {}), ...(box ? { box } : {}) };
   }
 
   /** "İlk N + Diğerleri": hangi boyutun hangi ifadeye göre sınırlanacağı */
@@ -17543,6 +17939,20 @@ export interface CompiledPlan {
   topNPer?: { field: string; n: number };
   /** İlk N dışındakiler tek satırda: boyut sırası ve sıralayan ifade */
   others?: { dimension: number; count: number; direction: 'asc' | 'desc'; expression: string };
+  /** Kutu grafiği ifadeleri (yalnızca derleyicide wantBox açıkken) */
+  box?: CompiledBox;
+}
+
+/** Kutu grafiği: ölçünün dağılımı. Bütün sayılar Qlik ifadesidir. */
+export interface CompiledBox {
+  /** Dağılımı çizilen ölçü (compiled.measures sırası) */
+  measure: number;
+  /** "Çözüm Süresi" ya da "Çalışan başına İzin Günü" */
+  label: string;
+  /** Alt / üst bıyık: çeyrekler açıklığının 1,5 katı, en düşük / en yüksek değeri aşmaz (Qlik box plot'un varsayılan tukey kuralı) */
+  stats: { low: string; q1: string; median: string; q3: string; high: string; min: string; max: string; count: string };
+  /** Qlik box plot nesnesi için: iç boyut (dağılımın tek tek noktaları) ve her noktanın değeri; kayıtları ayıran anahtar yoksa boş */
+  points?: { field: string; expression: string; guard?: PlanGuard };
 }
 
 /** Derleyiciye dışarıdan verilen ek öğe kümesi (adım sonuçları): [field]=set veya [field]-=set */
@@ -20604,18 +21014,23 @@ export interface AppMetadata {
  * Tür eşlemesi (ECharts kimliği → Qlik):
  *   kpi → kpi | bar, hbar, grouped, stacked, compare, diverging → barchart | stacked100 → yığılmış barchart (pay ifadesi)
  *   line, area, multiline → linechart | pie → piechart (halka) | scatter, bubble → scatterplot
+ *   combo → combochart | waterfall → waterfallchart | boxplot → boxplot | treemap → treemap
  *   heatmap → renkli pivot-table | pivot → pivot-table | table → table
+ * Özellik adları Qlik'in May 2025 nesne dokümanı ve kendi grafik paketlerinin (sn-combo-chart, sn-waterfall, sn-boxplot,
+ * sn-treemap) varsayılanlarıyla aynıdır.
  * Değere özel renkler, etiket kısaltma, zoom gibi ECharts ayarlarının Qlik'te karşılığı yoktur; notlarda belirtilir.
  */
 import { CompiledDimension, CompiledMeasure, CompiledPlan } from '../compiler/plan-types';
 
 export type ExportChartType =
   | 'kpi' | 'bar' | 'hbar' | 'line' | 'area' | 'compare' | 'diverging' | 'pie' | 'scatter' | 'bubble'
-  | 'stacked' | 'stacked100' | 'grouped' | 'multiline' | 'heatmap' | 'histogram' | 'pivot' | 'table';
+  | 'stacked' | 'stacked100' | 'grouped' | 'multiline' | 'heatmap' | 'histogram' | 'pivot' | 'table'
+  | 'combo' | 'waterfall' | 'boxplot' | 'treemap';
 
 export const EXPORT_TYPES: ExportChartType[] = [
   'kpi', 'bar', 'hbar', 'line', 'area', 'compare', 'diverging', 'pie', 'scatter', 'bubble',
   'stacked', 'stacked100', 'grouped', 'multiline', 'heatmap', 'histogram', 'pivot', 'table',
+  'combo', 'waterfall', 'boxplot', 'treemap',
 ];
 
 /** Grafik panelinden gelen (istemcide çözülmüş) ayarlar */
@@ -20642,7 +21057,14 @@ export interface ExportChartSpec {
   measureLabels?: Record<string, string>;
   /** Çapraz tablo yerleşimi (boyut kolon adları) */
   pivot?: { rows: string[]; cols: string[] };
+  /** Çubuk + çizgi: ekrandaki seriler (özgün ölçü adı, çubuk / çizgi, 0 sol 1 sağ eksen) */
+  combo?: Array<{ measure: string; kind: 'bar' | 'line'; axis: 0 | 1 }>;
+  /** Şelale: başlangıç, bitiş ve fark ölçülerinin özgün adları (yanıtta yalnızca fark varsa uçlar boş) */
+  bridge?: { start?: string; end?: string; diff: string };
 }
+
+/** Qlik şelale nesnesinin dokümandaki ölçü (çubuk) sınırı */
+const MAX_WATERFALL = 15;
 
 export interface VizBuildInput {
   compiled: CompiledPlan;
@@ -20660,7 +21082,7 @@ export interface VizBuildResult {
   notes: string[];
   /** Doğrulama: nesnenin hiperküp kolonları yanıttaki hangi kolonlara karşılık gelir (null = karşılaştırılmaz) */
   columns: Array<{ kind: 'dimension' | 'measure'; source: string | null }>;
-  /** Çapraz tablo modunda (qMode P) satır verisi okunmaz */
+  /** Çapraz tablo (qMode P), ağaç haritası (K), kutu grafiği ve şelalede satır verisi okunup karşılaştırılmaz */
   verifiable: boolean;
 }
 
@@ -20700,7 +21122,8 @@ function numFormat(m: CompiledMeasure, spec: ExportChartSpec): Record<string, un
 export function localizeFormats(props: Record<string, any>, locale: { qDecimalSep?: string; qThousandSep?: string } | null | undefined): void {
   const dsep = locale?.qDecimalSep || ',';
   const tsep = locale?.qThousandSep || '.';
-  for (const m of props?.qHyperCubeDef?.qMeasures ?? []) {
+  const defs = [...(props?.qHyperCubeDef?.qMeasures ?? []), ...(props?.boxplotDef?.qHyperCubeDef?.qMeasures ?? []), props];
+  for (const m of defs) {
     const f = m?.qDef?.qNumFormat;
     if (!f || f.qDec !== '.' || f.qThou !== ',') continue;
     f.qFmt = String(f.qFmt).replace(/[.,]/g, (c: string) => (c === '.' ? '\u0000' : tsep)).replace(/\u0000/g, dsep);
@@ -20783,6 +21206,20 @@ function pick(compiled: CompiledPlan, spec: ExportChartSpec, notes: string[]) {
       ds = d0 ? [d0] : [];
       ms = v.slice(0, 1);
       break;
+    case 'treemap':
+      ds = dims.slice(0, 2);
+      ms = v.slice(0, 1);
+      break;
+    case 'combo': {
+      ds = d0 ? [d0] : [];
+      const want = (spec.combo ?? []).map((c) => vis.find((m) => m.label === c.measure)).filter((m): m is CompiledMeasure => !!m);
+      ms = want.length >= 2 ? [...new Set(want)] : vis.filter((m) => role(m) !== 'diff');
+      // ilk N'i Engine ilk ölçüye göre seçer: sıralayan ölçü başa alınır
+      const by = compiled.sort?.by === 'measure' ? compiled.measures[compiled.sort.index] : undefined;
+      if (by && ms.includes(by)) ms = [by, ...ms.filter((m) => m !== by)];
+      if (!d0 || ms.length < 2) type = 'bar';
+      break;
+    }
     case 'scatter': case 'bubble':
       ds = d0 ? [d0] : [];
       ms = v.slice(0, type === 'bubble' ? 3 : 2);
@@ -20800,11 +21237,169 @@ function pick(compiled: CompiledPlan, spec: ExportChartSpec, notes: string[]) {
   return { type, ds, ms, prev, diff, pct };
 }
 
-export function buildViz(input: VizBuildInput): VizBuildResult {
+const bracket = (f: string) => `[${f.replace(/]/g, ']]')}]`;
+const quote = (v: unknown) => `'${String(v).replace(/'/g, "''")}'`;
+
+function commonProps(input: VizBuildInput): Record<string, any> {
+  const { spec } = input;
+  return {
+    showTitles: true,
+    title: spec.showTitle === false ? '' : String(spec.title ?? '').slice(0, 200),
+    subtitle: String(spec.subtitle ?? '').slice(0, 200),
+    footnote: String(input.footnote ?? '').slice(0, 300),
+    showDetails: true,
+  };
+}
+const legendProps = (spec: ExportChartSpec) => ({ show: spec.legend !== false, dock: spec.legendPos === 'bottom' ? 'bottom' : spec.legendPos === 'right' ? 'right' : spec.legendPos === 'top' ? 'top' : 'auto', showTitle: true });
+
+/**
+ * Şelale: Qlik nesnesinde boyut yoktur, her çubuk ayrı bir ölçüdür. Başlangıç ve bitiş ara toplam (SUBTOTAL), kalemler fark (NORMAL).
+ * Kalemin ifadesi yanıttaki fark ifadesinin o kaleme düşen kısmıdır; sayılar Qlik'te canlı hesaplanır, kalem listesi yanıttakidir.
+ */
+function buildWaterfall(input: VizBuildInput, notes: string[]): VizBuildResult | null {
   const { compiled, spec } = input;
+  const vis = compiled.measures.filter((m) => !m.hidden);
+  const find = (label: string | undefined, role: string) => vis.find((m) => m.label === label) ?? vis.find((m) => (m.role ?? 'value') === role);
+  const diff = find(spec.bridge?.diff, 'diff');
+  const only = !!spec.bridge && !spec.bridge.start;
+  const start = only ? undefined : find(spec.bridge?.start, 'previous');
+  const end = only ? diff : find(spec.bridge?.end, 'value');
+  const d = compiled.dimensions[0];
+  if ((!start && !only) || !end || !diff || !d || compiled.dimensions.length !== 1) throw new Error('Şelale grafiği için fark ölçüsü ve tek kırılım gerekir.');
+  if (d.expression) {
+    notes.push(`'${d.label}' hesaplanmış bir boyut olduğundan şelale yerine artış / azalış çubuğu gönderildi.`);
+    return null;
+  }
+  const label = (m: CompiledMeasure) => (spec.measureLabels?.[m.label] || '').trim() || m.label;
+  const F = bracket(d.field);
+  const isNull = (v: unknown) => v === null || v === undefined || v === '';
+  const all = (input.answerRows ?? []).filter((r) => typeof r[diff.label] === 'number').map((r) => ({ name: r[d.label], v: r[diff.label] as number }));
+  const skipOther = (r: { name: unknown }) => !!compiled.others && r.name === 'Diğerleri';
+  let items = all.filter((r) => !isNull(r.name) && !skipOther(r));
+  if (!items.length) throw new Error('Şelale grafiği için yanıttaki satırlar gerekli.');
+  if (spec.catSort === 'vdesc' || spec.catSort === 'vasc') items.sort((a, b) => (spec.catSort === 'vasc' ? 1 : -1) * (a.v - b.v));
+  else if (spec.catSort === 'asc' || spec.catSort === 'desc') items.sort((a, b) => (spec.catSort === 'asc' ? 1 : -1) * String(a.name).localeCompare(String(b.name), 'tr', { numeric: true }));
+  let rest = compiled.topN !== undefined && compiled.topN !== null || !!compiled.others || all.some((r) => isNull(r.name));
+  const nullOnly = rest && !compiled.topN && !compiled.others;
+  let cut = false;
+  if (items.length + 2 + (rest ? 1 : 0) > MAX_WATERFALL) {
+    const keep = new Set([...items].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, MAX_WATERFALL - 3));
+    items = items.filter((x) => keep.has(x));
+    rest = cut = true;
+    notes.push(`Qlik şelale grafiği en çok ${MAX_WATERFALL} çubuk destekler; değişimi en büyük ${items.length} ${d.label} ayrı, kalanlar 'Diğerleri' olarak gönderildi.`);
+  }
+  const fmt = numFormat(end, spec);
+  const pick1 = (cond: string) => `Sum({1} Aggr(If(${cond}, (${diff.expression})), ${F}))`;
+  const bar = (expr: string, name: string, valueType: 'NORMAL' | 'SUBTOTAL') => measDef(expr, name, fmt, null, { valueType });
+  const shown = `Match(Only({1} ${F}), ${items.map((x) => quote(x.name)).join(', ')}) > 0`;
+  const measures = [
+    ...(start ? [bar(start.expression, label(start), 'SUBTOTAL')] : []),
+    ...items.map((x) => bar(pick1(`Match(Only({1} ${F}), ${quote(x.name)}) > 0`), String(x.name), 'NORMAL')),
+    // kalanlar: toplam fark eksi gösterilen kalemler (boş değerli kayıtlar da burada)
+    ...(rest ? [bar(`(${diff.expression}) - RangeSum(${pick1(shown)})`, nullOnly && !cut ? '(boş)' : 'Diğerleri', 'NORMAL')] : []),
+    bar(end.expression, only ? `Toplam ${label(end)}` : label(end), 'SUBTOTAL'),
+  ];
+  notes.push(`Şelale grafiğinde Qlik'te her çubuk ayrı bir ölçüdür: sayılar canlı hesaplanır, ${d.label} listesi yanıttaki haliyle sabittir.`);
+  const qType = 'waterfallchart';
+  const properties = {
+    ...commonProps(input),
+    qHyperCubeDef: {
+      qDimensions: [], qMeasures: measures, qInterColumnSortOrder: measures.map((_, i) => i), qMode: 'S', qSuppressZero: false, qSuppressMissing: true,
+      qInitialDataFetch: [{ qLeft: 0, qTop: 0, qWidth: measures.length, qHeight: 1 }],
+    },
+    // değer ekseninin biçimi nesnenin kendisinde durur
+    qDef: fmt ? { qNumFormat: { ...fmt }, isCustomFormatted: true, numFormatFromTemplate: false } : { isCustomFormatted: false, numFormatFromTemplate: true },
+    dataPoint: { showLabels: !!spec.labels },
+    color: {
+      auto: false,
+      positiveValue: { paletteColor: { index: -1, color: '#1a7f37' } },
+      negativeValue: { paletteColor: { index: -1, color: '#cf222e' } },
+      subtotal: { paletteColor: { index: -1, color: '#8c959f' } },
+    },
+    dimensionAxis: { show: 'all', dock: 'near', label: 'auto' },
+    measureAxis: { show: 'all', dock: 'near', spacing: 1, autoMinMax: true, minMax: 'min', min: 0, max: 10 },
+    gridlines: { auto: true, spacing: 2 },
+    legend: legendProps(spec),
+    refLine: { refLines: [] },
+    qInfo: { qType },
+    visualization: qType,
+  };
+  return { qType, properties, notes, columns: measures.map(() => ({ kind: 'measure' as const, source: null })), verifiable: false };
+}
+
+/**
+ * Kutu grafiği: ilk boyut dağılımın noktaları (kayıt anahtarı ya da "… başına"nın alanı), ikincisi eksendeki kırılım.
+ * Çeyrekleri ve bıyıkları (tukey 1,5) Qlik nesnesi bu tek ölçüden kendisi hesaplar.
+ */
+function buildBoxplot(input: VizBuildInput, notes: string[]): VizBuildResult {
+  const { compiled, spec } = input;
+  const box = compiled.box;
+  if (!box?.points) throw new Error('Kutu grafiği için kayıtları ayıran bir anahtar alan gerekir.');
+  const m = compiled.measures[box.measure];
+  const outer = compiled.dimensions[0];
+  const inner: CompiledDimension = { field: box.points.field, label: box.points.field };
+  let expr = box.points.expression;
+  if (outer && compiled.topN) {
+    const names = (input.answerRows ?? []).map((r) => r[outer.label]).filter((v) => v !== null && v !== undefined && v !== '');
+    if (outer.expression || !names.length) notes.push(`İlk ${compiled.topN} sınırı kutu grafiğinde uygulanamadı; bütün ${outer.label} değerleri görünür.`);
+    else {
+      expr = `If(Match(Only({1} ${bracket(outer.field)}), ${names.map(quote).join(', ')}) > 0, ${expr})`;
+      notes.push(`Qlik kutu grafiği ilk N sınırını desteklemez; ${outer.label} listesi yanıttaki haliyle sabit yazıldı.`);
+    }
+  }
+  if (spec.maxItems) notes.push("'En fazla kalem' ayarı Qlik kutu grafiğinde yoktur; uygulanmadı.");
+  const name = (spec.measureLabels?.[m.label] || '').trim();
+  const measure = measDef(expr, name && name !== m.label ? name : box.label, numFormat(m, spec), null);
+  const dims = [dimDef(inner, inner.label, null), ...(outer ? [dimDef(outer, (spec.dimLabels?.[outer.label] || '').trim() || outer.label, null)] : [])];
+  const cs = spec.catSort ?? 'auto';
+  const s = compiled.sort;
+  const byName = cs === 'asc' || cs === 'desc' ? cs : cs === 'auto' && outer && isTime(outer) ? 'asc' : null;
+  const byValue = cs === 'vasc' ? 'asc' : cs === 'vdesc' ? 'desc' : !byName && s?.by === 'measure' ? s.direction : null;
+  const dir = (x: string | null) => (x === 'asc' ? 1 : x === 'desc' ? -1 : 0);
+  const by = (e: number, n: number) => ({ sortByExpression: e, sortByNumeric: n, sortByAscii: n, sortByLoadOrder: n ? 1 : 0 });
+  // değere göre: nesnenin kendi medyan elemanı (boxMiddle)
+  const sorting = byName
+    ? { autoSort: false, elementId: 'boxMiddle', sortCriteria: by(0, dir(byName)) }
+    : byValue
+      ? { autoSort: false, elementId: 'boxMiddle', sortCriteria: by(dir(byValue), 0) }
+      : { autoSort: true };
+  const el = () => ({ name: '', expression: null });
+  const single = spec.singleColor && COLOR.test(spec.singleColor) ? spec.singleColor : null;
+  const qType = 'boxplot';
+  const properties = {
+    ...commonProps(input),
+    boxplotDef: {
+      qHyperCubeDef: { qDimensions: dims, qMeasures: [measure], qInterColumnSortOrder: [...dims.map((_, i) => i), dims.length], qMode: 'S', qAlwaysFullyExpanded: true, qSuppressZero: false, qSuppressMissing: true, qInitialDataFetch: [] },
+      calculations: { auto: false, mode: 'tukey', parameters: { tukey: 1.5, fractiles: 0.01, stdDev: 3 } },
+      elements: { firstWhisker: el(), boxStart: el(), boxMiddle: el(), boxEnd: el(), lastWhisker: el(), outliers: { include: true, sortOutliers: true } },
+      presentation: { whiskers: { show: true } },
+      color: { auto: !single, mode: 'primary', useBaseColors: 'off', expressionIsColor: true, expressionLabel: '', box: { paletteColor: { index: -1, color: single ?? '#e6e6e6' } }, point: { paletteColor: { index: 6, color: '#4477aa' } } },
+      sorting,
+    },
+    dimensionAxis: { show: 'all', dock: 'near', label: 'auto' },
+    measureAxis: { show: 'all', dock: 'near', spacing: 1, autoMinMax: true, minMax: 'min', min: 0, max: 10 },
+    gridlines: { auto: true, spacing: 2 },
+    orientation: spec.horizontal ? 'horizontal' : 'vertical',
+    refLine: { refLines: [] },
+    qInfo: { qType },
+    visualization: qType,
+  };
+  notes.push(`Kutu grafiğini Qlik '${box.points.field}' değerlerinden kendisi hesaplar; uç değerler nokta olarak görünür.`);
+  return { qType, properties, notes, columns: [], verifiable: false };
+}
+
+export function buildViz(input: VizBuildInput): VizBuildResult {
+  let { spec } = input;
+  const { compiled } = input;
   const notes: string[] = [];
   if (!compiled.measures.some((m) => !m.hidden)) {
     throw new Error('Yanıtta ölçü yok; yalnızca değer listesi olan yanıtlar Qlik\'e gönderilemez.');
+  }
+  if (spec.type === 'boxplot') return buildBoxplot(input, notes);
+  if (spec.type === 'waterfall') {
+    const w = buildWaterfall(input, notes);
+    if (w) return w;
+    spec = { ...spec, type: 'diverging' };
   }
   const { type, ds, ms } = pick(compiled, spec, notes);
   const dimLabel = (d: CompiledDimension) => (spec.dimLabels?.[d.label] || '').trim() || d.label;
@@ -20919,15 +21514,8 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
   let order = Array.from({ length: nd + measures.length }, (_, i) => i);
   if (measSort && sortIdx >= 0) order = [nd + sortIdx, ...order.filter((i) => i !== nd + sortIdx)];
 
-  const title = spec.showTitle === false ? '' : String(spec.title ?? '').slice(0, 200);
   const width = nd + measures.length;
-  const common: Record<string, any> = {
-    showTitles: true,
-    title,
-    subtitle: String(spec.subtitle ?? '').slice(0, 200),
-    footnote: String(input.footnote ?? '').slice(0, 300),
-    showDetails: true,
-  };
+  const common = commonProps(input);
   const cube = (extra: Record<string, unknown> = {}) => ({
     qDimensions,
     qMeasures: measures,
@@ -20938,7 +21526,7 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
     qInitialDataFetch: [{ qLeft: 0, qTop: 0, qWidth: width, qHeight: Math.max(1, Math.floor(10000 / Math.max(1, width))) }],
     ...extra,
   });
-  const legend = { show: spec.legend !== false, dock: spec.legendPos === 'bottom' ? 'bottom' : spec.legendPos === 'right' ? 'right' : spec.legendPos === 'top' ? 'top' : 'auto', showTitle: true };
+  const legend = legendProps(spec);
   const single = spec.singleColor && COLOR.test(spec.singleColor);
   const color = (): Record<string, unknown> => {
     if (clusterColor) return { auto: false, mode: 'byExpression', expressionIsColor: true, useBaseColors: 'off', colorExpression: clusterColor };
@@ -20971,6 +21559,50 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
     case 'scatter': case 'bubble':
       qType = 'scatterplot';
       props = { ...common, qHyperCubeDef: cube({ qInterColumnSortOrder: Array.from({ length: width }, (_, i) => i) }), dataPoint: { bubbleSizes: type === 'bubble' ? 5 : 3, labelMode: spec.labels === false ? 'none' : 'auto' }, legend, color: color(), xAxis: { show: 'all', dock: 'near', autoMinMax: true }, yAxis: { show: 'all', dock: 'near', autoMinMax: true } };
+      break;
+    case 'combo': {
+      qType = 'combochart';
+      const series = ms.map((m) => {
+        const c = spec.combo?.find((x) => x.measure === m.label);
+        const pctM = m.format === 'percent';
+        const kind = c?.kind ?? (pctM ? 'line' : 'bar');
+        // Qlik'te çubuklar yalnızca sol (birincil) eksende olabilir
+        return { type: kind, axis: kind === 'bar' ? 0 : (c?.axis ?? (pctM ? 1 : 0)) };
+      });
+      measures.forEach((m, i) => Object.assign(m.qDef, { series: series[i] }));
+      const ax = (dock: string) => ({ show: 'all', dock, spacing: 1, autoMinMax: true, minMax: 'min', min: 0, max: 10 });
+      props = {
+        ...common,
+        qHyperCubeDef: cube({ qAlwaysFullyExpanded: true }),
+        barGrouping: { grouping: 'grouped' },
+        orientation: 'vertical',
+        dataPoint: { show: spec.showSymbols !== false, showBarLabels: !!spec.labels, showLineLabels: !!spec.labels },
+        legend,
+        color: color(),
+        gridlines: { auto: true, spacing: 2 },
+        dimensionAxis: { show: 'all', label: 'auto', dock: 'near', continuousAuto: false, axisDisplayMode: 'auto', maxVisibleItems: 10 },
+        measureAxes: [ax('near'), ax('far')],
+        preferContinuousAxis: false,
+        nullMode: 'gap',
+        refLine: { refLines: [], refLines2: [], dimRefLines: [] },
+        components: [],
+      };
+      break;
+    }
+    case 'treemap':
+      qType = 'treemap';
+      props = {
+        ...common,
+        qHyperCubeDef: cube({
+          qMode: 'K', qNoOfLeftDims: -1, qSortbyYValue: -1, qIndentMode: true, qShowTotalsAbove: true, qMaxStackedCells: 3000, qAlwaysFullyExpanded: true,
+          qInterColumnSortOrder: ds.map((_, i) => i),
+          qInitialDataFetch: [{ qTop: 0, qHeight: 3000, qLeft: 0, qWidth: 30 }],
+        }),
+        labels: { auto: false, headers: true, overlay: true, leaves: true, values: !!spec.labels },
+        legend,
+        color: color(),
+        showDisclaimer: true,
+      };
       break;
     case 'heatmap': case 'pivot': {
       qType = 'pivot-table';
@@ -21026,7 +21658,7 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
   }
   props.qInfo = { qType };
   props.visualization = qType;
-  return { qType, properties: props, notes, columns, verifiable: qType !== 'pivot-table' };
+  return { qType, properties: props, notes, columns, verifiable: qType !== 'pivot-table' && qType !== 'treemap' };
 }
 
 /** Yanıttaki satırlarla nesnenin ilk sayfasını karşılaştırır (boyut değerlerine göre eşleştirerek) */
@@ -25142,16 +25774,30 @@ export class MockGateway implements QlikGateway {
       const k = /^KMeans(?:2D|ND)\((\d+)/.exec(m.expression);
       if (k) return hashNum(c.join('|')) % (Number(k[1]) || 3);
       if (m.label.startsWith('__sinir')) return (i + 1) * 100; // artan sınırlar
+      if (m.label.startsWith('__kutu_') && m.label !== '__kutu_sira') return boxVal(c, m.label.slice(7));
       if (/^Only\((?!Aggr\()/.test(m.expression) && distinct(c, m.expression) > 1) return null;
       if (/^If\(Count\(.* > 1, Count\(/s.test(m.expression)) return distinct(c, m.expression) > 1 ? distinct(c, m.expression) : null;
       return val(c, m, i);
+    };
+    // kutu grafiği: birbiriyle tutarlı çeyrekler, bıyıklar ve uçlar
+    const boxVal = (c: string[], k: string): number => {
+      const h = hashNum(`${c.join('|')}#kutu`);
+      const q1 = 8 + (h % 20);
+      const iqr = 10 + (h % 13);
+      const min = Math.max(1, q1 - 6 - (h % 9));
+      const max = Math.round(q1 + iqr * (h % 3 === 0 ? 2.3 : 4));
+      const v: Record<string, number> = { q1, median: q1 + Math.round(iqr * 0.4), q3: q1 + iqr, min, max, low: Math.max(min, q1 - 1.5 * iqr), high: Math.min(max, q1 + 2.5 * iqr), count: 200 + (h % 900) };
+      return v[k];
     };
     const val = (c: string[], m: HyperCubeRequest['measures'][number], i: number): number => {
       const h = hashNum(c.join('|') + m.expression);
       if (!real) return h;
       if (m.format === 'percent') return ((h % 600) - 250) / 1000;
-      if (/önce$/.test(m.label) && i > 0) return Math.round(val(c, req.measures[0], 0) * (0.7 + (h % 60) / 100));
-      if (/fark$/.test(m.label) && i > 1) return val(c, req.measures[0], 0) - val(c, req.measures[1], 1);
+      // "Ciro – 1 yıl önce" / "Ciro – fark": temel ölçü adından bulunur ("Diğerleri" sorgusunda ölçü sırası değişebilir)
+      const main = req.measures.findIndex((x) => x.label === m.label.split(' – ')[0]);
+      const before = req.measures.findIndex((x) => /önce$/.test(x.label));
+      if (/önce$/.test(m.label) && main >= 0) return Math.round(val(c, req.measures[main], main) * (0.7 + (h % 60) / 100));
+      if (/fark$/.test(m.label) && main >= 0 && before >= 0) return val(c, req.measures[main], main) - val(c, req.measures[before], before);
       const season = req.dimensions.some((d) => d.expression && /month/i.test(d.expression)) ? 1 + 0.25 * Math.sin(MONTHS.findIndex((x) => c.join(' ').includes(x))) : 1;
       return Math.round((60 + (h % 440)) * season);
     };
@@ -25181,6 +25827,15 @@ export class MockGateway implements QlikGateway {
       const asc = req.dimensions[di]?.sortAscending;
       if (asc !== null && asc !== undefined) rows.sort((x, y) => (asc ? 1 : -1) * String(x[di]).localeCompare(String(y[di]), 'tr-TR', { numeric: true }));
     }
+    if (real) {
+      // Pareto (birikimli pay) kolonu: gösterilen sırada, ilk ölçünün toplam içindeki birikimli payı
+      req.measures.forEach((m, i) => {
+        if (!/kümülatif pay\)$/.test(m.label)) return;
+        const tot = rows.reduce((s, r) => s + (r[nd] as number), 0) || 1;
+        let run = 0;
+        rows.forEach((r) => (r[nd + i] = (run += r[nd] as number) / tot));
+      });
+    }
     if (req.others) {
       const o = req.others;
       const ref = 0;
@@ -25197,6 +25852,7 @@ export class MockGateway implements QlikGateway {
       rows = [...rows.filter((r) => top.has(String(r[o.dimension]))), ...rest.values()];
     }
     const total = rows.length;
+    const sums = req.measures.map((_, i) => rows.reduce((s, r) => s + (Number(r[nd + i]) || 0), 0));
     rows = rows.slice(0, req.maxRows);
     return {
       columns: [
@@ -25207,7 +25863,7 @@ export class MockGateway implements QlikGateway {
       formatted: rows.map((r) => r.map((c) => String(c ?? ''))),
       totalRows: total,
       truncated: total > rows.length,
-      grandTotals: req.measures.map((_, i) => combos.reduce((s, c) => s + hashNum(c.join('|') + req.measures[i].expression), 0)),
+      grandTotals: real ? sums : req.measures.map((_, i) => combos.reduce((s, c) => s + hashNum(c.join('|') + req.measures[i].expression), 0)),
     };
   }
 
@@ -28737,6 +29393,8 @@ export interface ClusterReport {
   items: Array<{ name: string; count: number; averages?: Record<string, number | null> }>;
 }
 export const OTHERS_LABEL = 'Diğerleri';
+/** Kutu grafiğinde en fazla kutu */
+const MAX_BOXES = 40;
 
 function onlyMessage(h: MultiValueHit, grouped: boolean): string {
   if (!grouped) {
@@ -28787,17 +29445,68 @@ export class QueryService {
    * Qlik'e gönderilecek grafik için derleme: aynı plan, ama set ifadeleri {$<…>} (Qlik'teki seçimlere duyarlı).
    * Adım (ara küme) değerleri bugünkü sonuçla yazılır: steps.items içinde mode=values olanlar anlık listedir.
    */
-  async compileForExport(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport }> {
+  async compileForExport(ctx: QlikContext, appId: string, planInput: unknown, opts: { box?: boolean } = {}): Promise<{ compiled: CompiledPlan; steps?: StepsReport }> {
     const raw = planInput && typeof planInput === 'object' ? { ...(planInput as Record<string, unknown>), ignoreSelections: false } : planInput;
-    return this.prepare(ctx, appId, raw);
+    const r = await this.prepare(ctx, appId, raw, opts.box);
+    if (opts.box) {
+      const p = r.compiled.box!.points;
+      if (!p) throw new ToolError('NOT_SUPPORTED_YET', `'${r.compiled.box!.label}' tablosunda kayıtları ayıran bir anahtar yok; Qlik kutu grafiği kurulamaz.`, undefined, undefined, 'BOX_NEEDS_KEY');
+      await this.checkGuards(ctx, appId, p.guard ? [p.guard] : undefined);
+    }
+    return r;
+  }
+
+  /**
+   * Yanıtta bulunmayan ama grafiğin gerektirdiği sayılar. Hepsini Qlik hesaplar:
+   * - boxplot: her kırılım değeri için çeyrekler, medyan, bıyıklar, en düşük / en yüksek ve kayıt sayısı
+   * - waterfall: yanıt ilk N ise kalanların toplam katkısı ("Diğerleri" satırı) ve genel toplamlar
+   */
+  async chartData(ctx: QlikContext, appId: string, planInput: unknown, type: 'boxplot' | 'waterfall') {
+    if (type === 'waterfall') {
+      const raw = planInput && typeof planInput === 'object' ? { ...(planInput as Record<string, unknown>), others: true } : planInput;
+      const r = await this.compileAndRun(ctx, appId, raw);
+      if (!('rows' in r)) throw new ToolError('NOT_SUPPORTED_YET', 'Şelale grafiği verisi alınamadı.');
+      return { type, result: { queryTypes: r.queryTypes, measures: r.measures, columns: r.columns, rows: r.rows, totalRows: r.totalRows, grandTotals: r.grandTotals, others: r.others }, warnings: r.warnings, elapsedMs: r.elapsedMs };
+    }
+    const { compiled } = await this.prepare(ctx, appId, planInput, true);
+    const box = compiled.box!;
+    const keys = ['low', 'q1', 'median', 'q3', 'high', 'min', 'max', 'count'] as const;
+    const s = compiled.sort;
+    const nd = compiled.dimensions.length;
+    const measures: HyperCubeRequest['measures'] = keys.map((k) => ({ expression: box.stats[k], label: `__kutu_${k}`, sort: null }));
+    // yanıttaki satırlar ve sıra korunur: sıralayan ölçü sona eklenir
+    if (s?.by === 'measure') measures.push({ expression: compiled.measures[s.index].expression, label: '__kutu_sira', sort: s.direction });
+    const all = Array.from({ length: nd + measures.length }, (_, i) => i);
+    const first = s?.by === 'measure' ? nd + keys.length : s?.by === 'dimension' ? s.index : 0;
+    const t0 = Date.now();
+    await this.checkGuards(ctx, appId, compiled.guards);
+    const res = await this.withTimeout(
+      this.qlik.runHyperCube(ctx, appId, {
+        dimensions: compiled.dimensions.map((d, i) => ({ field: d.field, label: d.label, expression: d.expression, sortAscending: s?.by === 'dimension' && s.index === i ? s.direction === 'asc' : null })),
+        measures,
+        interColumnSortOrder: [first, ...all.filter((i) => i !== first)],
+        maxRows: nd ? Math.min(MAX_BOXES, compiled.topN ?? MAX_BOXES) : 1,
+        suppressZero: false,
+        suppressMissing: true,
+        suppressNullDimensions: false,
+      }),
+      'Kutu grafiği sorgusu',
+    );
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const rows = res.rows
+      .map((r) => ({ name: nd ? r[0] : null, ...(Object.fromEntries(keys.map((k, i) => [k, n(r[nd + i])])) as Record<(typeof keys)[number], number | null>) }))
+      .filter((r) => r.median !== null);
+    const more = nd && !compiled.topN && res.totalRows > res.rows.length ? [`İlk ${res.rows.length} ${compiled.dimensions[0].label} çizildi; toplam ${res.totalRows}.`] : [];
+    return { type, label: box.label, rows, warnings: more, elapsedMs: Date.now() - t0 };
   }
 
   /** Planı ayrıştırır; adımlar varsa çözer (gerekirse ara sorguları çalıştırır), derler ve Engine ile doğrular. */
-  private async prepare(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport; divisors: PlanCompiler['emptyCounts'] }> {
+  private async prepare(ctx: QlikContext, appId: string, planInput: unknown, box = false): Promise<{ compiled: CompiledPlan; steps?: StepsReport; divisors: PlanCompiler['emptyCounts'] }> {
     const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
     const parsed = parsePlan(planInput);
     const compiler = new PlanCompiler(md.fields, this.cfg.compiler);
     compiler.useAnchorFrom(parsed);
+    compiler.wantBox = box;
     await this.checkPivots(ctx, appId, parsed, md.fields);
     let extra: ExtraSet[] = [];
     let steps: StepsReport | undefined;
@@ -28833,6 +29542,11 @@ export class QueryService {
         throw tooComplex('EXPRESSION_TOO_LONG', `Üretilen ifade ${long.expression.length} karakter; sınır ${limit}.`, { measure: long.label, length: long.expression.length, limit });
       }
     }
+    const boxExprs = compiled.box ? [...Object.values(compiled.box.stats), ...(compiled.box.points ? [compiled.box.points.expression] : [])] : [];
+    for (const e of boxExprs) {
+      this.checkAggr(e, md.fields, { chart: 'boxplot' });
+      if (e.length > this.cfg.steps.maxExpressionLength) throw tooComplex('EXPRESSION_TOO_LONG', `Kutu grafiği ifadesi ${e.length} karakter; sınır ${this.cfg.steps.maxExpressionLength}.`, { length: e.length, limit: this.cfg.steps.maxExpressionLength });
+    }
     const known = new Set(md.fields.map((f) => f.name));
 
     // Deneysel ifadelerde alan beyaz listesi
@@ -28851,7 +29565,7 @@ export class QueryService {
 
     // Tüm ifadeleri Engine ile doğrula
     // (hesaplanmış boyutlardan Aggr içerenler ve aralıklar da: hata verirlerse satırlar sessizce boş kalırdı)
-    const exprs = [...compiled.measures.map((m) => ({ label: m.label, expression: m.expression })), ...compiled.dimensions.filter((d) => d.suppressNull && d.expression).map((d) => ({ label: d.label, expression: d.expression!.replace(/^=/, '') }))];
+    const exprs = [...compiled.measures.map((m) => ({ label: m.label, expression: m.expression })), ...compiled.dimensions.filter((d) => d.suppressNull && d.expression).map((d) => ({ label: d.label, expression: d.expression!.replace(/^=/, '') })), ...boxExprs.map((expression) => ({ label: 'Kutu grafiği', expression }))];
     const checks = await Promise.all(exprs.map((m) => this.qlik.checkExpression(ctx, appId, m.expression)));
     const errors = checks
       .map((c, i) => ({ c, m: exprs[i] }))
@@ -30931,6 +31645,73 @@ describe('grafik: eksen sıralaması', () => {
     const names = (o: any) => o.series.map((s: any) => s.name);
     expect(names(C.buildOption(p2, 'grouped', C.defaultState(p2)))).toEqual(['Haz 2026', 'Tem 2026']);
     expect(names(C.buildOption(p2, 'grouped', { ...C.defaultState(p2), seriesSort: 'desc' }))).toEqual(['Tem 2026', 'Haz 2026']);
+  });
+});
+
+describe('grafik: combo, kutu grafiği ve ağaç haritası seçimi', () => {
+  const rows = teams.map((t, i) => ({ Takım: t, Adet: 100 + i, Süre: 5 + i }));
+  const line = (o: any) => o.series.map((s: any) => `${s.name}:${s.type}:${s.yAxisIndex}`);
+
+  it('sayı ve ortalama birlikte → çubuk + ayrı eksende çizgi; sıra ne olursa olsun çubuk adettir', () => {
+    const r = res(['Takım'], [AVG('Süre'), SUM('Adet')], rows);
+    expect(ids(r)[0]).toBe('combo');
+    expect(line(C.buildOption(C.profile(r), 'combo', {}, {}))).toEqual(['Adet:bar:0', 'Süre:line:1']);
+  });
+
+  it('dönem kıyası: iki çubuk + değişim çizgisi, varsayılan değil', () => {
+    const ms = [SUM('Adet'), { label: 'Adet – 1 yıl önce', role: 'previous' }, { label: 'Adet – % değişim', role: 'pct', format: 'percent' }];
+    const r = res(['Takım'], ms, rows.map((x) => ({ ...x, 'Adet – 1 yıl önce': 90, 'Adet – % değişim': 0.1 })));
+    const l = ids(r);
+    expect(l[0]).toBe('compare');
+    expect(l).toContain('combo');
+    expect(line(C.buildOption(C.profile(r), 'combo', {}, {}))).toEqual(['Adet – 1 yıl önce:bar:0', 'Adet:bar:0', 'Adet – % değişim:line:1']);
+  });
+
+  it('çok kalemli pay sorusu → ağaç haritası; az kalemde halka kalır; eksi değerde ağaç haritası yok', () => {
+    const pay = (n: number, v = (i: number) => 10 + i) => res(['Takım'], [SUM('Ciro'), { label: 'Ciro – pay', role: 'ratio', format: 'percent' }], Array.from({ length: n }, (_, i) => ({ Takım: 'T' + i, Ciro: v(i), 'Ciro – pay': 0.1 })));
+    expect(ids(pay(12))[0]).toBe('treemap');
+    expect(ids(pay(5))[0]).toBe('pie');
+    expect(ids(pay(12, (i) => i - 3))).not.toContain('treemap');
+  });
+
+  it('kutu grafiği yalnızca dağılım ölçüsünde; dönem kıyasında ve iki kırılımda yok', () => {
+    const plan = (over = {}) => ({ measures: [{ field: 'Süre', agg: 'avg' }], dimensions: [{ field: 'Takım' }], ...over });
+    const m = [{ ...AVG('Süre'), base: 0 }];
+    expect(ids(res(['Takım'], m, rows), plan())).toContain('boxplot');
+    expect(ids(res(['Takım'], m, rows), plan())[0]).not.toBe('boxplot');
+    expect(ids(res(['Takım'], [{ ...AVG('Süre'), expression: 'Median([Süre])', base: 0 } as any], rows), plan())[0]).toBe('boxplot');
+    expect(ids(res(['Takım'], [{ ...SUM('Adet'), base: 0 } as any], rows), plan())).not.toContain('boxplot');
+    expect(ids(res(['Takım'], m, rows), plan({ compare: {} }))).not.toContain('boxplot');
+    expect(ids(res(['Takım', 'Ay'], m, rows.map((x) => ({ ...x, Ay: 'Oca 2026' }))), plan())).not.toContain('boxplot');
+  });
+
+  it('ipucu metninde veri değeri kaçışlı yazılır', () => {
+    const r = res(['Takım'], [SUM('Ciro')], ['<img src=x>', 'B', 'C', 'D'].map((t, i) => ({ Takım: t, Ciro: 5 + i })));
+    const o = C.buildOption(C.profile(r), 'treemap', {}, {});
+    expect(o.tooltip.formatter({ name: '<img src=x>', value: 5, treePathInfo: [{ name: '' }, { name: '<img src=x>' }] })).toContain('&lt;img');
+  });
+});
+
+describe('grafik: yeni türler güvenilmeyen veriyle (bildirim dosyası) ve kümelemeyle', () => {
+  const kotu = '<img src=x onerror=alert(1)>';
+  it('çubuk + çizgi, şelale ve kutu grafiği ipucunda değer ve ölçü adı kaçışlıdır', () => {
+    const rows = [kotu, 'B', 'C'].map((t, i) => ({ Takım: t, [kotu]: 10 + i, Süre: 2, Önce: 9, Fark: 1 + i }));
+    const totals = { [kotu]: 33, Önce: 27, Fark: 6 };
+    const combo = C.buildOption(C.profile(res(['Takım'], [SUM(kotu), AVG('Süre')], rows)), 'combo', {}, {});
+    expect(combo.tooltip.formatter([{ name: kotu, seriesIndex: 0, seriesName: kotu, value: 1 }])).not.toContain('<img');
+    const p = C.profile({ ...res(['Takım'], [SUM(kotu), { label: 'Önce', role: 'previous' }, { label: 'Fark', role: 'diff' }], rows), grandTotals: totals });
+    expect(p.bridgeFits).toBe(true);
+    const w = C.buildOption(p, 'waterfall', { horizontal: false }, {});
+    expect(w.tooltip.formatter([{ dataIndex: 1 }])).not.toContain('<img');
+    const b = C.profile(res(['Takım'], [{ ...AVG('Süre'), base: 0 } as any], rows), { measures: [{ field: 'Süre', agg: 'avg' }] });
+    C.setData(b, 'boxplot', { label: kotu, rows: [{ name: kotu, low: 1, q1: 2, median: 3, q3: 4, high: 5, min: 1, max: 5, count: 9 }] });
+    expect(C.buildOption(b, 'boxplot', {}, {}).tooltip.formatter({ seriesType: 'boxplot', dataIndex: 0 })).not.toContain('<img');
+  });
+  it('kümelemede dağılım varsayılan kalır, çubuk + çizgi önerilmez', () => {
+    const rows = teams.map((t, i) => ({ Takım: t, A: i, B: i * 2, Küme: 'Küme 1' }));
+    const l = ids(res(['Takım'], [SUM('A'), AVG('B'), { label: 'Küme', role: 'cluster' }], rows));
+    expect(l[0]).toBe('scatter');
+    expect(l).not.toContain('combo');
   });
 });
 
@@ -40153,4 +40934,231 @@ describe('sunucu uçları', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/feedback.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/chart-types.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { buildViz } from '../src/core/qlik-viz/viz-builder';
+import { MockGateway } from '../src/qlik/mock-gateway';
+import { QLIK_GATEWAY } from '../src/qlik/qlik-gateway';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const C = require('../public/charts.js');
+
+/** Yeni türler uçtan uca (sahte Qlik): plan → yanıt → uygun tür → ek veri → çizim → Qlik nesnesi */
+describe('combo, şelale, kutu grafiği, ağaç haritası', () => {
+  let app: INestApplication;
+  let mock: MockGateway;
+  beforeAll(async () => {
+    process.env.QLIK_MODE = 'mock';
+    process.env.MOCK_REALISTIC = '1';
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(loadConfig(path.join(__dirname, '..')))] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+    mock = app.get(QLIK_GATEWAY);
+  });
+  afterAll(async () => {
+    await app.close();
+    delete process.env.QLIK_MODE;
+    delete process.env.MOCK_REALISTIC;
+  });
+  const post = async (url: string, body: any) => (await request(app.getHttpServer()).post(url).send(body)).body;
+  const run = (plan: any) => post('/apps/demo-satis/query', { plan });
+  const data = (plan: any, type: string) => post('/chart/data', { appId: 'demo-satis', plan, type });
+  const sent = async (plan: any, chart: any, rows: any[]) => {
+    const r = await post('/chart/qlik', { appId: 'demo-satis', key: 'k-' + chart.type + Math.random().toString(36).slice(2), plan, chart, rows });
+    if (!r.ok) return r;
+    const obj = mock.sheets.get('demo-satis')!.map((s) => s.objects.get(r.objectId)).find(Boolean)!;
+    return { ...r, obj };
+  };
+  const Y = (year: number) => ({ type: 'year', year });
+  const cmp = { measures: [{ field: 'Satış Tutarı', agg: 'sum', label: 'Ciro' }], dimensions: [{ field: 'Şehir' }], time: Y(2026), compare: { shift: { unit: 'year', n: 1 } } };
+  const ort = { measures: [{ field: 'İndirim Oranı', agg: 'median', label: 'Medyan İndirim' }], dimensions: [{ field: 'Bölge' }] };
+  const two = {
+    measures: [{ id: 'm1', field: 'Satış Tutarı', agg: 'sum', label: 'Ciro 2026', time: Y(2026) }, { id: 'm2', field: 'Satış Tutarı', agg: 'sum', label: 'Ciro 2025', time: Y(2025) }],
+    calcs: [{ id: 'c1', kind: 'diff', left: 'm1', right: 'm2', label: 'Artış' }], dimensions: [{ field: 'Şehir' }],
+  };
+  const pareto = { measures: [{ id: 'm1', field: 'Satış Tutarı', agg: 'sum', label: 'Ciro' }], calcs: [{ id: 'c1', kind: 'cumulativePct', left: 'm1' }], dimensions: [{ field: 'Şehir' }] };
+
+  const top = (r: any, plan: any) => C.candidates(C.profile(r, plan)).map((x: any) => x.id);
+
+  it('şelale: kıyas yanıtından, toplamlar tutuyorsa; uçlar Qlik toplamı, kalemler Qlik farkı', async () => {
+    const r = await run(cmp);
+    expect(top(r, cmp)[0]).toBe('waterfall');
+    const p = C.profile(r, cmp);
+    expect(C.needsData(p, 'waterfall')).toBe(false);
+    const o = C.buildOption(p, 'waterfall', { horizontal: false }, {});
+    const cat = o.xAxis.data;
+    expect(cat[0]).toBe('Ciro – 1 yıl önce');
+    expect(cat[cat.length - 1]).toBe('Ciro');
+    expect(cat).toHaveLength(r.rows.length + 2);
+    const at = (name: string, i: number) => o.series.find((s: any) => s.name === name).data[i];
+    expect(at('Toplam', 0).value).toBe(r.grandTotals['Ciro – 1 yıl önce']);
+    r.rows.forEach((row: any, i: number) => expect(at(row['Ciro – fark'] < 0 ? 'Azalış' : 'Artış', i + 1).value).toBe(Math.abs(row['Ciro – fark'])));
+    // son kalemden sonra gelinen düzey, bitiş toplamıdır
+    const lastRow = r.rows[r.rows.length - 1]['Ciro – fark'];
+    const base = o.series[0].data[r.rows.length];
+    expect(base + (lastRow > 0 ? lastRow : 0)).toBeCloseTo(r.grandTotals.Ciro, 6);
+    // toplam tutmuyorsa (aynı kayıt birden çok kalemde) önerilmez
+    expect(top({ ...r, grandTotals: { ...r.grandTotals, Ciro: r.grandTotals.Ciro - 1 } }, cmp)).not.toContain('waterfall');
+  });
+
+  it('şelale: yalnızca fark sorulduysa 0\'dan toplam farka; Qlik\'e tek ara toplamla gider', async () => {
+    const r = await run(two);
+    expect(top(r, two)[0]).toBe('waterfall');
+    const p = C.profile(r, two);
+    const o = C.buildOption(p, 'waterfall', { horizontal: false }, {});
+    expect(o.xAxis.data).toEqual([...r.rows.map((x: any) => x['Şehir']), 'Toplam']);
+    const q = await sent(two, { type: 'waterfall', bridge: p.bridge }, r.rows);
+    const ms = q.obj.qHyperCubeDef.qMeasures.map((m: any) => m.qDef);
+    expect(ms.map((m: any) => m.valueType)).toEqual([...r.rows.map(() => 'NORMAL'), 'SUBTOTAL']);
+  });
+
+  it('şelale: ilk N\'de kalanlar Qlik\'ten istenir ve "Diğerleri" çubuğu olur', async () => {
+    const plan = { ...cmp, topN: 3 };
+    const r = await run(plan);
+    const p = C.profile(r, plan);
+    expect(top(r, plan)).toContain('waterfall');
+    expect(C.needsData(p, 'waterfall')).toBe(true);
+    const d = await data(plan, 'waterfall');
+    expect(d.ok).toBe(true);
+    expect(C.setData(p, 'waterfall', d)).toBe('');
+    const o = C.buildOption(p, 'waterfall', { horizontal: false }, {});
+    expect(o.xAxis.data).toEqual(['Ciro – 1 yıl önce', ...r.rows.map((x: any) => x['Şehir']), 'Diğerleri', 'Ciro']);
+    const broken = { ...d, result: { ...d.result, grandTotals: { ...d.result.grandTotals, Ciro: 1 } } };
+    expect(C.setData(C.profile(r, plan), 'waterfall', broken)).toMatch(/eşit çıkmıyor/);
+
+    const q = await sent(plan, { type: 'waterfall', bridge: p.bridge, labels: true, decimals: 1 }, r.rows);
+    expect(q).toMatchObject({ ok: true, qType: 'waterfallchart' });
+    const hc = q.obj.qHyperCubeDef;
+    expect(hc.qDimensions).toEqual([]);
+    const ms = hc.qMeasures.map((m: any) => m.qDef);
+    expect(ms.map((m: any) => m.valueType)).toEqual(['SUBTOTAL', 'NORMAL', 'NORMAL', 'NORMAL', 'NORMAL', 'SUBTOTAL']);
+    expect(ms.map((m: any) => m.qLabel)).toEqual(o.xAxis.data);
+    expect(ms[1].qDef).toMatch(new RegExp(`^Sum\\(\\{1\\} Aggr\\(If\\(Match\\(Only\\(\\{1\\} \\[Şehir\\]\\), '${r.rows[0]['Şehir']}'\\) > 0`));
+    // seçimlere duyarlı ($)
+    expect(ms[1].qDef).toContain('Sum({$<[Tarih]=');
+    expect(ms[4].qDef).toContain(') - RangeSum(Sum({1} Aggr(');
+    expect(q.obj.qDef.qNumFormat).toMatchObject({ qFmt: '#,##0.0' });
+  });
+
+  it('kutu grafiği: çeyrekler Qlik\'ten, yanıtın sırasıyla; Qlik nesnesine iç boyut + ölçü gider', async () => {
+    const r = await run(ort);
+    const p = C.profile(r, ort);
+    expect(top(r, ort)[0]).toBe('boxplot');
+    expect(C.needsData(p, 'boxplot')).toBe(true);
+    expect(C.buildOption(p, 'boxplot', {}, {})).toBeNull();
+    const d = await data(ort, 'boxplot');
+    expect(d.rows).toHaveLength(r.rows.length);
+    expect(C.setData(p, 'boxplot', d)).toBe('');
+    const o = C.buildOption(p, 'boxplot', { horizontal: false }, {});
+    expect(o.xAxis.data).toEqual(r.rows.map((x: any) => x['Satış Bölgesi']));
+    const b = d.rows.find((x: any) => x.name === o.xAxis.data[0]);
+    expect(o.series[0].data[0]).toEqual([b.low, b.q1, b.median, b.q3, b.high]);
+
+    const q = await sent({ ...ort, topN: 2 }, { type: 'boxplot', horizontal: true }, r.rows.slice(0, 2));
+    expect(q).toMatchObject({ ok: true, qType: 'boxplot' });
+    const def = q.obj.boxplotDef;
+    expect(def.qHyperCubeDef.qDimensions).toHaveLength(2);
+    expect(def.qHyperCubeDef.qDimensions[1].qDef.qFieldDefs).toEqual(['Bölge']);
+    expect(def.qHyperCubeDef.qMeasures).toHaveLength(1);
+    expect(def.qHyperCubeDef.qMeasures[0].qDef.qDef).toMatch(/^If\(Match\(Only\(\{1\} \[Bölge\]\), '.+', '.+'\) > 0, Only\(/);
+    expect(def.calculations).toMatchObject({ mode: 'tukey', parameters: { tukey: 1.5 } });
+    expect(def.sorting).toMatchObject({ autoSort: false, elementId: 'boxMiddle', sortCriteria: { sortByExpression: -1 } });
+    expect(q.obj.orientation).toBe('horizontal');
+    expect(q.obj.qHyperCubeDef).toBeUndefined();
+  });
+
+  it('kutu grafiği: kayıtları ayıran anahtar yoksa ya da ölçü dağılım değilse nedenini söyler', async () => {
+    mock.guardValue = 1;
+    const bad = await sent(ort, { type: 'boxplot' }, []);
+    mock.guardValue = 0;
+    expect(bad).toMatchObject({ ok: false });
+    expect(bad.error.message).toMatch(/tek tek ayırmıyor/);
+    expect((await data({ ...ort, measures: [{ field: 'Satış Tutarı', agg: 'sum' }] }, 'boxplot')).ok).toBe(false);
+    expect((await data(cmp, 'boxplot')).ok).toBe(false);
+    expect((await data(ort, 'radar')).error.code).toBe('INVALID_INPUT');
+  });
+
+  it('kutu ifadeleri: tukey bıyıkları ve kayıt sayısı Qlik ifadesidir', async () => {
+    const seen: any[] = [];
+    const orig = mock.runHyperCube.bind(mock);
+    mock.runHyperCube = async (c, a, req) => { seen.push(req); return orig(c, a, req); };
+    await data(ort, 'boxplot');
+    mock.runHyperCube = orig;
+    const m = Object.fromEntries(seen[seen.length - 1].measures.map((x: any) => [x.label, x.expression]));
+    const f = (p: string) => `Fractile({1} [İndirim Oranı], ${p})`;
+    expect(m.__kutu_q1).toBe(f('0.25'));
+    expect(m.__kutu_median).toBe('Median({1} [İndirim Oranı])');
+    expect(m.__kutu_low).toBe(`RangeMax(${f('0.25')} - 1.5 * (${f('0.75')} - ${f('0.25')}), Min({1} [İndirim Oranı]))`);
+    expect(m.__kutu_high).toBe(`RangeMin(${f('0.75')} + 1.5 * (${f('0.75')} - ${f('0.25')}), Max({1} [İndirim Oranı]))`);
+    expect(m.__kutu_sira).toBe('Median({1} [İndirim Oranı])');
+  });
+
+  it('combo: Pareto varsayılan; birikimli pay sağ eksende %0-100 çizgi; Qlik\'e çubuk + ikincil eksende çizgi', async () => {
+    const r = await run(pareto);
+    const p = C.profile(r, pareto);
+    expect(top(r, pareto)[0]).toBe('combo');
+    const o = C.buildOption(p, 'combo', {}, {});
+    expect(o.series.map((s: any) => [s.type, s.yAxisIndex])).toEqual([['bar', 0], ['line', 1]]);
+    expect(o.yAxis[1]).toMatchObject({ min: 0, max: 1 });
+    const q = await sent(pareto, { type: 'combo', combo: p.combo, labels: true }, r.rows);
+    expect(q).toMatchObject({ ok: true, qType: 'combochart' });
+    expect(q.obj.qHyperCubeDef.qMeasures.map((m: any) => m.qDef.series)).toEqual([{ type: 'bar', axis: 0 }, { type: 'line', axis: 1 }]);
+    expect(q.obj.measureAxes).toHaveLength(2);
+  });
+
+  it('ağaç haritası: çok kalemli toplanabilir ölçü; Qlik\'e yığın kipinde gider', async () => {
+    const plan = { measures: [{ field: 'Satış Tutarı', agg: 'sum', label: 'Ciro' }], dimensions: [{ field: 'Şehir' }] };
+    const r = await run(plan);
+    expect(top(r, plan)).toContain('treemap');
+    expect(top(await run({ ...plan, topN: 5 }), plan)).not.toContain('treemap');
+    const o = C.buildOption(C.profile(r, plan), 'treemap', {}, {});
+    expect(o.series[0].data).toHaveLength(r.rows.length);
+    const q = await sent(plan, { type: 'treemap', labels: true }, r.rows);
+    expect(q).toMatchObject({ ok: true, qType: 'treemap' });
+    expect(q.obj.qHyperCubeDef).toMatchObject({ qMode: 'K', qNoOfLeftDims: -1, qAlwaysFullyExpanded: true });
+    expect(q.obj.labels.values).toBe(true);
+  });
+
+  it('şelale: Qlik\'in 15 çubuk sınırı aşılırsa değişimi en büyük kalemler ayrı, kalanı "Diğerleri"; hesaplanmış boyutta fark çubuğu', () => {
+    const e = 'Sum({$<[Yıl]={2026}>} [Ciro])';
+    const compiled: any = {
+      measures: [{ label: 'Ciro', expression: e, role: 'value' }, { label: 'Önce', expression: 'Sum([Eski])', role: 'previous' }, { label: 'Fark', expression: `(${e}) - (Sum([Eski]))`, role: 'diff' }],
+      dimensions: [{ field: 'Takım', label: 'Takım' }], queryTypes: [], warnings: [], fieldsUsed: [],
+    };
+    const answerRows = Array.from({ length: 20 }, (_, i) => ({ Takım: `T'${i}`, Fark: i % 2 ? -i : i }));
+    const r = buildViz({ compiled, spec: { type: 'waterfall' }, answerRows });
+    const ms = r.properties.qHyperCubeDef.qMeasures.map((m: any) => m.qDef);
+    expect(ms).toHaveLength(15);
+    expect(ms.slice(1, 13).map((m: any) => m.qLabel)).toEqual(answerRows.slice(8).map((x) => x.Takım));
+    expect(ms[13].qLabel).toBe('Diğerleri');
+    expect(ms[1].qDef).toContain("'T''8'");
+    expect(r.notes.join(' ')).toMatch(/en çok 15 çubuk/);
+    const c = buildViz({ compiled: { ...compiled, dimensions: [{ field: 'Tarih', label: 'Yaş Grubu', expression: '=Class([Yaş], 10)' }] }, spec: { type: 'waterfall' }, answerRows });
+    expect(c.qType).toBe('barchart');
+    expect(c.notes.join(' ')).toMatch(/hesaplanmış bir boyut/);
+  });
+
+  it('kutu grafiğinin iç boyutu: ölçünün tablosundaki kayıt numarası (role=measure, agg=countDistinct olsa da); "… başına"da o alan', () => {
+    const f = (name: string, role: string, agg: string | undefined, cardinality: number, tables = ['Izinler']) => ({ name, label: name, role, agg, cardinality, tables, tags: [], syn: [] }) as any;
+    const compiler = new PlanCompiler([f('IzinNo', 'measure', 'countDistinct', 600), f('IzinGun', 'measure', 'sum', 12), f('CalisanNo', 'key', 'countDistinct', 30, ['Izinler', 'Calisanlar']), f('Takim', 'dimension', undefined, 5, ['Calisanlar'])]);
+    compiler.wantBox = true;
+    const box = (m: any) => compiler.compile(parsePlan({ measures: [m], dimensions: [{ field: 'Takim' }] })).box!;
+    expect(box({ field: 'IzinGun', agg: 'median' }).points).toMatchObject({ field: 'IzinNo', expression: 'Only({1} [IzinGun])' });
+    const per = box({ field: 'IzinGun', agg: 'median', per: 'CalisanNo' });
+    expect(per.points!.field).toBe('CalisanNo');
+    expect(per.points!.guard).toBeUndefined();
+    expect(per.label).toBe('CalisanNo başına IzinGun');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/chart-types.e2e.spec.ts >>>>>>>>>>
 
