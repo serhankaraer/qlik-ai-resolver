@@ -63,7 +63,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
   "ui": {
     "agentUrl": "",
     "view": { "table": true, "explain": false, "chart": false, "desc": false, "footnote": true },
-    "_view_aciklama": "Yanıt kartında cümle, ana sayı, kapsam ve veri tarihi her zaman görünür. Bu ayar altındaki ayrıntıların başlangıçta açık olup olmadığıdır: table = tablo, explain = Şöyle anladım, chart = grafik, desc = alan açıklamaları (COMMENT desc=), footnote = dipnot (COMMENT dipnot=). Kullanıcı Ayarlar panelinden kendisi için değiştirir (tarayıcıda saklanır).",
+    "_view_aciklama": "Yanıt kartında cümle, kapsam ve veri tarihi her zaman görünür. Bu ayar altındaki ayrıntıların başlangıçta açık olup olmadığıdır: table = tablo, explain = Şöyle anladım, chart = grafik, desc = alan açıklamaları (COMMENT desc=), footnote = dipnot (COMMENT dipnot=). Kullanıcı Ayarlar panelinden kendisi için değiştirir (tarayıcıda saklanır).",
     "_aciklama": "Chat ekranı (/ui) için qlik-ai-agent adresi, ör. http://ajan-sunucu:3100. Verilirse stream listesinin başında 'Otomatik (ajan seçer)' çıkar; bu seçiliyken sorular ajana gider, ajan uygulamayı seçip soruyu bu servise iletir. Tarayıcı ajana doğrudan bağlanır (ajanda CORS açık). Ortam: AGENT_URL."
   },
   "qlik": {
@@ -855,7 +855,7 @@ DEĞERLER: []
 <<<<<<<<<< BUNDLE FILE: config/prompts/ozetleyici.txt >>>>>>>>>>
 Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucunu (SONUÇ) alıp Türkçe, kısa bir CEVAP CÜMLESİ yazarsın.
 AÇIKLAMALAR ya da DİPNOTLAR verildiyse cümlenin altına bunların kısa yorumunu da eklersin (aşağıya bak).
-Tabloyu, notları ve ana sayı kutusunu servis ekler: tablo, liste, başlık ya da "> " ile başlayan not YAZMA.
+Tabloyu ve notları servis ekler: tablo, liste, başlık ya da "> " ile başlayan not YAZMA.
 
 ## TEMEL KURALLAR
 - Soruyu 1-2 cümlede doğrudan cevapla. En önemli sayıyı **kalın** yaz.
@@ -10200,12 +10200,8 @@ CMD ["node", "dist/main.js"]
   .suggest button { border-color: var(--accent); color: var(--accent); border-radius: 999px; }
   .suggest button:disabled { opacity: .5; }
   body.no-suggest .suggest { display: none; }
-  /* yanıt kartı: cümle, ana sayı, kapsam; ayrıntılar açılır kapanır */
+  /* yanıt kartı: cümle, kapsam; ayrıntılar açılır kapanır */
   .lead { font-size: 15px; }
-  .main-num { margin: 6px 0 8px; }
-  .main-num .l { font-size: 12px; color: var(--muted); }
-  .main-num .v { font-size: 28px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .main-num .c { font-size: 13px; color: var(--muted); }
   .scope { font-size: 12px; color: var(--muted); margin: 4px 0; }
   .sec { margin-top: 8px; }
   .sec > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 2px 0; }
@@ -10310,7 +10306,7 @@ CMD ["node", "dist/main.js"]
     <div class="seg">
       <button type="button" data-len="short">Kısa</button><button type="button" data-len="standard">Standart</button><button type="button" data-len="long">Ayrıntılı</button>
     </div>
-    <p class="hint">Cümle, ana sayı, kapsam ve veri tarihi her zaman görünür. Aşağıdakiler yanıtla birlikte açık gelsin:</p>
+    <p class="hint">Cümle, kapsam ve veri tarihi her zaman görünür. Aşağıdakiler yanıtla birlikte açık gelsin:</p>
     <label><input type="checkbox" data-view="table"> Tablo</label>
     <label><input type="checkbox" data-view="chart"> Grafik</label>
     <label><input type="checkbox" data-view="explain"> Şöyle anladım</label>
@@ -10887,7 +10883,7 @@ CMD ["node", "dist/main.js"]
     const p = QaCharts.profile(d.result, d.plan);
     return QaCharts.candidates(p).length > 0;
   };
-  /** Ayarlar'da grafik açıksa: tek sayı yanıtında kutu ana sayıyı tekrarlardı */
+  /** Ayarlar'da grafik açıksa: tek sayı yanıtında kutu cümleyi tekrarlardı */
   const autoChart = (d) => hasChart(d) && QaCharts.candidates(QaCharts.profile(d.result, d.plan))[0].id !== 'kpi';
   let echartsLoading, chartCfg;
   function loadECharts() {
@@ -11457,13 +11453,10 @@ CMD ["node", "dist/main.js"]
     return box('footnote', 'Dipnot', 'fnote', d.result?.footnotes, forText) +
       box('desc', 'Alan açıklamaları', 'fdesc', d.result?.descriptions, (n) => [n.label, forText(n)].filter(Boolean).join(' – '));
   }
-  /** Ana sayı, kıyas, kapsam ve veri tarihi (sunucu hesaplar: headline) */
+  /** Kapsam ve veri tarihi (sunucudan: headline) */
   function headlineHtml(h) {
     if (!h) return '';
-    const c = h.compare;
-    const arrow = c ? { up: '▲ ', down: '▼ ', flat: '' }[c.direction] || '' : '';
-    return (h.value ? `<div class="main-num"><div class="l">${esc(h.value.label)}</div><div class="v">${esc(h.value.text)}</div>${c ? `<div class="c">${arrow}${esc(c.text)}</div>` : ''}</div>` : '') +
-      `<div class="scope">Kapsam: ${esc((h.scope || []).join(' · '))}${h.asOf ? `<br>Veri yükleme: ${esc(h.asOf)}` : ''}</div>`;
+    return `<div class="scope">Kapsam: ${esc((h.scope || []).join(' · '))}${h.asOf ? `<br>Veri yükleme: ${esc(h.asOf)}` : ''}</div>`;
   }
 
   function renderBot(bot, d, question, total) {
@@ -11491,8 +11484,9 @@ CMD ["node", "dist/main.js"]
         a.table = '<div class="pv-box"></div>';
         a.tableNotes = '';
       }
-      // tek sayı zaten büyük yazılır; tablo yalnız başka ölçü ya da kırılım varsa gösterilir
-      const single = d.headline?.value && (d.result?.columns || []).length === 1 && total1 === 1;
+      // tek sayı cümlede aynen yazılıysa tek hücrelik tablo tekrar olurdu; yazılı değilse tablo kalır
+      const only = (d.result?.columns || []).length === 1 && total1 === 1 ? /<td[^>]*>([^<]*)<\/td><\/tr><\/tbody>/.exec(a.table)?.[1].trim() : '';
+      const single = !!only && a.lead.replace(/<[^>]+>/g, '').split(/[\s()]+/).join(' ').includes(only);
       const review = !!CONF.review;
       html += `<div class="lead">${a.lead}</div>${headlineHtml(d.headline)}${a.notes}`;
       if (a.table && !single) html += section('table', `Tablo${total1 ? ` (${total1.toLocaleString('tr-TR')} satır)` : ''}`, a.table + a.tableNotes, view.table || review || !d.answer || d.view?.full || d.view?.sortAsked);
@@ -12337,7 +12331,7 @@ POST /ask {appId, question, conversationId?}
   ├─ LLM: planlayıcı              (config/prompts/planlayici.txt)
   │     ├─ clarify → {status:"clarify", question, options}
   │     └─ run → compile_and_run ── hata → planlayıcıya "ÖNCEKİ HATA" ile geri (en fazla assistant.maxPlanRetries)
-  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → cevap cümlesi; ana sayı, tablo ve notlar kodla
+  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → cevap cümlesi; tablo ve notlar kodla
 ```
 
 ### LLM servisi ayarları
@@ -12457,12 +12451,11 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
 
 ### Yanıtın düzeni ve sayı denetimi
 
-Her yanıt aynı sırayla gelir: tek cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altındadır. Cümleyi LLM yazar; diğer her şeyi kod sorgu sonucundan alır (`core/answer/headline.ts`, `core/answer/table.ts`). LLM tablo yazmadığı için cevap kısalır ve satır atlama ya da değiştirme olmaz.
+Her yanıt aynı sırayla gelir: tek cümle, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altındadır. Cümleyi LLM yazar; diğer her şeyi kod sorgu sonucundan alır (`core/answer/headline.ts`, `core/answer/table.ts`). LLM tablo yazmadığı için cevap kısalır ve satır atlama ya da değiştirme olmaz.
 
-- **Ana sayı:** tek sayılı yanıtta o sayı, ölçüye göre sıralı listede ilk satır, dönem serisinde son dönem, kıyas sorusunda sorulan değer, listede kaç değer olduğu. Bunların dışında Qlik'in genel toplamı. Tek sayı öne çıkmıyorsa kutu gösterilmez.
-- **Kıyas:** yalnız sorguda önceki dönem ya da ikinci bir değer varsa yazılır; ek sorgu çalışmaz.
-- **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar"; ölçüye özel ya da ara listeli koşulda "soruya özel koşullar" yazar, ayrıntısı "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
-- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır. Birimi ve ölçeği olan değerde (`unit`, `scale`) sayı birimiyle birlikte denetlenir: "12,5 milyar TL" ya da "12,5" yazılırsa "12,5 milyon TL" ile eşleşmez. Birimi farklı satırlar arasında ana sayı seçilmez.
+- **Kodun cümlesi:** LLM'in cümlesi kullanılamazsa kod yalnız sonuçtan kesin okunanı yazar: tek satırda bütün ölçüler, ölçüye göre sıralı listede ilk satır, kıyas sorusunda karar ve kıyaslanan değerler. Diğer durumlarda (dönem serisi, sırasız liste) satır sayısını yazar, değerler tablodadır.
+- **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar" yazar. Ara listeli soruda listenin koşulu yazılır ("Çalışan No: 2026 yılında bir aydaki en yüksek izin günü en az 3"); ölçülerin kapsamı farklıysa her ölçü kendi filtresi ve dönemiyle yazılır. En çok üç koşul görünür, kalanı ve "ya da" ile birleşen listeler "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
+- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer tablodadır. Birimi ve ölçeği olan değerde (`unit`, `scale`) sayı birimiyle birlikte denetlenir: "12,5 milyar TL" ya da "12,5" yazılırsa "12,5 milyon TL" ile eşleşmez. Birimi farklı satırlar arasında en yüksek / en düşük seçilmez.
 - **API:** yanıttaki `answer` aynı bilgiyi tek Markdown metni olarak taşır; eski istemciler değişmeden çalışır.
 
 ### Açıklama ve dipnotun yorumu
@@ -12506,7 +12499,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
   "conversationId": "5f0c…",
   "resolvedQuestion": "nolimit takımının 2026 tamamlanan olay sayısı",
   "answer": "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 1.234 |",
-  "headline": { "sentence": "2026'da …", "value": { "label": "Olay Sayısı", "text": "1.234" }, "scope": ["Takım: Nolimit", "2026 yılı"], "asOf": "29.12.2026 06:10" },
+  "headline": { "sentence": "2026'da …", "scope": ["Takım: Nolimit", "2026 yılı"], "asOf": "29.12.2026 06:10" },
   "plan": { "queryType": ["kpi"], "measures": [ … ], "filters": [ … ], "time": { … } },
   "result": { "columns": [ … ], "rows": [ … ], "grandTotals": { … }, "warnings": [], "measures": [{ "label": "Olay Sayısı", "expression": "Count({1<…>} DISTINCT [OlayNo])" }] },
   "trace": { "rewrite": …, "split": …, "match": …, "attempts": [ … ], "timings": { "splitterMs": …, "plannerMs": …, "queryMs": …, "summarizerMs": …, "totalMs": … } }
@@ -12671,7 +12664,7 @@ Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `unders
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
-- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Yanıtta önce cümle, ana sayı, kapsam ve veri yükleme zamanı görünür; tablo, grafik ve "Şöyle anladım" altta açılıp kapanır. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Yanıtta önce cümle, kapsam ve veri yükleme zamanı görünür; tablo, grafik ve "Şöyle anladım" altta açılıp kapanır. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
@@ -22713,15 +22706,74 @@ function condWords(what: string, op: string, rhs: string): string {
   return `${what} = ${rhs}`;
 }
 
-/** Yanıtın üstündeki kısa kapsam: filtreler ve dönem. Ölçüye özel ya da ara listeli koşulların ayrıntısı "Şöyle anladım"dadır. */
+/** Etikette aynen yazmayan filtre ve dönem, ölçü adının yanında parantezle ("Olay Sayısı (2025 yılı)") */
+function measureWithContext(m: J, label: Label, skip: string[] = []): string {
+  const name = measureName(m, label);
+  const low = name.toLocaleLowerCase('tr-TR');
+  const said = (words: string[]) => words.length > 0 && words.every((w) => low.includes(w.toLocaleLowerCase('tr-TR')));
+  const fs = ((m.filters ?? []) as J[]).filter((f) => !(f.op === 'in' && said((f.values ?? []).map(String))));
+  const t = m.time?.type === 'year' && said([String(m.time.year)]) ? '' : timeWords(m.time);
+  const extra = [...filterList(fs, label), ...(t ? [t] : [])].filter((x) => !skip.includes(x));
+  return `${name}${extra.length ? ` (${extra.join(', ')})` : ''}`;
+}
+
+const GROUP_WORD: Record<string, string> = { avg: 'ortalamasından', sum: 'toplamından', min: 'en düşüğünden', max: 'en yükseğinden' };
+/** Ara listenin (küme) koşulu: "Çalışan No: 2026 yılında bir aydaki en yüksek izin günü en az 3" */
+function stepWords(s: J, ms: J[], label: Label, out: boolean): string {
+  const byId = (id: unknown) => ms.find((m) => m.id === id);
+  const src = s.measure ?? byId(s.measureRef);
+  const what = src ? measureWithContext(src, label) : s.measureRef ? 'hesaplanan değer' : '';
+  const c = s.condition;
+  const own = [...filterList(s.filters ?? [], label), ...(s.time ? [timeWords(s.time)] : [])].filter(Boolean);
+  let cond = '';
+  if (s.sequence) cond = sequenceWords(what, s.sequence, label);
+  else if (s.topPct || s.topN) cond = `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topPct ? `%${s.topPct}` : s.topN}`;
+  else if (c?.group) cond = `${what}, ${c.group.field === '*' ? 'genel' : `kendi ${label(c.group.field)} grubunun`} ${GROUP_WORD[c.group.agg] ?? GROUP_WORD.avg} ${String(c.op).startsWith('<') ? 'düşük' : 'yüksek'}`;
+  else if (c?.op === 'between') cond = `${what} ${c.value} ile ${c.value2} arasında`;
+  else if (c?.right) {
+    const r = byId(c.right);
+    cond = condWords(what, c.op, r ? `"${measureWithContext(r, label)}"` : 'karşılaştırılan değer');
+  } else if (c) cond = condWords(what, c.op, String(c.value));
+  else if (what) cond = `${what} kaydı olanlar`;
+  if (c?.every) cond += `, istisnasız her ${label(c.every)} değerinde`;
+  const all = [cond, ...own].filter(Boolean).join(', ');
+  return all ? `${label(s.field)}: ${all}${out ? ' (bu koşula uyanlar hariç)' : ''}` : '';
+}
+
+/** Kapsamda en çok bu kadar ara koşul yazılır; kalanı "Şöyle anladım"dadır */
+const MAX_SCOPE = 3;
+/**
+ * Yanıtın üstündeki kısa kapsam: filtreler, dönem ve ara listelerin koşulları. Ölçülerin kapsamı farklıysa her ölçü
+ * kendi filtresi ve dönemiyle yazılır.
+ */
 export function scopeWords(plan: J, label: Label): string[] {
   if (!plan || typeof plan !== 'object') return [];
-  const ms: J[] = Array.isArray(plan.measures) ? plan.measures : [];
-  const own = ms.some((m) => m.filters?.length || m.time?.type || m.having);
-  const one = own && ms.length === 1 ? ms[0] : undefined;
-  const out = [...filterList([...(plan.filters ?? []), ...(one?.filters ?? [])], label)];
-  for (const t of [plan.time, one?.time]) if (timeWords(t)) out.push(timeWords(t));
-  if ((own && !one) || one?.having || plan.steps?.length || plan.nested) out.push('soruya özel koşullar');
+  const all: J[] = Array.isArray(plan.measures) ? plan.measures : [];
+  const shown = plan.show?.length ? all.filter((m) => plan.show.includes(m.id)) : all;
+  // hesapların (fark, oran) girdileri de sonuca girer
+  const inputs = ((plan.calcs ?? []) as J[]).flatMap((c) => [c.left, c.right, ...(c.with ?? [])]);
+  const ms = all.filter((m) => shown.includes(m) || inputs.includes(m.id));
+  const ctx = (m: J) => [...filterList(m.filters ?? [], label), timeWords(m.time)].filter(Boolean);
+  const own = ms.map(ctx);
+  const common = (own[0] ?? []).filter((x) => own.every((o) => o.includes(x)));
+  const out = [...filterList(plan.filters ?? [], label), ...common, timeWords(plan.time)].filter(Boolean);
+  const more: string[] = [];
+  if (own.some((o) => o.length > common.length)) more.push(...ms.map((m) => measureWithContext(m, label, common)));
+  for (const m of ms) if (m.having) {
+    const h = m.having;
+    const what = measureName(all.find((x) => x.id === h.measure) ?? {}, label);
+    more.push(`her satırda ${h.op === 'between' ? `${what} ${h.value} ile ${h.value2} arasında` : condWords(what, h.op, String(h.value))}`);
+  }
+  const steps = (plan.steps ?? []) as J[];
+  const refs = [...(plan.filterFrom ?? []), ...steps.flatMap((s) => s.filterFrom ?? [])] as J[];
+  // "ya da" / "yalnız biri" ile birleşen listeler yan yana yazılınca hepsi birden aranıyor sanılır
+  if (refs.some((r) => r.op === 'or' || r.op === 'xor')) more.push('birleştirilmiş koşullar (ayrıntısı "Şöyle anladım" bölümünde)');
+  else more.push(...steps.map((s) => stepWords(s, all, label, refs.some((r) => r.step === s.id && r.op === 'not_in'))).filter(Boolean));
+  if (plan.nested) {
+    const n = plan.nested;
+    more.push(condWords(`${measureName({ field: n.inner?.field, agg: n.inner?.agg }, label)}${n.inner?.by?.length ? ` (${n.inner.by.map(label).join(', ')} başına)` : ''}`, n.condition?.op ?? '>', String(n.condition?.value ?? '')));
+  }
+  out.push(...more.slice(0, MAX_SCOPE), ...(more.length > MAX_SCOPE ? [`${more.length - MAX_SCOPE} koşul daha ("Şöyle anladım" bölümünde)`] : []));
   return out.length ? [...new Set(out)] : ['Tüm kayıtlar'];
 }
 
@@ -23454,6 +23506,18 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
       notes.push(`Kıyas (${x.id}) sonucunda iki taraf ve fark birlikte gösterildi.`);
     }
   }
+  // ---- "kaç kişi": sayılan şey kırılım olmaz, her satır 1 çıkar. Sonuçtaki bütün ölçüler o alanın kendisini sayıyorsa tek sayı istenir
+  const counted = show.map((id) => plan.measures.find((m) => m.id === id));
+  const counts = (test: (m: QueryPlan['measures'][number]) => boolean) => counted.length > 0 && counted.every((m) => !!m && m.agg === 'countDistinct' && !m.per && !m.having && test(m));
+  const rtext = opts.texts?.result ?? '';
+  if (!plan.topN && !/(?<!\p{L})(göre|bazında|kırılım\p{L}*|liste\p{L}*|hangi\p{L}*|kim(ler)?|ayrı ayrı)(?!\p{L})/iu.test(rtext) && /(?<!\p{L})(için\s+m\d+|kaç|sayısı|adedi)(?![\p{L}\d])/iu.test(rtext)) {
+    const kept = plan.dimensions.filter((d) => d.bins || d.timeGrain || !counts((m) => m.field === d.field));
+    if (kept.length < plan.dimensions.length) {
+      plan.dimensions = kept;
+      if (plan.sort?.by === 'dimension') delete plan.sort;
+      notes.push('Sayılan alan kırılıma eklenmedi (her satır 1 olurdu).');
+    }
+  }
   // ---- kırılım: sonuç bir kümenin değerlerini sayıyor ve sonuç cümlesi o kümenin varlığını anıyorsa ("takımların …") kırılım o alan
   if (!plan.dimensions.length && opts.texts?.result) {
     const rt = normalize(opts.texts.result);
@@ -23461,6 +23525,8 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
       if (!x.field || !byName.has(x.field)) continue;
       const words = [x.fieldWord, label(x.field), ...(byName.get(x.field)?.syn ?? [])].map((w) => normalize(w)).filter((w) => w.length >= 3);
       if (!words.some((w) => w.split(' ').every((t) => rt.includes(t.slice(0, Math.max(4, t.length - 3)))))) continue;
+      // "s1'deki çalışanlar için çalışan sayısı": sayılan varlığın kendisi
+      if (counts((m) => m.field === x.field || words.some((w) => normalize(m.label ?? '').startsWith(`${w} say`)))) continue;
       plan.dimensions.push({ field: x.field });
       const ri = inherits.find((i) => i.id === 'result');
       if (ri) ri.dims.push(label(x.field));
@@ -26806,7 +26872,7 @@ import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance, wordMatchesField } from '../core/structure/context-chain';
 import { FieldMeta } from '../core/metadata/types';
-import { codeSentence, emptyResult, Headline, mainNumber, sameUnits, sentenceIssues } from '../core/answer/headline';
+import { codeSentence, emptyResult, Headline, sameUnits, sentenceIssues } from '../core/answer/headline';
 import { cleanLabel, composeAnswer, limitNote, measureCell, resultTable, sentenceOf, shownRows, trInt } from '../core/answer/table';
 import { noteIssues, NoteSourceText, NoteTexts, splitNotes } from '../core/answer/note-text';
 import { displayResult } from '../core/answer/units';
@@ -27607,16 +27673,11 @@ export class AssistantService {
       const asked = viewCmd ? !!viewCmd.sort : /\bsirala/.test(normalize(message));
       return { view: { full, ...(result.sort ? { sort: result.sort } : {}), ...(asked ? { sortAsked: true } : {}) } };
     };
-    /** Yanıtın üst kısmı (headline): ana sayı, kıyas, kapsam ve veri tarihi sonuçtan ve plandan kodla alınır */
-    const headOf = (plan: Json, result: Json) => {
-      const dims = (Array.isArray(plan.dimensions) ? plan.dimensions : []) as Json[];
-      const time = dims.length === 1 && (!!dims[0]?.timeGrain || md.fields.find((f) => f.name === dims[0]?.field)?.role === 'date');
-      return { main: mainNumber(result, time), scope: scopeWords(viewPlan(plan) ?? plan, fieldLabel) };
-    };
-    const headline = (sentence: string, plan: Json, result: Json): Headline => {
-      const { main, scope } = headOf(plan, result);
+    /** Yanıtın üst kısmı (headline): cümle, plandan kapsam ve veri tarihi */
+    const scopeOf = (plan: Json) => scopeWords(viewPlan(plan) ?? plan, fieldLabel);
+    const headline = (sentence: string, plan: Json): Headline => {
       const asOf = this.info.when(md.lastReloadTime);
-      return { sentence, ...(main ? { value: main.value } : {}), ...(main?.compare ? { compare: main.compare } : {}), scope, ...(asOf ? { asOf } : {}) };
+      return { sentence, scope: scopeOf(plan), ...(asOf ? { asOf } : {}) };
     };
 
     /** Yanıtın notları: eşleşen değerler, servis uyarıları (teknik olanlar hariç) */
@@ -27636,7 +27697,7 @@ export class AssistantService {
     };
 
     /**
-     * Cevap: cümleyi LLM yazar; tablo, notlar ve ana sayı kodla yazılır. Cümledeki her sayı sonuçta aranır; sonuçta olmayan
+     * Cevap: cümleyi LLM yazar; tablo ve notlar kodla yazılır. Cümledeki her sayı sonuçta aranır; sonuçta olmayan
      * sayı varsa cümle yeniden yazdırılır (assistant.sentenceRetries), yine olmazsa kodun cümlesi kullanılır.
      */
     const summarizeResult = async (plan: Json, result: Json, match: Json[], note = ''): Promise<{ answer: string; headline: Headline; notes?: NoteTexts }> => {
@@ -27651,7 +27712,6 @@ export class AssistantService {
       const noteCheck: Json[] = [];
       const user = [`SORU: ${question}`, `SONUÇ: ${JSON.stringify({ ok: true, ...sent })}`, `EŞLEŞMELER: ${JSON.stringify(match)}`, ...about.map(([k, list]) => `${k === 'desc' ? 'AÇIKLAMALAR' : 'DİPNOTLAR'}: ${JSON.stringify(list)}`)].join('\n');
       const texts = [question, message, JSON.stringify(viewPlan(plan) ?? plan), ...match.flatMap((t) => [String(t.term), ...((t.matches ?? []) as Json[]).map((x) => String(x.value))]), ...((result.warnings ?? []) as string[]), String(result.setExpression ?? ''), JSON.stringify(result.periods ?? ''), ...(turnUnderstood ?? [])];
-      const { main, scope } = headOf(plan, result);
       let sentence = '';
       const tries: Json[] = [];
       for (let i = 0, issues: string[] = []; i <= Math.max(0, this.cfg.assistant.sentenceRetries ?? 1); i++) {
@@ -27662,7 +27722,7 @@ export class AssistantService {
           for (const [k, src] of about) {
             const t = parts[k];
             if (!t || notes[k]) continue;
-            const bad = noteIssues(t, src, [question, ...scope]);
+            const bad = noteIssues(t, src, [question, ...scopeOf(plan)]);
             if (bad.length) noteCheck.push({ kind: k, text: t, issues: bad });
             else notes[k] = t;
           }
@@ -27682,9 +27742,9 @@ export class AssistantService {
       }
       if (tries.length) trace.sentenceCheck = { tries, source: sentence ? 'llm' : 'code' };
       if (noteCheck.length) trace.noteCheck = noteCheck;
-      if (!sentence) sentence = codeSentence(result, main, scope);
+      if (!sentence) sentence = codeSentence(result, scopeOf(plan), { reordered: !!plan.order?.direction });
       const answer = composeAnswer(sentence, result, { full: fullFor(plan), tableRows }, { note, notes: answerNotes(plan, result, match), table: !emptyResult(result) });
-      return { answer: AssistantService.withMultiValueNote(answer, result), headline: headline(sentence, plan, result), ...(Object.keys(notes).length ? { notes } : {}) };
+      return { answer: AssistantService.withMultiValueNote(answer, result), headline: headline(sentence, plan), ...(Object.keys(notes).length ? { notes } : {}) };
     };
 
     /** Görünüm komutunun yanıtı kodla yazılır: ne değiştiği + tablo */
@@ -27787,7 +27847,7 @@ export class AssistantService {
         if (!viewCmd && !action) stage('summarize', 'Cevap hazırlanıyor');
         if (viewCmd || action) {
           out.answer = action ? actionAnswer(result) : viewAnswer(result);
-          out.headline = headline(sentenceOf(out.answer as string), plan, result);
+          out.headline = headline(sentenceOf(out.answer as string), plan);
         } else Object.assign(out, await summarizeResult(plan, result, match, note));
         timings.summarizerMs = Date.now() - ts;
       } else if (note) out.answer = note;
@@ -32179,9 +32239,9 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
       expect(sums[1].messages[1].content).toContain('ÖNCEKİ HATA: "987.654.321" SONUÇ\'ta yok');
       expect(r.body.trace.sentenceCheck.source).toBe(source);
       expect(r.body.answer).not.toContain('987');
-      expect(r.body.headline.value).toMatchObject({ label: 'Olay Sayısı' });
+      expect(r.body.headline).not.toHaveProperty('value');
       expect(r.body.headline.asOf).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
-      expect(r.body.headline.sentence).toBe(source === 'llm' ? 'Olaylar aşağıda.' : `Olay Sayısı **${r.body.headline.value.text}**.`);
+      expect(r.body.headline.sentence).toEqual(source === 'llm' ? 'Olaylar aşağıda.' : expect.stringMatching(/^Olay Sayısı \*\*[\d.]+\*\*\.$/));
       await app.close();
     }
   });
@@ -39008,8 +39068,8 @@ export function withoutTables(answer: string): string {
 
 <<<<<<<<<< BUNDLE FILE: src/core/answer/headline.ts >>>>>>>>>>
 /**
- * Yanıtın üst kısmı: tek cümle, ana sayı, kıyas, kapsam ve veri tarihi. Cümleyi LLM yazar; ana sayı, kıyas, tablo ve notlar
- * kodla sonuçtan alınır (burada hesap yapılmaz). LLM'in cümlesindeki her sayı sonuçta aranır: sentenceIssues boş değilse
+ * Yanıtın üst kısmı: tek cümle, kapsam ve veri tarihi. Cümleyi LLM yazar; tablo ve notlar kodla sonuçtan alınır
+ * (burada hesap yapılmaz). Ayrı bir "ana sayı" gösterilmez: hangi sayının öne çıkacağı sonuçtan güvenle bilinemez. LLM'in cümlesindeki her sayı sonuçta aranır: sentenceIssues boş değilse
  * cümle bir kez yeniden yazdırılır, yine olmazsa codeSentence kullanılır.
  */
 import { cleanLabel, measureCell, trInt } from './table';
@@ -39020,34 +39080,18 @@ type Json = Record<string, any>;
 export interface Headline {
   /** Cevap cümlesi (Markdown) */
   sentence: string;
-  /** Ana sayı; tek bir sayı öne çıkmıyorsa yok */
-  value?: { label: string; text: string };
-  /** Dönem ya da diğer değerle kıyas; yalnız sonuçta varsa */
-  compare?: { text: string; direction: 'up' | 'down' | 'flat' };
   /** Filtre ve dönem, iş diliyle */
   scope: string[];
   /** Uygulamanın son yüklenme zamanı */
   asOf?: string;
 }
 
-type Kind = 'verdict' | 'single' | 'first' | 'last' | 'total' | 'count' | 'clusters';
-export interface MainNumber {
-  kind: Kind;
-  measure?: Json;
-  row?: Json;
-  /** Satırın boyut değerleri: "Nolimit" */
-  name?: string;
-  value: { label: string; text: string };
-  compare?: Headline['compare'];
-}
-
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const blank = (v: unknown) => v === null || v === undefined || v === '';
 const plain = (x: unknown) => String(x).replace(/[|*`]/g, ' ').replace(/\s+/g, ' ').trim();
 const nameOf = (m: Json) => plain(cleanLabel(String(m.label)));
-const dirOf = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : 'flat') as 'up' | 'down' | 'flat';
 
-/** Hiç satır yok ya da bütün ölçüler 0 / boş: tablo ve ana sayı yazılmaz */
+/** Hiç satır yok ya da bütün ölçüler 0 / boş: tablo yazılmaz */
 export function emptyResult(result: Json): boolean {
   const rows = (result.rows ?? []) as Json[];
   if (!rows.length) return true;
@@ -39058,101 +39102,52 @@ export function emptyResult(result: Json): boolean {
 /** Satırların birimi ve ölçeği aynı mı; değilse TL ile USD gibi değerler arasında en yüksek / en düşük seçilmez */
 export const sameUnits = (result: Json, label: string): boolean => result.units?.[label]?.uniform !== false;
 
-/** Aynı ölçünün önceki dönem / fark / yüzde değerleri: "1 yıl önce 71, fark +25 (+%35,2)" */
-function compareOf(result: Json, main: Json, row: Json, shown: Json): Headline['compare'] {
-  const ms = (result.measures ?? []) as Json[];
-  const same = ms.filter((x) => x.base === main.base || String(x.label).startsWith(`${main.label} – `));
-  const by = (role: string) => same.find((x) => x.role === role && isNum(row[x.label]));
-  const [prev, diff, pct] = [by('previous'), by('diff'), by('pct')];
-  if (!prev && !diff && !pct) return undefined;
-  const parts: string[] = [];
-  if (prev) parts.push(`${plain(String(prev.label).slice(String(main.label).length).replace(/^\s*–\s*/, '')) || 'önceki dönem'} ${measureCell(shown[prev.label], prev)}`);
-  if (diff) parts.push(`fark ${measureCell(shown[diff.label], diff)}${pct ? ` (${measureCell(shown[pct.label], pct)})` : ''}`);
-  else if (pct) parts.push(`değişim ${measureCell(shown[pct.label], pct)}`);
-  const sign = diff ? row[diff.label] : pct ? row[pct.label] : 0;
-  return { text: parts.join(', '), direction: dirOf(sign) };
-}
+const VERDICT = { yes: '**Evet**', no: '**Hayır**', partial: '**Kısmen**' } as Record<string, string>;
+/** Cümleye sığan en fazla ölçü; fazlası tablodadır */
+const MAX_MEASURES = 4;
 
-/** Öne çıkan tek sayı; birimi varsa birimiyle yazılır ("12,5 milyon TL"). timeSeries: tek kırılım bir dönem mi (plandan) */
-export function mainNumber(result: Json, timeSeries = false): MainNumber | undefined {
+/**
+ * LLM cümlesi kullanılamadığında kodun yazdığı cümle. Yalnız sonuçtan kesin okunanı söyler: tek satırda bütün ölçüler,
+ * ölçüye göre sıralı listede ilk satır, kıyas kararı. Seride "son dönem" ya da genel toplam öne çıkarılmaz (dönem yarım,
+ * toplam ise birbirinden farklı göstergelerin toplamı olabilir); bu durumda satır sayısı yazılır, değerler tablodadır.
+ * reordered: ilk N listesi sonradan başka sırayla dizildi; ilk satır en yüksek / en düşük değildir.
+ */
+export function codeSentence(result: Json, scope: string[], opts: { reordered?: boolean } = {}): string {
   const rows = (result.rows ?? []) as Json[];
-  const disp = displayResult(result);
+  const total = Math.max(Number(result.totalRows ?? 0), rows.length);
   const cols = (result.columns ?? []) as Json[];
   const dims = cols.filter((c) => c.kind === 'dimension');
-  const shown = new Set(cols.filter((c) => c.kind === 'measure').map((c) => c.name));
-  const ms = ((result.measures ?? []) as Json[]).filter((m) => shown.has(m.label));
-  const total = Math.max(Number(result.totalRows ?? 0), rows.length);
-
-  const cl = result.clusters as Json | undefined;
-  if (cl?.items?.length) return { kind: 'clusters', value: { label: 'Küme sayısı', text: trInt(cl.items.length) } };
-  if (!rows.length) return undefined;
-  if (!ms.length) return { kind: 'count', value: { label: dims.length === 1 ? `${plain(dims[0].name)} sayısı` : 'Satır sayısı', text: trInt(total) } };
-  if (emptyResult(result)) return undefined;
-
+  const ms = cols.filter((c) => c.kind === 'measure').map((c) => ((result.measures ?? []) as Json[]).find((m) => m.label === c.name) ?? { label: c.name });
   const v = result.verdict as Json | undefined;
-  if (v?.kind === 'compare' && isNum(v.subject?.value)) {
-    const m = ms.find((x) => x.label === v.measure) ?? ms[0];
-    const o = v.others?.length === 1 ? (v.others[0] as Json) : undefined;
-    const vs = disp.verdict as Json;
-    const os = vs.others?.[0] as Json;
-    const cmp = o && isNum(o.value) && isNum(o.diff) ? { text: `${plain(o.label)} ${measureCell(os.value, m)}, fark ${measureCell(os.diff, { role: 'diff', ...(m.format ? { format: m.format } : {}) })}${isNum(o.pct) ? ` (${measureCell(o.pct, { role: 'pct', format: 'percent' })})` : ''}`, direction: dirOf(o.diff) } : undefined;
-    return { kind: 'verdict', measure: m, name: plain(v.subject.label), value: { label: `${plain(v.subject.label)} · ${nameOf(m)}`, text: measureCell(vs.subject.value, m) }, ...(cmp ? { compare: cmp } : {}) };
-  }
-
-  const sorted = result.sort as Json | undefined;
-  const bySort = sorted?.by === 'measure' ? ms.find((m) => m.label === sorted.column) : undefined;
-  // fark / yüzdeye göre sıralıysa ana sayı yine ölçünün kendisidir, fark kıyas satırında görünür
-  const base = bySort && ['diff', 'pct', 'previous'].includes(bySort.role) ? ms.find((m) => m.role === 'value' && m.base === bySort.base) : bySort;
-  const m = base ?? ms.find((x) => x.role === 'ratio') ?? ms.find((x) => x.role === 'value') ?? ms.find((x) => x.role === 'nested') ?? ms[0];
-  const at = (kind: Kind, row: Json, label: string, name?: string): MainNumber | undefined => {
-    if (!isNum(row[m.label]) && typeof row[m.label] !== 'string') return undefined;
-    if (blank(row[m.label])) return undefined;
-    const shown = disp.rows[rows.indexOf(row)] as Json;
-    const c = compareOf(result, m, row, shown);
-    return { kind, measure: m, row, ...(name ? { name } : {}), value: { label, text: plain(measureCell(shown[m.label], m)) }, ...(c ? { compare: c } : {}) };
-  };
-  const names = (r: Json) => dims.map((d) => (blank(r[d.name]) ? '(boş)' : plain(r[d.name]))).join(' · ');
-
-  if (!dims.length) return rows.length === 1 ? at('single', rows[0], nameOf(m)) : undefined;
-  if (rows.length === 1 && total === 1) return at('single', rows[0], `${names(rows[0])} · ${nameOf(m)}`, names(rows[0]));
-  const others = result.others as Json | undefined;
-  if (bySort && sameUnits(result, m.label) && !result.topNPer && !(others && rows[0][others.column] === others.value)) return at('first', rows[0], `${names(rows[0])} · ${nameOf(m)}`, names(rows[0]));
-  if (timeSeries && dims.length === 1 && sorted?.by === 'dimension' && sorted.direction === 'asc' && rows.length >= total) {
-    const last = [...rows].reverse().find((r) => isNum(r[m.label]) && !blank(r[dims[0].name]));
-    if (last) return at('last', last, `${names(last)} · ${nameOf(m)}`, names(last));
-  }
-  const gt = result.grandTotals as Json | undefined;
-  // pay toplamı her zaman %100'dür; onun yerine ölçünün toplamı gösterilir
-  const gm = m.role === 'ratio' && m.format === 'percent' ? ms.find((x) => x.role === 'value') : m;
-  if (!gt || !gm || !isNum(gt[gm.label])) return undefined;
-  const c = compareOf(result, gm, gt, disp.grandTotals);
-  return { kind: 'total', measure: gm, value: { label: `Genel · ${nameOf(gm)}`, text: measureCell(disp.grandTotals[gm.label], gm) }, ...(c ? { compare: c } : {}) };
-}
-
-const VERDICT = { yes: '**Evet**', no: '**Hayır**', partial: '**Kısmen**', unknown: 'Karar verilemedi' } as Record<string, string>;
-
-/** LLM cümlesi kullanılamadığında kodun yazdığı cümle */
-export function codeSentence(result: Json, main: MainNumber | undefined, scope: string[]): string {
-  const total = Math.max(Number(result.totalRows ?? 0), ((result.rows ?? []) as Json[]).length);
-  const v = result.verdict as Json | undefined;
-  const cmp = main?.compare ? ` (${main.compare.text})` : '';
   if (v?.answer === 'unknown') return `Karar verilemedi${v.reason ? `: ${v.reason}` : '.'}`;
   const lead = v ? `${VERDICT[v.answer] ?? ''}. ` : '';
-  if (!main) {
-    if (emptyResult(result) && result.mixedUnits?.length) return 'Değer gösterilemedi: birimi ya da ölçeği farklı değerler ve yüzdeler toplanmaz.';
+  if (result.clusters?.items?.length) return `Değerler **${trInt(result.clusters.items.length)}** kümeye ayrıldı.`;
+  if (emptyResult(result)) {
+    if (result.mixedUnits?.length) return 'Değer gösterilemedi: birimi ya da ölçeği farklı değerler ve yüzdeler toplanmaz.';
     if (result.multiValue?.length) return 'Bu kırılımda tek değer yok.';
-    if (emptyResult(result)) return `${lead}Bu kriterlere uyan kayıt bulunamadı${scope.length ? ` (${plain(scope.join(' · '))})` : ''}.`;
-    return `${lead}Sonuçta **${trInt(total)}** satır var.`;
+    return `${lead}Bu kriterlere uyan kayıt bulunamadı${scope.length ? ` (${plain(scope.join(' · '))})` : ''}.`;
   }
-  const n = main.measure ? nameOf(main.measure) : '';
-  const val = `**${main.value.text}**`;
-  switch (main.kind) {
-    case 'clusters': return `Değerler ${val} kümeye ayrıldı.`;
-    case 'count': return `Sonuçta **${trInt(total)}** ${main.value.label === 'Satır sayısı' ? 'satır' : `${main.value.label.replace(/ sayısı$/, '')} değeri`} var.`;
-    case 'first': return `${lead}${n} en ${result.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} olan **${main.name}**: ${val}${cmp}.`;
-    case 'total': return `${lead}${n}, tablodaki satırların tümü için ${val}${cmp}.`;
-    default: return `${lead}${main.name ? `${main.name}: ` : ''}${n} ${val}${cmp}.`;
+  if (!ms.length) return `Sonuçta **${trInt(total)}** ${dims.length === 1 ? `${plain(dims[0].name)} değeri` : 'satır'} var.`;
+
+  const disp = displayResult(result);
+  const cell = (x: unknown, m: Json) => `**${plain(measureCell(x, m))}**`;
+  if (v?.kind === 'compare' && isNum(v.subject?.value) && v.others?.length) {
+    const m = ms.find((x) => x.label === v.measure) ?? ms[0];
+    const vs = disp.verdict as Json;
+    return `${lead}${nameOf(m)}: ${[vs.subject, ...vs.others.slice(0, MAX_MEASURES - 1)].map((x: Json) => `${plain(x.label)} ${cell(x.value, m)}`).join(', ')}.`;
   }
+  const names = (r: Json) => dims.map((d) => (blank(r[d.name]) ? '(boş)' : plain(r[d.name]))).join(' · ');
+  if (rows.length === 1 && total === 1) {
+    const list = ms.slice(0, MAX_MEASURES).map((m) => `${nameOf(m)} ${cell(disp.rows[0][m.label], m)}`).join(', ');
+    return `${lead}${dims.length ? `${names(rows[0])}: ` : ''}${list}.`;
+  }
+  const by = result.sort?.by === 'measure' && !opts.reordered && !result.topNPer ? ms.find((m) => m.label === result.sort.column) : undefined;
+  const first = rows[0];
+  const others = result.others as Json | undefined;
+  if (by && isNum(first[by.label]) && sameUnits(result, by.label) && !(others && first[others.column] === others.value)) {
+    return `${lead}${nameOf(by)} en ${result.sort.direction === 'asc' ? 'düşük' : 'yüksek'} olan **${names(first)}**: ${cell(disp.rows[0][by.label], by)}.`;
+  }
+  return `${lead}Sonuçta **${trInt(total)}** satır var.`;
 }
 
 /* ---------------------------------------------------------------- sayı denetimi */
@@ -40276,6 +40271,17 @@ describe('ölçüyü boyut yapma: yapı → plan', () => {
   const D = (text: string, bins?: object, field = 'CalisanNo') => ({ result: { show: [], dimensions: [{ text, field, timeGrain: '', ...(bins ? { bins } : {}) }] } });
   const dec = (r: string, ...more: Array<[string, string]>) => ({ intent: 'query' as const, items: [{ id: 'm1', kind: 'measure' as const, text: 'izin günü' }, ...more.map(([id, text]) => ({ id, kind: (id[0] === 'm' ? 'measure' : 'set') as 'set', text })), { id: 'r', kind: 'result' as const, text: r }] });
   const codes = (s: ReturnType<typeof st>, d: ReturnType<typeof dec>) => validate('soru', d, s, FIELDS).map((x) => x.code);
+
+  it('"kaç kişi": sayılan alan kırılım olmaz (her satır 1); liste ya da başka alan istenirse kalır', () => {
+    const S = (dims: object[], show = ['m2'], field = 'CalisanNo') => parseStructure({ measures: [{ id: 'm1', text: 'bir aydaki en yüksek izin günü', field: 'IzinGun', agg: 'max', per: 'YilAy' }, { id: 'm2', text: 'çalışan sayısı', field: 'CalisanNo', agg: 'countDistinct' }], sets: [{ id: 's1', text: 'm1 >= 3 olan çalışanlar', rule: 'condition', field, fieldWord: 'çalışan', measure: 'm1', op: '>=', value: 3 }], calcs: [], result: { show, dimensions: dims, from: [{ set: 's1', op: 'in' }] }, check: {} });
+    const dims = (s: ReturnType<typeof parseStructure>, result: string) => (buildPlan(s, [], [], FIELDS, { fuzzyClarifyBelow: 80, texts: { result } }) as any).plan.dimensions.map((d: any) => d.field);
+    const C = { text: 'çalışan', field: 'CalisanNo' };
+    expect(dims(S([]), "s1'deki çalışanlar için m2")).toEqual([]);
+    expect(dims(S([C]), "s1'deki çalışanlar için m2")).toEqual([]);
+    expect(dims(S([{ text: 'takım', field: 'Takim' }, C]), "s1'deki çalışanlar için takımların çalışan sayısı")).toEqual(['Takim']);
+    expect(dims(S([], ['m1']), "s1'deki çalışanlar için m1")).toEqual(['CalisanNo']);
+    expect(dims(S([C]), "s1'deki çalışanların listesi ve m2")).toEqual(['CalisanNo']);
+  });
 
   it('boş alanlar plana yazılmaz', () => {
     expect(build(st(D('x', { measure: 'm1', mode: 'range', edges: [], width: 0, count: 0, more: false, labels: [] }))).plan.dimensions[0].bins).toEqual({ measure: 'm1' });
@@ -42949,7 +42955,7 @@ describe('öneri düğmesi (sahte LLM, mock Qlik)', () => {
 <<<<<<<<<< BUNDLE END: test/suggest.e2e.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/headline.spec.ts >>>>>>>>>>
-import { codeSentence, emptyResult, mainNumber, parseTrNumber, sentenceIssues } from '../src/core/answer/headline';
+import { codeSentence, emptyResult, parseTrNumber, sentenceIssues } from '../src/core/answer/headline';
 import { composeAnswer, resultTable, sentenceOf } from '../src/core/answer/table';
 import { scopeWords } from '../src/core/structure/explain';
 
@@ -42961,39 +42967,27 @@ const cmpRow = (a: number, b: number) => ({ 'Olay Sayısı': a, 'Olay Sayısı �
 const KPI = (v: number | null) => ({ columns: [mea('Olay Sayısı')], measures: [V], rows: [{ 'Olay Sayısı': v }], totalRows: 1 });
 const TOP = { columns: [dim('Takım'), mea('Olay Sayısı')], measures: [V], sort: { by: 'measure', column: 'Olay Sayısı', direction: 'desc' }, rows: [{ Takım: 'Nolimit', 'Olay Sayısı': 1234567 }, { Takım: 'Hat 20GB', 'Olay Sayısı': 48.5 }], totalRows: 8, grandTotals: { 'Olay Sayısı': 1300000 } };
 
-describe('ana sayı', () => {
-  it('tek sayı ve dönem kıyası', () => {
-    expect(mainNumber(KPI(1234))).toMatchObject({ kind: 'single', value: { label: 'Olay Sayısı', text: '1.234' } });
-    const r = { columns: CMP.map((m) => mea(m.label)), measures: CMP, rows: [cmpRow(60, 100)], totalRows: 1 };
-    expect(mainNumber(r)).toMatchObject({ value: { text: '60' }, compare: { text: '1 yıl önce 100, fark -40 (-%40,0)', direction: 'down' } });
+describe('kodun cümlesi yalnız kesin olanı söyler', () => {
+  const cs = (r: any, o = {}) => codeSentence(r, [], o);
+  it('tek satırda bütün ölçüler yazılır, biri seçilmez', () => {
+    const m = [{ label: 'Hedef', role: 'value', base: 0 }, { label: 'Gerçekleşen', role: 'value', base: 1 }, { label: 'Oran', role: 'ratio', format: 'percent' }];
+    expect(cs({ columns: m.map((x) => mea(x.label)), measures: m, rows: [{ Hedef: 200, Gerçekleşen: 150, Oran: 0.75 }], totalRows: 1 })).toBe('Hedef **200**, Gerçekleşen **150**, Oran **%75,0**.');
   });
-  it('sıralı listede ilk satır; farka göre sıralıysa ölçünün kendisi', () => {
-    expect(mainNumber(TOP)).toMatchObject({ kind: 'first', value: { label: 'Nolimit · Olay Sayısı', text: '1.234.567' } });
-    const r = { columns: [dim('Takım'), ...CMP.map((m) => mea(m.label))], measures: CMP, sort: { by: 'measure', column: 'Olay Sayısı – fark', direction: 'desc' }, rows: [{ Takım: 'A', ...cmpRow(96, 71) }, { Takım: 'B', ...cmpRow(5, 4) }], totalRows: 2 };
-    expect(mainNumber(r)).toMatchObject({ value: { label: 'A · Olay Sayısı', text: '96' }, compare: { text: '1 yıl önce 71, fark +25 (+%35,2)', direction: 'up' } });
+  it('farka göre sıralı listede fark yazılır, ölçünün kendisi en yüksek sanılmaz', () => {
+    const r = { columns: [dim('Takım'), ...CMP.map((m) => mea(m.label))], measures: CMP, sort: { by: 'measure', column: 'Olay Sayısı – fark', direction: 'desc' }, rows: [{ Takım: 'A', ...cmpRow(5, 1) }, { Takım: 'B', ...cmpRow(96, 95) }], totalRows: 2 };
+    expect(cs(r)).toBe('Olay Sayısı – fark en yüksek olan **A**: **+4**.');
   });
-  it('dönem serisinde son dönem; eksik ya da sırasız seride genel değer', () => {
-    const r = { columns: [dim('Tarih (Ay)'), mea('Olay Sayısı')], measures: [V], sort: { by: 'dimension', column: 'Tarih (Ay)', direction: 'asc' }, rows: [{ 'Tarih (Ay)': '2026-01', 'Olay Sayısı': 5 }, { 'Tarih (Ay)': '2026-02', 'Olay Sayısı': 7 }], totalRows: 2, grandTotals: { 'Olay Sayısı': 12 } };
-    expect(mainNumber(r, true)).toMatchObject({ kind: 'last', value: { label: '2026-02 · Olay Sayısı', text: '7' } });
-    expect(mainNumber({ ...r, totalRows: 9 }, true)).toMatchObject({ kind: 'total', value: { text: '12' } });
-    expect(mainNumber(r, false)).toMatchObject({ kind: 'total' });
+  it('seride, sırasız listede, grup içinde ilk N ve "Diğerleri"nde sayı öne çıkarılmaz', () => {
+    const serie = { columns: [dim('Tarih (Ay)'), mea('Olay Sayısı')], measures: [V], sort: { by: 'dimension', column: 'Tarih (Ay)', direction: 'asc' }, rows: [{ 'Tarih (Ay)': '2026-01', 'Olay Sayısı': 5 }, { 'Tarih (Ay)': '2026-02', 'Olay Sayısı': 7 }], totalRows: 2, grandTotals: { 'Olay Sayısı': 12 } };
+    expect(cs(serie)).toBe('Sonuçta **2** satır var.');
+    for (const r of [{ ...TOP, sort: undefined }, { ...TOP, topNPer: 'Bolge' }, { ...TOP, others: { column: 'Takım', value: 'Nolimit' } }]) expect(cs(r)).toBe('Sonuçta **8** satır var.');
+    expect(cs(TOP, { reordered: true })).toBe('Sonuçta **8** satır var.');
   });
-  it('"Diğerleri" ilk satırsa, grup içinde ilk N ise ve pay toplamında ilk satır / %100 gösterilmez', () => {
-    expect(mainNumber({ ...TOP, others: { column: 'Takım', value: 'Nolimit' } })).toMatchObject({ kind: 'total' });
-    expect(mainNumber({ ...TOP, topNPer: 'Bolge' })).toMatchObject({ kind: 'total' });
-    const share = { label: 'Olay Sayısı – pay', role: 'ratio', base: 0, format: 'percent' };
-    const r = { columns: [dim('Takım'), mea('Olay Sayısı'), mea(share.label)], measures: [V, share], rows: [{ Takım: 'A', 'Olay Sayısı': 3, [share.label]: 0.3 }, { Takım: 'B', 'Olay Sayısı': 7, [share.label]: 0.7 }], totalRows: 2, grandTotals: { 'Olay Sayısı': 10, [share.label]: 1 } };
-    expect(mainNumber(r)).toMatchObject({ kind: 'total', value: { text: '10' } });
-  });
-  it('kıyas kararı, liste, küme, boş sonuç', () => {
+  it('kıyas kararı, küme, boş sonuç', () => {
     const vd = { kind: 'compare', answer: 'yes', measure: 'Olay Sayısı', op: '>', subject: { label: 'Nolimit', value: 87 }, others: [{ label: 'Turbo', value: 77, diff: 10, pct: 0.1299 }] };
-    expect(mainNumber({ ...TOP, verdict: vd })).toMatchObject({ kind: 'verdict', value: { label: 'Nolimit · Olay Sayısı', text: '87' }, compare: { text: 'Turbo 77, fark +10 (+%13,0)' } });
-    expect(mainNumber({ columns: [dim('Çalışan')], measures: [], rows: [{ Çalışan: 'A' }], totalRows: 8 })).toMatchObject({ value: { label: 'Çalışan sayısı', text: '8' } });
-    expect(mainNumber({ ...TOP, clusters: { items: [{}, {}, {}] } })).toMatchObject({ kind: 'clusters', value: { text: '3' } });
-    for (const v of [0, null]) {
-      expect(emptyResult(KPI(v))).toBe(true);
-      expect(mainNumber(KPI(v))).toBeUndefined();
-    }
+    expect(cs({ ...TOP, verdict: vd })).toBe('**Evet**. Olay Sayısı: Nolimit **87**, Turbo **77**.');
+    expect(cs({ ...TOP, clusters: { items: [{}, {}, {}] } })).toBe('Değerler **3** kümeye ayrıldı.');
+    for (const v of [0, null]) expect(emptyResult(KPI(v))).toBe(true);
   });
 });
 
@@ -43035,15 +43029,15 @@ describe('cümledeki sayıların denetimi', () => {
 describe('kodun cümlesi ve metin', () => {
   it('her durumda kendi denetiminden geçer', () => {
     const cases: any[] = [KPI(1234), KPI(0), TOP, { ...TOP, sort: undefined }, { columns: [dim('Çalışan')], measures: [], rows: [{ Çalışan: 'A' }], totalRows: 8 }, { columns: CMP.map((m) => mea(m.label)), measures: CMP, rows: [cmpRow(60, 80)], totalRows: 1 }];
-    const out = cases.map((r) => codeSentence(r, mainNumber(r), ['Takım: Hat 5']));
+    const out = cases.map((r) => codeSentence(r, ['Takım: Hat 5']));
     out.forEach((s, i) => expect(sentenceIssues(s, cases[i], ['Takım: Hat 5'])).toEqual([]));
     expect(out).toEqual([
       'Olay Sayısı **1.234**.',
       'Bu kriterlere uyan kayıt bulunamadı (Takım: Hat 5).',
       'Olay Sayısı en yüksek olan **Nolimit**: **1.234.567**.',
-      'Olay Sayısı, tablodaki satırların tümü için **1.300.000**.',
+      'Sonuçta **8** satır var.',
       'Sonuçta **8** Çalışan değeri var.',
-      'Olay Sayısı **60** (1 yıl önce 80, fark -20 (-%25,0)).',
+      'Olay Sayısı **60**, Olay Sayısı – 1 yıl önce **80**, Olay Sayısı – fark **-20**, Olay Sayısı – % değişim **-%25,0**.',
     ]);
   });
   it('LLM tablosu ve notu atılır, kodun tablosu yazılır; kırılımsız sonuç Ölçü | Değer', () => {
@@ -43056,7 +43050,17 @@ describe('kodun cümlesi ve metin', () => {
     const L = (f: string) => f;
     expect(scopeWords({ measures: [{ field: 'x' }], filters: [{ field: 'Takım', op: 'in', values: ['Nolimit'] }], time: { type: 'year', year: 2026 } }, L)).toEqual(['Takım: Nolimit', '2026 yılı']);
     expect(scopeWords({ measures: [{ field: 'x' }] }, L)).toEqual(['Tüm kayıtlar']);
-    expect(scopeWords({ measures: [{ field: 'x', filters: [{ field: 'A', op: 'in', values: ['1'] }] }, { field: 'x' }] }, L)).toEqual(['soruya özel koşullar']);
+    expect(scopeWords({ measures: [{ field: 'x', label: 'X', filters: [{ field: 'A', op: 'in', values: ['1'] }], time: { type: 'year', year: 2025 } }, { field: 'x', label: 'Y' }] }, L)).toEqual(['X (A: 1, 2025 yılı)', 'Y']);
+    const same = { filters: [{ field: 'A', op: 'in', values: ['1'] }], time: { type: 'year', year: 2025 } };
+    expect(scopeWords({ measures: [{ field: 'x', label: 'X', ...same }, { field: 'y', label: 'Y', ...same }] }, L)).toEqual(['A: 1', '2025 yılı']);
+  });
+  it('kapsam: ara listenin koşulu ve dönemi yazılır, "ya da" birleşimi yanlış okunmasın diye yazılmaz', () => {
+    const L = (f: string) => (f === 'CalisanNo' ? 'Çalışan No' : f);
+    const plan = (label: string, op = 'in', cond: object = { op: '>=', value: 3 }) => ({ measures: [{ id: 'm1', field: 'IzinGun', label, time: { type: 'year', year: 2026 } }, { id: 'm2', field: 'CalisanNo', label: 'Çalışan sayısı' }], show: ['m2'], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', condition: cond }], filterFrom: [{ step: 's1', op }] });
+    expect(scopeWords(plan('2026 yılında bir aydaki en yüksek izin günü'), L)).toEqual(['Çalışan No: 2026 yılında bir aydaki en yüksek izin günü en az 3']);
+    expect(scopeWords(plan('İzin günü', 'not_in'), L)).toEqual(['Çalışan No: İzin günü (2026 yılı) en az 3 (bu koşula uyanlar hariç)']);
+    expect(scopeWords(plan('İzin günü', 'in', { op: '>', value: 0, group: { field: 'Takim', agg: 'avg' } }), L)).toEqual(['Çalışan No: İzin günü (2026 yılı), kendi Takim grubunun ortalamasından yüksek']);
+    expect(scopeWords(plan('İzin günü', 'or'), L)[0]).toMatch(/^birleştirilmiş koşullar/);
   });
 });
 
@@ -43068,23 +43072,19 @@ describe('birimli değerler (unit / scale)', () => {
   const MIX: any = { columns: [dim('KPI'), mea('Gerçekleşen')], measures: [G], sort: { by: 'measure', column: 'Gerçekleşen', direction: 'desc' }, rows: [{ KPI: 'Kağıt', Gerçekleşen: 26 }, { KPI: 'Tahsilat', Gerçekleşen: 12.5 }, { KPI: 'Oran', Gerçekleşen: 3.4 }], totalRows: 3, grandTotals: { Gerçekleşen: null }, mixedUnits: [{ measure: 'Gerçekleşen', rows: 0, total: true }], units: { Gerçekleşen: { uniform: false, divided: true } }, scaled: { rows: [{ Gerçekleşen: [26, 'bin kg'] }, { Gerçekleşen: [12.5, 'milyon TL'] }, { Gerçekleşen: [3.4, '%'] }], totals: {} } };
   const ok = (s: string, r: any, t: string[] = ['gerçekleşen']) => expect(sentenceIssues(s, r, t)).toEqual([]);
   const bad = (s: string, r: any, t: string[] = ['gerçekleşen']) => expect(sentenceIssues(s, r, t).length).toBeGreaterThan(0);
-  it('ana sayı birimiyle yazılır', () => {
-    expect(mainNumber(TL)).toMatchObject({ kind: 'first', value: { text: '12,5 milyon TL' } });
-    expect(mainNumber({ ...TL, sort: undefined })).toMatchObject({ kind: 'total', value: { text: '20,75 milyon TL' } });
-    expect(codeSentence(TL, mainNumber(TL), [])).toContain('**12,5 milyon TL**');
+  it('kodun cümlesi birimiyle yazılır', () => {
+    expect(codeSentence(TL, [])).toContain('**12,5 milyon TL**');
   });
   it('birimi farklı satırlarda en yüksek seçilmez', () => {
-    expect(mainNumber(MIX)).toBeUndefined();
-    expect(codeSentence(MIX, undefined, [])).toBe('Sonuçta **3** satır var.');
+    expect(codeSentence(MIX, [])).toBe('Sonuçta **3** satır var.');
   });
   it('birim karışık olduğu için boşsa "kayıt bulunamadı" denmez', () => {
     const r = { columns: [mea('Gerçekleşen')], measures: [G], rows: [{ Gerçekleşen: null }], totalRows: 1, mixedUnits: [{ measure: 'Gerçekleşen', rows: 1, total: false }], units: { Gerçekleşen: { uniform: true, text: '', scale: 1 } }, scaled: { rows: [{}] } };
-    expect(codeSentence(r, mainNumber(r), [])).toContain('birimi ya da ölçeği farklı');
+    expect(codeSentence(r, [])).toContain('birimi ya da ölçeği farklı');
   });
   it('kıyas satırı birimli', () => {
     const c = CMP.map((m) => m.label);
     const r = { columns: c.map(mea), measures: CMP, rows: [cmpRow(5000000, 2000000)], totalRows: 1, units: Object.fromEntries(c.slice(0, 3).map((l) => [l, { uniform: true, text: 'milyon TL', scale: 1e6 }])), scaled: { rows: [{ [c[0]]: [5, 'milyon TL'], [c[1]]: [2, 'milyon TL'], [c[2]]: [3, 'milyon TL'] }] } };
-    expect(mainNumber(r)).toMatchObject({ value: { text: '5 milyon TL' }, compare: { text: '1 yıl önce 2 milyon TL, fark +3 milyon TL (+%150,0)', direction: 'up' } });
     ok("2'den 5 milyon TL'ye çıktı (+3 milyon TL, %150 arttı).", r);
   });
   it('cümlede birimli sayı: aynen, yuvarlanmış ya da eşdeğeri geçer', () => {
