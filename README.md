@@ -99,6 +99,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
 | `metadata.includeSamples` | Boyut alanları için örnek değer okunur mu. Adedi `metadata.samplesPerField` (varsayılan 5); LLM'e giden metinde de bu kadarı yazılır |
+| `metadata.directionWords` | Yön alanındaki kuruma özel yazımlar: `{high: [], low: []}` |
 | `matching.*` | Eşikler (aşağıya bakın), `localMaxCardinality` (varsayılan 50000), `aliasesFile` |
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
@@ -131,8 +132,14 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only`, `median`, `stdev`, `pNN` (yüzdelik, ör. `p90`) | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `mode`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
-| `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
+| `yon` (eş: `yön`, `direction`) | `yüksek`, `düşük` ya da `[Alan]` | Hangi yönün iyi olduğu. "En kötü 5 şube" sorusunda sıralamayı bu belirler (aşağıya bakın) |
+| `varsayilan` (eş: `varsayılan`, `default`) | Değer ya da virgülle ayrılmış değerler, ör. `Bütçe` | Boyut alanına yazılır: soruda bu alan geçmezse kendiliğinden filtre olur (aşağıya bakın) |
+| `fmt` (ölçüde) | Ondalık sayısı (`2`), desen (`#.##0,00`, `0,0%`), `yüzde`, `adet`, `tutar` ya da `[Alan]` | Sayının gösterim biçimi (aşağıya bakın) |
+| `fmt` (tarihte; eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
 | `nulls` | `count` veya `skip` | Sayma fonksiyonlarında null davranışını belirler (aşağıya bakın). Yazılmazsa Engine'den otomatik belirlenir |
+| `unit` (eş: `birim`) | `[Alan]` ya da sabit metin (`TL`, `kg`) | Değerin birimi. `[Alan]`: birim o alandan okunur (aşağıya bakın) |
+| `scale` (eş: `olcek`, `ölçek`) | `[Alan]` ya da sayı (`1000`, `1000000`) | Gösterimde değerin bölüneceği sayı. `[Alan]`: ölçek o alandan okunur; alandaki değer sayısal olmalı |
+| `scaled` (eş: `bolunmus`, `bölünmüş`) | `evet` | Kolondaki değer ölçeğe **zaten bölünmüş** olarak saklanıyor; servis yeniden bölmez. Yazılmazsa değer ham kabul edilir |
 | `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
@@ -143,6 +150,48 @@ Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamam�
 - Alan metin ya da tarihse sonuç sayı yerine metin olarak döner.
 - `Only` toplanabilir sayılmaz: pivotta toplam satırı, grafikte yığma ve pasta önerilmez.
 - Ara adım ve koşullarda ("kuru 30'dan büyük olan ürünler") birden fazla farklı değeri olan kayıtlar koşula girmez; bu da `warnings` ile bildirilir.
+
+**Birim ve ölçek (`unit`, `scale`, `scaled`).** Her KPI'ın birimi (TL, USD, ton) ve ölçeği (bin, milyon, milyar) farklıysa ve bunlar ayrı kolonlardaysa, ölçünün yorumunda nereden okunacağı yazılır. Kolondaki değerlerin hepsi aynı birimdeyse gerek yoktur, `desc` yeterlidir; istenirse sabit de yazılabilir (`unit=TL; scale=1000000`).
+
+```
+label=Gerçekleşen; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]
+label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
+```
+
+- İlk satırda kolon ham değeri tutar (12500000 → "12,5 milyon TL"). İkincide değer bölünmüş saklanır (12,5 → "12,5 milyon TL").
+- Birim ve ölçek değerle **aynı satırda** (aynı tabloda) olmalıdır. Köşeli parantez önerilir: alan adı yanlışsa uyarı verilir. Parantezsiz yazılan ad modelde varsa alan, yoksa sabit birim sayılır.
+- Bölme ve okuma Qlik ifadesidir (`src/core/compiler/units.ts`); sorguya gizli yardımcı kolonlar eklenir. Ölçek kelimesi: 1000 = bin, 1000000 = milyon, 1000000000 = milyar, 1000000000000 = trilyon; başka sayılar "× 500" gibi yazılır.
+- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Birim aynı olsa da ölçekler farklıysa (milyon ile milyar) yine toplanmaz: ölçeği farklı kayıtlar farklı KPI'lardır.
+- Yüzde değerleri toplanmaz: `agg=sum` olan ölçüde birimi `%` olan (ya da `fmt` ile yüzde yazılan) birden fazla kayıt bir araya gelirse değer boş bırakılır ve nedeni yazılır. Tek kayıt varsa gösterilir. `agg=avg` gibi başka toplamalar etkilenmez.
+- Sayım, oran, pay ve yüzde birim almaz. Birimi farklı satırlar arasında pay, sıra ve birikimli toplam gösterilmez; iki farklı birim kıyaslanmaz.
+- "10 milyondan büyük olanlar" gibi eşikler ham değerle, bölünmüş kolonda ise saklanan değerle karşılaştırılır (ikincisinde uyarı yazılır). Histogram aralıklarının adları ham değerledir.
+- Birim alanı boş olan satırlar karışık sayılmaz.
+- Değerler veri ambarından her seviye için **hesaplanmış** geliyorsa `agg=only` yazın: servis hiçbir şeyi toplamaz, hazır değeri okur. Soruda seviye ya da dönem eksikse birden fazla değer kalır; o zaman değer yerine açıklama gösterilir.
+- Bu anahtarlar alan yorumuna (ya da merkezi sözlüğe) yazılır; `COMMENT TABLE` içinde okunmaz.
+
+**Sayı biçimi (`fmt`).** `fmt=[FORMAT]`: biçim satırdan satıra değişir, o alandan okunur. Alanda ondalık sayısı (`2`), desen (`#.##0,00`) ya da `yüzde` / `adet` / `tutar` bulunabilir.
+
+- Yuvarlama yalnızca gösterimdedir; hesap, sıralama ve eşikler tam değerle yapılır.
+- `%` içeren biçimde değer oran kabul edilir ve 100 ile çarpılır (0,85 → "%85"). Kolonda 85 duruyorsa `fmt` yerine birimi `%` yazın (`unit=%`).
+- Yüzde satırı ölçek almaz. Desendeki para birimi okunmaz, onun yeri `unit`'tir.
+- Tanınmayan biçim uygulanmaz; `compile_and_run` yanıtındaki `debugNotes` listesinde (debug paneli) yazar.
+
+**Yön (`yon`).** `yon=düşük`: düşük değer iyidir (şikayet, takipteki kredi). KPI'ya göre değişiyorsa `yon=[YON]`.
+
+- "En iyi", "en kötü", "en başarılı", "en sorunlu" gibi sorularda sıralama yönünü LLM değil bu anahtar belirler. "En çok", "en yüksek" etkilenmez. Kendi iş akışınızda plana `quality: "best"` ya da `"worst"` yazılabilir.
+- Tanınan yazımlar: yüksek/düşük, high/low, artan/azalan, yukarı/aşağı, 1/-1, +/-, ▲/▼. Sizdeki farklıysa `config/default.json` → `metadata.directionWords`: `{ "high": ["Y"], "low": ["D"] }`; sonra servis yeniden başlatılır.
+- Tanınmayan değer tahmin edilmez: yön kullanılmaz, `debugNotes` içinde yazar.
+- Sonuçta yönleri farklı KPI'lar varsa iyi/kötü sıralaması yapılmaz ve bu söylenir; tek KPI'ya filtreleyin.
+- Yanıtta `measures[].better` (`high` / `low`) döner; göstergedeki değişim rengi buna göredir (düşük iyiyse artış kırmızı).
+- "Kaçıncı sırada" sorusu yönü kullanmaz: 1. sıra varsayılan olarak en yüksek değerdir.
+
+**Varsayılan değer (`varsayilan`).** `label=Senaryo; role=dimension; varsayilan=Bütçe`: soruda senaryo geçmezse Bütçe filtrelenir.
+
+- Yalnızca alanla **aynı tablodaki** ölçülere uygulanır; başka tablodaki ölçülere dokunmaz.
+- Alan soruda filtre ya da kırılım olarak geçiyorsa uygulanmaz. "Tüm senaryolar", "senaryoların hepsi" de kapatır. İş akışında `noDefaults: ["Senaryo"]` yazılır.
+- Kullanıcı görür: "Şöyle anladım" kutusunda ve yanıtın notunda yazar; yanıtta `defaults` olarak döner.
+- `pivot=` ile zorunlu tutulan alanda varsayılan varsa kullanıcıya sorulmaz.
+- Değer veride yoksa uygulanmaz, uyarı yazılır.
 
 **Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
 
@@ -254,6 +303,8 @@ Yanıttaki anahtarlar:
 | `fields[].samples` | Boyut/tarih alanlarından yükleme sırasıyla ilk `metadata.samplesPerField` değer. LLM'in bir değerin hangi alana ait olduğunu tahmin etmesine yardım eder. `sampleMaxCardinality` üstündeki alanlarda okunmaz |
 | `fields[].priority` | Yorumdaki `priority=` (1 en önemli, varsayılan 5); belirsizlikte önce gelen alan tercih edilir |
 | `fields[].pivot` | Crosstable sabit kolonları (tablo ya da alan yorumundaki `pivot=`) |
+| `fields[].unit` | Birim ve ölçek: `{unit?, unitField?, scale?, scaleField?, scaled?, fmtField?, decimals?}` (yorumdaki `unit=`, `scale=`, `scaled=`, `fmt=`) |
+| `fields[].direction`, `fields[].defaults` | Yorumdaki `yon=` (`{value}` ya da `{field}`) ve `varsayilan=` |
 
 `/ask` içinde: terim ayırıcı ve ayrıştırıcı alanları `fieldsText` (compact satırlar, örnek değerler dahil) olarak alır. Planlayıcı ise `assistant.plannerFieldKeys` listesindeki anahtarlarla süzülmüş JSON alır (varsayılan: name, label, role, agg, syn, desc, priority). Debug ekranındaki `get_metadata` yanıtı LLM'e giden compact satırların aynısını gösterir.
 
@@ -326,6 +377,14 @@ Yanıttaki anahtarlar:
   "rowCount": 5, "totalRows": 7, "truncated": true,
   "grandTotals": { "Ciro": 4262318 }, "warnings": [] }
 ```
+
+Ölçünün birimi ya da ölçeği varsa yanıta şunlar eklenir; `rows` ve `grandTotals` saklanan (ham) değerleri taşımaya devam eder:
+
+- `units`: `{"Gerçekleşen": {"uniform": true, "text": "milyon TL", "scale": 1000000}}`. `uniform: false`: satırların birimi ya da ölçeği farklı.
+- `scaled`: `{"rows": [{"Gerçekleşen": [12.5, "milyon TL"]}], "totals": {…}}`. Gösterilecek değer ve birimi, `rows` ile aynı sırada.
+- `mixedUnits`: `[{"measure", "rows", "total"}]`. Birim karıştığı için değeri boş bırakılan satır sayısı ve toplamın boş bırakılıp bırakılmadığı.
+
+`/ask` özetleyiciye değerleri hazır metin olarak verir ("12,5 milyon TL"). Kendi iş akışınızda özetleyici kullanıyorsanız `rows` yerine `scaled` değerlerini yazdırın.
 
 Hata örneği (LLM bunu okuyup planı düzeltir):
 
@@ -482,7 +541,7 @@ Her yanıt aynı sırayla gelir: tek cümle, ana sayı, varsa kıyas, kapsam ve 
 - **Ana sayı:** tek sayılı yanıtta o sayı, ölçüye göre sıralı listede ilk satır, dönem serisinde son dönem, kıyas sorusunda sorulan değer, listede kaç değer olduğu. Bunların dışında Qlik'in genel toplamı. Tek sayı öne çıkmıyorsa kutu gösterilmez.
 - **Kıyas:** yalnız sorguda önceki dönem ya da ikinci bir değer varsa yazılır; ek sorgu çalışmaz.
 - **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar"; ölçüye özel ya da ara listeli koşulda "soruya özel koşullar" yazar, ayrıntısı "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
-- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır.
+- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır. Birimi ve ölçeği olan değerde (`unit`, `scale`) sayı birimiyle birlikte denetlenir: "12,5 milyar TL" ya da "12,5" yazılırsa "12,5 milyon TL" ile eşleşmez. Birimi farklı satırlar arasında ana sayı seçilmez.
 - **API:** yanıttaki `answer` aynı bilgiyi tek Markdown metni olarak taşır; eski istemciler değişmeden çalışır.
 
 ### Devam önerileri
@@ -741,6 +800,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Yanıttaki 
 - **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
 - **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
+
+**Birimli ölçüler.** Bütün satırların birimi ve ölçeği aynıysa grafik ölçeklenmiş değerleri çizer, birim eksen ve seri adında yazar ("Gerçekleşen (milyon TL)"). Çapraz tabloda birim aynıysa ölçü adında, farklıysa hücrededir. Birimler farklıysa grafik önerilmez, tablo gösterilir. Qlik'e gönderirken aynı kural geçerlidir: birim aynıysa ifade ölçeğe bölünür; farklıysa yalnızca tablo gönderilir ve hücre `Dual` ile birimiyle yazılır.
 
 ### Qlik'e gönder
 
@@ -1610,6 +1671,7 @@ src/
 
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
+- **KpiKarne:** diğer tablolara bağlı olmayan küçük KPI tablosu. Birim ve ölçek ayrı kolonlardadır (`unit=[KpiBirim]; scale=[KpiOlcek]`); `KpiGerceklesen` ham, `KpiHedef` bölünmüş (`scaled=evet`) saklanır. Biçim ve yön de kolondadır (`fmt=[KpiFormat]; yon=[KpiYon]`); `KpiVersiyon` için `varsayilan=Kesin`.
 - **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar. Tarih gösterim biçimi `fmt=` ile: `İşe Giriş Tarihi` (`DD MMMM YYYY`) ve `Tarih` (`DD.MM.YYYY`).
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
@@ -1627,5 +1689,6 @@ src/
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 19. bölümdeki sorularla kontrol edin.
 - **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 15. ve 16. bölümlerdeki sorularla ve 4.12 ile kontrol edin.
+- **Birim, ölçek, biçim, yön ve varsayılan** (`unit`, `scale`, `scaled`, `fmt`, `yon`, `varsayilan`) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 23. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.

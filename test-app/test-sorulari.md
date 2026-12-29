@@ -10,7 +10,7 @@
 - ⏳ Gerçek uygulamada henüz doğrulanmadı. Doğruladığınızda işareti silin.
 - Planlar ve "Şöyle anladım" ayrıntıları soruların altında kapalı durur, tıklayınca açılır. Planlar `compile_and_run` için örnektir: LLM farklı ama eşdeğer bir plan üretebilir, önemli olan sayıdır. "Şöyle anladım" cümleleri de birebir aynı olmak zorunda değildir.
 - m1, m2 ölçüleri, s1, s2 ara kümeleri, c1 hesapları gösterir. Bu ayrıştırma `assistant.pipeline = "v2"` yolunda oluşur.
-- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 22. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
+- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 24. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
 
 ## İçindekiler
 
@@ -38,6 +38,7 @@
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
 | [21. Devam önerileri](#b21) | [21.1](#s21-1), [21.2](#s21-2), [21.3](#s21-3), [21.4](#s21-4), [21.5](#s21-5) |
 | [22. Yanıt düzeni ve Ayarlar](#b22) | [22.1](#s22-1), [22.2](#s22-2), [22.3](#s22-3), [22.4](#s22-4) |
+| [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
 
@@ -69,6 +70,7 @@ Tarife ──┼─ Olaylar ─┐
            Talepler ─┼─ %LinkKey ─ Link ── Tarih ── Takvim
            Izinler ──┤               └── %StatuKod ── Statu
            Calisma ──┘
+KpiKarne (bağımsız tablo)
 ```
 
 <a id="b2"></a>
@@ -83,6 +85,7 @@ Tarife ──┼─ Olaylar ─┐
 | `CalisanNo` | role=key, agg=countDistinct | iki tabloda geçen alan, yorumla key |
 | `Unvan` | role=dimension, source=heuristic | yorumsuz metin alan |
 | `Çözüm Süresi (saat)` | role=measure, agg=sum, source=heuristic | yorumsuz, tamsayı olmayan sayı; alan adında boşluk ve parantez |
+| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `fmtField: KpiFormat`; `KpiHedef`'te ayrıca `scaled: true`; `KpiGerceklesen`'de `direction: {field: KpiYon}`; `KpiVersiyon`'da `defaults: [Kesin]` ⏳ | birim ve ölçeğin başka alandan okunması |
 | `TarifeTipi` | desc = yorumun tamamı, rol sezgisel (dimension) | yapısal olmayan yorum |
 | `%LinkKey`, `%StatuKod`, `%TakimNo`, `%OncelikKod`, `%TarifeKod` | **listede yok** | `HidePrefix='%'` → `$hidden` |
 
@@ -1081,6 +1084,86 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 ### 22.4. Ayarlar panelinde Kısa, Standart, Ayrıntılı ⏳
 
 **Kontrol:** Kısa'da ayrıntılar kapanır, Standart'ta tablo, Ayrıntılı'da tablo, grafik ve "Şöyle anladım" açık gelir. Sayfa yenilenince seçim korunur. Telefonda cümle ve ana sayı kaydırmadan görünür.
+
+<a id="b23"></a>
+## 23. Birim, ölçek, biçim, yön ve varsayılan
+
+`KpiKarne` tablosu: birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır. Biçim `KpiFormat`, yön `KpiYon` kolonundadır. Soruda versiyon geçmezse `Kesin` alınır; bu, aşağıdaki her yanıtın notunda yazmalıdır.
+
+<a id="s23-1"></a>
+### 23.1. Tahsilat Hacmi KPI'ının gerçekleşeni kaç? ⏳
+
+**Beklenen:** **20,75 milyon TL**. Grafikteki gösterge de birimiyle yazar.
+
+<a id="s23-2"></a>
+### 23.2. KPI bazında gerçekleşen ve KPI hedefi ⏳
+
+**Beklenen:** aşağıdaki tablo. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. Oran satırı boştur: iki şubenin yüzdesi toplanmaz. **Grafik** düğmesi çıkmaz.
+
+| KPI | Gerçekleşen | KPI Hedefi |
+|---|---:|---:|
+| Kredi Bakiyesi | 5,5 milyar TL | 6,0 milyar TL |
+| Takipteki Kredi Tutarı | 116,9 milyon TL | 100,0 milyon TL |
+| Tahsilat Hacmi | 20,75 milyon TL | 22,00 milyon TL |
+| İhracat Geliri | 6,1 milyon USD | 7,0 milyon USD |
+| Kağıt Tüketimi | 26,0 bin kg | 28,0 bin kg |
+| Atık Miktarı | 73 ton | 70 ton |
+| Takipteki Kredi Oranı | – | – |
+
+<a id="s23-3"></a>
+### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
+
+**Beklenen:** ana sayı **12,50 milyon TL** (Kuzey), birimiyle büyük yazılır. Kuzey **12,50 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,50 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+
+<a id="s23-4"></a>
+### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
+
+**Beklenen:** sayı yazılmaz. Birim aynı ama ölçekler farklı (milyon, milyar): farklı KPI'lar toplanmaz, nedeni açıklanır.
+
+<a id="s23-5"></a>
+### 23.5. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam KPI hedefi ⏳
+
+**Beklenen:** sayı yazılmaz. Hedef bölünmüş saklandığından milyon ile milyar toplanamaz (28 yanlış olurdu); nedeni açıklanır.
+
+<a id="s23-6"></a>
+### 23.6. KPI gerçekleşenlerinin toplamı kaç? ⏳
+
+**Beklenen:** sayı yazılmaz; TL, USD, kg ve ton toplanamadığı açıklanır. "Kayıt bulunamadı" denmemelidir.
+
+<a id="s23-7"></a>
+### 23.7. KPI ve şubeye göre gerçekleşen ⏳
+
+**Beklenen:** çapraz tablo; her hücre kendi birimiyle (Kredi Bakiyesi / Kuzey **3,4 milyar TL**, Kağıt Tüketimi / Güney **7,4 bin kg**). Sütun toplamı yoktur.
+
+<a id="s23-8"></a>
+### 23.8. Takipteki Kredi Tutarı KPI'ında gerçekleşeni en kötü şube ⏳
+
+**Beklenen:** **Güney**, **71,3 milyon TL**. Yön kolonunda `düşük` yazar, bu yüzden en yüksek değer en kötüdür. "En iyi şube" sorulunca Kuzey, 45,6 milyon TL.
+
+<a id="s23-9"></a>
+### 23.9. Tahsilat Hacmi KPI'ında gerçekleşeni en kötü şube ⏳
+
+**Beklenen:** **Güney**, **8,25 milyon TL** (yön `yüksek`: en düşük değer en kötü).
+
+<a id="s23-10"></a>
+### 23.10. Takipteki Kredi Oranı'nın şubelere göre gerçekleşeni ⏳
+
+**Beklenen:** Kuzey **%2,1**, Güney **%3,4**; toplam yazılmaz (kolonda 0,021 ve 0,034 durur, biçim `0,0%`). Kırılımsız sorulursa sayı yerine yüzdelerin toplanamayacağı açıklanır.
+
+<a id="s23-11"></a>
+### 23.11. KPI bazında gerçekleşeni en kötü 3 KPI ⏳
+
+**Beklenen:** KPI'ların yönü farklı olduğundan iyi/kötü sıralaması yapılamadığı yazılır.
+
+<a id="s23-12"></a>
+### 23.12. Geçici versiyonda Tahsilat Hacmi'nin gerçekleşeni ⏳
+
+**Beklenen:** **18,00 milyon TL**. Varsayılan (`Kesin`) uygulanmaz.
+
+<a id="s23-13"></a>
+### 23.13. Tüm versiyonlarda Tahsilat Hacmi'nin toplam gerçekleşeni ⏳
+
+**Beklenen:** **38,75 milyon TL**. Varsayılan uygulanmaz.
 
 <a id="ek-a"></a>
 ## Ek A. Yönlendirme ve tarih biçimi
