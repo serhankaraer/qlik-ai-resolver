@@ -25569,6 +25569,28 @@ export class AssistantService {
     return { ...split, values: [...values, ...missing.map((p) => ({ text: p.value, variants: [], fieldWord: '', fieldHint: p.field, negate: p.negate === true }))] };
   }
 
+  /** Chat ekranına giden sonuç (tablo, grafik ve debug paneli bunu kullanır) */
+  static chatResult(result: Json): Json {
+    return {
+      queryTypes: result.queryTypes,
+      columns: result.columns,
+      rows: result.rows,
+      rowCount: result.rowCount,
+      totalRows: result.totalRows,
+      truncated: result.truncated,
+      grandTotals: result.grandTotals,
+      warnings: result.warnings,
+      ...(result.multiValue ? { multiValue: result.multiValue } : {}),
+      ...(result.verdict ? { verdict: result.verdict } : {}),
+      ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
+      ...(result.steps ? { steps: result.steps } : {}),
+      // grafik türü seçimi (sayısal aralık → histogram)
+      ...(result.dimensions?.length ? { dimensions: (result.dimensions as Json[]).map((d) => ({ label: d.label, ...(d.histogram ? { histogram: true } : {}) })) } : {}),
+      measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
+      ...(result.mock ? { mock: true } : {}),
+    };
+  }
+
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
     const { setExpression, periods, steps, ...rest } = res;
@@ -26030,22 +26052,7 @@ export class AssistantService {
         ...extra,
         ...keepView(plan, result),
         plan,
-        result: {
-          queryTypes: result.queryTypes,
-          columns: result.columns,
-          rows: result.rows,
-          rowCount: result.rowCount,
-          totalRows: result.totalRows,
-          truncated: result.truncated,
-          grandTotals: result.grandTotals,
-          warnings: result.warnings,
-          ...(result.multiValue ? { multiValue: result.multiValue } : {}),
-          ...(result.verdict ? { verdict: result.verdict } : {}),
-          ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
-          ...(result.steps ? { steps: result.steps } : {}),
-          measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
-          ...(result.mock ? { mock: true } : {}),
-        },
+        result: AssistantService.chatResult(result),
       };
       if (req.summarize ?? this.cfg.assistant.summarize) {
         const ts = Date.now();
@@ -26517,22 +26524,7 @@ export class AssistantService {
         const out: Json = {
           ...keepView(planner.plan, result),
           plan: planner.plan,
-          result: {
-            queryTypes: result.queryTypes,
-            columns: result.columns,
-            rows: result.rows,
-            rowCount: result.rowCount,
-            totalRows: result.totalRows,
-            truncated: result.truncated,
-            grandTotals: result.grandTotals,
-            warnings: result.warnings,
-            ...(result.multiValue ? { multiValue: result.multiValue } : {}),
-            ...(result.verdict ? { verdict: result.verdict } : {}),
-            ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
-            ...(result.steps ? { steps: result.steps } : {}),
-            measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
-            ...(result.mock ? { mock: true } : {}),
-          },
+          result: AssistantService.chatResult(result),
         };
 
         // 6) özetleyici
@@ -37983,6 +37975,8 @@ describe('histogram grafiği', () => {
   it('varsayılan tür histogram; sütunlar bitişik, dikey ve sayı sırasında; boş aralık 0', () => {
     const p = C.profile(result);
     expect(C.candidates(p).map((x: any) => x.id)[0]).toBe('histogram');
+    // chat ekranına giden sonuçta da aralık bilgisi kalır; yoksa grafik düz çubuğa dönerdi
+    expect(C.candidates(C.profile(AssistantService.chatResult(result)))[0].id).toBe('histogram');
     expect(C.candidates(p).map((x: any) => x.id)).not.toContain('pie');
     const o = C.buildOption(p, 'histogram', { horizontal: true });
     expect(o.xAxis.data).toEqual(['4 – 6', '6 – 8', '8 – 10']);
