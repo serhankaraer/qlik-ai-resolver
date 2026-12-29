@@ -943,8 +943,11 @@ Ratio ayarları:
               "result": { "field": "CalisanNo", "agg": "countDistinct" } } }
 ```
 ```
-Count({1<[CalisanNo]={`=Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1`}>} DISTINCT [CalisanNo])
+Count({1<[CalisanNo]={`=(Sum({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay]))
+   / If(Count({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 0, Count({1<[IzinGun]={"*"}>} DISTINCT TOTAL [Ay]))) > 1`}>} DISTINCT [CalisanNo])
 ```
+
+Aylık ortalamada kaydı olmayan ay 0 sayılır (9. bölüm); bölen, kapsamda verisi olan ay sayısıdır.
 
 Alanların anlamı:
 - `inner.by[0]` sayılacak/filtrelenecek **varlıktır** (CalisanNo). Diğer `by` alanları ara kırılımdır (Ay).
@@ -961,7 +964,7 @@ Alanların anlamı:
 
 Benzer sorular:
 - "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
-- "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
+- "Çalışan başına ortalama izin": bu soru nested değil, `per` ile yazılır (9. bölüm).
 
 ### 7) steps (çok adımlı / n seviyeli sorgular)
 
@@ -1063,7 +1066,20 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 
 `agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
 
-`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Medyan, standart sapma ve yüzdelikte kaydı olmayan çalışan hesaba katılmaz; ortalamada katılır (aşağıda). Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+
+**Ortalamada kaydı olmayanlar 0 sayılır.** Toplam ve adet ölçülerinde `per` ile alınan ortalama (ve en düşük), izin kullanılmayan ayı ya da satışı olmayan ili de 0 olarak katar: `Sum(Aggr(…)) / Count(DISTINCT TOTAL [Il])`. Kaça bölündüğü yanıtın notunda yazar.
+
+| Bölen | Nasıl bulunur |
+|---|---|
+| Dönem (ay, hafta, çeyrek) | Sorunun kapsamında bu ölçünün en az bir kaydı bulunan dönemler. Henüz verisi olmayan gelecek aylar girmez |
+| Varlık (il, çalışan, takım) | Varlığın boyut tablosundaki bütün değerleri. Varlığı niteleyen filtre (Bölge = Ege) böleni daraltır; kaydı niteleyen filtre (dönem, kanal) daraltmaz: Ege'de online satışı olmayan il de 0 ile girer |
+
+- `perOnly: true` yalnızca kaydı olanların ortalamasını alır. Chat'te "yalnızca izin kullandığı aylara göre", "yalnızca satışı olan iller" denince yazılır; önceki sorunun devamı olarak da söylenebilir.
+- "Ortalamanın üstünde / altında" sınırı ile küme koşulundaki `group` ortalaması da aynı kuralı kullanır.
+- Model yalnızca boyut tablosundaki değerleri bilir. İl yalnızca satış tablosundaysa, o tabloda hiç geçmeyen il sayılamaz.
+- Filtrenin varlığı mı kaydı mı nitelediği ayrılamıyorsa (il yalnızca satış tablosunda ve başka bir filtre var; ya da "Ege **veya** online" gibi karışık bir "veya") kaydı olanlarla yetinilir ve bu yanıtta söylenir.
+- Varlık kaydın kendisiyse ("olay başına ortalama süre") kaydı olmayan üye yoktur; düz ortalama alınır.
 
 ### 10) "Diğerleri" satırı
 
@@ -1122,13 +1138,11 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | Anlam | Planda | Test uygulaması, 2026 |
 |---|---|---|
 | En az bir ayda | ölçü `agg: "max", per: "YilAy"`, adım koşulu `>= 3` | 29 kişi |
-| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 7 kişi (yalnız izin kullanılan ayların ortalaması; yanıtta yazar) |
+| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 0 kişi (izin kullanılmayan ay 0 sayılır, 11 aya bölünür). `perOnly: true` ile 7 kişi |
 | İstisnasız her ayda | adım koşulu `{op: ">=", value: 3, every: "YilAy"}` | 0 kişi |
 | Her ay için ayrı ayrı | ölçü `having: {measure: "m1", op: ">=", value: 3}`, kırılım YilAy | Ocak 9, Şubat 3, … |
 
 `every`, kapsamda kaydı bulunan ay sayısını ön sorguda bulur ve koşulun o kadar ayda sağlanmasını ister; kaydı olmayan ay koşulu bozar. "Her ay 3 günden az" gibi sıfırın da sağladığı koşulda ise ihlal eden ay aranır. `having` yalnızca bir kırılımda ve `countDistinct` ile çalışır; dönem karşılaştırmasıyla birlikte kullanılamaz (`HAVING_COMPARE`).
-
-> Tek parçacıklı "aylık ortalama izni 1 günden fazla" kalıbı (6. bölüm, `nested`) modele bağlı davranır: çalışanın o ayda başka bir tablodan kaydı varsa izin kullanılmayan ay 0 olarak ortalamaya girer. `per` ile yazılan ortalamada bu aylar hesaba katılmaz.
 
 ---
 

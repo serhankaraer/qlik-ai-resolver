@@ -71,6 +71,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
   "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg". "bir aydaki en yüksek izin günü" → per "YilAy", agg "max"; "en düşük" → "min".
+  Kaydı olmayan ayı, ili, çalışanı sistem 0 sayar. Cümlede "yalnızca izin kullanılan aylarda", "yalnızca satışı olan iller" yazıyorsa "perOnly":true ekle; yoksa perOnly yazma.
 - having (yalnızca "aylara göre … m1 >= 3 olan çalışan sayısı" gibi KIRILIM İÇİNDE KOŞULLU SAYIM için yaz): "m2: m1 >= 3 olan çalışan sayısı" → field CalisanNo, agg "countDistinct", "having":{"measure":"m1","op":">=","value":3,"value2":0}. m1 yalnız having'de kullanılıyorsa show'a yazma. Kırılım yoksa having değil rule "condition" kümesi kullan.
 - since, unit (yalnızca SÜRE için yaz): "açılış tarihinden kapanış tarihine ortalama süre (gün)" → field = BİTİŞ tarihi alanı, "since" = BAŞLANGIÇ tarihi alanı, "unit" "day"|"hour"|"minute", agg "avg" (sum|min|max|median|pNN de olur).
 - agg "first" / "last" (İLK / SON KAYIT): "son talebin durumu" → field = değeri istenen alan (Statu), agg "last", "by" = kayıtları sıralayan tarih alanı.
@@ -246,6 +247,10 @@ CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk
           "per": {
             "type": "string",
             "description": "isteğe bağlı: \"… başına\" alanı"
+          },
+          "perOnly": {
+            "type": "boolean",
+            "description": "isteğe bağlı: true = kaydı olmayanlar 0 sayılmaz (\"yalnızca izin kullanılan aylarda\")"
           },
           "base": {
             "type": "string",

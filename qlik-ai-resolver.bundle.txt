@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 136
+# Dosya sayısı: 137
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -532,7 +532,7 @@ h11) DEĞİŞİME KATKI: "artış en çok hangi takımlardan geldi" → iki dön
    Dönemler yazılmamışsa bu yıl ile geçen yılın aynı dönemini kullan: "m1: bu yıl başından bugüne …", "m2: geçen yılın aynı döneminde …".
 h12) ALANLAR ARASI VEYA: "kritik öncelikli veya Nolimit takımına ait olaylar" → tek cümlede "veya" kelimesiyle AYNEN yaz: "m1: kritik öncelikli veya Nolimit takımına ait olay sayısı". İki ölçüye bölme, toplama yazma.
 h13) HAFTANIN GÜNÜ / SAAT: "en çok hangi gün", "günün hangi saatinde" → kırılımdır: "r: haftanın gününe göre m1", "r: günün saatine göre m1".
-h14) BAŞINA ORTALAMA: "takım başına ortalama talep", "aylık ortalama talep sayısı" → ölçü cümlesine aynen yaz: "m1: takım başına ortalama talep sayısı", "m1: ay başına ortalama talep sayısı".
+h14) BAŞINA ORTALAMA: "takım başına ortalama talep", "aylık ortalama talep sayısı" → ölçü cümlesine aynen yaz: "m1: takım başına ortalama talep sayısı", "m1: ay başına ortalama talep sayısı". Kaydı olmayan ayı, ili, çalışanı sistem 0 sayarak ortalamaya katar; soruda "yalnızca izin kullandığı aylarda", "yalnızca satışı olan iller" gibi bir sınır varsa ölçü cümlesine AYNEN yaz: "m1: yalnızca izin kullanılan aylarda ay başına ortalama izin günü". Yoksa yazma. "İl satış ortalaması", "ortalama il satışı" da "il başına ortalama satış"tır.
 h15) BİRLEŞİMİ HARİÇ TUTMA: "Nolimit'in kritik olayları hariç tüm olaylar" → tek ölçü cümlesinde AYNEN yaz: "m1: Nolimit takımının kritik öncelikli olayları hariç olay sayısı" (yalnız ikisine birden uyan olaylar çıkar). İki ölçüye bölme, küme açma.
    Hariç tutulan KAYIT değil VARLIK ise ("kritik olayı olanlar hariç çalışanlar") f5'teki gibi küme farkıyla yaz.
 h16) YALNIZ BİRİNDE OLAN: Kayıtlarda ("kritik ya da Nolimit'e ait ama ikisi birden olmayan olaylar") → tek ölçü cümlesi: "m1: kritik öncelikli ve Nolimit takımına ait olma koşullarından yalnız birine uyan olay sayısı".
@@ -1288,6 +1288,9 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
      Yeni: "takım adına göre dizsene" → "2026'da takım bazında olay sayısı (Takım sütununa göre A'dan Z'ye)"
 5c) Aralık değiştirme (followUp = true): önceki cevap bir aralık, histogram ya da grup dağılımıysa ve kullanıcı yalnızca bölmeyi değiştiriyorsa ölçüyü, filtreyi, dönemi AYNEN koru, eski bölme ifadesinin yerine yenisini yaz.
    Önceki: "2026'da çalışanların izin gününün dağılımı" · Yeni: "2'şer gün yap" → "2026'da çalışanların izin gününün dağılımı, 2 genişliğinde aralıklarla" · Yeni: "5 ve 10 yap" → "…, 5 ve 10 sınırlarıyla aralıklar" · Yeni: "4 eşit gruba böl" → "2026'da çalışanların izin gününe göre 4 eşit grubu"
+5d) Kaydı olmayanlar (followUp = true): önceki soru bir "… başına ortalama" ise ("aylık ortalama", "il ortalaması") ve kullanıcı yalnızca kaydı olmayan ayların / illerin nasıl sayılacağını değiştiriyorsa önceki sorunun tamamını koru.
+   Önceki: "2026'da aylık ortalamada 3 gün ve üstü izin kullanan kaç kişi var" · Yeni: "yalnızca izin kullandığı aylara göre hesapla" → "2026'da yalnızca izin kullandığı aylarda, aylık ortalamada 3 gün ve üstü izin kullanan kaç kişi var" · Sonra yeni: "izin kullanmadığı ayları da say" / "boş aylar 0 sayılsın" → "2026'da aylık ortalamada 3 gün ve üstü izin kullanan kaç kişi var"
+   Önceki: "Ege bölgesinde il satış ortalaması" · Yeni: "satış yapmayan illeri katma" / "yalnızca kaydı olanlara göre" → "Ege bölgesinde yalnızca satışı olan iller için il başına ortalama satış"
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.
@@ -1707,6 +1710,7 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
   "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg". "bir aydaki en yüksek izin günü" → per "YilAy", agg "max"; "en düşük" → "min".
+  Kaydı olmayan ayı, ili, çalışanı sistem 0 sayar. Cümlede "yalnızca izin kullanılan aylarda", "yalnızca satışı olan iller" yazıyorsa "perOnly":true ekle; yoksa perOnly yazma.
 - having (yalnızca "aylara göre … m1 >= 3 olan çalışan sayısı" gibi KIRILIM İÇİNDE KOŞULLU SAYIM için yaz): "m2: m1 >= 3 olan çalışan sayısı" → field CalisanNo, agg "countDistinct", "having":{"measure":"m1","op":">=","value":3,"value2":0}. m1 yalnız having'de kullanılıyorsa show'a yazma. Kırılım yoksa having değil rule "condition" kümesi kullan.
 - since, unit (yalnızca SÜRE için yaz): "açılış tarihinden kapanış tarihine ortalama süre (gün)" → field = BİTİŞ tarihi alanı, "since" = BAŞLANGIÇ tarihi alanı, "unit" "day"|"hour"|"minute", agg "avg" (sum|min|max|median|pNN de olur).
 - agg "first" / "last" (İLK / SON KAYIT): "son talebin durumu" → field = değeri istenen alan (Statu), agg "last", "by" = kayıtları sıralayan tarih alanı.
@@ -12242,8 +12246,11 @@ Ratio ayarları:
               "result": { "field": "CalisanNo", "agg": "countDistinct" } } }
 ```
 ```
-Count({1<[CalisanNo]={`=Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1`}>} DISTINCT [CalisanNo])
+Count({1<[CalisanNo]={`=(Sum({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay]))
+   / If(Count({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 0, Count({1<[IzinGun]={"*"}>} DISTINCT TOTAL [Ay]))) > 1`}>} DISTINCT [CalisanNo])
 ```
+
+Aylık ortalamada kaydı olmayan ay 0 sayılır (9. bölüm); bölen, kapsamda verisi olan ay sayısıdır.
 
 Alanların anlamı:
 - `inner.by[0]` sayılacak/filtrelenecek **varlıktır** (CalisanNo). Diğer `by` alanları ara kırılımdır (Ay).
@@ -12260,7 +12267,7 @@ Alanların anlamı:
 
 Benzer sorular:
 - "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
-- "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
+- "Çalışan başına ortalama izin": bu soru nested değil, `per` ile yazılır (9. bölüm).
 
 ### 7) steps (çok adımlı / n seviyeli sorgular)
 
@@ -12362,7 +12369,20 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 
 `agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
 
-`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Medyan, standart sapma ve yüzdelikte kaydı olmayan çalışan hesaba katılmaz; ortalamada katılır (aşağıda). Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+
+**Ortalamada kaydı olmayanlar 0 sayılır.** Toplam ve adet ölçülerinde `per` ile alınan ortalama (ve en düşük), izin kullanılmayan ayı ya da satışı olmayan ili de 0 olarak katar: `Sum(Aggr(…)) / Count(DISTINCT TOTAL [Il])`. Kaça bölündüğü yanıtın notunda yazar.
+
+| Bölen | Nasıl bulunur |
+|---|---|
+| Dönem (ay, hafta, çeyrek) | Sorunun kapsamında bu ölçünün en az bir kaydı bulunan dönemler. Henüz verisi olmayan gelecek aylar girmez |
+| Varlık (il, çalışan, takım) | Varlığın boyut tablosundaki bütün değerleri. Varlığı niteleyen filtre (Bölge = Ege) böleni daraltır; kaydı niteleyen filtre (dönem, kanal) daraltmaz: Ege'de online satışı olmayan il de 0 ile girer |
+
+- `perOnly: true` yalnızca kaydı olanların ortalamasını alır. Chat'te "yalnızca izin kullandığı aylara göre", "yalnızca satışı olan iller" denince yazılır; önceki sorunun devamı olarak da söylenebilir.
+- "Ortalamanın üstünde / altında" sınırı ile küme koşulundaki `group` ortalaması da aynı kuralı kullanır.
+- Model yalnızca boyut tablosundaki değerleri bilir. İl yalnızca satış tablosundaysa, o tabloda hiç geçmeyen il sayılamaz.
+- Filtrenin varlığı mı kaydı mı nitelediği ayrılamıyorsa (il yalnızca satış tablosunda ve başka bir filtre var; ya da "Ege **veya** online" gibi karışık bir "veya") kaydı olanlarla yetinilir ve bu yanıtta söylenir.
+- Varlık kaydın kendisiyse ("olay başına ortalama süre") kaydı olmayan üye yoktur; düz ortalama alınır.
 
 ### 10) "Diğerleri" satırı
 
@@ -12421,13 +12441,11 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | Anlam | Planda | Test uygulaması, 2026 |
 |---|---|---|
 | En az bir ayda | ölçü `agg: "max", per: "YilAy"`, adım koşulu `>= 3` | 29 kişi |
-| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 7 kişi (yalnız izin kullanılan ayların ortalaması; yanıtta yazar) |
+| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 0 kişi (izin kullanılmayan ay 0 sayılır, 11 aya bölünür). `perOnly: true` ile 7 kişi |
 | İstisnasız her ayda | adım koşulu `{op: ">=", value: 3, every: "YilAy"}` | 0 kişi |
 | Her ay için ayrı ayrı | ölçü `having: {measure: "m1", op: ">=", value: 3}`, kırılım YilAy | Ocak 9, Şubat 3, … |
 
 `every`, kapsamda kaydı bulunan ay sayısını ön sorguda bulur ve koşulun o kadar ayda sağlanmasını ister; kaydı olmayan ay koşulu bozar. "Her ay 3 günden az" gibi sıfırın da sağladığı koşulda ise ihlal eden ay aranır. `having` yalnızca bir kırılımda ve `countDistinct` ile çalışır; dönem karşılaştırmasıyla birlikte kullanılamaz (`HAVING_COMPARE`).
-
-> Tek parçacıklı "aylık ortalama izni 1 günden fazla" kalıbı (6. bölüm, `nested`) modele bağlı davranır: çalışanın o ayda başka bir tablodan kaydı varsa izin kullanılmayan ay 0 olarak ortalamaya girer. `per` ile yazılan ortalamada bu aylar hesaba katılmaz.
 
 ---
 
@@ -14519,6 +14537,15 @@ export interface PerSpec {
   inner: Aggregation;
   /** Sorgunun kendi boyutları (Aggr aynı kırılımda hesaplanmalı) */
   dims: string[];
+  /** Toplam/adet ortalaması: kaydı olmayan ay, il, çalışan 0 sayılır. count: bölen (satırın kapsamında / bütünde) */
+  zero?: boolean;
+  count?: { row: string; all: string };
+}
+
+/** "… başına" ortalama ve en düşükte kaydı olmayanların 0 sayılması; satırda hiç kayıt yoksa sonuç boş kalır */
+export function countEmpty(agg: Aggregation, scope: string, A: string, n: string): string {
+  if (agg === 'min') return `If(Count(${scope}${A}) > 0, RangeMin(Min(${scope}${A}), If(Count(${scope}${A}) < ${n}, 0)))`;
+  return `(Sum(${scope}${A}) / If(Count(${scope}${A}) > 0, ${n}))`;
 }
 
 const PER_OUTER = ['avg', 'min', 'max', 'median', 'stdev'];
@@ -14550,6 +14577,8 @@ const MAX_NTH = 10;
 
 /** Boyuta çevrilecek ölçü: varlık başına ifade. whole: değerler tam sayı (adet) */
 interface BinSource {
+  /** Ortalama sınırında bölen (kaydı olmayanlar dahil üye sayısı) */
+  count?: string;
   E: string;
   additive: boolean;
   whole: boolean;
@@ -14971,7 +15000,7 @@ export class PlanCompiler {
   }
 
   /** "… başına" tanımını doğrular. Sayım alanında medyan/yüzdelik, neyin başına hesaplanacağı bilinmeden anlamsızdır. */
-  perSpec(ctx: string, f: FieldMeta, agg: Aggregation, per: string | undefined, dims: Array<{ field: string; timeGrain?: TimeGrain }>, warnings: string[], used: Set<string>): PerSpec | undefined {
+  perSpec(ctx: string, f: FieldMeta, agg: Aggregation, per: string | undefined, dims: Array<{ field: string; timeGrain?: TimeGrain }>, warnings: string[], used: Set<string>, only = false): PerSpec | undefined {
     if (!per) {
       const counted = f.role === 'key' || f.agg === 'count' || f.agg === 'countDistinct';
       if (counted && isStatAgg(agg)) {
@@ -14996,9 +15025,89 @@ export class PlanCompiler {
     used.add(p.name);
     if (p.name === f.name) throw new ToolError('INVALID_PLAN', `${ctx}: per, ölçünün kendi alanı ('${f.name}') olamaz.`);
     this.plainDims(`${ctx}: '${p.label} başına' hesap`, dims);
-    const w = `'${p.label} başına' hesapta kaydı olmayan ${p.label} değerleri hesaba katılmaz.`;
-    if (!warnings.includes(w)) warnings.push(w);
-    return { field: p.name, inner: this.resolveAgg(f, undefined, warnings), dims: [...new Set(dims.map((d) => d.field))].filter((d) => d !== p.name) };
+    const inner = this.resolveAgg(f, undefined, warnings);
+    const own = [...new Set(dims.map((d) => d.field))];
+    const zeroable = isAdditiveAgg(inner) && !own.includes(p.name);
+    const mean = agg === 'avg' || agg === 'min';
+    const zero = zeroable && mean && !only;
+    if (!zero && !(zeroable && agg === 'max')) {
+      const w = `'${p.label} başına' hesapta kaydı olmayan ${p.label} değerleri hesaba katılmaz.${zeroable && mean ? ' 0 sayılarak katılmaları için "kaydı olmayanlar da dahil" yazılabilir.' : ''}`;
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    return { field: p.name, inner, dims: own.filter((d) => d !== p.name), ...(zero ? { zero } : {}) };
+  }
+
+  /** "Ortalamanın üstünde": varlıkların toplam/adet ortalaması alınırken kaydı olmayanlar da 0 ile sayılır */
+  membersOf(entity: string, f: FieldMeta, agg: Aggregation, scope: { filters: PlanFilter[]; time?: PlanTime }, ignore: boolean, extra: ExtraSet[], group?: string): PerSpec['count'] {
+    if (!isAdditiveAgg(agg)) return undefined;
+    return this.withEmpty({ field: entity, inner: agg, dims: group ? [group] : [], zero: true }, f, scope, ignore, [], extra)?.count;
+  }
+
+  /** "Kaça bölündü" notu için: bölen ifadesi → alan etiketi (servis çalıştırıp nota yazar). varies: satıra göre değişir */
+  readonly emptyCounts = new Map<string, { label: string; varies: boolean }>();
+
+  /**
+   * "… başına" ortalamada bölen. Dönemde: kapsamda bu ölçünün kaydı bulunan dönemler (gelecek aylar girmez). Varlıkta (il, çalışan):
+   * varlığın bütün değerleri; yalnızca varlığın kendisini niteleyen filtreler (Bölge = Ege) uygulanır, kaydı niteleyenler
+   * (dönem, kanal) uygulanmaz, yoksa satışı olmayan il yine düşerdi. Ayrım yapılamıyorsa kaydı olanlarla yetinilir ve söylenir.
+   */
+  withEmpty(per: PerSpec | undefined, f: FieldMeta, scope: { filters: PlanFilter[]; time?: PlanTime }, ignore: boolean, warnings: string[], extra: ExtraSet[] = [], timeOffset?: { unit: 'year' | 'month'; n: number }): PerSpec | undefined {
+    if (!per?.zero) return per;
+    const p = this.byName.get(per.field)!;
+    let count: (t: string) => string;
+    let own: string[];
+    if (this.isPeriodField(p)) {
+      own = per.dims.filter((d) => this.isPeriodField(this.byName.get(d)!));
+      const sets = extra.filter((x) => this.isPeriodField(this.byName.get(x.field)!));
+      count = (t) => this.periodsWithData(p, f.name, scope, ignore, t, timeOffset, sets);
+    } else {
+      const side = this.memberTables(p, f, scope.time);
+      if (!side.size && p.role !== 'dimension') {
+        // olay başına ortalama süre: varlık kaydın kendisidir; "kaydı olmayan" üyesi yoktur, başka yılların kayıtları bölene girmemeli
+        const w = `'${p.label} başına' hesapta kaydı olmayan ${p.label} değerleri hesaba katılmaz.`;
+        if (!warnings.includes(w)) warnings.push(w);
+        return per;
+      }
+      const of = (name: string) => name === p.name || this.byName.get(name)!.tables.some((x) => side.has(x));
+      const names = scope.filters.map((x) => this.resolveField(x.field, 'filters', []));
+      const mixed = !side.size && [...names.map((x) => x.name), ...per.dims, ...extra.map((x) => x.field)].some((x) => x !== p.name && !this.isPeriodField(this.byName.get(x)!));
+      // bir "veya" / except / xor grubunun yalnızca bir kısmı varlığı niteliyorsa grup bölünemez
+      const split = scope.filters.some((x, i) => {
+        const tag = x.or ?? x.except ?? x.xor;
+        return !!tag && scope.filters.some((y, k) => (y.or ?? y.except ?? y.xor) === tag && of(names[k].name) !== of(names[i].name));
+      });
+      if (mixed || split) {
+        const w = `'${p.label} başına' hesapta kaydı olmayan ${p.label} değerleri hesaba katılmadı: filtrelerin ${p.label} değerlerini mi kayıtları mı nitelediği modelden anlaşılamıyor.`;
+        if (!warnings.includes(w)) warnings.push(w);
+        return per;
+      }
+      own = per.dims.filter(of);
+      const set = this.buildSet(scope.filters.filter((_, i) => of(names[i].name)), undefined, ignore, [], new Set(), { extra: extra.filter((x) => of(x.field)) });
+      count = (t) => `Count(${set ? `${set} ` : ''}DISTINCT ${t}${bracket(p.name)})`;
+    }
+    const all = count('TOTAL ');
+    this.emptyCounts.set(all, { label: p.label, varies: own.length > 0 });
+    return { ...per, count: { all, row: own.length ? count(`TOTAL <${own.map(bracket).join(', ')}> `) : all } };
+  }
+
+  /**
+   * Varlığın özellik tabloları: kendi tablosu ve ona ortak alanla bağlı tablolar. Ölçünün tablosu ile takvime bağlanan tablolar (fact, link)
+   * hariçtir. Varlığın kendi tablosunda başka bir tarih olabilir (çalışanın işe giriş tarihi); hem tarihi hem ölçüsü olan tablo ise kayıt tablosudur.
+   */
+  private memberTables(entity: FieldMeta, record: FieldMeta, time?: PlanTime): Set<string> {
+    const all = [...this.byName.values()];
+    const tablesOf = (role: FieldMeta['role']) => new Set(all.filter((x) => x.role === role).flatMap((x) => x.tables));
+    const dates = tablesOf('date');
+    const facts = tablesOf('measure');
+    const axis = time?.field ? this.resolveField(time.field, 'time', []) : dates.size ? this.pickDateField() : undefined;
+    const barred = new Set([...record.tables, ...(axis?.tables ?? []), ...facts]);
+    const out = new Set(entity.role === 'measure' ? [] : entity.tables.filter((t) => !record.tables.includes(t) && !axis?.tables.includes(t) && !(dates.has(t) && facts.has(t))));
+    for (let grew = out.size > 0; grew; ) {
+      const next = all.filter((x) => x.tables.some((t) => out.has(t))).flatMap((x) => x.tables).filter((t) => !barred.has(t) && !out.has(t));
+      next.forEach((t) => out.add(t));
+      grew = next.length > 0;
+    }
+    return out;
   }
 
   /** Ölçü alanı: "açılıştan kapanışa süre" (since) ve ilk/son kayıt (by) burada çözülür */
@@ -15148,7 +15257,9 @@ export class PlanCompiler {
       const has = isAdditiveAgg(per.inner) && per.inner !== 'sum' ? inner : `Count(${set ? `${set} ` : ''}${field.expr ?? bracket(field.name)})`;
       // TOTAL: bütün üzerinden dağılım; satırın kırılımı Aggr'a girmez
       const by = [per.field, ...(total ? [] : per.dims)].map(bracket).join(', ');
-      return aggCall(agg, `${set ? `${set} ` : ''}${total ? 'TOTAL ' : ''}`, `Aggr(If(${has} > 0, ${inner}), ${by})`);
+      const scope = `${set ? `${set} ` : ''}${total ? 'TOTAL ' : ''}`;
+      const A = `Aggr(If(${has} > 0, ${inner}), ${by})`;
+      return per.count ? countEmpty(agg, scope, A, total ? per.count.all : per.count.row) : aggCall(agg, scope, A);
     }
     const setPart = set ? `${set} ` : '';
     const T = total ? 'TOTAL ' : '';
@@ -15275,7 +15386,12 @@ export class PlanCompiler {
       const outer = nested.outerAgg ?? 'avg';
       if (outer === 'countDistinct') throw new ToolError('INVALID_PLAN', 'nested.outerAgg countDistinct olamaz; sum, avg, min, max veya count kullanın.');
       const setPart = baseSet ? `${baseSet} ` : '';
-      expr = aggCall(outer, setPart, `Aggr(${expr}, ${by.map((f) => bracket(f.name)).join(', ')})`);
+      const A = `Aggr(${expr}, ${by.map((f) => bracket(f.name)).join(', ')})`;
+      // aylık ortalama: kaydı olmayan ay 0 sayılır; Aggr o ayı yalnızca model başka bir kayıtla bağlıyorsa görür
+      const innerAgg = this.stepAgg('nested.inner', innerF, nested.inner.agg, []);
+      const zero = by.length === 2 && (outer === 'avg' || outer === 'min') && isAdditiveAgg(innerAgg) && this.isPeriodField(by[1]) && !dims.some((d) => d.field === by[1].name);
+      const per = this.withEmpty({ field: by[1].name, inner: innerAgg, dims: dims.map((d) => d.field), zero }, innerF, { filters: plan.filters, time: plan.time }, plan.ignoreSelections !== false, warnings, extra);
+      expr = per?.count ? countEmpty(outer, setPart, A, per.count.row) : aggCall(outer, setPart, A);
     } else if (nested.outerAgg) {
       warnings.push('nested.outerAgg yok sayıldı: inner.by tek alan (varlık) içeriyor.');
     }
@@ -15442,26 +15558,27 @@ export class PlanCompiler {
       if (m.having) Object.assign(f, this.havingOf(m, m.having, plan, dimensions, time, extra, warnings, used));
       if (f.guard && !guards.some((g) => g.expression === f.guard!.expression)) guards.push(f.guard);
       const agg = this.resolveAgg(f, m.agg, warnings);
-      const per = this.perSpec(m.id ?? `measures[${i}]`, f, agg, m.per, dims, warnings, used);
-      if ((agg === 'sum' || agg === 'avg') && f.role !== 'measure' && !per) {
+      const spec = this.perSpec(m.id ?? `measures[${i}]`, f, agg, m.per, dims, warnings, used, m.perOnly);
+      if ((agg === 'sum' || agg === 'avg') && f.role !== 'measure' && !spec) {
         warnings.push(`measures[${i}]: '${f.name}' ölçü olarak etiketlenmemiş (${f.role}); ${agg} anlamsız olabilir.`);
       }
-      const label = m.label ?? (f.weight || f.nth ? f.label : f.expr && !per ? `${f.label} – ${statAggWord(agg) ?? ({ avg: 'ortalama', sum: 'toplam', min: 'en düşük', max: 'en yüksek' } as Record<string, string>)[agg]}` : undefined) ?? `${f.label} (${per ? `${this.byName.get(per.field)!.label} başına ` : ''}${agg})`;
+      const label = m.label ?? (f.weight || f.nth ? f.label : f.expr && !spec ? `${f.label} – ${statAggWord(agg) ?? ({ avg: 'ortalama', sum: 'toplam', min: 'en düşük', max: 'en yüksek' } as Record<string, string>)[agg]}` : undefined) ?? `${f.label} (${spec ? `${this.byName.get(spec.field)!.label} başına ` : ''}${agg})`;
       let mFilters = this.keyed(this.mergeFilters(plan.filters, m.filters ?? [], warnings), f, agg);
       // N'inci kayıt: değeri boş kayıtlar sıraya girmez; yoksa anahtarın sırası ile değerin sırası ayrışabilir
       if (f.nth && f.role !== 'key') mFilters = [...mFilters, { field: f.name, op: 'not_empty', values: [] }];
       const own = !!m.time || mFilters !== plan.filters;
       const mTime = m.time ?? time;
       const mSet = own ? this.buildSet(mFilters, mTime, ignore, warnings, used, { extra }) : set;
+      const per = this.withEmpty(spec, f, { filters: mFilters, time: mTime }, ignore, warnings, extra);
       baseMeta.push({ f, agg, label, set: mSet, filters: mFilters, time: mTime, id: m.id, ...(per ? { per } : {}) });
       baseExpr.push(express(f, agg, mSet, label, false, per));
       for (const d of binDims.filter((x) => x.bins!.measure === m.id)) {
         const own = [{ field: this.resolveField(d.field, 'dimensions', []).name }];
         const bf = this.resolveMeasure(m, `measures[${i}]`, [], used, own);
-        const bp = this.perSpec(m.id!, bf, agg, m.per, own, [], used);
+        const bp = this.withEmpty(this.perSpec(m.id!, bf, agg, m.per, own, [], used, m.perOnly), bf, { filters: mFilters, time: mTime }, ignore, [], extra);
         if (agg === 'concat') throw this.textMeasure(label);
         const counted = (a: Aggregation) => a === 'count' || a === 'countDistinct';
-        binSrc.set(own[0].field, { E: this.measureExpression(bf, agg, mSet, false, bp), additive: isAdditiveAgg(agg) && !bp, whole: counted(agg) || (!!bp && counted(bp.inner) && (agg === 'min' || agg === 'max')), label });
+        binSrc.set(own[0].field, { E: this.measureExpression(bf, agg, mSet, false, bp), additive: isAdditiveAgg(agg) && !bp, ...(d.bins!.mode === 'average' && !bp ? { count: this.membersOf(own[0].field, bf, agg, { filters: mFilters, time: mTime }, ignore, extra)?.all } : {}), whole: counted(agg) || (!!bp && counted(bp.inner) && (agg === 'min' || agg === 'max')), label });
       }
     });
     // ---- "Kaydı olmayanlar": dönem kaydındır, üyelerin değil ----
@@ -15534,7 +15651,7 @@ export class PlanCompiler {
           b.set === set ? prevSet : compare.time ? this.buildSet(b.filters, compare.time, ignore, warnings, used, { extra }) : this.buildSet(b.filters, b.time, ignore, warnings, used, { timeOffset: compare.shift, extra }),
           `${b.label} – ${prevTag}`,
           false,
-          b.per,
+          this.withEmpty(b.per, b.f, { filters: b.filters, time: compare.time ?? b.time }, ignore, [], extra, compare.time ? undefined : compare.shift),
         );
         const dual = this.dualOf(b.f, b.agg);
         if (outs.includes('current')) measures.push({ label: b.label, expression: cur, role: 'value', base: i, ...dual });
@@ -15889,9 +16006,10 @@ export class PlanCompiler {
     const rf = this.resolveMeasure(ref, `measures(${h.measure})`, warnings, used, by);
     if (rf.guard) throw new ToolError('NOT_SUPPORTED_YET', "N'inci kayda bağlı ölçü sayım koşulunda kullanılamaz.", undefined, undefined, 'NTH_IN_STEP');
     const agg = this.stepAgg('having', rf, ref.agg, warnings);
-    const per = this.perSpec('having', rf, agg, ref.per, by, warnings, used);
+    const spec = this.perSpec('having', rf, agg, ref.per, by, warnings, used, ref.perOnly);
     const filters = this.keyed(this.mergeFilters(this.mergeFilters(plan.filters, m.filters ?? [], warnings), ref.filters ?? [], warnings), rf, agg);
     const set = this.buildSet(filters, ref.time ?? m.time ?? time, plan.ignoreSelections !== false, warnings, used, { extra });
+    const per = this.withEmpty(spec, rf, { filters, time: ref.time ?? m.time ?? time }, plan.ignoreSelections !== false, warnings, extra);
     const E = this.measureExpression(rf, agg, set, false, per);
     const zero = isAdditiveAgg(agg) && !per && zeroPasses(h);
     if (zero) warnings.push(`Kaydı olmayan ${f.label} değerleri bu koşullu sayıma girmez.`);
@@ -15989,7 +16107,7 @@ export class PlanCompiler {
       const [pre, val] = src ? ['', `Aggr(If(${valid}, ${E}), ${F})`] : [set ? `${set} ` : '', F];
       const cut = (p: number) => `Fractile(${pre}${val}, ${Number(p.toFixed(8))})`;
       dim.expression = src ? `=Aggr(${E}, ${F})` : `=${F}`;
-      if (mode === 'average') return [`Avg(${pre}${val})`];
+      if (mode === 'average') return [src?.count ? countEmpty('avg', '', val, src.count) : `Avg(${pre}${val})`];
       if (mode === 'median') return [`Median(${pre}${val})`];
       if (mode === 'groups') return Array.from({ length: b.count! - 1 }, (_, i) => cut((i + 1) / b.count!));
       return [`Min(${pre}${val})`, `Max(${pre}${val})`, cut(0.05), cut(0.95)]; // eşit genişlikte aralık
@@ -16062,10 +16180,10 @@ export class PlanCompiler {
   }
 
   /** Dönem kapsamında, bu alanın kaydı bulunan dönemlerin sayısı ("her ayda" → kaç ay) */
-  periodsWithData(period: FieldMeta, field: string, scope: { filters: PlanFilter[]; time?: PlanTime }, ignore: boolean): string {
+  periodsWithData(period: FieldMeta, field: string, scope: { filters: PlanFilter[]; time?: PlanTime }, ignore: boolean, total = '', timeOffset?: { unit: 'year' | 'month'; n: number }, extra: ExtraSet[] = []): string {
     const own = scope.filters.filter((x) => !isComboFilter(x) && !x.or && x.op !== 'empty' && this.isPeriodField(this.resolveField(x.field, 'filters', [])));
-    const set = this.buildSet(own, scope.time, ignore, [], new Set(), { extra: [{ field, set: '{"*"}' }] });
-    return `Count(${set} DISTINCT ${bracket(period.name)})`;
+    const set = this.buildSet(own, scope.time, ignore, [], new Set(), { extra: [...extra, { field, set: '{"*"}' }], ...(timeOffset ? { timeOffset } : {}) });
+    return `Count(${set} DISTINCT ${total}${bracket(period.name)})`;
   }
 
   private static sameScope(l: Array<{ filters: PlanFilter[]; time?: PlanTime }>): boolean {
@@ -16386,7 +16504,7 @@ function parseAgg(v: unknown): Aggregation | undefined {
 }
 
 export interface ParsedPlanInput extends Omit<QueryPlan, 'measures'> {
-  measures: Array<{ field: string; agg?: Aggregation; per?: string; since?: string; unit?: DurationUnit; by?: string; nth?: number; weight?: string; having?: PlanHaving; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
+  measures: Array<{ field: string; agg?: Aggregation; per?: string; perOnly?: boolean; since?: string; unit?: DurationUnit; by?: string; nth?: number; weight?: string; having?: PlanHaving; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
 }
 
 function parseSort(v: unknown, ctx: string): PlanSort | undefined {
@@ -16419,7 +16537,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     return {
       field: String(m.field),
       agg: parseAgg(m.agg ?? m.aggregation),
-      ...(str(m.per) ? { per: str(m.per) } : {}),
+      ...(str(m.per) ? { per: str(m.per), ...(m.perOnly === true || m.perOnly === 'true' ? { perOnly: true } : {}) } : {}),
       ...(str(m.since) ? { since: str(m.since), unit: DURATION_UNITS.find((u) => u === str(m.unit)) ?? ('day' as const) } : {}),
       ...(str(m.by) ? { by: str(m.by) } : {}),
       ...(posNum(m.nth) ? { nth: Math.floor(posNum(m.nth)!) } : {}),
@@ -16820,6 +16938,11 @@ export interface PlanMeasure {
    * sonra agg bu değerler üzerinde çalışır. agg: avg, min, max, median, stdev, pNN.
    */
   per?: string;
+  /**
+   * Ortalamada kaydı olmayan per değerleri 0 sayılır: izin kullanılmayan ay, satışı olmayan il (Serhan, 2026-12-29).
+   * true: yalnızca kaydı olanların ortalaması ("izin kullandığı aylara göre", "yalnızca satışı olan iller").
+   */
+  perOnly?: boolean;
   /** "Açılıştan kapanışa süre": field bitiş, since başlangıç tarihidir; ölçü aradaki farktır (unit cinsinden) */
   since?: string;
   unit?: DurationUnit;
@@ -17241,8 +17364,8 @@ import { Aggregation, FieldMeta } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
-import { bracket, conditionText, labelNumber, limitLiteral, MeasureField, PlanCompiler, zeroPasses } from './plan-compiler';
-import { isComboFilter, ExtraSet, PlanFilter, PlanGuard, PlanStep, PlanStepRef, PlanTime } from './plan-types';
+import { bracket, conditionText, countEmpty, labelNumber, limitLiteral, MeasureField, PlanCompiler, zeroPasses } from './plan-compiler';
+import { isComboFilter, ExtraSet, PlanFilter, PlanGuard, PlanMeasure, PlanStep, PlanStepRef, PlanTime } from './plan-types';
 
 export interface StepScoreWeights {
   /** kpi veya grouped temel puanı */
@@ -17580,7 +17703,7 @@ export class StepBuilder {
     const agg = this.compiler.stepAgg(st.id, f, m.agg, this.warnings);
     const filters = this.compiler.keyed(this.compiler.mergeFilters(e.filters, m.filters ?? [], this.warnings), f, agg);
     const set = this.compiler.buildSet(filters, m.time ?? e.time, this.plan.ignoreSelections !== false, this.warnings, this.used, { extra });
-    const per = this.compiler.perSpec(`steps(${st.id})`, f, agg, m.per, dims, this.warnings, this.used);
+    const per = this.compiler.withEmpty(this.compiler.perSpec(`steps(${st.id})`, f, agg, m.per, dims, this.warnings, this.used, m.perOnly), f, { filters, time: m.time ?? e.time }, this.plan.ignoreSelections !== false, this.warnings, extra);
     return this.compiler.measureExpression(f, agg, set, total, per);
   }
 
@@ -17622,10 +17745,23 @@ export class StepBuilder {
     const L = this.measureExpr(st, set, extra)!;
     const F = bracket(this.field(st).name);
     const op = st.condition!.op === '!=' ? '<>' : st.condition!.op;
-    if (g.field === '*') return { expr: `${L} ${op} ${aggCall(g.agg, 'TOTAL ', `Aggr(${L}, ${F})`)}`, groupField: '' };
+    // ortalamada kaydı olmayan üyeler de 0 ile sayılır; kapsam dışındakiler (başka bölgenin illeri) sayılmaz
+    const mean = (total: string, by: string, n?: string) => (n ? countEmpty('avg', total, `Aggr(If(${L} <> 0, ${L}), ${by})`, n) : aggCall(g.agg, total, `Aggr(${L}, ${by})`));
+    if (g.field === '*') return { expr: `${L} ${op} ${mean('TOTAL ', F, this.meanCount(st, extra)?.all)}`, groupField: '' };
     const gf = this.compiler.resolveField(g.field, `steps(${st.id}).condition.group`, this.warnings);
     this.used.add(gf.name);
-    return { expr: `${L} ${op} ${aggCall(g.agg, `TOTAL <${bracket(gf.name)}> `, `Aggr(${L}, ${F}, ${bracket(gf.name)})`)}`, groupField: gf.name };
+    return { expr: `${L} ${op} ${mean(`TOTAL <${bracket(gf.name)}> `, `${F}, ${bracket(gf.name)}`, this.meanCount(st, extra, gf.name)?.row)}`, groupField: gf.name };
+  }
+
+  private meanCount(st: PlanStep, extra: ExtraSet[], group?: string): { row: string; all: string } | undefined {
+    if (st.condition!.group!.agg !== 'avg') return undefined;
+    const m = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef) : st.measure;
+    if (!m || ('per' in m && m.per) || ('since' in m && m.since) || ('weight' in m && m.weight)) return undefined;
+    const f = this.compiler.resolveField(m.field, `steps(${st.id})`, []);
+    const e = this.effective(st);
+    const own = st.measureRef ? (m as PlanMeasure) : undefined;
+    const filters = this.compiler.mergeFilters(e.filters, own?.filters ?? [], []);
+    return this.compiler.membersOf(this.field(st).name, f, this.compiler.stepAgg(st.id, f, m.agg, []), { filters, time: own?.time ?? e.time }, this.plan.ignoreSelections !== false, extra, group);
   }
 
   /** Ön sorguda Qlik'in hesapladığı eşikler (adım id → değer) */
@@ -21041,7 +21177,7 @@ function measureName(m: J, label: Label): string {
   if (m.nth > 1) return `${base} (${m.agg === 'first' ? 'baştan' : 'sondan'} ${m.nth}. kayıt)`;
   if ((m.agg === 'count' || m.agg === 'countDistinct') && /say[ıi]/i.test(base)) return base;
   if (m.agg === 'only' && /değeri$/i.test(base)) return base;
-  return `${m.per ? `${label(m.per)} başına ` : ''}${base} ${AGG_WORD[m.agg] ?? statAggWord(m.agg) ?? m.agg}`;
+  return `${m.per ? `${label(m.per)} başına ` : ''}${m.perOnly ? '(yalnızca kaydı olanlarda) ' : ''}${base} ${AGG_WORD[m.agg] ?? statAggWord(m.agg) ?? m.agg}`;
 }
 const BIN = (d: J, label: Label): string => {
   const b = d.bins;
@@ -21207,7 +21343,7 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
     out.push(`Step ${s.id}: ${parts.join(' · ')}`);
   }
   ((p.measures ?? []) as J[]).forEach((m, i) => {
-    const parts = [`${agg(m.agg, m.field)}${m.per ? ` per ${m.per}` : ''}${m.since ? ` since ${m.since} (${m.unit ?? 'day'})` : ''}${m.by ? ` by ${m.by}` : ''}${m.nth ? ` nth ${m.nth}` : ''}${m.weight ? ` weight ${m.weight}` : ''}${m.having ? ` having ${m.having.measure} ${m.having.op} ${m.having.value}${m.having.op === 'between' ? `..${m.having.value2}` : ''}` : ''}`];
+    const parts = [`${agg(m.agg, m.field)}${m.per ? ` per ${m.per}${m.perOnly ? ' (perOnly)' : ''}` : ''}${m.since ? ` since ${m.since} (${m.unit ?? 'day'})` : ''}${m.by ? ` by ${m.by}` : ''}${m.nth ? ` nth ${m.nth}` : ''}${m.weight ? ` weight ${m.weight}` : ''}${m.having ? ` having ${m.having.measure} ${m.having.op} ${m.having.value}${m.having.op === 'between' ? `..${m.having.value2}` : ''}` : ''}`];
     if (m.filters?.length) parts.push(`filtre ${m.filters.map(fmtF).join('; ')}`);
     if (m.time) parts.push(`dönem ${fmtT(m.time)}`);
     out.push(`Measure ${m.id ?? i + 1}: ${parts.join(' · ')}`);
@@ -21470,7 +21606,7 @@ import { normalize } from '../text/normalize';
 import { PlanCompiler } from '../compiler/plan-compiler';
 import { isWindowKind } from '../compiler/window';
 import { PlanBins, PlanCalc, PlanFilter, PlanStep, QueryPlan, TIME_GRAINS } from '../compiler/plan-types';
-import { isOp, needsRecord, SBins, Structure, SValue, toPlanTime } from './structure';
+import { isOp, needsRecord, onlyWithRecords, SBins, Structure, SValue, toPlanTime } from './structure';
 import { isRecordField, recordOf } from './record';
 import { cascadeTime, contextBreaks, describeFilter, describeTime, Inheritance, inheritFilters } from './context-chain';
 
@@ -21735,7 +21871,7 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         id: m.id,
         field: r.field,
         agg: (r.weight ? 'avg' : r.agg || (r.since ? 'avg' : byName.get(r.field)?.agg) || 'sum') as QueryPlan['measures'][number]['agg'],
-        ...(r.per ? { per: r.per } : {}),
+        ...(r.per ? { per: r.per, ...(m.perOnly || onlyWithRecords(textOf(m.id, m.text)) || (m.base && !m.per && onlyWithRecords(textOf(m.base))) ? { perOnly: true } : {}) } : {}),
         ...(r.since ? { since: r.since, unit: (r.unit || 'day') as 'day' } : {}),
         ...(r.by ? { by: r.by } : {}),
         ...(r.nth ? { nth: r.nth } : {}),
@@ -22100,7 +22236,7 @@ export interface Structure {
    * base: kıyaslanan ölçü bu ölçünün bir türeviyse ("2025'tekinden fazla" → m2 = m1'in 2025 değeri) temel ölçünün id'si.
    * Alan, toplama, filtreler ve dönem temelden gelir; bu ölçüde yazılanlar (aynı alan için) temeli ezer.
    */
-  measures: Array<{ id: string; text: string; field: string; agg: string; /** "çalışan başına" → alan */ per?: string; /** süre: başlangıç tarihi (field = bitiş) */ since?: string; unit?: string; /** agg first/last: sıralayan tarih alanı; mode: sayılan kayıt anahtarı */ by?: string; /** first/last: kaçıncı kayıt */ nth?: number; /** ağırlıklı ortalamanın ağırlığı */ weight?: string; /** "her ay, m1 >= 3 olan çalışan sayısı": yalnız koşulu sağlayanlar sayılır, koşul her satırda ayrı denetlenir */ having?: { measure: string; op: string; value: number; value2: number }; base: string; time: STime; values: SValue[] }>;
+  measures: Array<{ id: string; text: string; field: string; agg: string; /** "çalışan başına" → alan */ per?: string; /** "… başına" ortalama yalnızca kaydı olanlar üzerinden */ perOnly?: boolean; /** süre: başlangıç tarihi (field = bitiş) */ since?: string; unit?: string; /** agg first/last: sıralayan tarih alanı; mode: sayılan kayıt anahtarı */ by?: string; /** first/last: kaçıncı kayıt */ nth?: number; /** ağırlıklı ortalamanın ağırlığı */ weight?: string; /** "her ay, m1 >= 3 olan çalışan sayısı": yalnız koşulu sağlayanlar sayılır, koşul her satırda ayrı denetlenir */ having?: { measure: string; op: string; value: number; value2: number }; base: string; time: STime; values: SValue[] }>;
   sets: Array<{
     id: string;
     text: string;
@@ -22221,6 +22357,12 @@ function bins(v: any): SBins | undefined {
 function having(v: any): { measure: string; op: string; value: number; value2: number } | undefined {
   return v && typeof v === 'object' && s(v.measure) ? { measure: s(v.measure), op: s(v.op), value: n(v.value), value2: n(v.value2) } : undefined;
 }
+/** "yalnızca izin kullandığı aylarda", "sadece satışı olan iller", "yalnızca kaydı olanlara göre": kaydı olmayanlar 0 sayılmaz */
+export function onlyWithRecords(text: string): boolean {
+  const q = text.toLocaleLowerCase('tr-TR');
+  const word = '(?<!\\p{L})(?:yalnız(?:ca)?|sadece)\\s+(?:\\p{L}+\\s+){0,3}\\p{L}*';
+  return new RegExp(`${word}(?:[ae]n|[dt][ıiuü]ğ[ıiuü])\\s+\\p{L}+l[ae]r|${word}[ae]nlar`, 'u').test(q);
+}
 function kindOf(id: string): ItemKind {
   if (/^m\d/.test(id)) return 'measure';
   if (/^s\d/.test(id)) return 'set';
@@ -22236,7 +22378,7 @@ export function parseStructure(raw: unknown): Structure {
   return {
     measures: arr(o.measures)
       .filter((m) => m && s(m.id))
-      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), ...(s(m.per) ? { per: s(m.per) } : {}), ...(s(m.since) ? { since: s(m.since), unit: s(m.unit) || 'day' } : {}), ...(s(m.by) ? { by: s(m.by) } : {}), ...(n(m.nth) > 1 ? { nth: Math.floor(n(m.nth)) } : {}), ...(s(m.weight) ? { weight: s(m.weight) } : {}), ...(having(m.having) ? { having: having(m.having) } : {}), base: s(m.base), time: time(m.time), values: values(m.values) })),
+      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), ...(s(m.per) ? { per: s(m.per), ...(m.perOnly === true || m.perOnly === 'true' ? { perOnly: true } : {}) } : {}), ...(s(m.since) ? { since: s(m.since), unit: s(m.unit) || 'day' } : {}), ...(s(m.by) ? { by: s(m.by) } : {}), ...(n(m.nth) > 1 ? { nth: Math.floor(n(m.nth)) } : {}), ...(s(m.weight) ? { weight: s(m.weight) } : {}), ...(having(m.having) ? { having: having(m.having) } : {}), base: s(m.base), time: time(m.time), values: values(m.values) })),
     sets: arr(o.sets)
       .filter((x) => x && s(x.id))
       .map((x) => ({
@@ -24745,6 +24887,7 @@ export class MockGateway implements QlikGateway {
     const cell = (c: string[], m: HyperCubeRequest['measures'][number], i: number): string | number | null => {
       if (m.label.startsWith('__aralik')) return m.label.includes('_min_') ? '01.01.2025' : '08.12.2026';
       if (m.label.startsWith('__denetim')) return this.guardValue;
+      if (m.label.startsWith('__bolen')) return 12;
       if (m.label.startsWith('__sinir')) return (i + 1) * 100; // artan sınırlar
       if (/^Only\((?!Aggr\()/.test(m.expression) && distinct(c, m.expression) > 1) return null;
       if (/^If\(Count\(.* > 1, Count\(/s.test(m.expression)) return distinct(c, m.expression) > 1 ? distinct(c, m.expression) : null;
@@ -25094,7 +25237,7 @@ import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wan
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { composePick, lostParts } from '../core/structure/rewrite-guard';
 import { asksForAbsence } from '../core/structure/record';
-import { isAffirmative, isEmptyWord, isHardIssue, issuesText, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
+import { isAffirmative, isEmptyWord, isHardIssue, issuesText, onlyWithRecords, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
 
 export interface AskRequest {
@@ -25492,6 +25635,7 @@ export class AssistantService {
     if (/\d+\s*(?:,|ve|veya|ya da)\s*\d+\s*(?:(?:ve|ya da|veya)\s+\p{L}+\s+)?(?:kez|kere|defa)(?!\p{L})/u.test(q)) return 'birebir değerler';
     if (/(?<!\p{L})kaç(?:ar)?\s+(?:kez|kere|defa|gün|saat|adet|tane)\s.*(?:göre|dağılım|kaç\s)/u.test(q)) return 'ölçüye göre dağılım';
     if (/dağılım/u.test(q) && Array.isArray(split?.measures) && split.measures.length && !(Array.isArray(split.dimensions) && split.dimensions.length)) return 'ölçünün dağılımı';
+    if (/ortalama|başına/u.test(q) && onlyWithRecords(q)) return 'yalnızca kaydı olanların ortalaması';
     if (/(?:aylık|haftalık|çeyreklik|yıllık)\s+ortalamada\s.*\d/u.test(q)) return 'dönem başına koşul';
     if (/(?<!\p{L})(?:en\s+az\s+bir|herhangi\s+bir|her(?:\s+bir)?)\s+(?:ay|hafta|çeyrek|yıl)(?:d[ae]|t[ae]|[ıi]n)?\s.*\d/u.test(q) && /(?:üst|üzer|alt|fazla|az|aşan|geçen|kullanan|açan|olan)/u.test(q)) return 'dönem başına koşul';
     return '';
@@ -28333,6 +28477,8 @@ const ONLY_EXAMPLES = 5;
 export const GUARD_LABEL = '__denetim';
 /** Ön sorguda hesaplanan sınırların kolon adı */
 export const LIMIT_LABEL = '__sinir';
+/** "… başına" ortalamanın kaça bölündüğünü soran sorgunun kolon adı (yalnızca not için) */
+export const DIVISOR_LABEL = '__bolen';
 export const OTHERS_LABEL = 'Diğerleri';
 
 function onlyMessage(h: MultiValueHit, grouped: boolean): string {
@@ -28390,7 +28536,7 @@ export class QueryService {
   }
 
   /** Planı ayrıştırır; adımlar varsa çözer (gerekirse ara sorguları çalıştırır), derler ve Engine ile doğrular. */
-  private async prepare(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport }> {
+  private async prepare(ctx: QlikContext, appId: string, planInput: unknown): Promise<{ compiled: CompiledPlan; steps?: StepsReport; divisors: PlanCompiler['emptyCounts'] }> {
     const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
     const parsed = parsePlan(planInput);
     const compiler = new PlanCompiler(md.fields, this.cfg.compiler);
@@ -28462,7 +28608,7 @@ export class QueryService {
         'Plan alanlarını get_metadata ile kontrol edip planı düzelterek tekrar deneyin.',
       );
     }
-    return { compiled, steps };
+    return { compiled, steps, divisors: compiler.emptyCounts };
   }
 
   /**
@@ -28509,6 +28655,29 @@ export class QueryService {
       }
     }
     return this.qlik.getFieldValues(ctx, appId, field, 12).catch(() => []);
+  }
+
+  /** "Aylık ortalama kaç aya, il ortalaması kaç ile bölündü" notu. Sayı yalnızca bilgi içindir: okunamazsa not sayısız yazılır, yanıt etkilenmez */
+  private async emptyNotes(ctx: QlikContext, appId: string, divisors: PlanCompiler['emptyCounts']): Promise<string[]> {
+    if (!divisors.size) return [];
+    const list = [...divisors];
+    let row: unknown[] = [];
+    if (list.some(([, x]) => !x.varies)) {
+      try {
+        const r = await this.withTimeout(
+          this.qlik.runHyperCube(ctx, appId, { dimensions: [], measures: list.map(([expression], i) => ({ expression, label: `${DIVISOR_LABEL}${i + 1}`, sort: null })), interColumnSortOrder: list.map((_, i) => i), maxRows: 1, suppressZero: false, suppressMissing: false }),
+          'Bölen sayısı',
+        );
+        row = r.rows[0] ?? [];
+      } catch (e: any) {
+        if (e?.code === 'CANCELLED') throw e;
+        this.log.warn(`Bölen sayısı okunamadı ${appId}: ${e?.message ?? e}`);
+      }
+    }
+    return [...new Set(list.map(([, x], i) => {
+      const n = Number(row[i]);
+      return `'${x.label} başına' hesapta kaydı olmayan ${x.label} değerleri 0 sayıldı${!x.varies && n > 0 ? ` (toplam ${n} ${x.label} değerine bölündü)` : ''}. Yalnızca kaydı olanlara göre hesap için "yalnızca kaydı olanlara göre" yazılabilir.`;
+    }))];
   }
 
   /** Eşikleri tek satırlık bir sorguyla Qlik'e hesaplatır. Sonuç yoksa (kapsamda kayıt yok) açık gerekçeyle reddedilir. */
@@ -28718,7 +28887,8 @@ export class QueryService {
   }
 
   async compileAndRun(ctx: QlikContext, appId: string, planInput: unknown, opts: CompileRunOptions = {}) {
-    const { compiled, steps } = await this.prepare(ctx, appId, planInput);
+    const { compiled, steps, divisors } = await this.prepare(ctx, appId, planInput);
+    if (!opts.dryRun) compiled.warnings.push(...(await this.emptyNotes(ctx, appId, divisors)));
     const guarded = !!compiled.guards?.length;
     const base = {
       appId,
@@ -32576,10 +32746,16 @@ describe('5) ratio', () => {
 describe('6) nested', () => {
   const NESTED = { inner: { field: 'IzinGun', agg: 'sum', by: ['CalisanNo', 'Ay'] }, outerAgg: 'avg', condition: { op: '>', value: 1 } };
 
+  /** Aylık ortalama: kaydı olmayan ay 0 sayılır, bölen verisi olan ay sayısıdır */
+  const monthly = (set: string, months = '{1<[IzinGun]={"*"}>}') => {
+    const A = `Aggr(Sum(${set} [IzinGun]), [CalisanNo], [Ay])`;
+    return `(Sum(${set} ${A}) / If(Count(${set} ${A}) > 0, Count(${months} DISTINCT TOTAL [Ay])))`;
+  };
+
   it('aylık ortalama izni 1 günden fazla olan çalışan sayısı (set yöntemi)', () => {
     const c = compile({ queryType: 'nested', nested: NESTED });
     expect(c.queryTypes).toEqual(['nested', 'kpi']);
-    expect(c.measures[0].expression).toBe('Count({1<[CalisanNo]={`=Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1`}>} DISTINCT [CalisanNo])');
+    expect(c.measures[0].expression).toBe(`Count({1<[CalisanNo]={\`=${monthly('{1}')} > 1\`}>} DISTINCT [CalisanNo])`);
     expect(c.measures[0].label).toBe('Çalışan sayısı (koşullu)');
   });
 
@@ -32587,13 +32763,13 @@ describe('6) nested', () => {
     const c = compile({ nested: NESTED, filters: [NOLIMIT], time: { type: 'year', year: 2026 } });
     const set = `{1<[Takim]={'Nolimit'}, ${Y2026}>}`;
     expect(c.measures[0].expression).toBe(
-      `Count({1<[Takim]={'Nolimit'}, ${Y2026}, [CalisanNo]={\`=Avg(${set} Aggr(Sum(${set} [IzinGun]), [CalisanNo], [Ay])) > 1\`}>} DISTINCT [CalisanNo])`,
+      `Count({1<[Takim]={'Nolimit'}, ${Y2026}, [CalisanNo]={\`=${monthly(set, `{1<${Y2026}, [IzinGun]={"*"}>}`)} > 1\`}>} DISTINCT [CalisanNo])`,
     );
   });
 
   it('Aggr yöntemi (takım kırılımıyla)', () => {
     const c = compile({ nested: { ...NESTED, method: 'aggr' }, dimensions: ['Takim'] });
-    expect(c.measures[0].expression).toBe('Sum(Aggr(If(Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1, 1, 0), [CalisanNo], [Takim]))');
+    expect(c.measures[0].expression).toBe(`Sum(Aggr(If(${monthly('{1}')} > 1, 1, 0), [CalisanNo], [Takim]))`);
   });
 
   it("10'dan fazla talep açan takımlar (tek düzey koşul)", () => {
@@ -32603,7 +32779,7 @@ describe('6) nested', () => {
 
   it('farklı sonuç ölçüsü: bu çalışanların toplam izni', () => {
     const c = compile({ nested: { ...NESTED, result: { field: 'IzinGun', agg: 'sum' } } });
-    expect(c.measures[0].expression).toMatch(/^Sum\(\{1<\[CalisanNo\]=\{`=Avg/);
+    expect(c.measures[0].expression).toMatch(/^Sum\(\{1<\[CalisanNo\]=\{`=\(Sum\(\{1\} Aggr/);
   });
 
   it('nested tipi plan.nested olmadan hata verir', () => {
@@ -32771,7 +32947,7 @@ describe('istatistik toplamaları', () => {
     expect(c.measures[0].expression).toBe(`Median({1<[Takim]={'A'}>} Aggr(If(${cnt} > 0, ${cnt}), [CalisanNo], [Takim]))`);
     expect(c.warnings.join()).toContain('kaydı olmayan Çalışan değerleri hesaba katılmaz');
     // toplam alanda koruma kayıt varlığına bakar (toplamı 0 olan kişi de sayılır)
-    expect(compile({ measures: [{ field: 'Sure', agg: 'avg', per: 'CalisanNo' }] }).measures[0].expression).toBe('Avg({1} Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
+    expect(compile({ measures: [{ field: 'Sure', agg: 'avg', per: 'CalisanNo', perOnly: true }] }).measures[0].expression).toBe('Avg({1} Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
   });
 
   it('eksik ya da geçersiz "başına" anlaşılır hata verir', () => {
@@ -32792,9 +32968,9 @@ describe('istatistik toplamaları', () => {
 
   it('pay, dönem karşılaştırma ve isimli hesaplarda "başına" korunur', () => {
     const c = compile({ measures: [{ field: 'Sure', agg: 'avg', per: 'CalisanNo' }], time: { type: 'year', year: 2026 }, compare: { shift: { unit: 'year', n: 1 } } });
-    expect(c.measures.slice(0, 2).every((m) => /^Avg\(.*Aggr\(/.test(m.expression))).toBe(true);
+    expect(c.measures.slice(0, 2).every((m) => /^\(Sum\(.*Aggr\(.*DISTINCT TOTAL \[CalisanNo\]/.test(m.expression))).toBe(true);
     const s = compile({ measures: [{ id: 'm1', field: 'Sure', agg: 'avg', per: 'CalisanNo' }], calcs: [{ id: 'c1', kind: 'share', left: 'm1' }], dimensions: [{ field: 'Takim' }], show: ['c1'] });
-    expect(s.measures[0].expression).toContain('Avg({1} TOTAL Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
+    expect(s.measures[0].expression).toContain('Sum({1} TOTAL Aggr(If(Count({1} [Sure]) > 0, Sum({1} [Sure])), [CalisanNo]))');
   });
 
   it('iş dili', () => {
@@ -37598,7 +37774,7 @@ describe('ölçüyü boyut yapma: derleyici', () => {
   });
 
   it('ortalamanın / medyanın üstü ve altı', () => {
-    expect(dim([I], { measure: 'm1', mode: 'average' }).binLimits![0].expressions).toEqual([`Avg(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo]))`]);
+    expect(dim([I], { measure: 'm1', mode: 'average' }).binLimits![0].expressions).toEqual([`(Sum(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo])) / If(Count(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo])) > 0, Count({1} DISTINCT TOTAL [CalisanNo])))`]);
     expect(dim([I], { measure: 'm1', mode: 'median' }).binLimits![0].expressions[0]).toMatch(/^Median\(/);
     const r = dim([I], { measure: 'm1', mode: 'average', limits: [12.55] });
     expect(r.dimensions[0].classes).toEqual(['Ortalamanın üstü (> 12,55)', 'Ortalama ve altı (≤ 12,55)']);
@@ -37686,11 +37862,18 @@ describe('ölçüyü boyut yapma: servis', () => {
   });
 
   it('en az bir ayda (max) ve aylık ortalamada (avg): iki aşamalı koşul', async () => {
-    for (const [agg, fn] of [['max', 'Max'], ['avg', 'Avg']]) {
-      const { r, calls } = await run({ measures: [{ ...I, agg, per: 'YilAy' }, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct' }], show: ['m2'], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', condition: { op: '>=', value: 3 } }], filterFrom: [{ step: 's1' }] }, []);
-      expect(calls[0].measures[0].expression).toContain(`=${fn}({1} Aggr(If(Count({1} [IzinGun]) > 0, ${SUM}), [YilAy], [CalisanNo])) >= 3`);
-      expect(r.warnings.filter((w: string) => w.includes('kaydı olmayan YilAy'))).toHaveLength(1);
-    }
+    const go = (m: object) => run({ measures: [{ ...I, ...m, per: 'YilAy' }, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct' }], show: ['m2'], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', condition: { op: '>=', value: 3 } }], filterFrom: [{ step: 's1' }] }, []);
+    const A = `Aggr(If(Count({1} [IzinGun]) > 0, ${SUM}), [YilAy], [CalisanNo])`;
+    const max = await go({ agg: 'max' });
+    expect(max.calls[0].measures[0].expression).toContain(`=Max({1} ${A}) >= 3`);
+    expect(max.r.warnings.join()).not.toContain('kaydı olmayan');
+    const avg = await go({ agg: 'avg' });
+    const main = avg.calls.find((c) => !c.measures[0].label.startsWith('__'))!;
+    expect(main.measures[0].expression).toContain(`=(Sum({1} ${A}) / If(Count({1} ${A}) > 0, Count({1<[IzinGun]={"*"}>} DISTINCT TOTAL [YilAy]))) >= 3`);
+    expect(avg.r.warnings.filter((w: string) => w.includes('kaydı olmayan YilAy değerleri 0 sayıldı'))).toHaveLength(1);
+    const only = await go({ agg: 'avg', perOnly: true });
+    expect(only.calls[0].measures[0].expression).toContain(`=Avg({1} ${A}) >= 3`);
+    expect(only.r.warnings.join()).toContain('kaydı olmayanlar da dahil');
   });
 });
 
@@ -37821,3 +38004,142 @@ describe('histogram grafiği', () => {
 
 <<<<<<<<<< BUNDLE END: test/measure-dimension.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/empty-members.spec.ts >>>>>>>>>>
+import { DEFAULT_COMPILER_OPTIONS, PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
+import { FieldMeta } from '../src/core/metadata/types';
+import { buildPlan } from '../src/core/structure/plan-builder';
+import { onlyWithRecords, parseStructure } from '../src/core/structure/structure';
+import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
+import { QueryService } from '../src/services/query.service';
+
+const f = (name: string, role: FieldMeta['role'], tables: string[], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 8, tags: [], tables, source: 'comment', ...extra,
+});
+const DATE = f('Tarih', 'date', ['Satis', 'Takvim'], { priority: 1, tags: ['$date', '$numeric'] });
+const REST = [f('Bolge', 'dimension', ['Bolgeler']), f('Kanal', 'dimension', ['Satis']), f('SatisNo', 'key', ['Satis'], { agg: 'countDistinct' }), f('Tutar', 'measure', ['Satis'], { agg: 'sum', tags: ['$numeric'] }), DATE, f('YilAy', 'dimension', ['Takvim'])];
+/** İl kendi boyut tablosunda (bölge ona bağlı ikinci tabloda); ilin tablosunda ikinci bir tarih de var */
+const STAR = [f('IlKod', 'key', ['Iller', 'Satis']), f('BolgeKod', 'key', ['Iller', 'Bolgeler']), f('Il', 'dimension', ['Iller']), f('Acilis', 'date', ['Iller'], { priority: 2 }), ...REST];
+/** İl yalnızca satış tablosunda */
+const FLAT = [f('Il', 'dimension', ['Satis']), ...REST.filter((x) => x.name !== 'Bolge'), f('Bolge', 'dimension', ['Satis'])];
+const EGE = { field: 'Bolge', op: 'in', values: ['Ege'] };
+const ONLINE = { field: 'Kanal', op: 'in', values: ['Online'] };
+const Y = { type: 'year', year: 2026 };
+const M = { field: 'Tutar', agg: 'avg', per: 'Il' };
+const compile = (plan: object, fields = STAR) => new PlanCompiler(fields).compile(parsePlan(plan));
+const divisor = (plan: object, fields = STAR, i = 0) => /> 0, (Count\((?:\{[^}]*\}(?:>\})?)? ?DISTINCT TOTAL .*?\]\))\)\)$/.exec(compile(plan, fields).measures[i].expression)?.[1];
+
+describe('"… başına" ortalamada kaydı olmayanlar 0 sayılır', () => {
+  it('üyeyi niteleyen filtre böleni daraltır; kaydı niteleyen filtre ve dönem daraltmaz', () => {
+    expect(divisor({ measures: [M] })).toBe('Count({1} DISTINCT TOTAL [Il])');
+    const p = { measures: [M], filters: [EGE, ONLINE], time: Y };
+    expect(divisor(p)).toBe("Count({1<[Bolge]={'Ege'}>} DISTINCT TOTAL [Il])");
+    const e = compile(p).measures[0].expression;
+    expect(e).toMatch(/^\(Sum\(\{1<\[Bolge\]=\{'Ege'\}, \[Kanal\]=\{'Online'\}, \[Tarih\]=/);
+  });
+
+  it('kırılım: bölge kendi illerine, kanal bütün illere bölünür', () => {
+    expect(divisor({ measures: [M], dimensions: [{ field: 'Bolge' }] })).toBe('Count({1} DISTINCT TOTAL <[Bolge]> [Il])');
+    expect(divisor({ measures: [M], dimensions: [{ field: 'Kanal' }] })).toBe('Count({1} DISTINCT TOTAL [Il])');
+  });
+
+  it('en düşük: eksik üye varsa 0; en yüksek değişmez; perOnly eski hesap', () => {
+    expect(compile({ measures: [{ ...M, agg: 'min' }] }).measures[0].expression).toMatch(/^If\(Count\(.*RangeMin\(Min\(.*< Count\(\{1\} DISTINCT TOTAL \[Il\]\), 0\)\)\)$/);
+    expect(compile({ measures: [{ ...M, agg: 'max' }] }).measures[0].expression).toMatch(/^Max\(/);
+    const only = compile({ measures: [{ ...M, perOnly: true }] });
+    expect(only.measures[0].expression).toMatch(/^Avg\(/);
+    expect(only.warnings.join()).toContain('kaydı olmayanlar da dahil');
+  });
+
+  it('dönem başına: verisi olan aylar; yıl kırılımsız, geçen yıl kendi aylarına bölünür', () => {
+    const p = { measures: [{ ...M, per: 'YilAy' }], filters: [EGE], time: Y };
+    const last = compile(p).measures[0].expression.split(' > 0, ').pop()!;
+    expect(last).toMatch(/^Count\(\{1<\[Tarih\]=.*, \[Tutar\]=\{"\*"\}>\} DISTINCT TOTAL \[YilAy\]\)\)\)$/);
+    expect(last).not.toContain('Bolge');
+    const c = compile({ ...p, compare: { shift: { unit: 'year', n: 1 } } }).measures;
+    const tail = (e: string) => e.slice(e.lastIndexOf(' > 0, Count('));
+    expect(tail(c[1].expression)).not.toBe(tail(c[0].expression));
+  });
+
+  it('üye ile kayıt ayrılamıyorsa kaydı olanlarla yetinir ve söyler', () => {
+    for (const [plan, fields] of [
+      [{ measures: [M], filters: [{ ...EGE, or: 'a' }, { ...ONLINE, or: 'a' }] }, STAR],
+      [{ measures: [M], filters: [EGE] }, FLAT],
+    ] as const) {
+      const c = compile(plan, fields as FieldMeta[]);
+      expect(c.measures[0].expression).toMatch(/^Avg\(/);
+      expect(c.warnings.join()).toContain('modelden anlaşılamıyor');
+    }
+    expect(divisor({ measures: [M], time: Y }, FLAT)).toBe('Count({1} DISTINCT TOTAL [Il])');
+  });
+
+  it('varlık kaydın kendisiyse (satış başına) başka yılların kayıtları bölene girmez', () => {
+    expect(compile({ measures: [{ ...M, per: 'SatisNo' }], time: Y }).measures[0].expression).toMatch(/^Avg\(/);
+  });
+
+  it('ortalamanın üstü/altı sınırı ve küme koşulundaki grup ortalaması da 0 olanları sayar', () => {
+    const b = compile({ measures: [{ id: 'm1', field: 'Tutar', agg: 'sum' }], dimensions: [{ field: 'Il', bins: { measure: 'm1', mode: 'average' } }], filters: [EGE] });
+    expect(JSON.stringify(b.binLimits)).toContain("Count({1<[Bolge]={'Ege'}>} DISTINCT TOTAL [Il])");
+    const med = compile({ measures: [{ id: 'm1', field: 'Tutar', agg: 'sum' }], dimensions: [{ field: 'Il', bins: { measure: 'm1', mode: 'median' } }] });
+    expect(JSON.stringify(med.binLimits)).not.toContain('DISTINCT TOTAL');
+  });
+});
+
+describe('servis: not ve küme koşulu', () => {
+  const cfg: any = { compiler: DEFAULT_COMPILER_OPTIONS, steps: { ...DEFAULT_STEP_LIMITS }, query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true } };
+  const run = async (plan: object, fail = false) => {
+    const calls: HyperCubeRequest[] = [];
+    const gw: any = {
+      kind: 'enigma', checkExpression: async () => ({ ok: true, badFieldNames: [], dangerousFieldNames: [] }), getFieldsFromExpression: async () => [], getFieldValues: async () => [],
+      runHyperCube: async (_c: unknown, _a: string, req: HyperCubeRequest) => {
+        calls.push(req);
+        const div = req.measures[0]?.label.startsWith('__bolen');
+        if (div && fail) throw new Error('kesildi');
+        const row = [...req.dimensions.map(() => 'x'), ...req.measures.map(() => (div ? 8 : 87.5))];
+        return { columns: [...req.dimensions.map((d) => ({ name: d.label ?? d.field, kind: 'dimension' })), ...req.measures.map((m) => ({ name: m.label, kind: 'measure' }))], rows: [row], formatted: [], totalRows: 1, truncated: false };
+      },
+    };
+    const svc = new QueryService(cfg, gw, { getMetadata: async () => ({ fields: STAR }), getFieldValues: async () => [] } as any);
+    return { r: (await svc.compileAndRun({} as any, 'app', plan)) as any, calls };
+  };
+
+  it('notta kaça bölündüğü yazar; sayı okunamazsa not sayısız kalır, yanıt gelir', async () => {
+    const a = await run({ measures: [M], filters: [EGE] });
+    expect(a.r.warnings.join()).toContain('0 sayıldı (toplam 8 Il değerine bölündü)');
+    const b = await run({ measures: [M] }, true);
+    expect(b.r.rows).toHaveLength(1);
+    expect(b.r.warnings.join()).toContain('0 sayıldı. Yalnızca');
+    const c = await run({ measures: [M], dimensions: [{ field: 'Bolge' }] });
+    expect(c.calls.some((x) => x.measures[0].label.startsWith('__bolen'))).toBe(false);
+    expect(c.r.warnings.join()).toContain('0 sayıldı.');
+  });
+
+  it('ortalamanın / kendi bölgesinin ortalamasının üstündeki iller', async () => {
+    for (const [field, total] of [['*', 'TOTAL '], ['Bolge', 'TOTAL <[Bolge]> ']]) {
+      const { calls } = await run({ measures: [{ field: 'Il', agg: 'countDistinct' }], filters: [], steps: [{ id: 's1', field: 'Il', filters: [EGE], measure: { field: 'Tutar', agg: 'sum' }, condition: { op: '>', value: 0, group: { field, agg: 'avg' } } }], filterFrom: [{ step: 's1' }] });
+      expect(JSON.stringify(calls)).toContain(`Count({1<[Bolge]={'Ege'}>} DISTINCT ${total}[Il])`);
+    }
+  });
+});
+
+describe('"yalnızca kaydı olanlar" sözü', () => {
+  it.each(['yalnızca izin kullandığı aylara göre', 'sadece satışı olan iller için il başına ortalama satış', 'yalnızca kaydı olanlara göre', 'yalnız talep açan çalışanların ortalaması', 'yalnızca izin kullanılan aylarda ay başına ortalama'])('%s', (q) => expect(onlyWithRecords(q)).toBe(true));
+  it.each(['2026 aylık ortalama izin', 'yalnızca Ege bölgesinde il ortalaması', 'sadece yıllık izinlerin aylık ortalaması', 'satışı olmayan illeri de dahil et'])('değil: %s', (q) => expect(onlyWithRecords(q)).toBe(false));
+});
+
+describe('yapıdan plana', () => {
+  const N = { type: '', year: 0, month: 0, n: 0, unit: '', from: '', to: '', field: '' };
+  const plan = (text: string, extra: object = {}) => {
+    const st = parseStructure({ measures: [{ id: 'm1', text, field: 'Tutar', agg: 'avg', per: 'Il', base: '', time: N, values: [], ...extra }], sets: [], calcs: [], result: { show: ['m1'], dimensions: [], sort: { by: '', direction: '', topN: 0 }, time: N, values: [], where: [] }, check: { kind: '' }, unresolved: [] });
+    const b = buildPlan(st, [] as any, [] as any, STAR) as any;
+    return b.plan.measures[0];
+  };
+  it('perOnly: LLM bayrağından ya da ölçü cümlesinden; yoksa yazılmaz', () => {
+    expect(plan('yalnızca satışı olan iller için il başına ortalama satış').perOnly).toBe(true);
+    expect(plan('il başına ortalama satış', { perOnly: true }).perOnly).toBe(true);
+    expect(plan('il başına ortalama satış').perOnly).toBeUndefined();
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/empty-members.spec.ts >>>>>>>>>>

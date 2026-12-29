@@ -208,7 +208,7 @@ Kurumsal Satış **0,00907**, Bireysel Destek **0,00780**, Çağrı Merkezi **0,
 ```
 → **19**. Koşul > 1,5 için → **3** (Şule Doğan 22,5; Emre Aydın 18; Çağrı Kurt 18 gün / 11 ay).
 
-Not: Her çalışanın her ay `Calisma` kaydı olduğundan 2026'da her çalışan için 11 (çalışan, ay) kombinasyonu vardır. Ortalama = 2026 toplam izni / 11. Set ifadesi iç ve dış toplamaya birlikte uygulandığı için Aggr kombinasyonları 2026 ile sınırlanır. 19 yerine farklı bir sayı gelirse ilk bakılacak yer burasıdır (ör. Aggr kombinasyonları dış set ifadesiyle sınırlanmaz ve 35 aya yayılırsa ortalama = 2026 izni / 35 olur ve sonuç **0** çıkar).
+Not: İzin kullanılmayan ay 0 sayılır; bölen 2026'da izin kaydı bulunan ay sayısıdır. Ortalama = 2026 toplam izni / 11. Set ifadesi iç ve dış toplamaya birlikte uygulandığı için Aggr kombinasyonları 2026 ile sınırlanır. 19 yerine farklı bir sayı gelirse ilk bakılacak yer burasıdır (ör. Aggr kombinasyonları dış set ifadesiyle sınırlanmaz ve 35 aya yayılırsa ortalama = 2026 izni / 35 olur ve sonuç **0** çıkar).
 
 **S19. "2026'da 76'dan fazla talep açan takım sayısı"**
 
@@ -343,7 +343,7 @@ Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler
 | S50 | "Ortalama izin gününün aylık kümülatifi" | NOT_SUPPORTED_YET, CUMULATIVE_NON_ADDITIVE (ortalama birikmez) |
 | S54 | "Her bölgede en çok talep açan 3 takım" | Bölge başına en fazla 3 takım (eşitlikte daha fazla olabilir), bölge içinde çoktan aza |
 | S55 | "2026'da Nolimit takımı olay sayısında kaçıncı sırada?" | Sıra + sıralanan takım sayısı. Kontrol: "2026'da takımlara göre olay sayısı" listesindeki yeri |
-| S56 | "2026'da takım başına ortalama talep sayısı" / "aylık ortalama talep sayısı" | `Avg(Aggr(…, [Takim]))` / `Avg(Aggr(…, [YilAy]))`, tek sayı |
+| S56 | "2026'da takım başına ortalama talep sayısı" / "aylık ortalama talep sayısı" | Tek sayı: 559 / 7 takım = **79,9** / 559 / 11 ay = **50,8**. Notta kaça bölündüğü yazar |
 | S57 | "2026'da kritik öncelikli veya Nolimit takımına ait olay sayısı" | Kritik olaylar + Nolimit olayları − ikisi birden olanlar |
 | S58 | "2026'da en çok talep haftanın hangi günü geliyor?" | 7 satıra kadar gün kırılımı, en yüksek gün cevapta |
 | S59 | "2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı" | ≤ 5 **0**, > 5 – 10 **9**, > 10 **21** (boş aralık da görünür; toplam 30) |
@@ -455,13 +455,15 @@ Beklenen sayılar script'in veri üretimi Python'da aynen yürütülerek bulundu
 - **S88. "2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar"** → eşik 16,65; Şule Doğan **22,5**, Çağrı Kurt **18**, Emre Aydın **18**.
 - **S89. "2026'da çalışanların izin günlerinin histogramı"** → genişlik 2 seçilir; 4 – 6'dan 22 – 24'e **1, 1, 6, 4, 7, 6, 2, 2, 0, 1**. 20 – 22 aralığı 0 ile görünmelidir. Grafik varsayılanı Histogram.
 - **S90. S89'dan sonra "5'er gün yap"** → 5 – 10 **8**, 10 – 15 **14**, 15 – 20 **7**, 20 – 25 **1**.
-- **S91. "2026'da ortalama aylık izin kullanımlarının dağılımı"** → genişlik 0,5; 1 – 1,5'ten 4 – 4,5'e **1, 7, 7, 8, 4, 2, 1** (yalnız izin kullanılan ayların ortalaması).
+- **S91. "2026'da ortalama aylık izin kullanımlarının dağılımı"** → genişlik 0,2; 0,4 – 0,6'dan 2 – 2,2'ye **1, 3, 7, 6, 7, 3, 2, 0, 1** (izin kullanılmayan ay 0, 11 aya bölünür). Devamında "yalnızca izin kullandıkları aylara göre" → genişlik 0,5; 1 – 1,5'ten 4 – 4,5'e **1, 7, 7, 8, 4, 2, 1**.
 - **S92. "2026'da tek seferde kullanılan izin günlerinin dağılımı, 1'er gün"** (kayıt düzeyi) → 0 – 1 **27**, 1 – 2 **64**, 2 – 3 **34**, 3 – 4 **32**, 4 – 5 **0**, 5 – 6 **27** kayıt.
 - **S93. "2026'da ayda 3 gün ve üstü izin kullanan kaç kişi var?"** → anlam sorulur, dört seçenek çıkar:
   - En az bir ayda → **29** (yalnız Gökçe Ateş dışarıda)
-  - Aylık ortalamada → **7** (Emre Aydın, Fatma Koç, Çağrı Kurt, Burak Arslan, Şule Doğan, Serkan Polat, Merve Çetin)
+  - Aylık ortalamada → **0** (en yüksek ortalama Şule Doğan, 22,5 / 11 = 2,05). Devamında "yalnızca izin kullandığı aylara göre hesapla" → **7** (Emre Aydın, Fatma Koç, Çağrı Kurt, Burak Arslan, Şule Doğan, Serkan Polat, Merve Çetin)
   - İstisnasız her ayda → **0** (kimsenin 7'den fazla ayda izni yok)
   - Her ay için ayrı ayrı → Ocak'tan Kasım'a **9, 3, 3, 9, 7, 5, 6, 10, 5, 5, 2**
 - **S94. "2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?"** → soru sorulmadan **29**.
 - **S95. "2026'da ayda en çok kaç gün izin kullandığına göre çalışan dağılımı, her değer ayrı"** → 2,5 → 1, 3 → 6, 4 → 3, 5 → 12, 5,5 → 1, 6 → 2, 7 → 2, 8 → 2, 9 → 1.
 - **S96. "Yüksek, orta ve düşük öncelikli olaylar"** → sınıflama DEĞİL, değer filtresi (Olay Önceliği).
+- **S97. "Ocak 2026'da çalışan başına ortalama talep sayısı"** → 50 / 30 = **1,67**; talebi olmayan 3 çalışan 0 sayılır, notta 30'a bölündüğü yazar. Devamında "yalnızca talebi olan çalışanlara göre" → 50 / 27 = **1,85**.
+- **S98. S93'te "Aylık ortalamada" seçilip "yalnızca izin kullandığı aylara göre" dendikten sonra "izin kullanmadığı ayları da say"** → yeniden **0**.
