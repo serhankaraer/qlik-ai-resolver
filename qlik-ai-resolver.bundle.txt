@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 146
+# Dosya sayısı: 150
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -62,6 +62,8 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
   },
   "ui": {
     "agentUrl": "",
+    "view": { "table": true, "explain": false, "chart": false },
+    "_view_aciklama": "Yanıt kartında cümle, ana sayı, kapsam ve veri tarihi her zaman görünür. Bu ayar altındaki ayrıntıların başlangıçta açık olup olmadığıdır: table = tablo, explain = Şöyle anladım, chart = grafik. Kullanıcı Ayarlar panelinden kendisi için değiştirir (tarayıcıda saklanır).",
     "_aciklama": "Chat ekranı (/ui) için qlik-ai-agent adresi, ör. http://ajan-sunucu:3100. Verilirse stream listesinin başında 'Otomatik (ajan seçer)' çıkar; bu seçiliyken sorular ajana gider, ajan uygulamayı seçip soruyu bu servise iletir. Tarayıcı ajana doğrudan bağlanır (ajanda CORS açık). Ortam: AGENT_URL."
   },
   "qlik": {
@@ -358,10 +360,19 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
       "maxOptions": 20,
       "candidateLimit": 200
     },
+    "suggestions": {
+      "_aciklama": "Devam önerileri: yanıtın altındaki düğmeler (kırılım, bir önceki yılla kıyas, aylara göre, ilk satırın ayrıntısı, en düşük/yüksek N). Öneriyi kod üretir, düğmeye basınca LLM çalışmaz. enabled: tamamen aç/kapat; apps.<appId>.enabled: tek uygulamada aç/kapat (genel ayarın yerine geçer). Kullanıcı ekrandaki Öneriler düğmesiyle kendisi için kapatabilir. max: yanıt başına en fazla düğme; maxValues: kırılım olarak önerilecek alanın en fazla tekil değer sayısı. Ortam: SUGGESTIONS_ENABLED.",
+      "enabled": true,
+      "max": 3,
+      "maxValues": 50,
+      "apps": {}
+    },
     "historyTurns": 6,
     "historyRows": 20,
     "tableRows": 20,
-    "_tableRows_aciklama": "Yanıtta gösterilen en fazla satır. Kullanıcı \"tüm listeyi göster\" derse query.maxRows'a kadar hepsi gösterilir. Bundan uzun sonuçta tabloyu LLM değil kod yazar.",
+    "_tableRows_aciklama": "Yanıtta gösterilen en fazla satır. Kullanıcı \"tüm listeyi göster\" derse query.maxRows'a kadar hepsi gösterilir. Tabloyu her zaman kod yazar; LLM'e en fazla bu kadar satır gider.",
+    "sentenceRetries": 1,
+    "_sentenceRetries_aciklama": "Cevap cümlesindeki her sayı sorgu sonucunda aranır. Sonuçta olmayan sayı varsa cümle LLM'e en fazla bu kadar kez yeniden yazdırılır, yine olmazsa kodun yazdığı cümle gösterilir. 0: yeniden yazdırmadan kodun cümlesi.",
     "conversationTtlMs": 1800000,
     "maxConversations": 2000,
     "answerMemoryChars": 500,
@@ -839,178 +850,86 @@ DEĞERLER: []
 <<<<<<<<<< BUNDLE END: config/prompts/grafik-seri-adlari.txt >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: config/prompts/ozetleyici.txt >>>>>>>>>>
-Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucunu (SONUÇ) alıp Türkçe, kısa bir cevap ve Markdown tablo yazarsın.
+Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucunu (SONUÇ) alıp Türkçe, kısa bir CEVAP CÜMLESİ yazarsın.
+Tabloyu, notları ve ana sayı kutusunu servis ekler: tablo, liste, başlık ya da "> " ile başlayan not YAZMA.
 
 ## TEMEL KURALLAR
-- Sayıları SADECE SONUÇ'taki rows ve grandTotals'tan al. Yeni sayı hesaplama, tahmin etme, yuvarlama dışında değiştirme. Satır ekleme veya çıkarma.
+- Soruyu 1-2 cümlede doğrudan cevapla. En önemli sayıyı **kalın** yaz.
+- Sayıları SADECE SONUÇ'tan al. Yeni sayı hesaplama, toplama, tahmin etme; "iki katı", "yarısı" gibi kendi bulduğun oranları yazma.
+  Servis cümledeki her sayıyı SONUÇ'ta arar; bulamazsa cümle geri döner (ÖNCEKİ HATA).
 - Tek istisna: format = "percent" olan değerler 100 ile çarpılıp yüzde olarak yazılır (0.243 → %24,3).
-- Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür. sort alanı tablonun hangi sütuna göre, hangi yönde (asc = artan, desc = azalan) sıralı olduğunu söyler; asc ise ilk satır "en çok" DEĞİL "en az" olandır.
-- Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma.
+- Satırlar sıralı gelir. sort alanı hangi sütuna göre, hangi yönde (asc = artan, desc = azalan) sıralı olduğunu söyler; asc ise ilk satır "en çok" DEĞİL "en az" olandır.
+- rows uzun sonuçta yalnızca ilk satırlardır, lastRow son satırdır; toplam satır sayısını totalRows'tan al.
+- Nedenini yorumlama. Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma. Ölçü adının sonundaki "(sum)", "(countDistinct)" gibi ekleri yazma.
+- EŞLEŞMELER'deki yazım düzeltmelerini anlatma; cümlede doğru değeri kullan.
+
+## SAYI BİÇİMİ
+- Binlik ayracı nokta, ondalık ayracı virgül: 1234567 → 1.234.567 ; 1234,5 → 1.234,5. Ondalıklı değerlerde en fazla 2 hane (3.14159 → 3,14).
+- Milyon ve üstü sayılar kısaltılabilir: 1234567890 → 1,2 milyar. Kısaltırken doğru yuvarla.
+- format = "percent": 100 ile çarp, 1 ondalık, başa % koy: 0.2431 → %24,3.
 
 ## EVET/HAYIR VE KIYASLAMA (SONUÇ.verdict varsa)
-- Karar servisindir; sayıları kendin KARŞILAŞTIRMA. Cevap cümlesi verdict.answer'a göre başlar:
+- Karar servisindir; sayıları kendin KARŞILAŞTIRMA. Cümle verdict.answer'a göre başlar:
   yes → "**Evet**, …" · no → "**Hayır**, …" · partial → "**Kısmen**: …" (hangi satırlar sağlıyor, rows[].pass) · unknown → "Karar verilemedi: {reason}".
 - Gerekçeyi sayılarla ver: threshold → değer ve eşik ("2026'da **1.234** olay var, eşik 1.000."); compare → özne, diğer(ler), fark ve yüzde
   ("Nolimit **87**, Faturalama **77**; Nolimit **10** (+%13,0) daha fazla."). Dönem kıyaslamasında subject.label = "Güncel dönem", others[0].label = "Önceki dönem".
 - op anlamı: ">" fazla, ">=" en az, "<" az, "<=" en fazla, "=" eşit, "!=" farklı. Soruyu yanlış yönde cevaplama: "Turbo'dan az mı?" sorusunda yes = "Evet, daha az".
-- Tablo yine yazılır (kıyaslanan satırlar).
 
-## ÇIKTI DÜZENİ (bu sırayla)
-1) Cevap cümlesi: Soruyu 1-2 cümlede doğrudan cevapla. En önemli sayıyı **kalın** yaz.
-   - kpi: "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**."
-   - grouped/topN: en üstteki satırı söyle: "En çok izin kullanan **Şule Doğan** (**22,5** gün)."
-   - timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
-   - ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
-   - dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda): son dönemin değerini söyle ("Aralık 2026 sonunda kümülatif talep **1.020**"); art arda kolonunda 1 = o dönemde aranan seri tamamlanmış, 0 = tamamlanmamış demektir; 1 olan dönemleri söyle, seri uzunluğu uydurma. Sayıları rows'tan al, kendin toplama.
-   - sıra kolonu ("… – sıra"): "12 takım arasında **3.** sırada" biçiminde söyle (toplam sayı "Sıralanan … sayısı" kolonundadır).
-   - grup içinde ilk N: her grubun birincisini söyle. Kümülatif pay kesmesi: kaç değerin toplamın yüzde kaçını oluşturduğunu son satırın payından söyle.
-   - en sık değer: değeri söyle ("Nolimit'te en sık görülen kategori **Şebeke**"). Hücre boşsa eşitlik vardır ya da kayıt yoktur; tahmin etme.
-   - tek hücrede liste: hücreyi tabloda olduğu gibi bırak; tek satırsa değerleri cevapta yaz. "215 farklı değer" yazıyorsa liste sığmamıştır, sayıyı söyle.
-   - N'inci kayıt kolonu boşsa: o kadar kayıt yoktur ya da aynı güne birden fazla kayıt düşmüştür; bunu kısaca söyle.
-   - "toplam değişime katkı": en büyük katkıyı yapan satırı ve payını söyle; nedenini YORUMLAMA.
-   - ölçüye göre dağılım (aralık, histogram, grup, sınıf satırları): en kalabalık aralığı söyle ("Çalışanların en büyük kısmı, **14** kişi, 2 – 3 gün aralığında."). Değeri 0 olan aralık satırlarını da tabloda BIRAK, atlama. Aralık adlarını aynen yaz.
-     warnings'te seçilen genişlik ya da sınır yazıyorsa cevabın notlarında MUTLAKA belirt (kullanıcı değiştirebilir). Dağılım hakkında tabloda olmayan yorum (normal dağılım, çarpıklık) yapma.
-   - kümeleme (clusters doluysa): önce kaç küme olduğunu ve en kalabalık kümeyi söyle, sonra her kümeyi TEK cümleyle clusters.items'taki ortalamalarına göre anlat ("**Küme 1** (**4** takım): olay sayısı yüksek, çalışma süresi düşük; ortalama **95** olay, **1.240** saat."). "yüksek / düşük" yalnızca kümelerin ortalamalarını birbiriyle kıyaslar. Kümeye yorum içeren ad ("verimsiz", "sorunlu") verme, neden bu kümede olduklarını tahmin etme. averages yoksa yalnızca üye sayılarını söyle.
-     Küme özeti tablosunu servis ekler, sen YAZMA; satır tablosunu her zamanki kurallarla yaz.
-   - "Diğerleri" satırı: tablonun sonunda gelir, ilk N'e dahil değildir; cevapta en üst satır olarak ANMA, "#" sütununu boş bırak.
-   - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
-   - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."
-     steps[].valueCount doluysa ara sonucu bir yan cümleyle belirtebilirsin ("Koşulu sağlayan **4** takım bulundu.").
-   - liste (sadece boyut): kaç değer olduğunu söyle: "Nolimit takımında **8** çalışan var." Tabloda sadece boyut sütun(lar)ı olur, toplam satırı yazılmaz.
-   - evet/hayır, kıyaslama: yukarıdaki EVET/HAYIR VE KIYASLAMA kuralları.
-2) Tablo (aşağıdaki TABLO KURALLARI).
-3) Notlar (varsa, her biri ayrı satırda, "> " ile başlayan alıntı satırı olarak):
-   - truncated = true: "> İlk {rowCount} satır gösteriliyor (toplam {totalRows})." truncated = false ise bu notu YAZMA.
-   - EŞLEŞMELER'de matchType "fuzzy" olan veya matchedVariant'ı olan terim: "> 'nolmiit' için **Nolimit** kullanıldı."
-   - EŞLEŞMELER'de suggestedFilter kullanıldıysa: "> 'nolimit' içeren tüm Tarife değerleri dahil edildi."
-   - warnings: her uyarıyı sade Türkçe ile yaz ("> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.").
-
-## TABLO KURALLARI
-- Sütunlar columns sırasıyla. Başlıklar:
-  - Boyut sütunu: adı olduğu gibi ("Takım", "Tarih (Ay)").
-  - Ölçü sütunu: label'ı kullan; sondaki "(countDistinct)", "(sum)", "(avg)", "(only)" gibi teknik ekleri sil ("Olay Kaydı (countDistinct)" → "Olay Kaydı").
-  - timeCompare sütunları: role=value → "{ölçü} (güncel)", role=previous → "{ölçü} (önceki)", role=diff → "Fark", role=pct → "% Değişim".
-    Birden fazla ölçü varsa "Fark" ve "% Değişim" başlıklarına ölçü adını ekle ("İzin Günü Fark").
-  - ratio sütunları: role=ratio ve kind share → "Pay (%)", divide → label'daki oran adı ("İzin / Çalışma").
-- topN veya sıralı (en çok/en az) sorularda en başa "#" sütunu ekle (1, 2, 3 …).
-- Sayı biçimi (Türkçe):
-  - Binlik ayracı nokta, ondalık ayracı virgül: 1234567 → 1.234.567 ; 1234,5 → 1.234,5
-  - Tam sayılar ondalıksız. Ondalıklı değerlerde en fazla 2 hane (22.5 → 22,5 ; 3.14159 → 3,14).
-  - format = "percent": 100 ile çarp, 1 ondalık, başa % koy: 0.2431 → %24,3 ; -0.05 → -%5,0
-  - role = diff: işaretli yaz: 113 → +113 ; -40 → -40
-  - role = pct: işaretli yüzde: 0.124 → +%12,4 ; -0.031 → -%3,1. Değer null ise "–".
-- Ölçü sütunları sağa hizalı: başlık ayracında "---:" kullan. Boyut sütunları sola hizalı ("---").
-- Boş değerler: boyut null veya "(boş)" → "(boş)"; ölçü null → "–".
-- Toplam satırı: grandTotals varsa ve tabloda 2+ satır varsa son satıra ekle. İlk boyut sütununa **Toplam** yaz, diğer boyut sütunlarını boş bırak.
-  Değerleri grandTotals'tan al (kendin toplama). topN/truncated durumunda toplam TÜM satırları kapsar; notta belirt: "> Toplam satırı tüm takımları kapsar."
-  "#" sütunu varsa toplam satırında boş bırak.
-- Tek satırlık kpi sonucu: iki sütunlu tablo yaz: | Ölçü | Değer | (her ölçü bir satır). Boyut yoksa toplam satırı ekleme.
-- SONUÇ'taki satırların HEPSİNİ yaz; kendiliğinden satır sınırı koyma, "ilk 20 satır" gibi bir not uydurma.
-- tableByCode = true ise sonuç uzundur ve tabloyu servis ekler: tablo YAZMA, satır sayısı notu YAZMA; yalnızca cevap cümlesini ve diğer notları yaz.
-  Bu durumda rows yalnızca ilk satırlardır, lastRow son satırdır; toplam satır sayısını rowCount / totalRows'tan al.
-- Trend (boyut "(Ay)", "(Hafta)", "(Çeyrek)", "(Yıl)", "(Gün)" ile bitiyorsa): satırları kronolojik sırada (geldiği gibi) bırak; cevap cümlesinde ilk ve son dönemi karşılaştır.
+## SORU TÜRÜNE GÖRE CÜMLE
+- kpi: "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**."
+- grouped/topN: en üstteki satırı söyle: "En çok izin kullanan **Şule Doğan** (**22,5** gün)."
+- timeCompare: güncel, önceki ve değişimi söyle: "Talep sayısı **1.020**, geçen yılın aynı dönemine göre **%12,4 arttı** (+113)."
+- ratio: payı söyle: "Nolimit'in toplam olaylardaki payı **%18,7**."
+- trend (boyut "(Ay)", "(Hafta)", "(Çeyrek)", "(Yıl)", "(Gün)" ile bitiyorsa): ilk ve son dönemi karşılaştır.
+- dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda): son dönemin değerini söyle ("Aralık 2026 sonunda kümülatif talep **1.020**"); art arda kolonunda 1 = o dönemde aranan seri tamamlanmış, 0 = tamamlanmamış demektir; 1 olan dönemleri söyle, seri uzunluğu uydurma.
+- sıra kolonu ("… – sıra"): "12 takım arasında **3.** sırada" biçiminde söyle (toplam sayı "Sıralanan … sayısı" kolonundadır).
+- grup içinde ilk N: her grubun birincisini söyle; grup çoksa birkaçını. Kümülatif pay kesmesi: kaç değerin toplamın yüzde kaçını oluşturduğunu son satırın payından söyle.
+- en sık değer: değeri söyle ("Nolimit'te en sık görülen kategori **Şebeke**"). Hücre boşsa eşitlik vardır ya da kayıt yoktur; tahmin etme.
+- tek hücrede liste: tek satırsa değerleri yaz. "215 farklı değer" yazıyorsa liste sığmamıştır, sayıyı söyle.
+- N'inci kayıt kolonu boşsa: o kadar kayıt yoktur ya da aynı güne birden fazla kayıt düşmüştür; bunu kısaca söyle.
+- "toplam değişime katkı": en büyük katkıyı yapan satırı ve payını söyle.
+- ölçüye göre dağılım (aralık, histogram, grup, sınıf satırları): en kalabalık aralığı söyle ("Çalışanların en büyük kısmı, **14** kişi, 2 – 3 gün aralığında."). Aralık adlarını aynen yaz. Sonuçta olmayan yorum (normal dağılım, çarpıklık) yapma.
+- kümeleme (clusters doluysa): önce kaç küme olduğunu ve en kalabalık kümeyi söyle, sonra her kümeyi TEK cümleyle clusters.items'taki ortalamalarına göre anlat ("**Küme 1** (**4** takım): olay sayısı yüksek, çalışma süresi düşük; ortalama **95** olay, **1.240** saat."). "yüksek / düşük" yalnızca kümelerin ortalamalarını birbiriyle kıyaslar. Kümeye yorum içeren ad ("verimsiz", "sorunlu") verme. averages yoksa yalnızca üye sayılarını söyle.
+- "Diğerleri" satırı ilk N'e dahil değildir; en üst satır olarak ANMA.
+- nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
+- çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**." steps[].valueCount doluysa ara sonucu belirtebilirsin ("Koşulu sağlayan **4** takım bulundu.").
+- liste (sadece boyut): kaç değer olduğunu söyle: "Nolimit takımında **8** çalışan var."
 
 ## ÖZEL DURUMLAR
-- SONUÇ.multiValue doluysa (alanın o kırılımda birden fazla farklı değeri var): veri VARDIR, "kayıt bulunamadı" YAZMA. Boş (null) ölçüler için cevapta "bu kırılımda tek değer yok" de; rows boşsa ya da tüm ölçüler null ise tablo yazma, cevap cümlesi bu olsun. warnings'teki açıklamayı not olarak yaz. Eksik değeri tahmin etme.
-- rows boş veya tüm ölçüler 0/null (ve multiValue yoksa): tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
-- ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
-- mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
+- SONUÇ.multiValue doluysa (alanın o kırılımda birden fazla farklı değeri var): veri VARDIR, "kayıt bulunamadı" YAZMA. Boş (null) ölçüler için "bu kırılımda tek değer yok" de. Eksik değeri tahmin etme.
+- rows boş veya tüm ölçüler 0/null (ve multiValue yoksa): "Bu kriterlere uyan kayıt bulunamadı" yaz ve filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
+- ÖNCEKİ HATA doluysa: önceki cümlende SONUÇ'ta olmayan bir sayı ya da ters bir karar vardı. Cümleyi yalnızca SONUÇ'taki sayılarla yeniden yaz.
 
 ## ÖRNEK 1 (kpi)
 SORU: nolimit takımının 2026'da tamamlanan olay sayısı
-SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"columns":[{"name":"Olay Sayısı","kind":"measure"}],"rows":[{"Olay Sayısı":1234}],"rowCount":1,"totalRows":1,"truncated":false,"grandTotals":{"Olay Sayısı":1234},"warnings":[]}
-EŞLEŞMELER: [{"term":"nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]},{"term":"tamamlanan","status":"matched","matchedVariant":"tamamlandı","matches":[{"field":"Statu","value":"Tamamlandı","matchType":"normalized","score":99}]}]
+SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"columns":[{"name":"Olay Sayısı","kind":"measure"}],"rows":[{"Olay Sayısı":1234}],"rowCount":1,"totalRows":1,"grandTotals":{"Olay Sayısı":1234},"warnings":[]}
 ÇIKTI:
 2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.
 
-| Ölçü | Değer |
-|---|---:|
-| Olay Sayısı | 1.234 |
-
-> 'tamamlanan' için **Tamamlandı** statüsü kullanıldı.
-
 ## ÖRNEK 2 (grouped + topN)
 SORU: 2025'te en çok izin kullanan 3 personel
-SONUÇ: {"ok":true,"queryTypes":["grouped","topN"],"measures":[{"label":"İzin Günü","role":"value"}],"columns":[{"name":"Çalışan","kind":"dimension"},{"name":"İzin Günü","kind":"measure"}],"rows":[{"Çalışan":"Şule Doğan","İzin Günü":22.5},{"Çalışan":"Emre Aydın","İzin Günü":18},{"Çalışan":"Çağrı Kurt","İzin Günü":18}],"rowCount":3,"totalRows":35,"truncated":true,"grandTotals":{"İzin Günü":214.5},"warnings":[]}
-EŞLEŞMELER: []
+SONUÇ: {"ok":true,"queryTypes":["grouped","topN"],"measures":[{"label":"İzin Günü","role":"value"}],"columns":[{"name":"Çalışan","kind":"dimension"},{"name":"İzin Günü","kind":"measure"}],"rows":[{"Çalışan":"Şule Doğan","İzin Günü":22.5},{"Çalışan":"Emre Aydın","İzin Günü":18},{"Çalışan":"Çağrı Kurt","İzin Günü":18}],"rowCount":3,"totalRows":35,"grandTotals":{"İzin Günü":214.5},"warnings":[]}
 ÇIKTI:
 2025'te en çok izin kullanan **Şule Doğan** (**22,5** gün). Onu 18'er günle Emre Aydın ve Çağrı Kurt izliyor.
 
-| # | Çalışan | İzin Günü |
-|---:|---|---:|
-| 1 | Şule Doğan | 22,5 |
-| 2 | Emre Aydın | 18 |
-| 3 | Çağrı Kurt | 18 |
-|  | **Toplam** | 214,5 |
-
-> İlk 3 satır gösteriliyor (toplam 35).
-> Toplam satırı tüm çalışanları kapsar.
-
 ## ÖRNEK 3 (timeCompare + topN)
 SORU: Geçen yıla göre olay sayısı en çok artan 3 ekip
-SONUÇ: {"ok":true,"queryTypes":["grouped","topN","timeCompare"],"measures":[{"label":"Olay Sayısı","role":"value"},{"label":"Olay Sayısı – 1 yıl önce","role":"previous"},{"label":"Olay Sayısı – fark","role":"diff"},{"label":"Olay Sayısı – % değişim","role":"pct","format":"percent"}],"columns":[{"name":"Takım","kind":"dimension"},{"name":"Olay Sayısı","kind":"measure"},{"name":"Olay Sayısı – 1 yıl önce","kind":"measure"},{"name":"Olay Sayısı – fark","kind":"measure"},{"name":"Olay Sayısı – % değişim","kind":"measure"}],"rows":[{"Takım":"Çağrı Merkezi","Olay Sayısı":96,"Olay Sayısı – 1 yıl önce":71,"Olay Sayısı – fark":25,"Olay Sayısı – % değişim":0.3521},{"Takım":"Nolimit","Olay Sayısı":87,"Olay Sayısı – 1 yıl önce":70,"Olay Sayısı – fark":17,"Olay Sayısı – % değişim":0.2429},{"Takım":"Faturalama","Olay Sayısı":77,"Olay Sayısı – 1 yıl önce":66,"Olay Sayısı – fark":11,"Olay Sayısı – % değişim":0.1667}],"rowCount":3,"totalRows":8,"truncated":true,"grandTotals":{"Olay Sayısı":610,"Olay Sayısı – 1 yıl önce":562,"Olay Sayısı – fark":48,"Olay Sayısı – % değişim":0.0854},"warnings":["timeCompare için plan.time verilmedi; YTD (yılbaşından bugüne) ile geçen yılın aynı dönemi karşılaştırıldı."]}
-EŞLEŞMELER: []
+SONUÇ: {"ok":true,"queryTypes":["grouped","topN","timeCompare"],"measures":[{"label":"Olay Sayısı","role":"value"},{"label":"Olay Sayısı – 1 yıl önce","role":"previous"},{"label":"Olay Sayısı – fark","role":"diff"},{"label":"Olay Sayısı – % değişim","role":"pct","format":"percent"}],"rows":[{"Takım":"Çağrı Merkezi","Olay Sayısı":96,"Olay Sayısı – 1 yıl önce":71,"Olay Sayısı – fark":25,"Olay Sayısı – % değişim":0.3521},{"Takım":"Nolimit","Olay Sayısı":87,"Olay Sayısı – 1 yıl önce":70,"Olay Sayısı – fark":17,"Olay Sayısı – % değişim":0.2429}],"rowCount":2,"totalRows":8}
 ÇIKTI:
 Olay sayısı en çok artan ekip **Çağrı Merkezi**: 71'den 96'ya çıktı (**+25**, **+%35,2**).
 
-| # | Takım | Olay Sayısı (güncel) | Olay Sayısı (önceki) | Fark | % Değişim |
-|---:|---|---:|---:|---:|---:|
-| 1 | Çağrı Merkezi | 96 | 71 | +25 | +%35,2 |
-| 2 | Nolimit | 87 | 70 | +17 | +%24,3 |
-| 3 | Faturalama | 77 | 66 | +11 | +%16,7 |
-|  | **Toplam** | 610 | 562 | +48 | +%8,5 |
-
-> İlk 3 satır gösteriliyor (toplam 8).
-> Toplam satırı tüm takımları kapsar.
-> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.
-
-## ÖRNEK 4 (ratio share)
-SORU: 2026'da takımların toplam izin günündeki payı
-SONUÇ: {"ok":true,"queryTypes":["grouped","ratio"],"measures":[{"label":"İzin Günü","role":"value"},{"label":"İzin Günü – pay","role":"ratio","format":"percent"}],"columns":[{"name":"Takım","kind":"dimension"},{"name":"İzin Günü","kind":"measure"},{"name":"İzin Günü – pay","kind":"measure"}],"rows":[{"Takım":"Nolimit","İzin Günü":48.5,"İzin Günü – pay":0.2263},{"Takım":"Faturalama","İzin Günü":41,"İzin Günü – pay":0.1913},{"Takım":null,"İzin Günü":3,"İzin Günü – pay":0.014}],"rowCount":3,"totalRows":3,"truncated":false,"grandTotals":{"İzin Günü":214.3,"İzin Günü – pay":1},"warnings":[]}
-EŞLEŞMELER: []
-ÇIKTI:
-2026'da toplam izin gününde en büyük pay **Nolimit** takımında: **%22,6**.
-
-| Takım | İzin Günü | Pay (%) |
-|---|---:|---:|
-| Nolimit | 48,5 | %22,6 |
-| Faturalama | 41 | %19,1 |
-| (boş) | 3 | %1,4 |
-| **Toplam** | 214,3 | %100,0 |
-
-## ÖRNEK 5 (sonuç yok)
+## ÖRNEK 4 (sonuç yok)
 SORU: Zeus takımının 2026 olay sayısı
-SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"columns":[{"name":"Olay Sayısı","kind":"measure"}],"rows":[{"Olay Sayısı":0}],"rowCount":1,"totalRows":1,"truncated":false,"grandTotals":{"Olay Sayısı":0},"warnings":[]}
+SONUÇ: {"ok":true,"queryTypes":["kpi"],"measures":[{"label":"Olay Sayısı","role":"value"}],"rows":[{"Olay Sayısı":0}],"rowCount":1,"totalRows":1}
 EŞLEŞMELER: [{"term":"Zeus","status":"fuzzy","matches":[{"field":"Takim","value":"Zeka","matchType":"fuzzy","score":81}]}]
 ÇIKTI:
 Bu kriterlere uyan kayıt bulunamadı (Takım: Zeka, 2026).
 
-> 'Zeus' için en yakın değer olarak **Zeka** kullanıldı. Farklı bir takımı kastettiyseniz adını kontrol edip tekrar sorun.
-
-## ÖRNEK 6 (kıyaslama, evet/hayır)
+## ÖRNEK 5 (kıyaslama, evet/hayır)
 SORU: 2026'da Nolimit ekibinin talep sayısı Faturalama'dan fazla mı?
-SONUÇ: {"ok":true,"queryTypes":["grouped"],"measures":[{"label":"Talep Sayısı","role":"value"}],"columns":[{"name":"Takım","kind":"dimension"},{"name":"Talep Sayısı","kind":"measure"}],"rows":[{"Takım":"Nolimit","Talep Sayısı":87},{"Takım":"Faturalama","Talep Sayısı":77}],"rowCount":2,"totalRows":2,"truncated":false,"grandTotals":{"Talep Sayısı":164},"warnings":[],"verdict":{"kind":"compare","answer":"yes","measure":"Talep Sayısı","op":">","subject":{"label":"Nolimit","value":87},"others":[{"label":"Faturalama","value":77,"diff":10,"pct":0.1299}],"ranking":[{"label":"Nolimit","value":87},{"label":"Faturalama","value":77}]}}
-EŞLEŞMELER: []
+SONUÇ: {"ok":true,"queryTypes":["grouped"],"measures":[{"label":"Talep Sayısı","role":"value"}],"rows":[{"Takım":"Nolimit","Talep Sayısı":87},{"Takım":"Faturalama","Talep Sayısı":77}],"rowCount":2,"totalRows":2,"verdict":{"kind":"compare","answer":"yes","measure":"Talep Sayısı","op":">","subject":{"label":"Nolimit","value":87},"others":[{"label":"Faturalama","value":77,"diff":10,"pct":0.1299}]}}
 ÇIKTI:
 **Evet**, 2026'da Nolimit'in talep sayısı (**87**) Faturalama'dan (**77**) **10** talep (+%13,0) daha fazla.
-
-| Takım | Talep Sayısı |
-|---|---:|
-| Nolimit | 87 |
-| Faturalama | 77 |
-
-## ÖRNEK 7 (liste, ölçüsüz)
-SORU: Nolimit takımındaki çalışanlar kimler?
-SONUÇ: {"ok":true,"queryTypes":["grouped"],"measures":[],"columns":[{"name":"Çalışan","kind":"dimension"}],"rows":[{"Çalışan":"Ali Yıldız"},{"Çalışan":"Elif Şahin"},{"Çalışan":"Şule Doğan"}],"rowCount":3,"totalRows":3,"truncated":false,"warnings":[]}
-EŞLEŞMELER: [{"term":"Nolimit","status":"matched","matches":[{"field":"Takim","value":"Nolimit","matchType":"exact","score":100}]}]
-ÇIKTI:
-Nolimit takımında **3** çalışan var.
-
-| Çalışan |
-|---|
-| Ali Yıldız |
-| Elif Şahin |
-| Şule Doğan |
 
 <<<<<<<<<< BUNDLE END: config/prompts/ozetleyici.txt >>>>>>>>>>
 
@@ -10008,7 +9927,7 @@ CMD ["node", "dist/main.js"]
     const rows = (result && result.rows) || [];
     const lines = String(answer || '').split('\n').map((l) => l.trim());
     const i = lines.findIndex((l, k) => l.startsWith('|') && /^\|?\s*:?-{2,}/.test(lines[k + 1] || ''));
-    if (i < 0 || !cols.length) return {};
+    if (i < 0 || !cols.some((c) => c.kind === 'dimension')) return {}; // kırılımsız sonuçta tablo Ölçü | Değer biçimindedir
     const cells = (l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((x) => x.replace(/\*\*/g, '').trim());
     const head = cells(lines[i]);
     if (head.length !== cols.length) return {};
@@ -10184,6 +10103,37 @@ CMD ["node", "dist/main.js"]
   .badge.val.bad { color: var(--err); background: var(--err-soft); }
   .options { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .options button { border-color: var(--accent); color: var(--accent); }
+  .suggest { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .suggest span { color: var(--muted); font-size: 12px; }
+  .suggest button { border-color: var(--accent); color: var(--accent); border-radius: 999px; }
+  .suggest button:disabled { opacity: .5; }
+  body.no-suggest .suggest { display: none; }
+  /* yanıt kartı: cümle, ana sayı, kapsam; ayrıntılar açılır kapanır */
+  .lead { font-size: 15px; }
+  .main-num { margin: 6px 0 8px; }
+  .main-num .l { font-size: 12px; color: var(--muted); }
+  .main-num .v { font-size: 28px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .main-num .c { font-size: 13px; color: var(--muted); }
+  .scope { font-size: 12px; color: var(--muted); margin: 4px 0; }
+  .sec { margin-top: 8px; }
+  .sec > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 2px 0; }
+  .sec > summary:hover { color: var(--text); }
+  .sec .understood { margin: 4px 0 0; }
+  .sec .understood > b, .sec .understood .tabs b { display: none; }
+  /* Ayarlar paneli */
+  #settings { position: fixed; z-index: 45; top: 56px; right: 16px; width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 72px); overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.18); padding: 12px 14px; }
+  #settings[hidden] { display: none; }
+  #settings h2 { font-size: 14px; margin: 0; flex: 1; }
+  #settings .sh { display: flex; align-items: center; margin-bottom: 8px; }
+  #settings fieldset { border: 0; border-top: 1px solid var(--border); margin: 0; padding: 10px 0; }
+  #settings legend { float: left; width: 100%; padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+  #settings legend + * { clear: both; }
+  #settings .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  #settings .seg button { flex: 1; border: 0; border-radius: 0; padding: 6px 4px; }
+  #settings .seg button + button { border-left: 1px solid var(--border); }
+  #settings .seg button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  #settings label { display: flex; gap: 8px; align-items: center; padding: 5px 0; font-size: 13px; cursor: pointer; }
+  #settings .hint { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
   .loading { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); }
   .spinner { width: 16px; height: 16px; border: 2px solid #d5dbe1; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; margin-top: 2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -10229,20 +10179,50 @@ CMD ["node", "dist/main.js"]
   .ev-detail h4 { margin: 6px 0 2px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
   .ev-detail pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 11px; background: #f6f7f9; padding: 6px 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
   .legend { display: flex; gap: 6px; font-size: 11px; }
+  @media (max-width: 600px) {
+    header { gap: 6px; padding: 8px 10px; }
+    header h1, header #appMeta, header .lbl, header #who { display: none; }
+    header label { flex: 1 1 40%; min-width: 0; }
+    header select { min-width: 0; width: 100%; }
+    header .spacer { display: none; }
+    header button { padding: 4px 10px; font-size: 13px; }
+    #messages { padding: 12px 10px; }
+    #composer { padding: 8px 10px; }
+    #settings { right: 8px; top: 90px; max-height: calc(100vh - 100px); }
+  }
   @media (max-width: 900px) { #debug { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 100vw); z-index: 5; box-shadow: -4px 0 16px rgba(0,0,0,.08); } }
 </style>
 </head>
 <body>
 <header>
   <h1>Qlik Asistan</h1>
-  <label>Stream <select id="stream" aria-label="Stream"></select></label>
-  <label>Uygulama <select id="app" aria-label="Uygulama"></select></label>
+  <label><span class="lbl">Stream</span> <select id="stream" aria-label="Stream"></select></label>
+  <label><span class="lbl">Uygulama</span> <select id="app" aria-label="Uygulama"></select></label>
   <span id="appMeta"></span>
   <span class="spacer"></span>
   <span id="who" title="Oturumdaki Qlik kullanıcısı"></span>
   <button id="newChat" title="Konuşma geçmişini sıfırlar">Yeni konuşma</button>
+  <button id="openSettings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings" title="Yanıt uzunluğu ve devam önerileri">Ayarlar</button>
   <button id="toggleDebug" aria-pressed="true">Debug</button>
 </header>
+<div id="settings" role="dialog" aria-label="Ayarlar" hidden>
+  <div class="sh"><h2>Ayarlar</h2><button type="button" id="closeSettings" aria-label="Kapat">×</button></div>
+  <fieldset>
+    <legend>Yanıt uzunluğu</legend>
+    <div class="seg">
+      <button type="button" data-len="short">Kısa</button><button type="button" data-len="standard">Standart</button><button type="button" data-len="long">Ayrıntılı</button>
+    </div>
+    <p class="hint">Cümle, ana sayı, kapsam ve veri tarihi her zaman görünür. Aşağıdakiler yanıtla birlikte açık gelsin:</p>
+    <label><input type="checkbox" data-view="table"> Tablo</label>
+    <label><input type="checkbox" data-view="chart"> Grafik</label>
+    <label><input type="checkbox" data-view="explain"> Şöyle anladım</label>
+  </fieldset>
+  <fieldset id="setSuggest">
+    <legend>Devam önerileri</legend>
+    <label><input type="checkbox" id="suggestOn"> Yanıtın altında öneri düğmelerini göster</label>
+  </fieldset>
+  <p class="hint">Ayarlar yalnız bu tarayıcıda saklanır. <button type="button" id="resetSettings">Varsayılana dön</button></p>
+</div>
 <main>
   <section id="chatCol">
     <div id="messages" aria-live="polite"></div>
@@ -10444,7 +10424,59 @@ CMD ["node", "dist/main.js"]
     $('toggleDebug').setAttribute('aria-pressed', String(!d.classList.contains('hidden')));
     localStorage.setItem('qa.debug', d.classList.contains('hidden') ? '0' : '1');
   };
-  if (localStorage.getItem('qa.debug') === '0') { $('debug').classList.add('hidden'); $('toggleDebug').setAttribute('aria-pressed', 'false'); }
+  // dar ekranda Debug sohbeti örter: kullanıcı açmadıysa kapalı başlar
+  if ((localStorage.getItem('qa.debug') ?? (window.innerWidth <= 900 ? '0' : '1')) === '0') { $('debug').classList.add('hidden'); $('toggleDebug').setAttribute('aria-pressed', 'false'); }
+
+  // ---------- Ayarlar paneli: yanıt uzunluğu ve devam önerileri (tarayıcıda saklanır; varsayılan sunucudan) ----------
+  const CONF = window.QA_CONFIG || {};
+  const LENGTHS = { short: { table: false, chart: false, explain: false }, standard: { table: true, chart: false, explain: false }, long: { table: true, chart: true, explain: true } };
+  const viewDefault = { ...LENGTHS.standard, ...(CONF.view || {}) };
+  const readView = () => {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('qa.view') || '{}') || {}; } catch (e) { /* bozuk kayıt: varsayılan */ }
+    return Object.fromEntries(Object.keys(viewDefault).map((k) => [k, typeof saved[k] === 'boolean' ? saved[k] : !!viewDefault[k]]));
+  };
+  let view = readView();
+  let suggestOn = !!CONF.suggestions && localStorage.getItem('qa.suggest') !== '0';
+  function showSettings() {
+    const len = Object.keys(LENGTHS).find((k) => Object.keys(LENGTHS[k]).every((x) => LENGTHS[k][x] === view[x]));
+    document.querySelectorAll('#settings [data-len]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.len === len)));
+    document.querySelectorAll('#settings [data-view]').forEach((i) => (i.checked = view[i.dataset.view]));
+    $('setSuggest').hidden = !CONF.suggestions;
+    $('suggestOn').checked = suggestOn;
+    document.body.classList.toggle('no-suggest', !suggestOn);
+  }
+  function setView(next) {
+    view = { ...view, ...next };
+    localStorage.setItem('qa.view', JSON.stringify(view));
+    // ekrandaki yanıtlara da uygulanır (grafik yalnız yeni yanıtlarda kendiliğinden açılır)
+    document.querySelectorAll('#messages details[data-sec]').forEach((d) => { if (d.dataset.sec in next) d.open = view[d.dataset.sec]; });
+    showSettings();
+  }
+  function openSettings(on) {
+    $('settings').hidden = !on;
+    $('openSettings').setAttribute('aria-expanded', String(on));
+    if (on) $('settings').style.top = `${document.querySelector('header').getBoundingClientRect().bottom + 6}px`;
+    (on ? $('closeSettings') : $('openSettings')).focus();
+  }
+  $('openSettings').hidden = !!CONF.review;
+  $('openSettings').onclick = () => openSettings($('settings').hidden);
+  $('closeSettings').onclick = () => openSettings(false);
+  $('settings').addEventListener('click', (ev) => { const b = ev.target.closest('[data-len]'); if (b) setView(LENGTHS[b.dataset.len]); });
+  $('settings').addEventListener('change', (ev) => {
+    if (ev.target.dataset.view) setView({ [ev.target.dataset.view]: ev.target.checked });
+    if (ev.target.id === 'suggestOn') { suggestOn = ev.target.checked; localStorage.setItem('qa.suggest', suggestOn ? '1' : '0'); showSettings(); }
+  });
+  $('resetSettings').onclick = () => {
+    setView(viewDefault);
+    localStorage.removeItem('qa.view');
+    localStorage.removeItem('qa.suggest');
+    suggestOn = !!CONF.suggestions;
+    showSettings();
+  };
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('settings').hidden) openSettings(false); });
+  document.addEventListener('click', (ev) => { if (!$('settings').hidden && !ev.target.closest('#settings, #openSettings')) { $('settings').hidden = true; $('openSettings').setAttribute('aria-expanded', 'false'); } });
+  showSettings();
 
   // ---------- stream / uygulama seçimi ----------
   async function loadApps() {
@@ -10510,6 +10542,13 @@ CMD ["node", "dist/main.js"]
     if (force) stick = true;
     if (stick) m.scrollTop = m.scrollHeight;
   }
+  /** Yanıt gelince soru ve cümle görünür kalsın: uzun yanıtta en alta değil, sorunun başına kaydırılır */
+  function showAnswer(bot) {
+    if (!stick) return;
+    const m = $('messages');
+    const top = (bot.previousElementSibling || bot).getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 8;
+    m.scrollTop = Math.min(top, m.scrollHeight);
+  }
   /** Grafik açılınca tamamı görünsün: alt kısmı ekranın altında kalıyorsa mesaj alanı kaydırılır (üstü taşmadan) */
   function revealBox(box) {
     const go = () => {
@@ -10552,6 +10591,7 @@ CMD ["node", "dist/main.js"]
       fetch(agentMode() ? `${AGENT}/agent/ask/reset` : 'ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
     }
     state.conversationId = null;
+    document.querySelectorAll('.suggest').forEach((x) => x.remove()); // öneriler biten konuşmaya aittir
     if (clearScreen || !$('messages').children.length) showEmpty();
   }
   $('newChat').onclick = () => resetConversation(true);
@@ -10572,13 +10612,14 @@ CMD ["node", "dist/main.js"]
     if (!b) $('question').focus();
   }
 
-  async function ask(text) {
+  /** action: basılan öneri {appId, turnId, suggestionId}; plan sunucudadır, yalnız kimlikler gider */
+  async function ask(text, action) {
     const question = String(text || '').trim();
     const appId = $('app').value;
     if (!question) return;
     if (state.busy) {
       // beklerken yeni soru: mevcut isteği durdur, bitince yenisini gönder
-      state.pending = question;
+      state.pending = { question, action };
       stopRun();
       return;
     }
@@ -10609,7 +10650,12 @@ CMD ["node", "dist/main.js"]
       const res = await fetch(viaAgent ? `${AGENT}/agent/ask/stream` : 'ask/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(viaAgent ? { question, conversationId: state.conversationId, debug: true } : { appId, question, conversationId: state.conversationId, debug: true }),
+        body: JSON.stringify({
+          // öneri, yanıtı veren uygulamada çalışır: ajan yeniden uygulama seçmez
+          ...(viaAgent ? (action ? { appId: action.appId } : {}) : { appId }),
+          question, conversationId: state.conversationId, debug: true, suggestions: suggestOn,
+          ...(action ? { action: { turnId: action.turnId, suggestionId: action.suggestionId } } : {}),
+        }),
         signal: ac.signal,
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -10639,7 +10685,7 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
           } else if (ev.type === 'app') {
             // ajan uygulamayı seçti
-            const why = { explicit: 'seçildi', user_choice: 'sizin seçiminiz', context: 'önceki soruyla aynı', score: 'en uygun', preferred: 'ana uygulama', llm: 'LLM seçti', only_app: 'tek uygulama' }[ev.reason] || ev.reason;
+            const why = { explicit: 'seçildi', suggestion: 'önerinin ait olduğu yanıt', user_choice: 'sizin seçiminiz', context: 'önceki soruyla aynı', score: 'en uygun', preferred: 'ana uygulama', llm: 'LLM seçti', only_app: 'tek uygulama' }[ev.reason] || ev.reason;
             addEvent(run, { type: 'call', kind: 'agent', name: `Uygulama: ${ev.title} (${why})`, ms: 0, ok: true, response: ev, at: ev.at });
             const box = bot.querySelector('.loading');
             if (box && !bot.querySelector('.app-chip')) box.insertAdjacentHTML('beforebegin', `<div class="app-chip">Uygulama: ${esc(ev.title)}</div>`);
@@ -10697,11 +10743,12 @@ CMD ["node", "dist/main.js"]
       turn.totalMs = run.total;
       QaFeedbackUi.attach(bot, turn);
       setBusy(false);
-      scrollDown();
+      showAnswer(bot);
+      if (view.chart && turn.status === 'answered' && autoChart(turn.data)) { bot._quiet = true; bot.querySelector('.chart-btn')?.click(); }
       if (state.pending) {
         const next = state.pending;
         state.pending = null;
-        ask(next);
+        ask(next.question, next.action);
       }
     }
   }
@@ -10736,6 +10783,8 @@ CMD ["node", "dist/main.js"]
     const p = QaCharts.profile(d.result, d.plan);
     return QaCharts.candidates(p).length > 0;
   };
+  /** Ayarlar'da grafik açıksa: tek sayı yanıtında kutu ana sayıyı tekrarlardı */
+  const autoChart = (d) => hasChart(d) && QaCharts.candidates(QaCharts.profile(d.result, d.plan))[0].id !== 'kpi';
   let echartsLoading, chartCfg;
   function loadECharts() {
     if (window.echarts) return Promise.resolve(window.echarts);
@@ -11183,7 +11232,8 @@ CMD ["node", "dist/main.js"]
       b.closest('.meta').insertAdjacentElement('afterend', box);
       b.classList.add('on');
       await drawChart(box);
-      revealBox(box);
+      if (!bot._quiet) revealBox(box); // kendiliğinden açılan grafik cümleyi ekrandan itmez
+      bot._quiet = false;
       return;
     }
     const box = ev.target.closest('.chart-box');
@@ -11276,6 +11326,29 @@ CMD ["node", "dist/main.js"]
       (notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '');
   }
 
+  /** Yanıt metni → cümle, tablolar ve notlar; satır sayısı notu tabloyla birlikte durur */
+  function splitAnswer(text) {
+    const out = { lead: [], table: [], notes: [], tableNotes: [] };
+    let inTable = false;
+    for (const l of String(text || '').split(/\r?\n/)) {
+      const t = /^\s*\|/.test(l);
+      if (t) { if (!inTable) out.table.push(''); out.table.push(l); }
+      else if (/^\s*>/.test(l)) (/^\s*>\s*[İi]lk\s+[\d.]+\s+satır gösteriliyor/.test(l) ? out.tableNotes : out.notes).push(l);
+      else out.lead.push(l);
+      inTable = t;
+    }
+    return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, md(v.join('\n'))]));
+  }
+  const section = (key, title, html, open) => `<details class="sec" data-sec="${key}"${open ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
+  /** Ana sayı, kıyas, kapsam ve veri tarihi (sunucu hesaplar: headline) */
+  function headlineHtml(h) {
+    if (!h) return '';
+    const c = h.compare;
+    const arrow = c ? { up: '▲ ', down: '▼ ', flat: '' }[c.direction] || '' : '';
+    return (h.value ? `<div class="main-num"><div class="l">${esc(h.value.label)}</div><div class="v">${esc(h.value.text)}</div>${c ? `<div class="c">${arrow}${esc(c.text)}</div>` : ''}</div>` : '') +
+      `<div class="scope">Kapsam: ${esc((h.scope || []).join(' · '))}${h.asOf ? `<br>Veri yükleme: ${esc(h.asOf)}` : ''}</div>`;
+  }
+
   function renderBot(bot, d, question, total) {
     bot._data = d;
     bot._question = question;
@@ -11283,33 +11356,36 @@ CMD ["node", "dist/main.js"]
     const llmMs = (d.trace?.timings ? Object.entries(d.trace.timings).filter(([k]) => /rewriter|splitter|planner|summarizer|decomposer|structurer/.test(k)).reduce((n, [, v]) => n + v, 0) : null);
     let html = '';
     if (d.app?.title) html += `<div class="app-chip" title="${esc(d.app.detail || d.app.reason || '')}">Uygulama: ${esc(d.app.title)}</div>`;
-    if (d.explain?.natural?.length) html += `<div class="understood">${explainHtml(d.explain)}</div>`;
-    else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) html += `<div class="understood">${understoodHtml(d.understood)}</div>`;
+    let und = '';
+    if (d.explain?.natural?.length) und = `<div class="understood">${explainHtml(d.explain)}</div>`;
+    else if (d.understood?.length && !(d.status === 'clarify' && /[Şş]öyle anladım/.test(d.question || ''))) und = `<div class="understood">${understoodHtml(d.understood)}</div>`;
+    // cevapta altta ve kapalı; soru sorulurken ve reddederken üstte
+    if (d.status !== 'answered') html += und;
     const pivot = d.status === 'answered' && window.QaPivot && QaPivot.eligible(d.result, d.plan);
     if (d.status === 'answered') {
       // 2+ boyut: özetleyicinin düz tablosu yerine çapraz tablo (düz tablo düğmeyle görülebilir).
       // Kullanıcı sıralama istediyse düz tabloyla açılır: çapraz tabloda satır sırası görünmez
-      let ans = d.answer ? md(d.answer) : tableFromResult(d.result);
+      const a = splitAnswer(d.answer);
+      if (!d.answer) a.table = tableFromResult(d.result);
+      const total1 = Math.max(d.result?.totalRows || 0, d.result?.rows?.length || 0);
       if (pivot) {
-        bot._flat = (ans.match(/<table[\s\S]*?<\/table>/g) || []).join('') || tableFromResult(d.result);
-        ans = ans.replace(/<table[\s\S]*?<\/table>/g, '');
         // "İlk N satır gösteriliyor" düz tabloya aittir; çapraz tablo sonucun bütün satırlarını kullanır (eksik varsa kendi notunu yazar)
-        ans = ans.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (_, q) => {
-          const keep = q.split('<br>').filter((l) => {
-            const lim = /^\s*[İi]lk\s+[\d.]+\s+satır gösteriliyor/.test(l);
-            if (lim) bot._flat += `<blockquote>${l}</blockquote>`;
-            return !lim;
-          });
-          return keep.length ? `<blockquote>${keep.join('<br>')}</blockquote>` : '';
-        }) + '<div class="pv-box"></div>';
+        bot._flat = (a.table || tableFromResult(d.result)) + a.tableNotes;
+        a.table = '<div class="pv-box"></div>';
+        a.tableNotes = '';
       }
-      html += ans;
+      // tek sayı zaten büyük yazılır; tablo yalnız başka ölçü ya da kırılım varsa gösterilir
+      const single = d.headline?.value && (d.result?.columns || []).length === 1 && total1 === 1;
+      const review = !!CONF.review;
+      html += `<div class="lead">${a.lead}</div>${headlineHtml(d.headline)}${a.notes}`;
+      if (a.table && !single) html += section('table', `Tablo${total1 ? ` (${total1.toLocaleString('tr-TR')} satır)` : ''}`, a.table + a.tableNotes, view.table || review || !d.answer || d.view?.full || d.view?.sortAsked);
       const stepTxt = (d.result?.steps?.items || []).map((x) => `Adım ${x.id} (${x.field}, ${x.mode === 'inline' ? 'tek ifadede' : `${x.valueCount} değer yazıldı`}):\n${x.expression}`).join('\n\n');
       const exprs = [stepTxt, ...(d.result?.measures || []).map((m) => `${m.label}:\n${m.expression}`)].filter(Boolean).join('\n\n');
       html += `<div class="meta"><span>Toplam ${fmtMs(total)}</span>${llmMs != null ? `<span>LLM ${fmtMs(llmMs)}</span>` : ''}` +
         `${d.trace?.timings?.queryMs != null ? `<span>Qlik ${fmtMs(d.trace.timings.queryMs)}</span>` : ''}` +
         (hasChart(d) ? '<button type="button" class="chart-btn">Grafik</button>' : '') +
         (exprs ? `<details><summary>Kullanılan ifadeler ve plan</summary><pre>${esc(exprs)}\n\n${esc(pretty(d.plan))}</pre></details>` : '') + '</div>';
+      if (und) html += section('explain', 'Şöyle anladım', und, view.explain || review);
     } else if (d.status === 'clarify') {
       // liste kutuda gösteriliyorsa soru metninin kısa hali (prompt) yazılır
       html += md((d.explain?.natural?.length && d.prompt) || d.question || d.answer || '');
@@ -11317,7 +11393,11 @@ CMD ["node", "dist/main.js"]
     } else {
       html += md(d.answer || '');
     }
+    if (d.suggestions?.length && d.turnId) {
+      html += '<div class="suggest" role="group" aria-label="Devam önerileri"><span>Devam:</span>' + d.suggestions.map((s) => `<button type="button" data-s="${esc(s.id)}">${esc(s.label)}</button>`).join('') + '</div>';
+    }
     bot.innerHTML = wrapTables(html);
+    bot.querySelectorAll('.suggest button').forEach((b) => (b.onclick = () => { if (!bot._readonly) ask(b.textContent, { appId: bot._appId, turnId: d.turnId, suggestionId: b.dataset.s }); }));
     bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => { if (!bot._readonly) ask(b.textContent); }));
     if (pivot) {
       bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: !!d.view?.sortAsked };
@@ -11784,10 +11864,11 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `assistant.suggestions` | Devam önerileri: `enabled`, `max` (3), `maxValues` (50), `apps.<appId>.enabled` (bkz. [Devam önerileri](#devam-önerileri)) |
 | `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`, `SUGGESTIONS_ENABLED`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -12035,7 +12116,7 @@ POST /ask {appId, question, conversationId?}
   ├─ LLM: planlayıcı              (config/prompts/planlayici.txt)
   │     ├─ clarify → {status:"clarify", question, options}
   │     └─ run → compile_and_run ── hata → planlayıcıya "ÖNCEKİ HATA" ile geri (en fazla assistant.maxPlanRetries)
-  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → Markdown cevap + tablo
+  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → cevap cümlesi; ana sayı, tablo ve notlar kodla
 ```
 
 ### LLM servisi ayarları
@@ -12144,7 +12225,7 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   - "sıralamayı değiştir" (sütun ve yön yoksa) mevcut sırayı tersine çevirir. Sütun söylenip yön söylenmezse ölçüde çoktan aza, metinde A'dan Z'ye, tarihte eskiden yeniye sıralanır.
   - "En çok 5" listesinde sıralama aynı 5 satırı dizer (`plan.order`), "en az 5"i getirmez. "Tüm listeyi göster" ilk N sınırını kaldırır.
   - Plan yalnızca aynı `conversationId` ve aynı uygulamada kullanılır; `history` parametresiyle gelen konuşmada bu mesajlar LLM akışından geçer.
-- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. `tableRows`'tan uzun sonuçta tabloyu LLM değil kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar. Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
+- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. Tabloyu her zaman kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar (bkz. [Yanıtın düzeni](#yanıtın-düzeni-ve-sayı-denetimi)). Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
 - **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
   - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
@@ -12152,6 +12233,34 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   - `PIVOT_SELECTION_REQUIRED` konuşmada zaten seçilmiş bir alan için gelirse soru yeniden sorulmaz; seçim plana eklenip sorgu tekrar çalıştırılır (`trace.pivotPins`).
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
+
+### Yanıtın düzeni ve sayı denetimi
+
+Her yanıt aynı sırayla gelir: tek cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altındadır. Cümleyi LLM yazar; diğer her şeyi kod sorgu sonucundan alır (`core/answer/headline.ts`, `core/answer/table.ts`). LLM tablo yazmadığı için cevap kısalır ve satır atlama ya da değiştirme olmaz.
+
+- **Ana sayı:** tek sayılı yanıtta o sayı, ölçüye göre sıralı listede ilk satır, dönem serisinde son dönem, kıyas sorusunda sorulan değer, listede kaç değer olduğu. Bunların dışında Qlik'in genel toplamı. Tek sayı öne çıkmıyorsa kutu gösterilmez.
+- **Kıyas:** yalnız sorguda önceki dönem ya da ikinci bir değer varsa yazılır; ek sorgu çalışmaz.
+- **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar"; ölçüye özel ya da ara listeli koşulda "soruya özel koşullar" yazar, ayrıntısı "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
+- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır.
+- **API:** yanıttaki `answer` aynı bilgiyi tek Markdown metni olarak taşır; eski istemciler değişmeden çalışır.
+
+### Devam önerileri
+
+Yanıtın altında en çok üç düğme çıkar: "Statü bazında", "Bir önceki yılla kıyasla", "Aylara göre". Öneriyi LLM değil kod üretir (`core/suggest/suggest.ts`): son yanıtın planı ve alan bilgileri kullanılır. Düğmeye basınca hazır plan Qlik'te çalışır, LLM'e gidilmez, yanıt metnini kod yazar.
+
+| Öneri (`id`) | Ne zaman | Ne yapar |
+|---|---|---|
+| `breakdown` "X bazında" | Yanıt tek sayı ya da zaman serisi | Ölçüyü en uygun alana göre kırar |
+| `drill` "Kadıköy: X bazında" | Tek kırılımlı liste | İlk satırın değerini filtre yapar, başka bir alana göre kırar |
+| `reverse` "En düşük 5" | İlk N listesi ya da en az 10 satırlık liste | Sıralamanın öbür ucunu gösterir |
+| `compare` "Bir önceki yılla kıyasla" | Dönem var, kıyas yok | Aynı dönemin bir yıl öncesini, farkı ve % değişimi ekler |
+| `trend` "Aylara göre" / "Son 12 ay, aylara göre" | Yanıt tek sayı | Aylık seyir. Dönem iki aydan kısaysa ya da yoksa son 12 aya bakar |
+
+- **Alan seçimi:** COMMENT'teki `priority` (küçük önce), sonra yorumu yazılmış alanlar, az değerli alanlar ve ölçünün tablosuna yakınlık. `priority=5` alanlar hiç önerilmez. Önerilmeyenler: yanıtta sabitlenmiş alan ve onun üst düzeyi (İlçe seçiliyken İl), `maxValues`'tan çok değeri olan alan, başka bir kayıt tablosunun alanı (olay sayısı için Talep Kanalı).
+- **Öneri çıkmayan yanıtlar:** boş sonuç; kümülatif, sıra, pay, kümeleme, aralık ve koşullu sayım gibi kırılım değişince anlamı kayan hesaplar. Derleyicinin kabul etmediği plan düğme olarak gösterilmez. Bu denetim sorgu çalıştırmaz: önceki yıla ait veri yoksa kıyas düğmesi yine çıkabilir.
+- **API:** yanıtta `turnId` ve `suggestions: [{id, label}]` döner. Basmak için aynı `conversationId` ve `appId` ile `"question": "<label>", "action": {"turnId": "…", "suggestionId": "breakdown"}` gönderilir. İstemciden plan alınmaz; plan sunucudaki konuşma turunda durur. Tur düştüyse (`historyTurns`, süre, yeniden başlatma) `SUGGESTION_EXPIRED` hatası döner. İstemci geçmişiyle (`history`) çalışan isteklerde öneri üretilmez.
+- **Birden çok uygulama:** öneriler yanıtı veren uygulamanın alanlarından çıkar. Ajan modunda düğme `appId` ile gönderilir, ajan yeniden uygulama seçmez (qlik-ai-agent'ın `action` alanını ileten sürümü gerekir).
+- **Açma / kapatma:** `assistant.suggestions.enabled` (ortam: `SUGGESTIONS_ENABLED=false`) hepsini kapatır; `assistant.suggestions.apps.<appId>.enabled` tek uygulama içindir ve genel ayarın yerine geçer. Kullanıcı chat ekranındaki **Ayarlar** panelinden kendi tarayıcısında kapatır; istek o zaman `"suggestions": false` ile gider ve sunucu öneri üretmez.
 
 ### İstek ve yanıt
 
@@ -12167,6 +12276,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
   "conversationId": "5f0c…",
   "resolvedQuestion": "nolimit takımının 2026 tamamlanan olay sayısı",
   "answer": "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 1.234 |",
+  "headline": { "sentence": "2026'da …", "value": { "label": "Olay Sayısı", "text": "1.234" }, "scope": ["Takım: Nolimit", "2026 yılı"], "asOf": "29.12.2026 06:10" },
   "plan": { "queryType": ["kpi"], "measures": [ … ], "filters": [ … ], "time": { … } },
   "result": { "columns": [ … ], "rows": [ … ], "grandTotals": { … }, "warnings": [], "measures": [{ "label": "Olay Sayısı", "expression": "Count({1<…>} DISTINCT [OlayNo])" }] },
   "trace": { "rewrite": …, "split": …, "match": …, "attempts": [ … ], "timings": { "splitterMs": …, "plannerMs": …, "queryMs": …, "summarizerMs": …, "totalMs": … } }
@@ -12175,7 +12285,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 
 | `status` | Anlamı | `answer` |
 |---|---|---|
-| `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
+| `answered` | Sorgu çalıştı | Cümle, tablo ve notlardan oluşan Markdown cevap; aynı bilginin parçaları `headline`'da (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
 | `info` | Soru uygulamanın kendisiyle ilgili (tanım, ölçüler, son yükleme …), sorgu planı yok. Bkz. [Bilgi soruları](#bilgi-soruları-uygulama-hakkında) | LLM'in yazdığı, kodun denetlediği Markdown cevap. `info: {kinds, facts, writtenBy}` |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
@@ -12185,7 +12295,7 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md`, `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ozetleyici-prompt.md` dışındaki dosyalar (o dosya, tabloyu da LLM'e yazdıran workflow kurulumları içindir), yani `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
 
 ---
 
@@ -12331,11 +12441,13 @@ Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `unders
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
-- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Yanıtta önce cümle, ana sayı, kapsam ve veri yükleme zamanı görünür; tablo, grafik ve "Şöyle anladım" altta açılıp kapanır. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
+- **Ayarlar:** "Yanıt uzunluğu" Kısa (ayrıntılar kapalı), Standart (tablo açık) ya da Ayrıntılı (tablo, grafik ve "Şöyle anladım" açık) seçilir; üçü tek tek de işaretlenebilir. Devam önerileri de buradan açılıp kapanır. Seçimler tarayıcıda saklanır (`qa.view`, `qa.suggest`) ve ekrandaki yanıtlara hemen uygulanır (grafik yalnız yeni yanıtlarda kendiliğinden açılır). Başlangıç değeri sunucudaki `ui.view` ayarıdır.
+- **Devam önerileri:** Yanıtın altındaki düğmeler; üstteki **Ayarlar** panelinden gizlenir ve tercih tarayıcıda hatırlanır (bkz. [Devam önerileri](#devam-önerileri)). Yeni konuşma başlayınca ya da uygulama değişince eski düğmeler kalkar.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
@@ -13362,8 +13474,8 @@ import { AskEvent, AskRequest, AssistantService } from '../services/assistant.se
 import { AppListService } from '../services/app-list.service';
 
 /**
- * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
- * Yanıt: {ok:true, status: answered|info|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, trace?}
+ * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, action?, suggestions?, summarize?, debug?, maxRows?}
+ * Yanıt: {ok:true, status: answered|info|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, turnId?, suggestions?, trace?}
  */
 @Controller()
 export class AssistantController {
@@ -13402,6 +13514,8 @@ export class AssistantController {
       debug: toBool(p.debug, false),
       conversationId: typeof p.conversationId === 'string' ? p.conversationId : undefined,
       history: parseHistory(p.history),
+      action: parseAction(p.action),
+      suggestions: p.suggestions === undefined ? undefined : toBool(p.suggestions, true),
       maxRows: p.maxRows !== undefined ? toInt(p.maxRows, 'maxRows', this.cfg.query.defaultRows, 1, this.cfg.query.maxRows) : undefined,
     };
   }
@@ -13464,6 +13578,16 @@ export class AssistantController {
     this.assistant.resetConversation(await this.identity.resolve(req.headers), id);
     return { ok: true, conversationId: id };
   }
+}
+
+/** Devam önerisi düğmesi: yalnızca kimlikler kabul edilir, istemciden plan alınmaz */
+function parseAction(v: unknown): AskRequest['action'] {
+  if (v === undefined || v === null || v === '') return undefined;
+  const a = v as Record<string, unknown>;
+  if (typeof a !== 'object' || typeof a.turnId !== 'string' || !a.turnId || typeof a.suggestionId !== 'string' || !a.suggestionId) {
+    throw new ToolError('INVALID_PARAM', "'action' {turnId, suggestionId} olmalı (yanıttaki turnId ve suggestions[].id).");
+  }
+  return { turnId: a.turnId, suggestionId: a.suggestionId };
 }
 
 function parseHistory(v: unknown): Array<{ role: string; content: string }> | undefined {
@@ -14252,6 +14376,8 @@ export class UiController {
     const conf = JSON.stringify({
       agentUrl: this.cfg.ui?.agentUrl ?? '',
       review,
+      suggestions: !!this.cfg.assistant.suggestions?.enabled || Object.values(this.cfg.assistant.suggestions?.apps ?? {}).some((x) => x?.enabled),
+      view: { table: true, explain: false, chart: false, ...(this.cfg.ui?.view ?? {}) },
       feedback: { enabled: this.cfg.feedback.enabled, maxMb: this.cfg.feedback.maxMb },
       service: { version: serviceVersion(), model: this.cfg.llm.model },
     }).replace(/</g, '\\u003c');
@@ -14488,7 +14614,8 @@ export interface AppConfig {
   /** GET /apps: kullanıcı başına liste önbelleği */
   apps?: { cacheTtlMs: number };
   /** Chat ekranı: agentUrl verilirse stream listesinde "Otomatik (ajan seçer)" çıkar ve sorular qlik-ai-agent'a gider */
-  ui?: { agentUrl?: string };
+  /** view: yanıt kartının varsayılan görünümü; kullanıcı Ayarlar panelinden kendisi için değiştirir */
+  ui?: { agentUrl?: string; view?: { table?: boolean; explain?: boolean; chart?: boolean } };
   qlik: {
     mode: 'enigma' | 'mock';
     engineUrl: string;
@@ -14654,6 +14781,8 @@ export interface AppConfig {
      * maxOptions = alanın uyan değerleri en çok bu kadarsa düğme olarak listelenir · candidateLimit = daraltmaya giren aday sayısı
      */
     clarifyOptions?: { narrow?: boolean; maxOptions?: number; candidateLimit?: number };
+    /** Devam önerileri: yanıtın altındaki düğmeler. apps.<appId>.enabled uygulama bazında açar/kapatır */
+    suggestions?: { enabled?: boolean; max?: number; maxValues?: number; apps?: Record<string, { enabled?: boolean }> };
     /** v2: reddedilen soru türleri için kullanıcı mesajları (why, forecast, scenario, sequence, unsupported, no_data) */
     rejectAnswers?: Record<string, string>;
     /** v2: sorunun bir kısmı reddedildiğinde cevabın sonuna eklenen not ({answer} = rejectAnswers[tür]) */
@@ -14665,6 +14794,8 @@ export interface AppConfig {
     historyRows: number;
     /** Bundan uzun sonuçta tabloyu özetleyici LLM değil kod yazar; tam liste istenmediyse bu kadar satır gösterilir */
     tableRows?: number;
+    /** Cevap cümlesinde sonuçta olmayan sayı varsa kaç kez yeniden yazdırılır (0: doğrudan kodun cümlesi) */
+    sentenceRetries?: number;
     conversationTtlMs: number;
     maxConversations: number;
     answerMemoryChars: number;
@@ -14746,6 +14877,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.SECURITY_VERIFY_VALUES) cfg.security.verifyValues = env.SECURITY_VERIFY_VALUES as SecurityConfig['verifyValues'];
   cfg.apps = { cacheTtlMs: 300_000, ...(cfg.apps ?? {}) };
 
+  if (env.SUGGESTIONS_ENABLED) cfg.assistant.suggestions = { ...cfg.assistant.suggestions, enabled: env.SUGGESTIONS_ENABLED !== 'false' };
   if (env.LLM_URL) cfg.llm.url = env.LLM_URL;
   if (env.LLM_MODEL) cfg.llm.model = env.LLM_MODEL;
   if (env.LLM_HEADERS) {
@@ -22119,6 +22251,18 @@ function condWords(what: string, op: string, rhs: string): string {
   return `${what} = ${rhs}`;
 }
 
+/** Yanıtın üstündeki kısa kapsam: filtreler ve dönem. Ölçüye özel ya da ara listeli koşulların ayrıntısı "Şöyle anladım"dadır. */
+export function scopeWords(plan: J, label: Label): string[] {
+  if (!plan || typeof plan !== 'object') return [];
+  const ms: J[] = Array.isArray(plan.measures) ? plan.measures : [];
+  const own = ms.some((m) => m.filters?.length || m.time?.type || m.having);
+  const one = own && ms.length === 1 ? ms[0] : undefined;
+  const out = [...filterList([...(plan.filters ?? []), ...(one?.filters ?? [])], label)];
+  for (const t of [plan.time, one?.time]) if (timeWords(t)) out.push(timeWords(t));
+  if ((own && !one) || one?.having || plan.steps?.length || plan.nested) out.push('soruya özel koşullar');
+  return out.length ? [...new Set(out)] : ['Tüm kayıtlar'];
+}
+
 /** Plandan iş dili satırları (v1; v2'de ayrıştırma cümleleri kullanılır) */
 export function planNaturalLines(plan: J, label: Label): string[] {
   if (!plan || typeof plan !== 'object') return [];
@@ -26119,7 +26263,7 @@ import { ChatMessage, LLM_CLIENT, LlmClient } from '../llm/llm-client';
 import { QlikContext } from '../qlik/qlik-gateway';
 import { MatchService, parseFieldOption, TermInput } from './match.service';
 import { normalize } from '../core/text/normalize';
-import { naturalLines, planNaturalLines, technicalLines } from '../core/structure/explain';
+import { naturalLines, planNaturalLines, scopeWords, technicalLines } from '../core/structure/explain';
 import { parsePlan } from '../core/compiler/plan-parser';
 
 /** Gösterim için plan: boş bloklar ("" / 0 / []) derleyicinin okuduğu biçimde atılır */
@@ -26141,13 +26285,16 @@ import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance, wordMatchesField } from '../core/structure/context-chain';
 import { FieldMeta } from '../core/metadata/types';
-import { composeAnswer, resultTable, limitNote, shownRows, tableByCode, trInt } from '../core/answer/table';
+import { codeSentence, emptyResult, Headline, mainNumber, sentenceIssues } from '../core/answer/headline';
+import { cleanLabel, composeAnswer, limitNote, measureCell, resultTable, sentenceOf, shownRows, trInt } from '../core/answer/table';
 import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wantsFullList } from '../core/structure/view-command';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { composePick, lostParts } from '../core/structure/rewrite-guard';
 import { asksForAbsence } from '../core/structure/record';
 import { isAffirmative, isEmptyWord, isHardIssue, issuesText, onlyWithRecords, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
+import { PlanCompiler } from '../core/compiler/plan-compiler';
+import { buildSuggestions, mergeTrail, Suggestion, trailText } from '../core/suggest/suggest';
 
 export interface AskRequest {
   appId: string;
@@ -26163,6 +26310,10 @@ export interface AskRequest {
   conversationId?: string;
   /** İstemci geçmişi kendisi tutuyorsa: [{role:'user'|'assistant', content}] (servisteki geçmişin yerine geçer) */
   history?: Array<{ role: string; content: string }>;
+  /** Basılan devam önerisi: yalnızca kimlikler. Plan sunucudaki turdan okunur, LLM çalışmaz */
+  action?: { turnId: string; suggestionId: string };
+  /** false: kullanıcı önerileri kapattı (üretilmez) */
+  suggestions?: boolean;
   /**
    * İstemci bağlantıyı kapatınca (chat ekranında "Durdur") tetiklenir: süren LLM çağrısı kesilir,
    * sonraki adımlar başlamaz, tur geçmişe "stopped" olarak yazılır. Süren Engine sorgusu bitince akış durur.
@@ -26224,6 +26375,15 @@ const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'st
  * v2: get_metadata → ayrıştırıcı LLM → yapılandırıcı LLM → kodla doğrulama → match_values → plan kurucu (kod) → compile_and_run → özetleyici LLM
  * auto (varsayılan): önce terim ayırıcı; tek parçacıklı soru v1 ile, çok parçacıklı soru v2 ile devam eder (multiPartReason)
  */
+/** Planı yazana yönelik uyarılar (alan yolu, plan anahtarı): kodla yazılan yanıtta kullanıcıya gösterilmez */
+const TECHNICAL_NOTE = /^(?:measures|dimensions|filters|calcs|steps|check|nested|ratio|topN|time|plan|queryType|rawExpression)\b|timeCompare|queryType|olarak eşlendi/;
+/** Teknik uyarıların kullanıcıya gösterilen karşılığı */
+const FRIENDLY_NOTE: Array<[RegExp, string]> = [
+  [/^timeCompare için plan\.time verilmedi/, 'Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.'],
+  [/^topN tipi seçildi ama topN sayısı yok/, 'Sayı söylenmediği için ilk 10 gösterildi.'],
+];
+const plainCompare = (result: Json) => Array.isArray(result.queryTypes) && result.queryTypes.includes('timeCompare');
+
 /** Sınır aşımı değil, hesap türünden gelen redler: "daraltın" yerine gerekçe gösterilir */
 const CALC_REASON = /^(CUMULATIVE|WINDOW|PER|TOPN_PER|RANK|CONTRIB|DURATION|NO_TIME|OR|BINS|HAVING|EVERY|CLUSTER|KMEANS)_/;
 
@@ -26701,12 +26861,14 @@ export class AssistantService {
     /** Bu turun planı ve gösterimi: sonraki "tüm listeyi göster" / "sıralamayı değiştir" bununla çalışır */
     let turnPlan: Json | undefined;
     let turnView: ConversationTurn['view'];
+    let turnId: string | undefined;
+    let turnSuggestions: Suggestion[] = [];
     /** Bu turda sunulan seçeneklerin alanı (düğmeye basılınca kesin ipucu) */
     let optionPins: OptionPin[] = [];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), ...(turnPlan ? { plan: turnPlan, appId: req.appId, view: turnView } : {}), at: Date.now() });
+      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), ...(turnPlan ? { plan: turnPlan, appId: req.appId, view: turnView } : {}), ...(turnSuggestions.length ? { id: turnId, suggestions: turnSuggestions } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
@@ -26735,8 +26897,12 @@ export class AssistantService {
     const turns = req.history ? [] : this.store.get(AssistantService.convKey(ctx, conversationId));
     const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
     // "Şöyle anladım, doğru mu?" sorusuna onay: aynı ayrıştırma yeniden üretilmeden kullanılır (rewriter ve ayrıştırıcı atlanır)
-    const lastTurn = turns[turns.length - 1];
-    const confirmed = lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
+    // öneri düğmesi: plan o yanıtın turundan alınır (başka kullanıcının ya da uygulamanın turu bulunamaz), LLM'e gidilmez
+    const actionTurn = req.action ? turns.find((t) => t.id === req.action!.turnId && t.appId === req.appId) : undefined;
+    const action = actionTurn?.suggestions?.find((s) => s.id === req.action!.suggestionId);
+    if (req.action && !action) throw new ToolError('SUGGESTION_EXPIRED', 'Bu öneri artık geçerli değil: konuşma yenilenmiş ya da bu yanıtın üzerinden çok soru geçmiş. Sorunuzu yazarak devam edebilirsiniz.');
+    const lastTurn = action ? actionTurn : turns[turns.length - 1];
+    const confirmed = !action && lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
     // seçenek düğmesi: seçim önceki soruya kodla işlenir, LLM'e gidilmez (rewriter başka bir seçimi düşüremez)
     const answered = lastTurn?.status === 'clarify' ? lastTurn : undefined;
     const said = normalize(req.clarification ?? req.question);
@@ -26745,7 +26911,7 @@ export class AssistantService {
     // görünüm komutu ("tüm listeyi göster", "sıralamayı değiştir"): yeni soru değil; önceki plan aynen kullanılır, LLM'e gidilmez
     let viewCmd: ViewCommand | undefined;
     let viewPlanNext: Json | undefined;
-    if (lastTurn?.status === 'answered' && lastTurn.plan && lastTurn.data && lastTurn.appId === req.appId && !req.clarification) {
+    if (lastTurn?.status === 'answered' && lastTurn.plan && lastTurn.data && lastTurn.appId === req.appId && !req.clarification && !action) {
       const prev = parsePlan(lastTurn.plan) as unknown as Json;
       if (prev.dimensions?.length) {
         const mdv = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples });
@@ -26763,7 +26929,13 @@ export class AssistantService {
         }
       }
     }
-    if (viewCmd) {
+    const trail = action ? mergeTrail(lastTurn?.view?.trail ?? [], action.trail) : [];
+    const trailBase = lastTurn?.view?.base ?? lastTurn?.view?.question ?? lastTurn?.question ?? message;
+    if (action) {
+      question = trailText(trailBase, trail);
+      live.question = question;
+      trace.rewrite = { question, followUp: true, suggestion: action.id };
+    } else if (viewCmd) {
       /* soru yukarıda kodla kuruldu */
     } else if (confirmed) {
       question = confirmed.question;
@@ -26841,9 +27013,9 @@ export class AssistantService {
 
     // netleştirme seçimi: "Düşük (Talep Önceliği)" → TalepOnceligi = Düşük. Bu turda ve konuşma devam ettikçe (followUp) geçerli.
     {
-      const last = turns[turns.length - 1];
+      const last = lastTurn;
       const carried = last?.pins && (last.status === 'clarify' || (trace.rewrite as Json | undefined)?.followUp === true) ? last.pins : [];
-      const picked = [req.clarification, req.question]
+      const picked = (action ? [] : [req.clarification, req.question])
         .filter((x): x is string => typeof x === 'string' && !!x.trim())
         .map((x) => parseFieldOption(x, md.fields) ?? (last?.status === 'clarify' ? last.optionPins?.find((p) => normalize(p.option) === normalize(x)) : undefined))
         .filter((x): x is { value: string; field: string } => !!x)
@@ -26853,14 +27025,14 @@ export class AssistantService {
     }
 
     // "ayda 3 gün ve üstü …": en az bir ay mı, aylık ortalama mı, her ay mı? Yazmıyorsa sorulur
-    if (this.cfg.assistant.pipeline !== 'v1' && prompts.decomposer && prompts.structurer && !viewCmd && !confirmed && !infoFromText(question)) {
+    if (this.cfg.assistant.pipeline !== 'v1' && prompts.decomposer && prompts.structurer && !viewCmd && !action && !confirmed && !infoFromText(question)) {
       const amb = periodAmbiguity(question);
       if (amb) return done('clarify', { answer: amb.question, question: amb.question, options: amb.options });
     }
 
     // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
     let phrases: PhraseHit[] = [];
-    if (this.cfg.matching.phraseSpotting !== false && !viewCmd) {
+    if (this.cfg.matching.phraseSpotting !== false && !viewCmd && !action) {
       try {
         phrases = await this.matcher.spotPhrases(ctx, req.appId, question);
       } catch (e: any) {
@@ -26891,26 +27063,73 @@ export class AssistantService {
     const keepView = (plan: Json, result: Json): Json => {
       const full = fullFor(plan);
       turnPlan = plan;
-      turnView = { full, question: viewCmd ? (lastTurn?.view?.question ?? lastTurn?.question ?? question) : question, ...(result.sort ? { sort: result.sort } : {}) };
+      const kept = viewCmd ? lastTurn?.view : undefined;
+      turnView = { full, question: viewCmd ? (lastTurn?.view?.question ?? lastTurn?.question ?? question) : question, ...(action ? { base: trailBase, trail } : kept?.trail ? { base: kept.base, trail: kept.trail } : {}), ...(result.sort ? { sort: result.sort } : {}) };
       const asked = viewCmd ? !!viewCmd.sort : /\bsirala/.test(normalize(message));
       return { view: { full, ...(result.sort ? { sort: result.sort } : {}), ...(asked ? { sortAsked: true } : {}) } };
     };
-    /** Özetleyici LLM. Uzun sonuçta LLM'e ilk satırlar gider, tabloyu kod yazar (LLM satır atlayamaz, "ilk 20" uyarısı uyduramaz) */
-    const summarizeResult = async (plan: Json, result: Json, match: Json[]): Promise<string> => {
-      const tv = { full: fullFor(plan), tableRows };
-      const code = tableByCode(result, tv);
-      const slim = AssistantService.slimResult(result);
+    /** Yanıtın üst kısmı (headline): ana sayı, kıyas, kapsam ve veri tarihi sonuçtan ve plandan kodla alınır */
+    const headOf = (plan: Json, result: Json) => {
+      const dims = (Array.isArray(plan.dimensions) ? plan.dimensions : []) as Json[];
+      const time = dims.length === 1 && (!!dims[0]?.timeGrain || md.fields.find((f) => f.name === dims[0]?.field)?.role === 'date');
+      return { main: mainNumber(result, time), scope: scopeWords(viewPlan(plan) ?? plan, fieldLabel) };
+    };
+    const headline = (sentence: string, plan: Json, result: Json): Headline => {
+      const { main, scope } = headOf(plan, result);
+      const asOf = this.info.when(md.lastReloadTime);
+      return { sentence, ...(main ? { value: main.value } : {}), ...(main?.compare ? { compare: main.compare } : {}), scope, ...(asOf ? { asOf } : {}) };
+    };
+
+    /** Yanıtın notları: eşleşen değerler, servis uyarıları (teknik olanlar hariç) */
+    const answerNotes = (plan: Json, result: Json, match: Json[]): string[] => {
+      const planText = JSON.stringify(plan);
+      const used = (v: unknown) => planText.includes(JSON.stringify(String(v)));
+      const safe = (v: unknown) => String(v).replace(/[|*`]/g, ' ');
+      const terms: string[] = [];
+      for (const t of match) {
+        const sf = t.suggestedFilter as Json | undefined;
+        const top = t.matches?.[0] as Json | undefined;
+        if (sf && (sf.values ?? []).some(used)) terms.push(`'${safe(t.term)}' için ${fieldLabel(sf.field)} alanında **${(sf.values as string[]).map((v) => safe(v.replace(/^\*|\*$/g, ''))).join(', ')}** geçen bütün değerler alındı.`);
+        else if (top && used(top.value) && (t.status === 'fuzzy' || (t.matchedVariant && normalize(String(top.value)) !== normalize(String(t.term))))) terms.push(`'${safe(t.term)}' için **${safe(top.value)}** kullanıldı.`);
+      }
+      const warnings = ((result.warnings ?? []) as string[]).flatMap((w) => (FRIENDLY_NOTE.find(([re]) => re.test(w))?.[1] ?? (TECHNICAL_NOTE.test(w) ? [] : [w])));
+      return [...new Set([...terms, ...warnings, ...(result.mock ? ['Test verisi (mock) ile üretildi.'] : [])])];
+    };
+
+    /**
+     * Cevap: cümleyi LLM yazar; tablo, notlar ve ana sayı kodla yazılır. Cümledeki her sayı sonuçta aranır; sonuçta olmayan
+     * sayı varsa cümle yeniden yazdırılır (assistant.sentenceRetries), yine olmazsa kodun cümlesi kullanılır.
+     */
+    const summarizeResult = async (plan: Json, result: Json, match: Json[], note = ''): Promise<{ answer: string; headline: Headline }> => {
       const all = (result.rows ?? []) as Json[];
-      const sent = code ? { ...slim, rows: all.slice(0, tableRows), lastRow: all[all.length - 1], tableByCode: true } : slim;
-      const sr = await llmCall(
-        'summarizer',
-        [
-          { role: 'system', content: prompts.summarizer },
-          { role: 'user', content: [`SORU: ${question}`, `SONUÇ: ${JSON.stringify({ ok: true, ...sent })}`, `EŞLEŞMELER: ${JSON.stringify(match)}`].join('\n') },
-        ],
-        {},
-      );
-      return AssistantService.withMultiValueNote(composeAnswer(sr.text, result, tv), result);
+      const sent = { ...AssistantService.slimResult(result), rows: all.slice(0, tableRows), ...(all.length > tableRows ? { lastRow: all[all.length - 1] } : {}) };
+      const user = [`SORU: ${question}`, `SONUÇ: ${JSON.stringify({ ok: true, ...sent })}`, `EŞLEŞMELER: ${JSON.stringify(match)}`].join('\n');
+      const texts = [question, message, JSON.stringify(viewPlan(plan) ?? plan), ...match.flatMap((t) => [String(t.term), ...((t.matches ?? []) as Json[]).map((x) => String(x.value))]), ...((result.warnings ?? []) as string[]), String(result.setExpression ?? ''), JSON.stringify(result.periods ?? ''), ...(turnUnderstood ?? [])];
+      const { main, scope } = headOf(plan, result);
+      let sentence = '';
+      const tries: Json[] = [];
+      for (let i = 0, issues: string[] = []; i <= Math.max(0, this.cfg.assistant.sentenceRetries ?? 1); i++) {
+        let text: string;
+        try {
+          text = sentenceOf((await llmCall('summarizer', [{ role: 'system', content: prompts.summarizer }, { role: 'user', content: issues.length ? `${user}\nÖNCEKİ HATA: ${issues.join(' ')}` : user }], {})).text);
+        } catch (e) {
+          // sonuç elde: LLM cevap veremezse (zaman aşımı, kesilme) kodun cümlesi gösterilir
+          if (req.signal?.aborted || !(e instanceof ToolError) || !/^LLM/.test(e.code)) throw e;
+          tries.push({ error: e.message });
+          break;
+        }
+        issues = sentenceIssues(text, result, texts);
+        if (!issues.length) {
+          sentence = text;
+          break;
+        }
+        tries.push({ text, issues });
+        this.log.warn(`Cevap cümlesi denetimi: ${issues.join(' ')}`);
+      }
+      if (tries.length) trace.sentenceCheck = { tries, source: sentence ? 'llm' : 'code' };
+      if (!sentence) sentence = codeSentence(result, main, scope);
+      const answer = composeAnswer(sentence, result, { full: fullFor(plan), tableRows }, { note, notes: answerNotes(plan, result, match), table: !emptyResult(result) });
+      return { answer: AssistantService.withMultiValueNote(answer, result), headline: headline(sentence, plan, result) };
     };
 
     /** Görünüm komutunun yanıtı kodla yazılır: ne değiştiği + tablo */
@@ -26951,6 +27170,37 @@ export class AssistantService {
       }
     };
 
+    /** Öneri düğmesinin yanıtı kodla yazılır: ne gösterildiği + tablo + notlar (sayıları ve sırayı Qlik verir) */
+    const actionAnswer = (result: Json): string => {
+      const rows = (result.rows ?? []) as Json[];
+      if (!rows.length) return 'Bu kriterlere uyan kayıt bulunamadı.';
+      const tv = { full: false, tableRows };
+      const head = `**${action!.label}**`;
+      const dim = (result.columns as Json[]).find((c) => c.kind === 'dimension')?.name;
+      const m = ((result.measures ?? []) as Json[]).find((x) => x.label === result.sort?.column);
+      const cell = (r: Json) => `**${String(r[dim]).replace(/[|*]/g, ' ')}** (${measureCell(r[m!.label], m)})`;
+      // satırlar Qlik'ten ölçüye göre sıralı ve eksiksiz geldiyse ilk ve son satır en yüksek / en düşük değerdir
+      const ends = dim && m && result.sort?.by === 'measure' && result.sort.direction === 'desc' && !plainCompare(result) && rows.length > 1 && rows.length >= Number(result.totalRows ?? 0) && [rows[0], rows[rows.length - 1]].every((r) => typeof r[m.label] === 'number' && r[dim] !== null && r[dim] !== undefined && r[dim] !== '');
+      const lead = ends ? `${head}\n\n${cleanLabel(String(m!.label))} en yüksek ${cell(rows[0])}, en düşük ${cell(rows[rows.length - 1])}.` : head;
+      const notes = [limitNote(result, tv), ...((result.warnings ?? []) as string[]).filter((w) => !TECHNICAL_NOTE.test(w)).map((w) => `> ${w}`), ...(result.mock ? ['> Test verisi (mock) ile üretildi.'] : [])].filter(Boolean);
+      return [lead, resultTable(result, shownRows(result, tv)), notes.join('\n')].filter(Boolean).join('\n\n');
+    };
+    /** Yanıtın altındaki düğmeler. Öneri üretilemezse yanıt etkilenmez */
+    const suggest = (plan: Json, result: Json): Json => {
+      const c = this.cfg.assistant.suggestions;
+      const on = c?.apps?.[req.appId]?.enabled ?? c?.enabled ?? false;
+      if (!on || req.suggestions === false || req.history) return {};
+      try {
+        turnSuggestions = buildSuggestions({ plan, result, fields: md.fields, compiler: new PlanCompiler(md.fields, this.cfg.compiler), accepts: (p) => this.query.compiles(md.fields, p), max: c?.max ?? 3, maxValues: c?.maxValues ?? 50 });
+      } catch (e: any) {
+        this.log.warn(`Devam önerileri üretilemedi: ${e?.message ?? e}`);
+        turnSuggestions = [];
+      }
+      if (!turnSuggestions.length) return {};
+      turnId = randomUUID();
+      return { turnId, suggestions: turnSuggestions.map(({ id, label }) => ({ id, label })) };
+    };
+
     /** compile_and_run sonucu → özet → yanıt (v2 kullanır) */
     const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}, note = '') => {
       const cols = ((result.columns ?? []) as Json[]).map((c) => String(c.name));
@@ -26964,14 +27214,17 @@ export class AssistantService {
         ...keepView(plan, result),
         plan,
         result: AssistantService.chatResult(result),
+        ...suggest(plan, result),
       };
       if (req.summarize ?? this.cfg.assistant.summarize) {
         const ts = Date.now();
-        if (!viewCmd) stage('summarize', 'Cevap ve tablo hazırlanıyor');
-        out.answer = viewCmd ? viewAnswer(result) : await summarizeResult(plan, result, match);
+        if (!viewCmd && !action) stage('summarize', 'Cevap hazırlanıyor');
+        if (viewCmd || action) {
+          out.answer = action ? actionAnswer(result) : viewAnswer(result);
+          out.headline = headline(sentenceOf(out.answer as string), plan, result);
+        } else Object.assign(out, await summarizeResult(plan, result, match, note));
         timings.summarizerMs = Date.now() - ts;
-      }
-      if (note) out.answer = out.answer ? `${out.answer}\n\n${note}` : note;
+      } else if (note) out.answer = note;
       return done('answered', out);
     };
     /**
@@ -27031,6 +27284,21 @@ export class AssistantService {
       return done('clarify', { ...extra, answer: q, question: q, options, error: { code: e.code, details: e.details } });
     };
 
+    if (action) {
+      const plan = action.plan;
+      turnValues = lastTurn?.values;
+      emit({ type: 'understood', lines: [], plan });
+      stage('query', "Qlik'te sorgu çalıştırılıyor");
+      const tq = Date.now();
+      try {
+        const result = (await svcCall('compile_and_run', { appId: req.appId, plan }, () => runPlan(plan), (r) => r)) as Json;
+        timings.queryMs = Date.now() - tq;
+        return await finish(plan, result, []);
+      } catch (e) {
+        if (e instanceof ToolError && e.code === 'NOT_SUPPORTED_YET') return limitReject(e, plan);
+        throw e;
+      }
+    }
     if (viewCmd && viewPlanNext) {
       const plan = viewPlanNext;
       turnValues = lastTurn?.values;
@@ -27436,14 +27704,15 @@ export class AssistantService {
           ...keepView(planner.plan, result),
           plan: planner.plan,
           result: AssistantService.chatResult(result),
+          ...suggest(planner.plan, result),
         };
 
         // 6) özetleyici
         const summarize = req.summarize ?? this.cfg.assistant.summarize;
         if (summarize) {
           t = Date.now();
-          stage('summarize', 'Cevap ve tablo hazırlanıyor');
-          out.answer = await summarizeResult(planner.plan, result, match);
+          stage('summarize', 'Cevap hazırlanıyor');
+          Object.assign(out, await summarizeResult(planner.plan, result, match));
           timings.summarizerMs = Date.now() - t;
         }
         return done('answered', out);
@@ -27743,8 +28012,13 @@ export class ClarifyOptionsService {
 
 <<<<<<<<<< BUNDLE FILE: src/services/conversation.store.ts >>>>>>>>>>
 import { LruCache } from '../core/cache/lru-cache';
+import { Suggestion, TrailPart } from '../core/suggest/suggest';
 
 export interface ConversationTurn {
+  /** Yanıtla dönen turnId: öneri düğmesi hangi yanıta ait olduğunu bununla söyler */
+  id?: string;
+  /** Yanıtın altında gösterilen öneriler, çalıştırılacak planlarıyla (istemci planı görmez, göndermez) */
+  suggestions?: Suggestion[];
   /** Kullanıcının yazdığı mesaj */
   message: string;
   /** Bağlamla tamamlanmış, tek başına anlaşılır soru */
@@ -27770,8 +28044,8 @@ export interface ConversationTurn {
   /** Cevabı üreten plan: "tüm listeyi göster", "sıralamayı değiştir" bu planla çalışır */
   plan?: Record<string, unknown>;
   appId?: string;
-  /** Tablonun gösterimi. question: görünüm eki olmadan asıl soru */
-  view?: { full: boolean; question: string; sort?: { by: 'dimension' | 'measure'; column: string; direction: 'asc' | 'desc' } };
+  /** Tablonun gösterimi. question: görünüm eki olmadan asıl soru. base + trail: ilk soru ve üstüne seçilen öneriler */
+  view?: { full: boolean; question: string; base?: string; trail?: TrailPart[]; sort?: { by: 'dimension' | 'measure'; column: string; direction: 'asc' | 'desc' } };
   at: number;
 }
 
@@ -29437,6 +29711,25 @@ export class QueryService {
     private readonly metadata: MetadataService,
   ) {}
 
+  /**
+   * Plan derlenebiliyor mu? Yalnız kod: Engine'e gidilmez, sorgu çalışmaz (devam önerileri her yanıtta birkaç planı bununla eler).
+   * Ara adımlar çalıştırılmaz; öneri adımları değiştirmediği için temel planda geçtikleri bilinir.
+   */
+  compiles(fields: FieldMeta[], planInput: unknown): boolean {
+    try {
+      const { steps, filterFrom, ...plan } = parsePlan(planInput);
+      void steps;
+      void filterFrom;
+      const compiler = new PlanCompiler(fields, this.cfg.compiler);
+      compiler.useAnchorFrom(plan);
+      const c = compiler.compile(plan);
+      for (const e of [...c.measures.map((m) => m.expression), ...c.dimensions.map((d) => d.expression ?? '')]) this.checkAggr(e, fields, {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async compile(ctx: QlikContext, appId: string, planInput: unknown): Promise<CompiledPlan> {
     return (await this.prepare(ctx, appId, planInput)).compiled;
   }
@@ -30990,6 +31283,7 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
 <<<<<<<<<< BUNDLE END: test/assistant-v2.e2e.spec.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: test/assistant.e2e.spec.ts >>>>>>>>>>
+import { ToolError } from '../src/core/util/errors';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as fs from 'fs';
@@ -31049,7 +31343,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     const llm = new FakeLlm({
       splitter: [SPLIT],
       planner: [{ action: 'run', question: '', options: [], plan: { ...blankPlan, queryType: ['kpi'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], filters: [{ field: 'Takım', op: 'in', values: ['Nolimit'] }], time: { ...T0, type: 'year', year: 2026 } } }],
-      summarizer: ['Nolimit takımının 2026 olay sayısı **123**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 123 |'],
+      summarizer: ['Nolimit takımının 2026 olay sayısı aşağıda.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 123 |'],
     });
     const app = await makeApp(llm);
     const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'nolmit takımının 2026 olay sayısı', debug: true }).expect(200);
@@ -31199,11 +31493,39 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     await app.close();
   });
 
+  it('cümlede sonuçta olmayan sayı: bir kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir', async () => {
+    const plan = { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }] };
+    for (const [answers, source] of [[['**987.654.321** olay var.', 'Olaylar aşağıda.'], 'llm'], [['**987.654.321** olay var.'], 'code']] as const) {
+      const llm = new FakeLlm({ splitter: [SPLIT], planner: [{ action: 'run', plan }], summarizer: [...answers] });
+      const app = await makeApp(llm);
+      const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: '2026 olay sayısı', debug: true }).expect(200);
+      const sums = llm.calls.filter((c) => c.step === 'summarizer');
+      expect(sums).toHaveLength(2);
+      expect(sums[1].messages[1].content).toContain('ÖNCEKİ HATA: "987.654.321" SONUÇ\'ta yok');
+      expect(r.body.trace.sentenceCheck.source).toBe(source);
+      expect(r.body.answer).not.toContain('987');
+      expect(r.body.headline.value).toMatchObject({ label: 'Olay Sayısı' });
+      expect(r.body.headline.asOf).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+      expect(r.body.headline.sentence).toBe(source === 'llm' ? 'Olaylar aşağıda.' : `Olay Sayısı **${r.body.headline.value.text}**.`);
+      await app.close();
+    }
+  });
+
+  it('özetleyici LLM hata verirse sonuç yine gösterilir', async () => {
+    const llm = new FakeLlm({ splitter: [SPLIT], planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }] } }] });
+    const chat = llm.chat.bind(llm);
+    llm.chat = async (m, o) => { if (o.step === 'summarizer') throw new ToolError('LLM_UNAVAILABLE', 'yok'); return chat(m, o); };
+    const app = await makeApp(llm);
+    const r = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: '2026 olay sayısı' }).expect(200);
+    expect(r.body).toMatchObject({ status: 'answered', answer: expect.stringMatching(/^Olay Sayısı \*\*/) });
+    await app.close();
+  });
+
   it('GET /apps, GET /ui ve POST /ask/stream (SSE: aşama, çağrı, sonuç)', async () => {
     const llm = new FakeLlm({
       splitter: [SPLIT],
       planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }] } }],
-      summarizer: ['**5**'],
+      summarizer: ['Olay sayısı aşağıda.'],
     });
     const app = await makeApp(llm);
     const a = await request(app.getHttpServer()).get('/apps').expect(200);
@@ -31223,7 +31545,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     expect(calls.map((e) => `${e.kind}:${e.name}`)).toEqual(['endpoint:get_metadata', 'llm:splitter', 'endpoint:match_values', 'llm:planner', 'endpoint:compile_and_run', 'llm:summarizer']);
     expect(calls.every((e) => typeof e.ms === 'number' && e.ok)).toBe(true);
     const last = events[events.length - 1];
-    expect(last).toMatchObject({ type: 'result', data: { ok: true, status: 'answered', answer: '**5**' } });
+    expect(last).toMatchObject({ type: 'result', data: { ok: true, status: 'answered', answer: expect.stringMatching(/^Olay sayısı aşağıda\./), headline: { sentence: 'Olay sayısı aşağıda.' } } });
 
     const bad = await request(app.getHttpServer()).post('/ask/stream').send({ appId: 'demo-olay' }).buffer(true).parse((res, cb) => {
       let d = ''; res.on('data', (c: Buffer) => (d += c.toString())); res.on('end', () => cb(null, d));
@@ -31238,7 +31560,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
       splitter: [SPLIT],
       planner: [{ action: 'run', plan: { ...blankPlan, measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], dimensions: [{ field: 'Takım', timeGrain: '' }], filters: [{ field: 'Takım', op: 'in', values: ['Nolimit'] }] } }],
       rewriter: [{ question: 'Nolimit takımının 2025 olay sayısı', followUp: true }],
-      summarizer: ['Nolimit: **5**.\n\n| Takım | Olay Sayısı |\n|---|---:|\n| Nolimit | 5 |'],
+      summarizer: ['Nolimit aşağıda.\n\n| Takım | Olay Sayısı |\n|---|---:|\n| Nolimit | 5 |'],
     });
     const app = await makeApp(llm);
     const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'nolmit ekibinin 2026 olayları' }).expect(200);
@@ -31246,7 +31568,7 @@ describe('POST /ask (sahte LLM, mock Qlik)', () => {
     const rw = llm.calls.find((c) => c.step === 'rewriter')!.messages[1].content;
     expect(rw).toContain('#1 Kullanıcı: nolmit ekibinin 2026 olayları');
     expect(rw).toContain('Eşleşen değerler: "nolmit" → Takım = Nolimit');
-    expect(rw).toContain('Asistan: Nolimit: **5**.');
+    expect(rw).toContain('Asistan: Nolimit aşağıda.');
     expect(rw).not.toContain('|---|');
     expect(rw).toMatch(/Veri \(\d+ satır\):\n\| Takım \| Olay Sayısı \|\n\| .+ \| \d+ \|/);
     expect(rw).toContain('| Nolimit |');
@@ -36666,9 +36988,8 @@ export function sortWords(s: ViewSort, time = false): string {
 
 <<<<<<<<<< BUNDLE FILE: src/core/answer/table.ts >>>>>>>>>>
 /**
- * Uzun sonuç tablosunu kodla yazar. Özetleyici LLM'e yüzlerce satır kopyalatmak yavaştır, satır atlar ve maxTokens'ta
- * kesilir; bu yüzden assistant.tableRows'tan uzun sonuçta LLM yalnızca cevap cümlesini ve notları yazar.
- * Biçim kuralları config/prompts/ozetleyici.txt "TABLO KURALLARI" ile aynıdır.
+ * Sonuç tablosunu kodla yazar. Özetleyici LLM yalnızca cevap cümlesini yazar: LLM'e satır kopyalatmak yavaştır, satır atlar
+ * ve sayı değiştirebilir. Sayı biçimi config/prompts/ozetleyici.txt "SAYI BİÇİMİ" ile aynıdır.
  */
 type Json = Record<string, any>;
 
@@ -36682,7 +37003,7 @@ function text(v: unknown): string {
   return String(v).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 }
 
-function measureCell(v: unknown, m: Json | undefined): string {
+export function measureCell(v: unknown, m: Json | undefined): string {
   if (v === null || v === undefined || v === '') return '–';
   if (typeof v !== 'number') return text(v);
   if (m?.format === 'percent') {
@@ -36693,7 +37014,7 @@ function measureCell(v: unknown, m: Json | undefined): string {
   return m?.role === 'diff' ? signed(v, N2.format(Math.abs(v))) : N2.format(v);
 }
 
-const cleanLabel = (x: string) => x.replace(/\s*\((?:countDistinct|count|sum|avg|min|max|only|median|stdev|first|last|p\d{1,2})\)\s*$/i, '');
+export const cleanLabel = (x: string) => x.replace(/\s*\((?:countDistinct|count|sum|avg|min|max|only|median|stdev|first|last|p\d{1,2})\)\s*$/i, '');
 
 /** Sonuç (compile_and_run) → Markdown tablo. limit: gösterilecek satır sayısı */
 export function resultTable(result: Json, limit = Infinity): string {
@@ -36714,6 +37035,8 @@ export function resultTable(result: Json, limit = Infinity): string {
     }
     return text(cleanLabel(String(c.name)));
   });
+  // kırılımsız tek satır: her ölçü ayrı satırda
+  if (rows.length === 1 && meas.length === cols.length) return ['| Ölçü | Değer |', '|---|---:|', ...cols.map((c, i) => `| ${head[i]} | ${measureCell(rows[0][c.name], byLabel.get(c.name))} |`)].join('\n');
   const ranked = Array.isArray(result.queryTypes) && result.queryTypes.includes('topN') && !result.topNPer; // grup içinde ilk N'de satır numarası sıra değildir
   const others = result.others as { column: string; value: string } | undefined;
   const line = (cells: string[], no: string) => `| ${(ranked ? [no, ...cells] : cells).join(' | ')} |`;
@@ -36752,19 +37075,16 @@ export function limitNote(result: Json, view: TableView): string {
   return top ? base : `${base} Tamamı için "tüm listeyi göster" yazın.`;
 }
 
-const LIMIT_LINE = /^\s*>\s*\**\s*(?:yalnızca\s+|sadece\s+)?[iİ]lk\s+\**\s*[\d.]+\s*\**\s*(?:satır|kayıt|sonuç)/i;
-
-/** Tabloyu kod yazacaksa (sonuç uzun) true */
-export function tableByCode(result: Json, view: TableView): boolean {
-  return ((result.rows ?? []) as unknown[]).length > view.tableRows;
+/** LLM metninden yalnızca cevap cümlesini alır: tablo, not ve başlık satırları atılır (onları kod yazar) */
+export function sentenceOf(text: string): string {
+  return text.split(/\r?\n/).filter((l) => !/^\s*(?:\||>|#)/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/**
- * Özetleyici metnini son haline getirir: uzun sonuçta LLM'in yazdığı tablo ve satır sayısı notu atılıp kodun tablosu konur;
- * kısa ve eksiksiz sonuçta yersiz "İlk N satır gösteriliyor" notu silinir.
- */
-export function composeAnswer(answer: string, result: Json, view: TableView): string {
-  return withClusterTable(composeRows(answer, result, view), result);
+/** Yanıt metni: cümle, ek açıklama, küme özeti, tablo, notlar */
+export function composeAnswer(text: string, result: Json, view: TableView, opts: { note?: string; notes?: string[]; table?: boolean } = {}): string {
+  const table = opts.table === false ? '' : resultTable(result, shownRows(result, view));
+  const notes = [table && limitNote(result, view), ...(opts.notes ?? []).map((n) => `> ${n}`)].filter(Boolean).join('\n');
+  return [sentenceOf(text), opts.note, clusterTable(result), table, notes].filter(Boolean).join('\n\n');
 }
 
 /** Küme özeti (üye sayısı, ölçü ortalamaları) kodla yazılır ve satır tablosundan önce durur */
@@ -36775,26 +37095,6 @@ export function clusterTable(result: Json): string {
   const head = [text(c.column), `${text(c.entity)} sayısı`, ...ms.map((m) => `Ortalama ${text(cleanLabel(String(m.label)))}`)];
   const rows = (c.items as Json[]).map((x) => [text(x.name), N2.format(x.count), ...ms.map((m) => measureCell(x.averages?.[m.label], m))]);
   return [head, ['---', ...head.slice(1).map(() => '---:')], ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
-}
-
-function withClusterTable(answer: string, result: Json): string {
-  const t = clusterTable(result);
-  if (!t) return answer;
-  const lines = answer.split('\n');
-  const at = lines.findIndex((l) => /^\s*[|>]/.test(l));
-  const i = at < 0 ? lines.length : at;
-  return [lines.slice(0, i).join('\n').trim(), t, lines.slice(i).join('\n').trim()].filter(Boolean).join('\n\n');
-}
-
-function composeRows(answer: string, result: Json, view: TableView): string {
-  const lines = answer.split(/\r?\n/);
-  if (!tableByCode(result, view)) {
-    return limitNote(result, view) ? answer : lines.filter((l) => !LIMIT_LINE.test(l)).join('\n').trim();
-  }
-  const kept = lines.filter((l) => !/^\s*\|/.test(l) && !LIMIT_LINE.test(l));
-  const body = kept.filter((l) => !/^\s*>/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  const notes = [limitNote(result, view), ...kept.filter((l) => /^\s*>/.test(l))].filter(Boolean).join('\n');
-  return [body, resultTable(result, shownRows(result, view)), notes].filter(Boolean).join('\n\n');
 }
 
 <<<<<<<<<< BUNDLE END: src/core/answer/table.ts >>>>>>>>>>
@@ -37584,7 +37884,7 @@ describe('tüm liste ve sıralama (sahte LLM, mock Qlik)', () => {
     expect(tableRows(a.answer)).toHaveLength(20);
     expect(a.answer).toContain('"tüm listeyi göster"');
     const sum = llm.calls.find((c) => c.step === 'summarizer')!.messages[1].content;
-    expect(sum).toContain('"tableByCode":true');
+    expect(sum).toContain('"lastRow":');
     const n = llm.calls.length;
 
     const b = await ask('Tüm listeyi göster');
@@ -37811,7 +38111,8 @@ describe('uzun tabloyu kod yazar', () => {
     expect(a).toContain('| Çalışan | İzin |');
     expect(a).toContain('| Kişi 1 | 1.000,5 |');
     expect(a).toContain('| **Toplam** | 5.000 |');
-    expect(a).toContain('> Dönem: 2026.');
+    expect(a).not.toContain('> Dönem: 2026.'); // notları kod yazar
+    expect(composeAnswer(llm, res, { full: true, tableRows: 20 }, { notes: ['Dönem: 2026.'] })).toContain('> Dönem: 2026.');
   });
   it('istenmediyse ilk 20 ve doğru toplam', () => {
     const a = composeAnswer(llm, { ...res, totalRows: 350, truncated: true }, { full: false, tableRows: 20 });
@@ -37827,7 +38128,7 @@ describe('uzun tabloyu kod yazar', () => {
   it('kısa ve eksiksiz sonuçta uydurma "ilk 20" notu silinir', () => {
     const a = composeAnswer(llm, { ...res, rows: rows.slice(0, 5), totalRows: 5 }, { full: false, tableRows: 20 });
     expect(a).not.toMatch(/gösteriliyor/);
-    expect(a).toContain('| Kişi 1 | 1 |');
+    expect(a).toContain('| Kişi 1 | 1.000,5 |');
   });
   it('dönem kıyası biçimi', () => {
     const t = resultTable({
@@ -38025,6 +38326,248 @@ export function withoutTables(answer: string): string {
 }
 
 <<<<<<<<<< BUNDLE END: src/core/answer/fact-check.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/answer/headline.ts >>>>>>>>>>
+/**
+ * Yanıtın üst kısmı: tek cümle, ana sayı, kıyas, kapsam ve veri tarihi. Cümleyi LLM yazar; ana sayı, kıyas, tablo ve notlar
+ * kodla sonuçtan alınır (burada hesap yapılmaz). LLM'in cümlesindeki her sayı sonuçta aranır: sentenceIssues boş değilse
+ * cümle bir kez yeniden yazdırılır, yine olmazsa codeSentence kullanılır.
+ */
+import { cleanLabel, measureCell, trInt } from './table';
+
+type Json = Record<string, any>;
+
+export interface Headline {
+  /** Cevap cümlesi (Markdown) */
+  sentence: string;
+  /** Ana sayı; tek bir sayı öne çıkmıyorsa yok */
+  value?: { label: string; text: string };
+  /** Dönem ya da diğer değerle kıyas; yalnız sonuçta varsa */
+  compare?: { text: string; direction: 'up' | 'down' | 'flat' };
+  /** Filtre ve dönem, iş diliyle */
+  scope: string[];
+  /** Uygulamanın son yüklenme zamanı */
+  asOf?: string;
+}
+
+type Kind = 'verdict' | 'single' | 'first' | 'last' | 'total' | 'count' | 'clusters';
+export interface MainNumber {
+  kind: Kind;
+  measure?: Json;
+  row?: Json;
+  /** Satırın boyut değerleri: "Nolimit" */
+  name?: string;
+  value: { label: string; text: string };
+  compare?: Headline['compare'];
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const blank = (v: unknown) => v === null || v === undefined || v === '';
+const plain = (x: unknown) => String(x).replace(/[|*`]/g, ' ').replace(/\s+/g, ' ').trim();
+const nameOf = (m: Json) => plain(cleanLabel(String(m.label)));
+const dirOf = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : 'flat') as 'up' | 'down' | 'flat';
+
+/** Hiç satır yok ya da bütün ölçüler 0 / boş: tablo ve ana sayı yazılmaz */
+export function emptyResult(result: Json): boolean {
+  const rows = (result.rows ?? []) as Json[];
+  if (!rows.length) return true;
+  const ms = ((result.columns ?? []) as Json[]).filter((c) => c.kind === 'measure');
+  return ms.length > 0 && rows.every((r) => ms.every((c) => blank(r[c.name]) || r[c.name] === 0));
+}
+
+/** Aynı ölçünün önceki dönem / fark / yüzde değerleri: "1 yıl önce 71, fark +25 (+%35,2)" */
+function compareOf(result: Json, main: Json, row: Json): Headline['compare'] {
+  const ms = (result.measures ?? []) as Json[];
+  const same = ms.filter((x) => x.base === main.base || String(x.label).startsWith(`${main.label} – `));
+  const by = (role: string) => same.find((x) => x.role === role && isNum(row[x.label]));
+  const [prev, diff, pct] = [by('previous'), by('diff'), by('pct')];
+  if (!prev && !diff && !pct) return undefined;
+  const parts: string[] = [];
+  if (prev) parts.push(`${plain(String(prev.label).slice(String(main.label).length).replace(/^\s*–\s*/, '')) || 'önceki dönem'} ${measureCell(row[prev.label], prev)}`);
+  if (diff) parts.push(`fark ${measureCell(row[diff.label], diff)}${pct ? ` (${measureCell(row[pct.label], pct)})` : ''}`);
+  else if (pct) parts.push(`değişim ${measureCell(row[pct.label], pct)}`);
+  const sign = diff ? row[diff.label] : pct ? row[pct.label] : 0;
+  return { text: parts.join(', '), direction: dirOf(sign) };
+}
+
+/** Öne çıkan tek sayı. timeSeries: tek kırılım bir dönem mi (plandan) */
+export function mainNumber(result: Json, timeSeries = false): MainNumber | undefined {
+  const rows = (result.rows ?? []) as Json[];
+  const cols = (result.columns ?? []) as Json[];
+  const dims = cols.filter((c) => c.kind === 'dimension');
+  const shown = new Set(cols.filter((c) => c.kind === 'measure').map((c) => c.name));
+  const ms = ((result.measures ?? []) as Json[]).filter((m) => shown.has(m.label));
+  const total = Math.max(Number(result.totalRows ?? 0), rows.length);
+
+  const cl = result.clusters as Json | undefined;
+  if (cl?.items?.length) return { kind: 'clusters', value: { label: 'Küme sayısı', text: trInt(cl.items.length) } };
+  if (!rows.length) return undefined;
+  if (!ms.length) return { kind: 'count', value: { label: dims.length === 1 ? `${plain(dims[0].name)} sayısı` : 'Satır sayısı', text: trInt(total) } };
+  if (emptyResult(result)) return undefined;
+
+  const v = result.verdict as Json | undefined;
+  if (v?.kind === 'compare' && isNum(v.subject?.value)) {
+    const m = ms.find((x) => x.label === v.measure) ?? ms[0];
+    const o = v.others?.length === 1 ? (v.others[0] as Json) : undefined;
+    const cmp = o && isNum(o.value) && isNum(o.diff) ? { text: `${plain(o.label)} ${measureCell(o.value, m)}, fark ${measureCell(o.diff, { role: 'diff', ...(m.format ? { format: m.format } : {}) })}${isNum(o.pct) ? ` (${measureCell(o.pct, { role: 'pct', format: 'percent' })})` : ''}`, direction: dirOf(o.diff) } : undefined;
+    return { kind: 'verdict', measure: m, name: plain(v.subject.label), value: { label: `${plain(v.subject.label)} · ${nameOf(m)}`, text: measureCell(v.subject.value, m) }, ...(cmp ? { compare: cmp } : {}) };
+  }
+
+  const sorted = result.sort as Json | undefined;
+  const bySort = sorted?.by === 'measure' ? ms.find((m) => m.label === sorted.column) : undefined;
+  // fark / yüzdeye göre sıralıysa ana sayı yine ölçünün kendisidir, fark kıyas satırında görünür
+  const base = bySort && ['diff', 'pct', 'previous'].includes(bySort.role) ? ms.find((m) => m.role === 'value' && m.base === bySort.base) : bySort;
+  const m = base ?? ms.find((x) => x.role === 'ratio') ?? ms.find((x) => x.role === 'value') ?? ms.find((x) => x.role === 'nested') ?? ms[0];
+  const at = (kind: Kind, row: Json, label: string, name?: string): MainNumber | undefined => {
+    if (!isNum(row[m.label]) && typeof row[m.label] !== 'string') return undefined;
+    if (blank(row[m.label])) return undefined;
+    const c = compareOf(result, m, row);
+    return { kind, measure: m, row, ...(name ? { name } : {}), value: { label, text: plain(measureCell(row[m.label], m)) }, ...(c ? { compare: c } : {}) };
+  };
+  const names = (r: Json) => dims.map((d) => (blank(r[d.name]) ? '(boş)' : plain(r[d.name]))).join(' · ');
+
+  if (!dims.length) return rows.length === 1 ? at('single', rows[0], nameOf(m)) : undefined;
+  if (rows.length === 1 && total === 1) return at('single', rows[0], `${names(rows[0])} · ${nameOf(m)}`, names(rows[0]));
+  const others = result.others as Json | undefined;
+  if (bySort && !result.topNPer && !(others && rows[0][others.column] === others.value)) return at('first', rows[0], `${names(rows[0])} · ${nameOf(m)}`, names(rows[0]));
+  if (timeSeries && dims.length === 1 && sorted?.by === 'dimension' && sorted.direction === 'asc' && rows.length >= total) {
+    const last = [...rows].reverse().find((r) => isNum(r[m.label]) && !blank(r[dims[0].name]));
+    if (last) return at('last', last, `${names(last)} · ${nameOf(m)}`, names(last));
+  }
+  const gt = result.grandTotals as Json | undefined;
+  // pay toplamı her zaman %100'dür; onun yerine ölçünün toplamı gösterilir
+  const gm = m.role === 'ratio' && m.format === 'percent' ? ms.find((x) => x.role === 'value') : m;
+  if (!gt || !gm || !isNum(gt[gm.label])) return undefined;
+  const c = compareOf(result, gm, gt);
+  return { kind: 'total', measure: gm, value: { label: `Genel · ${nameOf(gm)}`, text: measureCell(gt[gm.label], gm) }, ...(c ? { compare: c } : {}) };
+}
+
+const VERDICT = { yes: '**Evet**', no: '**Hayır**', partial: '**Kısmen**', unknown: 'Karar verilemedi' } as Record<string, string>;
+
+/** LLM cümlesi kullanılamadığında kodun yazdığı cümle */
+export function codeSentence(result: Json, main: MainNumber | undefined, scope: string[]): string {
+  const total = Math.max(Number(result.totalRows ?? 0), ((result.rows ?? []) as Json[]).length);
+  const v = result.verdict as Json | undefined;
+  const cmp = main?.compare ? ` (${main.compare.text})` : '';
+  if (v?.answer === 'unknown') return `Karar verilemedi${v.reason ? `: ${v.reason}` : '.'}`;
+  const lead = v ? `${VERDICT[v.answer] ?? ''}. ` : '';
+  if (!main) {
+    if (result.multiValue?.length) return 'Bu kırılımda tek değer yok.';
+    if (emptyResult(result)) return `${lead}Bu kriterlere uyan kayıt bulunamadı${scope.length ? ` (${plain(scope.join(' · '))})` : ''}.`;
+    return `${lead}Sonuçta **${trInt(total)}** satır var.`;
+  }
+  const n = main.measure ? nameOf(main.measure) : '';
+  const val = `**${main.value.text}**`;
+  switch (main.kind) {
+    case 'clusters': return `Değerler ${val} kümeye ayrıldı.`;
+    case 'count': return `Sonuçta **${trInt(total)}** ${main.value.label === 'Satır sayısı' ? 'satır' : `${main.value.label.replace(/ sayısı$/, '')} değeri`} var.`;
+    case 'first': return `${lead}${n} en ${result.sort?.direction === 'asc' ? 'düşük' : 'yüksek'} olan **${main.name}**: ${val}${cmp}.`;
+    case 'total': return `${lead}${n}, tablodaki satırların tümü için ${val}${cmp}.`;
+    default: return `${lead}${main.name ? `${main.name}: ` : ''}${n} ${val}${cmp}.`;
+  }
+}
+
+/* ---------------------------------------------------------------- sayı denetimi */
+
+const TOKEN = /\d+(?:[.,:]\d+)*/g;
+const SCALE: Record<string, number> = { bin: 1e3, milyon: 1e6, milyar: 1e9, trilyon: 1e12 };
+
+/** "1.234,5" → 1234,5 ve ondalık hane sayısı; Türkçe biçimde sayı değilse undefined */
+export function parseTrNumber(t: string): { value: number; decimals: number } | undefined {
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t) || /^\d+(?:,\d+)?$/.test(t)) {
+    const [i, d = ''] = t.split(',');
+    return { value: Number(`${i.replace(/\./g, '')}.${d || 0}`), decimals: d.length };
+  }
+  const m = /^\d+\.(\d+)$/.exec(t);
+  return m ? { value: Number(t), decimals: m[1].length } : undefined;
+}
+
+/** Sayı, gösterildiği hane sayısına yuvarlanmış hali mi (işaret cümlede "arttı / azaldı" ile söylenir) */
+const rounds = (shown: number, decimals: number, real: number) => Math.abs(shown - Math.abs(real)) <= 0.5 * 10 ** -decimals + 1e-9 * Math.max(1, Math.abs(real));
+
+/** Cümlede geçebilecek sayılar: sonuç satırları, toplamlar, karar, kümeler ve satır sayıları */
+function numbersOf(result: Json): { values: number[]; percents: number[] } {
+  const values: number[] = [];
+  const percents: number[] = [];
+  const rows = (result.rows ?? []) as Json[];
+  const ms = (result.measures ?? []) as Json[];
+  const pct = new Set(ms.filter((m) => m.format === 'percent').map((m) => m.label));
+  const add = (k: string, v: unknown) => isNum(v) && (pct.has(k) ? percents.push(v * 100) : values.push(v));
+  for (const r of rows) for (const [k, v] of Object.entries(r)) add(k, v);
+  for (const [k, v] of Object.entries((result.grandTotals ?? {}) as Json)) add(k, v);
+  const vd = result.verdict as Json | undefined;
+  if (vd) {
+    for (const x of [vd.threshold, vd.subject?.value, ...(vd.rows ?? []).map((r: Json) => r.value), ...(vd.others ?? []).flatMap((o: Json) => [o.value, o.diff]), ...(vd.ranking ?? []).map((r: Json) => r.value)]) add(vd.measure, x);
+    for (const o of (vd.others ?? []) as Json[]) if (isNum(o.pct)) percents.push(o.pct * 100);
+    const pass = ((vd.rows ?? []) as Json[]).filter((r) => r.pass === true).length;
+    values.push(pass, (vd.rows ?? []).length - pass);
+  }
+  const cl = result.clusters as Json | undefined;
+  if (cl?.items) {
+    values.push(cl.items.length);
+    for (const it of cl.items as Json[]) {
+      add('', it.count);
+      for (const [k, v] of Object.entries((it.averages ?? {}) as Json)) add(k, v);
+    }
+  }
+  for (const s of (result.steps?.items ?? []) as Json[]) add('', s.valueCount);
+  values.push(rows.length);
+  if (isNum(result.totalRows)) values.push(result.totalRows);
+  // art arda kolonları (1 / 0): sağlayan ve sağlamayan dönem sayısı söylenebilir
+  for (const m of ms) if (rows.length && rows.every((r) => r[m.label] === 0 || r[m.label] === 1)) values.push(rows.filter((r) => r[m.label] === 1).length, rows.filter((r) => r[m.label] === 0).length);
+  return { values, percents };
+}
+
+/** Metinde yazılı sayılar (soru, filtre değerleri, tarihler, satır adları): aynen ya da parçası olarak geçebilir */
+function writtenIn(texts: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const t of texts) {
+    for (const x of t.match(TOKEN) ?? []) {
+      out.add(x);
+      for (const p of x.split(/[.,:]/)) out.add(String(Number(p)));
+    }
+  }
+  return out;
+}
+
+const UP = /(?<!\p{L})(?:art(?:tı|mış|ış)|yüksel(?:di|miş|iş)|çoğal)/u;
+const DOWN = /(?<!\p{L})(?:azal|düş(?:tü|müş|üş)|geriled)/u;
+
+/** Boş dizi: cümledeki sayılar sonuçta var. Metinler LLM'e "ÖNCEKİ HATA" olarak gider. */
+export function sentenceIssues(sentence: string, result: Json, texts: string[]): string[] {
+  const s = sentence.replace(/[*_`]/g, '');
+  if (!s.trim()) return ['Cevap cümlesi boş.'];
+  const out: string[] = [];
+  // yüzde ölçüsü yoksa alanın kendisi yüzde birimindedir (ör. memnuniyet 87)
+  const { values, percents } = numbersOf(result);
+  const cells = ((result.rows ?? []) as Json[]).flatMap((r) => Object.values(r)).filter((x): x is string => typeof x === 'string');
+  const written = writtenIn([...texts, ...cells, ...((result.columns ?? []) as Json[]).map((c) => String(c.name))]);
+  for (const m of s.matchAll(TOKEN)) {
+    const t = m[0];
+    const before = s.slice(0, m.index);
+    const after = s.slice(m.index! + t.length);
+    const percent = /%\s*[+-]?$/.test(before) || /^\s*%/.test(after) || /yüzde\s+$/iu.test(before);
+    const n = parseTrNumber(t);
+    const scale = SCALE[/^\s*(bin|milyon|milyar|trilyon)(?!\p{L})/iu.exec(after)?.[1].toLocaleLowerCase('tr-TR') ?? ''];
+    if (!percent && !scale && written.has(t)) continue;
+    if (percent && written.has(t) && texts.some((x) => new RegExp(`%\\s*${t.replace(/[.]/g, '\\.')}(?!\\d)|yüzde\\s+${t.replace(/[.]/g, '\\.')}(?!\\d)`, 'iu').test(x))) continue;
+    if (n) {
+      if (percent ? (percents.length ? percents : values).some((v) => rounds(n.value, n.decimals, v)) : scale ? values.some((v) => rounds(n.value, n.decimals, v / scale)) : values.some((v) => rounds(n.value, n.decimals, v))) continue;
+    }
+    out.push(`"${percent ? '%' : ''}${t}${scale ? ` ${/^\s*(\p{L}+)/u.exec(after)![1]}` : ''}" SONUÇ'ta yok; yalnız SONUÇ'taki sayıları yaz.`);
+  }
+  // kararı ve değişimin yönünü servis verir; cümle tersini söyleyemez
+  const v = (result.verdict as Json | undefined)?.answer;
+  const low = s.trim().toLocaleLowerCase('tr-TR');
+  if ((v === 'yes' && low.startsWith('hayır')) || (v === 'no' && low.startsWith('evet'))) out.push(`Karar "${v === 'yes' ? 'Evet' : 'Hayır'}"; cümle buna göre başlamalı.`);
+  const rows = (result.rows ?? []) as Json[];
+  const diffs = ((result.measures ?? []) as Json[]).filter((m) => m.role === 'diff');
+  const d = rows.length === 1 && diffs.length === 1 ? rows[0][diffs[0].label] : undefined;
+  if (isNum(d) && d !== 0 && UP.test(low) !== DOWN.test(low) && UP.test(low) !== d > 0) out.push(`Değer ${d > 0 ? 'arttı' : 'azaldı'}; cümle tersini söylüyor.`);
+  return [...new Set(out)];
+}
+
+<<<<<<<<<< BUNDLE END: src/core/answer/headline.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/info/info-question.ts >>>>>>>>>>
 import { matchFieldNames } from '../matching/value-matcher';
@@ -39330,6 +39873,253 @@ export function clusterAverage(c: ClusterCoord, F: string, members: string[], ig
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/cluster.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/suggest/suggest.ts >>>>>>>>>>
+/**
+ * Devam önerileri: yanıtın altındaki düğmeler ("Kategori bazında", "Bir önceki yılla kıyasla").
+ * Öneriyi LLM değil kod üretir: son yanıtın planı + alan bilgileri → en çok birkaç yeni plan. Düğmeye basılınca bu plan aynen
+ * çalışır, LLM'e gidilmez. Plan sunucuda, konuşma turunda saklanır; istemci yalnızca öneri kimliğini gönderir.
+ *
+ * Kurallar: her öneri başka türden · yanıtta zaten sabitlenmiş, ölçüyle ilişkisiz ya da çok değerli alan önerilmez ·
+ * anlamı kayacak hesaplarda (kümülatif, sıra, pay …) kırılım değiştirilmez · derleyicinin kabul etmediği plan hiç gösterilmez.
+ */
+import { ParsedPlanInput, parsePlan } from '../compiler/plan-parser';
+import { isComboFilter, PlanFilter, PlanTime } from '../compiler/plan-types';
+import { PlanCompiler } from '../compiler/plan-compiler';
+import { FieldMeta } from '../metadata/types';
+import { normalize } from '../text/normalize';
+
+export type SuggestionKind = 'breakdown' | 'compare' | 'trend' | 'drill' | 'reverse';
+
+/** Soru metnine eklenen parça: aynı slot yeniden gelirse eskisinin yerine geçer ("Kategori bazında" → "Statü bazında") */
+export interface TrailPart {
+  slot: string;
+  text: string;
+}
+
+export interface Suggestion {
+  id: SuggestionKind;
+  label: string;
+  plan: Record<string, any>;
+  trail: TrailPart[];
+}
+
+export interface SuggestInput {
+  plan: unknown;
+  result: Record<string, any>;
+  fields: FieldMeta[];
+  compiler: PlanCompiler;
+  /** Plan çalıştırılabilir mi (derleme; sorgu çalıştırılmaz) */
+  accepts: (plan: Record<string, any>) => boolean;
+  max: number;
+  /** Kırılım olarak önerilecek alanın en fazla tekil değer sayısı */
+  maxValues: number;
+}
+
+const REVERSE_N = 5;
+const TEXT_AGGS = new Set(['only', 'mode', 'concat', 'first', 'last']);
+const SAFE_CALCS = new Set(['ratio', 'diff', 'pct', 'sum']);
+/** "Diğerleri" ve küme satırları gerçek alan değeri değildir */
+const NOT_VALUES = new Set(['Diğerleri', '-', '']);
+
+type Plan = ParsedPlanInput;
+const clone = (p: Plan): Plan => JSON.parse(JSON.stringify(p));
+
+/** Kırılım, sıra ve ilk N baştan kurulur; soru tipi plan içeriğinden yeniden çıkarılır */
+function regroup(p: Plan, dimensions: Plan['dimensions']): Plan {
+  const out = clone(p);
+  out.dimensions = dimensions;
+  for (const k of ['queryType', 'sort', 'order', 'topN', 'topNPer', 'others', 'check'] as const) delete out[k];
+  return out;
+}
+
+/** Tek ölçünün kendi dönemi varsa ana döneme taşınır (v2 dönemi ölçüye yazar): kıyas ve seyir önerileri dönemi tek yerde görür */
+function liftTime(p: Plan): Plan {
+  const m = p.measures[0];
+  if (p.time || p.measures.length !== 1 || !m?.time || p.steps?.length) return p;
+  const out = clone(p);
+  out.time = out.measures[0].time;
+  delete out.measures[0].time;
+  return out;
+}
+
+/** En az iki ay süren dönem: aylara bölmek anlamlı */
+function spansMonths(t: PlanTime): boolean {
+  if (['CY', 'PY', 'YTD', 'PYTD', 'R12', 'year', 'QTD'].includes(t.type)) return true;
+  if (t.type === 'last_n') return t.unit === 'year' || (t.unit === 'month' && (t.n ?? 0) >= 2) || (t.unit === 'week' && (t.n ?? 0) >= 9) || (t.unit === 'day' && (t.n ?? 0) >= 62);
+  if (t.type === 'range' && t.from && t.to) return (Date.parse(t.to) - Date.parse(t.from)) / 86400000 >= 60;
+  return false;
+}
+
+const counts = (f: FieldMeta) => f.agg === 'count' || f.agg === 'countDistinct';
+
+/**
+ * Ölçüyle ilişkili tablolar ve uzaklıkları. Başka bir kayıt tablosunun (kendi ölçüsü olan tablo) alanları ortak anahtarla
+ * bağlı olsa bile sayılmaz: "olay sayısı" Talep Kanalı'na göre kırılınca sayı doğru görünür ama bir şey anlatmaz.
+ */
+export function relatedTables(measure: FieldMeta, fields: FieldMeta[]): Map<string, number> {
+  const dated = new Set(fields.filter((f) => f.role === 'date').flatMap((f) => f.tables));
+  const facts = new Set(fields.flatMap((f) => (f.role === 'measure' ? f.tables : f.role === 'key' && counts(f) && f.tables.length === 1 && dated.has(f.tables[0]) ? f.tables : [])));
+  const own = measure.tables.filter((t) => !facts.has(t));
+  // birden çok tabloda geçen anahtar (CalisanNo): kendi tanım tablosundan başlanır
+  const start = measure.tables.length > 1 && own.length ? own : measure.tables;
+  // yalnız tanım tablosuna geçilir: bağ alanı orada en ayrıntılı anahtar olmalı. Tersi yönde (Çalışan → bağlantı tablosu) kayıtlar çoğalır
+  const defines = (key: FieldMeta, t: string) => fields.every((f) => f === key || f.tables.length < 2 || !f.tables.includes(t) || f.cardinality <= key.cardinality);
+  const dist = new Map(start.map((t) => [t, 0]));
+  for (let queue = [...start]; queue.length; ) {
+    const t = queue.shift()!;
+    for (const f of fields) {
+      if (!f.tables.includes(t)) continue;
+      for (const n of f.tables) {
+        if (dist.has(n) || facts.has(n) || !defines(f, n)) continue;
+        dist.set(n, dist.get(t)! + 1);
+        queue.push(n);
+      }
+    }
+  }
+  return dist;
+}
+
+const words = (f: FieldMeta) => normalize(f.label).split(' ').filter(Boolean);
+
+/** used tek değere sabitken f de (büyük olasılıkla) tek değer alır: kod/ad çifti, üst düzey (İlçe seçiliyken İl), "Statü" / "Statü Grubu" */
+function impliedBy(f: FieldMeta, used: FieldMeta, start: Set<string>): boolean {
+  const shared = f.tables.filter((t) => used.tables.includes(t));
+  if (!shared.length) return false;
+  if (shared.some((t) => !start.has(t)) && f.cardinality <= used.cardinality) return true;
+  if (f.cardinality === used.cardinality && f.cardinality >= 10) return true;
+  const [a, b] = [words(f), words(used)];
+  return f.cardinality <= used.cardinality && (a.every((w) => b.includes(w)) || b.every((w) => a.includes(w)));
+}
+
+/** Kırılım adayları, iyiden kötüye: COMMENT önceliği, yorumu yazılmış alan, okunur sayıda değer, ölçüye yakınlık */
+export function breakdownFields(p: Plan, fields: FieldMeta[], compiler: PlanCompiler, maxValues: number): FieldMeta[] {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const measures = p.measures.map((m) => byName.get(m.field)).filter((f): f is FieldMeta => !!f);
+  if (!measures.length || measures.length !== p.measures.length) return [];
+  const near = measures.map((m) => relatedTables(m, fields));
+  const start = new Set(near.flatMap((d) => [...d].filter(([, n]) => n === 0).map(([t]) => t)));
+  const filters = [...p.filters, ...p.measures.flatMap((m) => m.filters ?? [])];
+  const fixed = filters.filter((f) => f.op === 'in' && f.values.length === 1 && !isComboFilter(f) && !f.or).map((f) => byName.get(f.field)).filter((f): f is FieldMeta => !!f);
+  const taken = new Set([...p.dimensions.map((d) => d.field), ...p.measures.map((m) => m.field), ...fixed.map((f) => f.name), ...measures.flatMap((m) => m.pivot ?? [])]);
+  const distance = (f: FieldMeta) => Math.max(...near.map((d) => Math.min(...f.tables.map((t) => d.get(t) ?? Infinity))));
+  return fields
+    .filter((f) => f.role === 'dimension' && f.priority < 5 && !taken.has(f.name) && f.cardinality >= 2 && f.cardinality <= maxValues && !compiler.isPeriodField(f) && Number.isFinite(distance(f)) && !fixed.some((u) => impliedBy(f, u, start)))
+    .map((f, i) => ({ f, key: [f.priority, f.source === 'heuristic' ? 1 : 0, f.cardinality <= 20 ? 0 : 1, distance(f), i] }))
+    .sort((a, b) => a.key.map((v, i) => v - b.key[i]).find((d) => d !== 0) ?? 0)
+    .map((x) => x.f);
+}
+
+/** Dikey (crosstable) ölçü: her pivot alanı kırılım ya da tek değerli filtre olmalı; yoksa düğme kullanıcıya soru sorardı */
+function pivotsSettled(p: Plan, byName: Map<string, FieldMeta>): boolean {
+  const single = (l: PlanFilter[], f: string) => l.some((x) => x.field === f && x.op === 'in' && x.values.length === 1);
+  return p.measures.every((m) => (byName.get(m.field)?.pivot ?? []).every((f) => p.dimensions.some((d) => d.field === f) || single([...p.filters, ...(m.filters ?? [])], f)));
+}
+
+export function buildSuggestions(input: SuggestInput): Suggestion[] {
+  const { fields, compiler, result } = input;
+  let p: Plan;
+  try {
+    p = liftTime(parsePlan(input.plan));
+  } catch {
+    return [];
+  }
+  const rows = (result.rows ?? []) as Array<Record<string, unknown>>;
+  // boş sonuç, tek ölçü tanımı olmayan ya da metin döndüren yanıt: önerilecek güvenli adım yok
+  if (!rows.length || !p.measures.length || p.rawExpression || p.nested) return [];
+  if (p.measures.some((m) => m.having || (m.agg && TEXT_AGGS.has(m.agg)))) return [];
+  if (p.dimensions.some((d) => d.bins)) return [];
+  const calcs = p.calcs ?? [];
+  if (calcs.some((c) => !SAFE_CALCS.has(c.kind)) || p.ratio?.kind === 'share') return [];
+
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const isTime = (d: Plan['dimensions'][number]) => !!d.timeGrain || (byName.has(d.field) && compiler.isPeriodField(byName.get(d.field)!));
+  const timed = p.dimensions.some(isTime);
+  const allFilters = [...p.filters, ...p.measures.flatMap((m) => m.filters ?? []), ...(p.steps ?? []).flatMap((s) => s.filters)];
+  const periodFilter = allFilters.some((f) => byName.has(f.field) && compiler.isPeriodField(byName.get(f.field)!));
+  const single = p.measures.length === 1 && !calcs.length && !p.ratio;
+
+  const out: Suggestion[] = [];
+  const add = (id: SuggestionKind, label: string, plan: Plan, trail: TrailPart[]) => {
+    if (!pivotsSettled(plan, byName)) return false;
+    // boş anahtarlar atılır: saklanan ve ekranda görünen plan sade kalsın
+    const slim = JSON.parse(JSON.stringify(plan)) as Record<string, any>;
+    if (!input.accepts(slim)) return false;
+    out.push({ id, label, plan: slim, trail });
+    return true;
+  };
+  /** İlk uygun alan: en iyi aday derleyiciden geçmezse sıradaki denenir */
+  const breakdown = (from: Plan, id: 'breakdown' | 'drill', prefix = '', trail: TrailPart[] = []) => {
+    for (const f of breakdownFields(from, fields, compiler, input.maxValues).slice(0, 4)) {
+      const text = `${f.label} bazında`;
+      if (add(id, prefix ? `${prefix}: ${text}` : text, regroup(from, [{ field: f.name }]), [...trail, { slot: 'dim', text }])) return;
+    }
+  };
+
+  if (!p.dimensions.length || (timed && p.dimensions.length === 1)) breakdown(p, 'breakdown');
+
+  if (p.dimensions.length === 1 && !timed) {
+    const dim = p.dimensions[0];
+    const col = result.columns?.find((c: any) => c.kind === 'dimension')?.name;
+    const v = rows[0]?.[col];
+    const mixed = p.filters.some((f) => f.field === dim.field && (isComboFilter(f) || f.or)) || p.measures.some((m) => m.filters?.some((f) => f.field === dim.field));
+    if (rows.length > 1 && (typeof v === 'string' || typeof v === 'number') && !NOT_VALUES.has(String(v).trim()) && byName.has(dim.field) && !mixed) {
+      const from = regroup(p, []);
+      from.filters = [...from.filters.filter((f) => f.field !== dim.field), { field: dim.field, op: 'in', values: [v] }];
+      const label = byName.get(dim.field)!.label;
+      breakdown(from, 'drill', String(v), [{ slot: `filter:${dim.field}`, text: `${label}: ${v}` }]);
+    }
+    if (!p.compare && !p.topNPer) {
+      const n = p.topN ?? REVERSE_N;
+      const byMeasure = result.sort ? result.sort.by === 'measure' : p.sort?.by !== 'dimension';
+      const asc = byMeasure ? (result.sort?.direction ?? p.sort?.direction ?? 'desc') !== 'asc' : false;
+      // kısa listede bütün satırlar zaten görünüyor: ilk N istenmediyse en az iki katı satır olmalı
+      if (Number(result.totalRows ?? rows.length) >= (p.topN ? n + 1 : 2 * n)) {
+        const q = clone(p);
+        for (const k of ['queryType', 'order', 'others', 'check'] as const) delete q[k];
+        q.sort = { ...(byMeasure && q.sort ? q.sort : { by: 'measure', index: 0 }), direction: asc ? 'asc' : 'desc' };
+        q.topN = n;
+        const text = `En ${asc ? 'düşük' : 'yüksek'} ${n}`;
+        add('reverse', text, q, [{ slot: 'order', text: text.toLocaleLowerCase('tr-TR') }]);
+      }
+    }
+  }
+
+  // adımlı soruda küme ("bu yıl 10'dan fazla olayı olanlar") bu döneme aittir: geçen yılla kıyası yanıltır
+  if (p.time && !p.compare && single && !timed && !periodFilter && !p.steps?.length && p.dimensions.length <= 1 && !p.topNPer && !p.others) {
+    const q = clone(p);
+    delete q.queryType;
+    delete q.check;
+    q.compare = { shift: { unit: 'year', n: 1 } };
+    add('compare', 'Bir önceki yılla kıyasla', q, [{ slot: 'compare', text: 'bir önceki yılın aynı dönemiyle kıyasla' }]);
+  }
+
+  if (!p.dimensions.length && !p.compare && !p.steps?.length && (single || !p.measures.some((m) => m.time))) {
+    const tables = p.measures.map((m) => (byName.has(m.field) ? relatedTables(byName.get(m.field)!, fields) : new Map<string, number>()));
+    const dates = fields.filter((f) => f.role === 'date' && tables.every((t) => f.tables.some((x) => t.has(x)))).sort((a, b) => a.priority - b.priority);
+    const date = p.time?.field ? dates.find((f) => f.name === p.time!.field) : dates[0];
+    if (date) {
+      const q = regroup(p, [{ field: date.name, timeGrain: 'month' }]);
+      q.sort = { by: 'dimension', index: 0, direction: 'asc' };
+      const keep = periodFilter || (!!p.time && spansMonths(p.time));
+      if (!keep) q.time = { type: 'R12', field: date.name };
+      add('trend', keep ? 'Aylara göre' : 'Son 12 ay, aylara göre', q, [{ slot: 'dim', text: 'aylara göre' }, ...(keep ? [] : [{ slot: 'time', text: 'son 12 ay' }])]);
+    }
+  }
+  return out.slice(0, input.max);
+}
+
+/** Asıl soru + seçilen öneriler: "bu yıl olay sayısı (Takım: Nolimit; Kategori bazında)" */
+export function mergeTrail(old: TrailPart[], next: TrailPart[]): TrailPart[] {
+  const slots = new Set(next.map((x) => x.slot));
+  // yeni kırılımda önceki "en düşük 5" geçersizdir
+  if (slots.has('dim')) slots.add('order');
+  return [...old.filter((x) => !slots.has(x.slot)), ...next];
+}
+
+export const trailText = (base: string, trail: TrailPart[]): string => (trail.length ? `${base} (${trail.map((x) => x.text).join('; ')})` : base);
+
+<<<<<<<<<< BUNDLE END: src/core/suggest/suggest.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/cluster.spec.ts >>>>>>>>>>
 import { clusterAverage } from '../src/core/compiler/cluster';
 import { composeAnswer } from '../src/core/answer/table';
@@ -39463,7 +40253,7 @@ describe('kümeleme: yanıt ve grafik', () => {
     const r = await service().go();
     const a = composeAnswer('3 küme var.\n\n| Takım | Olay |\n|---|---:|\n| C | 95 |', r, { full: false, tableRows: 20 });
     expect(a).toContain('| Küme | Takim sayısı | Ortalama Olay | Ortalama Saat |\n| --- | ---: | ---: | ---: |\n| Küme 1 | 1 | 95 | 20 |');
-    expect(a.indexOf('Küme 1')).toBeLessThan(a.indexOf('| Takım | Olay |'));
+    expect(a.indexOf('Küme 1')).toBeLessThan(a.indexOf('| Takim | Olay'));
   });
   it('varsayılan grafik dağılım; renk küme; 60 satırdan çoğu nokta olarak çizilir', async () => {
     const r = await service().go();
@@ -40128,7 +40918,7 @@ describe('kümeleme: yanıt ve grafik', () => {
       events: (clone.events || []).map((e) => (opts.includeRows ? e : slimEvent(e, answer))),
     };
     if (!opts.includeRows) {
-      if (item.trace) item.trace = mapStrings(drop(item.trace, ['info']), (s) => stripTables(s));
+      if (item.trace) item.trace = mapStrings(drop(item.trace, ['info', 'sentenceCheck']), (s) => stripTables(s));
       const clean = valueListCleaner(d.result && d.result.steps && d.result.steps.items);
       const keep = pick(item, ['question', 'note', 'expected']);
       item = { ...mapStrings(item, clean), ...keep };
@@ -41162,3 +41952,382 @@ describe('combo, şelale, kutu grafiği, ağaç haritası', () => {
 
 <<<<<<<<<< BUNDLE END: test/chart-types.e2e.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/suggest.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+import { PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { FieldMeta } from '../src/core/metadata/types';
+import { breakdownFields, buildSuggestions, mergeTrail, trailText } from '../src/core/suggest/suggest';
+import { MetadataService } from '../src/services/metadata.service';
+import { QueryService } from '../src/services/query.service';
+
+class FakeLlm implements LlmClient {
+  calls: string[] = [];
+  constructor(private readonly script: Record<string, unknown[]> = {}) {}
+  async chat(_m: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    this.calls.push(opts.step);
+    const q = this.script[opts.step] ?? [];
+    const next = q.length > 1 ? q.shift() : q[0];
+    return opts.json ? { text: JSON.stringify(next), json: next, elapsedMs: 1 } : { text: String(next), elapsedMs: 1 };
+  }
+}
+async function makeApp(llm: LlmClient, tweak?: (c: AppConfig) => void): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.assistant.pipeline = 'v1';
+  cfg.rejections.enabled = false;
+  tweak?.(cfg);
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+const CTX: any = { identityKey: 'x', isService: true };
+const T = { type: 'month', year: 2026, month: 3 };
+const Y = { type: 'year', year: 2026 };
+
+describe('öneri üretimi (plan → öneri)', () => {
+  let app: INestApplication;
+  let md: MetadataService;
+  let query: QueryService;
+  beforeAll(async () => {
+    app = await makeApp(new FakeLlm());
+    md = app.get(MetadataService);
+    query = app.get(QueryService);
+  });
+  afterAll(() => app.close());
+
+  const fieldsOf = async (id: string) => (await md.getMetadata(CTX, id, { includeSamples: false })).fields;
+  const suggest = async (id: string, plan: any, over: { fields?: FieldMeta[]; max?: number } = {}) => {
+    const fields = over.fields ?? (await fieldsOf(id));
+    const result = (await query.compileAndRun(CTX, id, plan, {})) as any;
+    return buildSuggestions({ plan, result, fields, compiler: new PlanCompiler(fields), accepts: (p) => query.compiles(fields, p), max: over.max ?? 9, maxValues: 50 });
+  };
+  const by = async (id: string, field: string) => {
+    const f = await fieldsOf(id);
+    return breakdownFields(parsePlan({ measures: [{ field }], dimensions: [], filters: [] }), f, new PlanCompiler(f), 50).map((x) => x.name);
+  };
+
+  it('dört uygulamada her ölçü için üretilen her öneri çalışır, türler tekrar etmez', async () => {
+    let n = 0;
+    for (const id of ['demo-satis', 'demo-olay', 'test-app']) {
+      const fields = await fieldsOf(id);
+      for (const f of fields.filter((x) => x.role === 'measure' && !x.pivot?.length)) {
+        const base = { measures: [{ field: f.name }], dimensions: [] as any[], filters: [], time: T };
+        const dim = (await by(id, f.name))[0];
+        for (const plan of [base, { ...base, time: Y }, { ...base, time: undefined }, { ...base, dimensions: [{ field: dim }] }, { ...base, dimensions: [{ field: dim }], topN: 2 }]) {
+          const s = await suggest(id, plan);
+          expect(s.length).toBeGreaterThan(0);
+          expect(new Set(s.map((x) => x.id)).size).toBe(s.length);
+          for (const x of s) {
+            const r = (await query.compileAndRun(CTX, id, x.plan, {})) as any;
+            expect(r.rows.length).toBeGreaterThan(0);
+            n++;
+          }
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(60);
+  });
+
+  it('tek sayı: öncelikli kırılım, önceki yıl, aylar; kısa dönemde son 12 ay, yılda dönem korunur', async () => {
+    const plan = { measures: [{ field: 'Olay No' }], dimensions: [], filters: [], time: T };
+    const s = await suggest('demo-olay', plan);
+    expect(s.map((x) => x.label)).toEqual(['Statü bazında', 'Bir önceki yılla kıyasla', 'Son 12 ay, aylara göre']);
+    expect(s[0].plan).toMatchObject({ dimensions: [{ field: 'Statü' }], time: T });
+    expect(s[1].plan.compare).toEqual({ shift: { unit: 'year', n: 1 } });
+    expect(s[2].plan).toMatchObject({ time: { type: 'R12' }, dimensions: [{ field: 'Açılış Tarihi', timeGrain: 'month' }], sort: { by: 'dimension', direction: 'asc' } });
+    const y = await suggest('demo-olay', { ...plan, time: Y });
+    expect(y[2].label).toBe('Aylara göre');
+    expect(y[2].plan.time).toMatchObject(Y);
+  });
+
+  it('filtrelenmiş alan ve onun üst düzeyi önerilmez', async () => {
+    const f = await fieldsOf('test-app');
+    const pick = (filters: any[]) => breakdownFields(parsePlan({ measures: [{ field: 'OlayNo' }], filters }), f, new PlanCompiler(f), 50).map((x) => x.name);
+    expect(pick([])).toEqual(expect.arrayContaining(['Statu', 'StatuGrubu', 'Bolge']));
+    const st = pick([{ field: 'Statu', op: 'in', values: ['Açık'] }]);
+    expect(st).not.toContain('Statu');
+    expect(st).not.toContain('StatuGrubu');
+    expect(pick([{ field: 'Takim', op: 'in', values: ['Nolimit'] }])).not.toContain('Bolge');
+    expect(pick([{ field: 'Takim', op: 'not_in', values: ['Nolimit'] }])).toContain('Bolge');
+  });
+
+  it('başka kayıt tablosunun alanı ve çok değerli alan önerilmez; hedef, kayıt tablolarına taşmaz', async () => {
+    const olay = await by('test-app', 'OlayNo');
+    expect(olay[0]).toBe('Oncelik');
+    for (const x of ['Talep Kanalı', 'TalepTipi', 'IzinTuru', 'YilAy', 'Ay']) expect(olay).not.toContain(x);
+    expect(await by('test-app', 'TalepNo')).toContain('Talep Kanalı');
+    expect(await by('test-app', 'HedefDeger')).not.toContain('Statu');
+    expect(await by('demo-olay', 'Olay No')).not.toContain('Müşteri');
+  });
+
+  it('liste: ilk satırın ayrıntısı o değeri filtreye çevirir, en düşük N yönü çevirir', async () => {
+    const plan = { measures: [{ field: 'Satış Tutarı' }], dimensions: [{ field: 'Bölge' }], filters: [], topN: 3, others: true };
+    const s = await suggest('demo-satis', plan);
+    expect(s.map((x) => x.id)).toEqual(['drill', 'reverse']);
+    const drill = s[0];
+    const v = drill.label.split(':')[0];
+    expect(drill.plan.filters).toEqual([{ field: 'Bölge', op: 'in', values: [v] }]);
+    expect(drill.plan.topN).toBeUndefined();
+    expect(s[1]).toMatchObject({ label: 'En düşük 3', plan: { topN: 3, sort: { direction: 'asc' } } });
+    expect(s[1].plan.others).toBeUndefined();
+    const back = await suggest('demo-satis', s[1].plan);
+    expect(back.find((x) => x.id === 'reverse')!.label).toBe('En yüksek 3');
+  });
+
+  it('v2 dönemi ölçüye yazar: tek ölçüde kıyas ve seyir yine önerilir', async () => {
+    const s = await suggest('demo-olay', { measures: [{ id: 'm1', field: 'Olay No', agg: 'countDistinct', time: Y }], dimensions: [], filters: [], show: ['m1'] });
+    expect(s.map((x) => x.id)).toEqual(['breakdown', 'compare', 'trend']);
+    expect(s[1].plan.time).toMatchObject(Y);
+  });
+
+  it('anlamı kayacak planlarda öneri yok ya da kısıtlı', async () => {
+    const f = await fieldsOf('demo-olay');
+    const run = (plan: any, result: any = { rows: [{ a: 1 }], columns: [] }) => buildSuggestions({ plan, result, fields: f, compiler: new PlanCompiler(f), accepts: () => true, max: 9, maxValues: 50 }).map((x) => x.id);
+    const m = [{ id: 'm1', field: 'Olay No' }];
+    expect(run({ measures: m, filters: [], time: Y }, { rows: [] })).toEqual([]);
+    expect(run({ measures: m, calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1' }], time: Y })).toEqual([]);
+    expect(run({ measures: m, ratio: { kind: 'share' }, time: Y })).toEqual([]);
+    expect(run({ measures: [{ field: 'Statü', agg: 'mode' }], time: Y })).toEqual([]);
+    expect(run({ measures: m, time: Y, steps: [{ id: 's1', field: 'Takım', measure: { field: 'Olay No' }, condition: { op: '>', value: 10 } }], filterFrom: [{ step: 's1', op: 'in' }] })).toEqual(['breakdown']);
+    // derleyicinin kabul etmediği plan gösterilmez
+    expect(buildSuggestions({ plan: { measures: m, time: Y }, result: { rows: [{}] }, fields: f, compiler: new PlanCompiler(f), accepts: () => false, max: 9, maxValues: 50 })).toEqual([]);
+    expect(query.compiles(f, { measures: [{ field: 'Yok' }] })).toBe(false);
+  });
+
+  it('zorunlu seçimi (pivot) kaldıran kırılım önerilmez', async () => {
+    const plan = { measures: [{ field: 'HedefDeger' }], dimensions: [{ field: 'HedefTipi' }], filters: [{ field: 'Senaryo', op: 'in', values: ['Bütçe'] }] };
+    for (const x of await suggest('test-app', plan)) await expect(query.compileAndRun(CTX, 'test-app', x.plan, {})).resolves.toBeDefined();
+  });
+
+  it('soru eki: aynı türden yeni seçim eskisinin yerine geçer', () => {
+    const a = mergeTrail([], [{ slot: 'dim', text: 'Statü bazında' }]);
+    const b = mergeTrail(mergeTrail(a, [{ slot: 'order', text: 'en düşük 5' }]), [{ slot: 'filter:Statü', text: 'Statü: Açık' }, { slot: 'dim', text: 'Takım bazında' }]);
+    expect(trailText('olay sayısı', b)).toBe('olay sayısı (Statü: Açık; Takım bazında)');
+    expect(trailText('olay sayısı', [])).toBe('olay sayısı');
+  });
+});
+
+const SPLIT = { intent: 'query', multiPart: false, queryType: ['kpi'], measures: [{ text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct' }], dimensions: [], values: [], sort: { direction: '', topN: 0, on: '', by: '' } };
+const PLAN = { action: 'run', question: '', options: [], plan: { queryType: ['kpi'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], dimensions: [], filters: [], time: { type: 'year', year: 2026 }, sort: { by: '', index: 0, direction: '', on: '' }, topN: 0 } };
+const script = () => ({ splitter: [SPLIT], planner: [PLAN], summarizer: ['2026 olay sayısı 10.'], rewriter: [{ question: 'yeni soru', followUp: true }] });
+
+describe('öneri düğmesi (sahte LLM, mock Qlik)', () => {
+  const Q = "2026'da olay sayısı";
+  const talk = (app: INestApplication) => async (question: string, extra: object = {}) =>
+    (await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question, conversationId: 'k', debug: true, ...extra }).expect(200)).body;
+  const press = (b: any, id: string) => ({ action: { turnId: b.turnId, suggestionId: id } });
+  const label = (b: any, id: string) => b.suggestions.find((s: any) => s.id === id).label;
+
+  it('düğme LLM çağırmadan çalışır, zincirlenir; önceki yanıtın düğmesi de çalışır', async () => {
+    const llm = new FakeLlm(script());
+    const app = await makeApp(llm);
+    const ask = talk(app);
+    const a = await ask(Q);
+    expect(a.suggestions).toEqual([{ id: 'breakdown', label: 'Statü bazında' }, { id: 'compare', label: 'Bir önceki yılla kıyasla' }, { id: 'trend', label: 'Aylara göre' }]);
+    const n = llm.calls.length;
+
+    const b = await ask(label(a, 'breakdown'), press(a, 'breakdown'));
+    expect(b.status).toBe('answered');
+    expect(b.resolvedQuestion).toBe(`${Q} (Statü bazında)`);
+    expect(b.result.columns[0].name).toBe('Statü');
+    expect(b.answer).toMatch(/^\*\*Statü bazında\*\*\n\n.*en yüksek \*\*.+\*\* \(.+\), en düşük \*\*/);
+    expect(b.answer).toContain('| Statü |');
+    expect(b.explain.natural.join('\n')).toContain('Kırılım: Statü');
+
+    const c = await ask(label(b, 'drill'), press(b, 'drill'));
+    const top = b.result.rows[0]['Statü'];
+    expect(c.plan.filters).toEqual([{ field: 'Statü', op: 'in', values: [top] }]);
+    expect(c.resolvedQuestion).toBe(`${Q} (Statü: ${top}; Takım bazında)`);
+
+    // ilk yanıtın düğmesi: onun planıyla çalışır, sonraki seçimler karışmaz
+    const d = await ask(label(a, 'compare'), press(a, 'compare'));
+    expect(d.result.queryTypes).toContain('timeCompare');
+    expect(d.plan.filters).toEqual([]);
+    expect(d.resolvedQuestion).toBe(`${Q} (bir önceki yılın aynı dönemiyle kıyasla)`);
+
+    // görünüm komutu öneriden sonra da LLM'siz
+    const e = await ask(label(a, 'breakdown'), press(a, 'breakdown'));
+    const v = await ask('sıralamayı değiştir');
+    expect(v.result.rows[0]).toEqual(e.result.rows[e.result.rows.length - 1]);
+    expect(llm.calls).toHaveLength(n);
+
+    // yazılan soru normal akışta, seçilen kırılımı bilerek
+    await ask('peki 2025?');
+    expect(llm.calls.slice(n)).toContain('rewriter');
+    await app.close();
+  });
+
+  it('geçersiz kimlik, başka uygulama, başka konuşma ve silinen konuşma: açık hata, LLM yok', async () => {
+    const llm = new FakeLlm(script());
+    const app = await makeApp(llm);
+    const ask = talk(app);
+    const a = await ask(Q);
+    const n = llm.calls.length;
+    const p = press(a, 'breakdown');
+    for (const x of [press(a, 'yok'), { action: { turnId: 'x', suggestionId: 'breakdown' } }, { ...p, appId: 'demo-satis' }, { ...p, conversationId: 'baska' }]) {
+      expect(await ask('Statü bazında', x)).toMatchObject({ ok: false, error: { code: 'SUGGESTION_EXPIRED' } });
+    }
+    expect(await ask('x', { action: { plan: {} } })).toMatchObject({ ok: false, error: { code: 'INVALID_PARAM' } });
+    await request(app.getHttpServer()).post('/ask/reset').send({ conversationId: 'k' });
+    expect(await ask('Statü bazında', p)).toMatchObject({ ok: false, error: { code: 'SUGGESTION_EXPIRED' } });
+    expect(llm.calls).toHaveLength(n);
+    await app.close();
+  });
+
+  it('kapatma: genel ayar, uygulama bazında ayar, kullanıcının isteği; istemci geçmişinde öneri yok', async () => {
+    const run = async (tweak: ((c: AppConfig) => void) | undefined, extra: object = {}) => {
+      const app = await makeApp(new FakeLlm(script()), tweak);
+      const r = await talk(app)(Q, extra);
+      const ui = (await request(app.getHttpServer()).get('/ui')).text;
+      await app.close();
+      expect(r.status).toBe('answered');
+      return { on: !!r.suggestions, turnId: r.turnId, ui: /"suggestions":true/.test(ui) };
+    };
+    expect(await run(undefined)).toMatchObject({ on: true, ui: true });
+    expect(await run((c) => (c.assistant.suggestions!.enabled = false))).toEqual({ on: false, turnId: undefined, ui: false });
+    expect(await run((c) => (c.assistant.suggestions!.apps = { 'demo-olay': { enabled: false } }))).toMatchObject({ on: false, ui: true });
+    expect(await run((c) => (c.assistant.suggestions = { enabled: false, apps: { 'demo-olay': { enabled: true } } }))).toMatchObject({ on: true, ui: true });
+    expect(await run(undefined, { suggestions: false })).toMatchObject({ on: false });
+    expect(await run(undefined, { history: [{ role: 'user', content: 'x' }] })).toMatchObject({ on: false });
+    process.env.SUGGESTIONS_ENABLED = 'false';
+    try {
+      expect(loadConfig(path.join(__dirname, '..')).assistant.suggestions).toMatchObject({ enabled: false, max: 3 });
+    } finally {
+      delete process.env.SUGGESTIONS_ENABLED;
+    }
+  });
+
+  it('bildirim dosyasına öneri etiketleri (veri değeri içerebilir) girmez', () => {
+    const R = require('../public/feedback.js');
+    const f = R.build({ turns: [{ id: '1', question: 'q', conversationId: 'k', events: [], data: { status: 'answered', answer: 'a', turnId: 't', suggestions: [{ id: 'drill', label: 'GizliDeğer: Takım bazında' }] } }], selected: [{ id: '1' }] });
+    expect(JSON.stringify(f)).not.toContain('GizliDeğer');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/suggest.e2e.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/headline.spec.ts >>>>>>>>>>
+import { codeSentence, emptyResult, mainNumber, parseTrNumber, sentenceIssues } from '../src/core/answer/headline';
+import { composeAnswer, resultTable, sentenceOf } from '../src/core/answer/table';
+import { scopeWords } from '../src/core/structure/explain';
+
+const dim = (name: string) => ({ name, kind: 'dimension' });
+const mea = (name: string) => ({ name, kind: 'measure' });
+const V = { label: 'Olay Sayısı', role: 'value', base: 0 };
+const CMP = [V, { label: 'Olay Sayısı – 1 yıl önce', role: 'previous', base: 0 }, { label: 'Olay Sayısı – fark', role: 'diff', base: 0 }, { label: 'Olay Sayısı – % değişim', role: 'pct', base: 0, format: 'percent' }];
+const cmpRow = (a: number, b: number) => ({ 'Olay Sayısı': a, 'Olay Sayısı – 1 yıl önce': b, 'Olay Sayısı – fark': a - b, 'Olay Sayısı – % değişim': (a - b) / b });
+const KPI = (v: number | null) => ({ columns: [mea('Olay Sayısı')], measures: [V], rows: [{ 'Olay Sayısı': v }], totalRows: 1 });
+const TOP = { columns: [dim('Takım'), mea('Olay Sayısı')], measures: [V], sort: { by: 'measure', column: 'Olay Sayısı', direction: 'desc' }, rows: [{ Takım: 'Nolimit', 'Olay Sayısı': 1234567 }, { Takım: 'Hat 20GB', 'Olay Sayısı': 48.5 }], totalRows: 8, grandTotals: { 'Olay Sayısı': 1300000 } };
+
+describe('ana sayı', () => {
+  it('tek sayı ve dönem kıyası', () => {
+    expect(mainNumber(KPI(1234))).toMatchObject({ kind: 'single', value: { label: 'Olay Sayısı', text: '1.234' } });
+    const r = { columns: CMP.map((m) => mea(m.label)), measures: CMP, rows: [cmpRow(60, 100)], totalRows: 1 };
+    expect(mainNumber(r)).toMatchObject({ value: { text: '60' }, compare: { text: '1 yıl önce 100, fark -40 (-%40,0)', direction: 'down' } });
+  });
+  it('sıralı listede ilk satır; farka göre sıralıysa ölçünün kendisi', () => {
+    expect(mainNumber(TOP)).toMatchObject({ kind: 'first', value: { label: 'Nolimit · Olay Sayısı', text: '1.234.567' } });
+    const r = { columns: [dim('Takım'), ...CMP.map((m) => mea(m.label))], measures: CMP, sort: { by: 'measure', column: 'Olay Sayısı – fark', direction: 'desc' }, rows: [{ Takım: 'A', ...cmpRow(96, 71) }, { Takım: 'B', ...cmpRow(5, 4) }], totalRows: 2 };
+    expect(mainNumber(r)).toMatchObject({ value: { label: 'A · Olay Sayısı', text: '96' }, compare: { text: '1 yıl önce 71, fark +25 (+%35,2)', direction: 'up' } });
+  });
+  it('dönem serisinde son dönem; eksik ya da sırasız seride genel değer', () => {
+    const r = { columns: [dim('Tarih (Ay)'), mea('Olay Sayısı')], measures: [V], sort: { by: 'dimension', column: 'Tarih (Ay)', direction: 'asc' }, rows: [{ 'Tarih (Ay)': '2026-01', 'Olay Sayısı': 5 }, { 'Tarih (Ay)': '2026-02', 'Olay Sayısı': 7 }], totalRows: 2, grandTotals: { 'Olay Sayısı': 12 } };
+    expect(mainNumber(r, true)).toMatchObject({ kind: 'last', value: { label: '2026-02 · Olay Sayısı', text: '7' } });
+    expect(mainNumber({ ...r, totalRows: 9 }, true)).toMatchObject({ kind: 'total', value: { text: '12' } });
+    expect(mainNumber(r, false)).toMatchObject({ kind: 'total' });
+  });
+  it('"Diğerleri" ilk satırsa, grup içinde ilk N ise ve pay toplamında ilk satır / %100 gösterilmez', () => {
+    expect(mainNumber({ ...TOP, others: { column: 'Takım', value: 'Nolimit' } })).toMatchObject({ kind: 'total' });
+    expect(mainNumber({ ...TOP, topNPer: 'Bolge' })).toMatchObject({ kind: 'total' });
+    const share = { label: 'Olay Sayısı – pay', role: 'ratio', base: 0, format: 'percent' };
+    const r = { columns: [dim('Takım'), mea('Olay Sayısı'), mea(share.label)], measures: [V, share], rows: [{ Takım: 'A', 'Olay Sayısı': 3, [share.label]: 0.3 }, { Takım: 'B', 'Olay Sayısı': 7, [share.label]: 0.7 }], totalRows: 2, grandTotals: { 'Olay Sayısı': 10, [share.label]: 1 } };
+    expect(mainNumber(r)).toMatchObject({ kind: 'total', value: { text: '10' } });
+  });
+  it('kıyas kararı, liste, küme, boş sonuç', () => {
+    const vd = { kind: 'compare', answer: 'yes', measure: 'Olay Sayısı', op: '>', subject: { label: 'Nolimit', value: 87 }, others: [{ label: 'Turbo', value: 77, diff: 10, pct: 0.1299 }] };
+    expect(mainNumber({ ...TOP, verdict: vd })).toMatchObject({ kind: 'verdict', value: { label: 'Nolimit · Olay Sayısı', text: '87' }, compare: { text: 'Turbo 77, fark +10 (+%13,0)' } });
+    expect(mainNumber({ columns: [dim('Çalışan')], measures: [], rows: [{ Çalışan: 'A' }], totalRows: 8 })).toMatchObject({ value: { label: 'Çalışan sayısı', text: '8' } });
+    expect(mainNumber({ ...TOP, clusters: { items: [{}, {}, {}] } })).toMatchObject({ kind: 'clusters', value: { text: '3' } });
+    for (const v of [0, null]) {
+      expect(emptyResult(KPI(v))).toBe(true);
+      expect(mainNumber(KPI(v))).toBeUndefined();
+    }
+  });
+});
+
+describe('cümledeki sayıların denetimi', () => {
+  const ok = (s: string, r: any = TOP, t: string[] = ["2026'da ilk 3 takım"]) => expect(sentenceIssues(s, r, t)).toEqual([]);
+  const bad = (s: string, r: any = TOP, t: string[] = ["2026'da ilk 3 takım"]) => expect(sentenceIssues(s, r, t)).toHaveLength(1);
+  it('Türkçe sayı okuma', () => {
+    expect(parseTrNumber('1.234.567,5')).toEqual({ value: 1234567.5, decimals: 1 });
+    expect(parseTrNumber('22,5')).toEqual({ value: 22.5, decimals: 1 });
+    expect(parseTrNumber('12.5')).toEqual({ value: 12.5, decimals: 1 });
+    expect(parseTrNumber('29.12.2026')).toBeUndefined();
+  });
+  it('sonuçtaki, yuvarlanmış, soruda ve satır adında geçen sayılar', () => {
+    ok("2026'da en çok olay **Nolimit** takımında: **1.234.567**.");
+    ok('Nolimit 1,2 milyon, Hat 20GB 48,5 olay; toplam 1,3 milyon, 8 takım.');
+    ok('Nolimit 1.235 bin olay kaydetti.');
+  });
+  it('uydurma, yanlış yuvarlanmış ya da yanlış ölçekli sayı', () => {
+    bad('Nolimit 1.234.576 olay.');
+    bad('Nolimit 1,3 milyar olay.');
+    bad('Nolimit 1,1 milyon olay.');
+    bad('Olayların %94,9 kadarı Nolimit.');
+    expect(sentenceIssues('', TOP, [])).toEqual(['Cevap cümlesi boş.']);
+  });
+  it('yüzde ölçüsü 100 ile çarpılır, ham sayıyla karışmaz', () => {
+    const r = { columns: CMP.map((m) => mea(m.label)), measures: CMP, rows: [cmpRow(60, 80)], totalRows: 1 };
+    ok('Olay sayısı 60, geçen yıla göre %25 azaldı (-20).', r);
+    ok('Olay sayısı 60, geçen yıla göre yüzde 25,0 azaldı.', r);
+    bad('Olay sayısı %60 azaldı.', r);
+    bad('Olay sayısı 60, geçen yıla göre %25 arttı.', r);
+  });
+  it('karar tersine çevrilemez', () => {
+    const r = { ...TOP, verdict: { kind: 'threshold', answer: 'no', measure: 'Olay Sayısı', op: '>', threshold: 5000, rows: [] } };
+    ok('**Hayır**, eşik 5.000.', r);
+    bad('**Evet**, eşik 5.000.', r);
+  });
+});
+
+describe('kodun cümlesi ve metin', () => {
+  it('her durumda kendi denetiminden geçer', () => {
+    const cases: any[] = [KPI(1234), KPI(0), TOP, { ...TOP, sort: undefined }, { columns: [dim('Çalışan')], measures: [], rows: [{ Çalışan: 'A' }], totalRows: 8 }, { columns: CMP.map((m) => mea(m.label)), measures: CMP, rows: [cmpRow(60, 80)], totalRows: 1 }];
+    const out = cases.map((r) => codeSentence(r, mainNumber(r), ['Takım: Hat 5']));
+    out.forEach((s, i) => expect(sentenceIssues(s, cases[i], ['Takım: Hat 5'])).toEqual([]));
+    expect(out).toEqual([
+      'Olay Sayısı **1.234**.',
+      'Bu kriterlere uyan kayıt bulunamadı (Takım: Hat 5).',
+      'Olay Sayısı en yüksek olan **Nolimit**: **1.234.567**.',
+      'Olay Sayısı, tablodaki satırların tümü için **1.300.000**.',
+      'Sonuçta **8** Çalışan değeri var.',
+      'Olay Sayısı **60** (1 yıl önce 80, fark -20 (-%25,0)).',
+    ]);
+  });
+  it('LLM tablosu ve notu atılır, kodun tablosu yazılır; kırılımsız sonuç Ölçü | Değer', () => {
+    expect(sentenceOf('Cümle.\n\n| a |\n|---|\n\n> not\n# başlık')).toBe('Cümle.');
+    expect(resultTable(KPI(5))).toBe('| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 5 |');
+    expect(composeAnswer('Cümle.\n| x |', TOP, { full: false, tableRows: 20 }, { note: 'Not: kısmi.', notes: ['uyarı'] })).toMatch(/^Cümle\.\n\nNot: kısmi\.\n\n\| Takım \| Olay Sayısı \|[\s\S]*> İlk 2 satır[^\n]*\n> uyarı$/);
+    expect(composeAnswer('Yok.', KPI(0), { full: false, tableRows: 20 }, { table: false })).toBe('Yok.');
+  });
+  it('kapsam: filtre ve dönem; ölçüye özel koşul saklanmaz', () => {
+    const L = (f: string) => f;
+    expect(scopeWords({ measures: [{ field: 'x' }], filters: [{ field: 'Takım', op: 'in', values: ['Nolimit'] }], time: { type: 'year', year: 2026 } }, L)).toEqual(['Takım: Nolimit', '2026 yılı']);
+    expect(scopeWords({ measures: [{ field: 'x' }] }, L)).toEqual(['Tüm kayıtlar']);
+    expect(scopeWords({ measures: [{ field: 'x', filters: [{ field: 'A', op: 'in', values: ['1'] }] }, { field: 'x' }] }, L)).toEqual(['soruya özel koşullar']);
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/headline.spec.ts >>>>>>>>>>

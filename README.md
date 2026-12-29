@@ -105,10 +105,11 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `assistant.suggestions` | Devam önerileri: `enabled`, `max` (3), `maxValues` (50), `apps.<appId>.enabled` (bkz. [Devam önerileri](#devam-önerileri)) |
 | `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`, `SUGGESTIONS_ENABLED`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -356,7 +357,7 @@ POST /ask {appId, question, conversationId?}
   ├─ LLM: planlayıcı              (config/prompts/planlayici.txt)
   │     ├─ clarify → {status:"clarify", question, options}
   │     └─ run → compile_and_run ── hata → planlayıcıya "ÖNCEKİ HATA" ile geri (en fazla assistant.maxPlanRetries)
-  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → Markdown cevap + tablo
+  └─ LLM: özetleyici              (config/prompts/ozetleyici.txt) → cevap cümlesi; ana sayı, tablo ve notlar kodla
 ```
 
 ### LLM servisi ayarları
@@ -465,7 +466,7 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   - "sıralamayı değiştir" (sütun ve yön yoksa) mevcut sırayı tersine çevirir. Sütun söylenip yön söylenmezse ölçüde çoktan aza, metinde A'dan Z'ye, tarihte eskiden yeniye sıralanır.
   - "En çok 5" listesinde sıralama aynı 5 satırı dizer (`plan.order`), "en az 5"i getirmez. "Tüm listeyi göster" ilk N sınırını kaldırır.
   - Plan yalnızca aynı `conversationId` ve aynı uygulamada kullanılır; `history` parametresiyle gelen konuşmada bu mesajlar LLM akışından geçer.
-- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. `tableRows`'tan uzun sonuçta tabloyu LLM değil kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar. Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
+- **Tablodaki satır sayısı:** Tam liste istenmediyse en fazla `assistant.tableRows` (20) satır yazılır ve altında "Tamamı için "tüm listeyi göster" yazın" notu çıkar. Tam listede `query.maxRows` (1000) satıra kadar hepsi gösterilir; sonuç bundan da uzunsa not bunu açıkça söyler. Tabloyu her zaman kod yazar (`core/answer/table.ts`), LLM yalnızca cevap cümlesini kurar (bkz. [Yanıtın düzeni](#yanıtın-düzeni-ve-sayı-denetimi)). Yanıttaki `view: {full, sort, sortAsked}` tablonun gösterimini bildirir.
 - Clarify akışı buna dayanır: `status:"clarify"` gelince kullanıcının cevabını aynı `conversationId` ile yeni `question` olarak gönderin. (Alternatif: `clarification` parametresi cevabı doğrudan önceki soruya ekler.)
 - **Seçimler kodda saklanır, döngü olmaz:** Netleştirmede yapılan her seçim (alan + değer) konuşma kaydında tutulur ve sonraki turlara taşınır.
   - Seçenek düğmesine basılınca seçim önceki soruya kodla işlenir (belirsiz terimin yerine yazılır, zorunlu seçim `(Senaryo: Bütçe)` olarak eklenir); soru tamamlayıcı LLM çağrılmaz.
@@ -473,6 +474,34 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
   - `PIVOT_SELECTION_REQUIRED` konuşmada zaten seçilmiş bir alan için gelirse soru yeniden sorulmaz; seçim plana eklenip sorgu tekrar çalıştırılır (`trace.pivotPins`).
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
+
+### Yanıtın düzeni ve sayı denetimi
+
+Her yanıt aynı sırayla gelir: tek cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altındadır. Cümleyi LLM yazar; diğer her şeyi kod sorgu sonucundan alır (`core/answer/headline.ts`, `core/answer/table.ts`). LLM tablo yazmadığı için cevap kısalır ve satır atlama ya da değiştirme olmaz.
+
+- **Ana sayı:** tek sayılı yanıtta o sayı, ölçüye göre sıralı listede ilk satır, dönem serisinde son dönem, kıyas sorusunda sorulan değer, listede kaç değer olduğu. Bunların dışında Qlik'in genel toplamı. Tek sayı öne çıkmıyorsa kutu gösterilmez.
+- **Kıyas:** yalnız sorguda önceki dönem ya da ikinci bir değer varsa yazılır; ek sorgu çalışmaz.
+- **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar"; ölçüye özel ya da ara listeli koşulda "soruya özel koşullar" yazar, ayrıntısı "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
+- **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır.
+- **API:** yanıttaki `answer` aynı bilgiyi tek Markdown metni olarak taşır; eski istemciler değişmeden çalışır.
+
+### Devam önerileri
+
+Yanıtın altında en çok üç düğme çıkar: "Statü bazında", "Bir önceki yılla kıyasla", "Aylara göre". Öneriyi LLM değil kod üretir (`core/suggest/suggest.ts`): son yanıtın planı ve alan bilgileri kullanılır. Düğmeye basınca hazır plan Qlik'te çalışır, LLM'e gidilmez, yanıt metnini kod yazar.
+
+| Öneri (`id`) | Ne zaman | Ne yapar |
+|---|---|---|
+| `breakdown` "X bazında" | Yanıt tek sayı ya da zaman serisi | Ölçüyü en uygun alana göre kırar |
+| `drill` "Kadıköy: X bazında" | Tek kırılımlı liste | İlk satırın değerini filtre yapar, başka bir alana göre kırar |
+| `reverse` "En düşük 5" | İlk N listesi ya da en az 10 satırlık liste | Sıralamanın öbür ucunu gösterir |
+| `compare` "Bir önceki yılla kıyasla" | Dönem var, kıyas yok | Aynı dönemin bir yıl öncesini, farkı ve % değişimi ekler |
+| `trend` "Aylara göre" / "Son 12 ay, aylara göre" | Yanıt tek sayı | Aylık seyir. Dönem iki aydan kısaysa ya da yoksa son 12 aya bakar |
+
+- **Alan seçimi:** COMMENT'teki `priority` (küçük önce), sonra yorumu yazılmış alanlar, az değerli alanlar ve ölçünün tablosuna yakınlık. `priority=5` alanlar hiç önerilmez. Önerilmeyenler: yanıtta sabitlenmiş alan ve onun üst düzeyi (İlçe seçiliyken İl), `maxValues`'tan çok değeri olan alan, başka bir kayıt tablosunun alanı (olay sayısı için Talep Kanalı).
+- **Öneri çıkmayan yanıtlar:** boş sonuç; kümülatif, sıra, pay, kümeleme, aralık ve koşullu sayım gibi kırılım değişince anlamı kayan hesaplar. Derleyicinin kabul etmediği plan düğme olarak gösterilmez. Bu denetim sorgu çalıştırmaz: önceki yıla ait veri yoksa kıyas düğmesi yine çıkabilir.
+- **API:** yanıtta `turnId` ve `suggestions: [{id, label}]` döner. Basmak için aynı `conversationId` ve `appId` ile `"question": "<label>", "action": {"turnId": "…", "suggestionId": "breakdown"}` gönderilir. İstemciden plan alınmaz; plan sunucudaki konuşma turunda durur. Tur düştüyse (`historyTurns`, süre, yeniden başlatma) `SUGGESTION_EXPIRED` hatası döner. İstemci geçmişiyle (`history`) çalışan isteklerde öneri üretilmez.
+- **Birden çok uygulama:** öneriler yanıtı veren uygulamanın alanlarından çıkar. Ajan modunda düğme `appId` ile gönderilir, ajan yeniden uygulama seçmez (qlik-ai-agent'ın `action` alanını ileten sürümü gerekir).
+- **Açma / kapatma:** `assistant.suggestions.enabled` (ortam: `SUGGESTIONS_ENABLED=false`) hepsini kapatır; `assistant.suggestions.apps.<appId>.enabled` tek uygulama içindir ve genel ayarın yerine geçer. Kullanıcı chat ekranındaki **Ayarlar** panelinden kendi tarayıcısında kapatır; istek o zaman `"suggestions": false` ile gider ve sunucu öneri üretmez.
 
 ### İstek ve yanıt
 
@@ -488,6 +517,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
   "conversationId": "5f0c…",
   "resolvedQuestion": "nolimit takımının 2026 tamamlanan olay sayısı",
   "answer": "2026'da Nolimit takımının tamamlanan olay sayısı **1.234**.\n\n| Ölçü | Değer |\n|---|---:|\n| Olay Sayısı | 1.234 |",
+  "headline": { "sentence": "2026'da …", "value": { "label": "Olay Sayısı", "text": "1.234" }, "scope": ["Takım: Nolimit", "2026 yılı"], "asOf": "29.12.2026 06:10" },
   "plan": { "queryType": ["kpi"], "measures": [ … ], "filters": [ … ], "time": { … } },
   "result": { "columns": [ … ], "rows": [ … ], "grandTotals": { … }, "warnings": [], "measures": [{ "label": "Olay Sayısı", "expression": "Count({1<…>} DISTINCT [OlayNo])" }] },
   "trace": { "rewrite": …, "split": …, "match": …, "attempts": [ … ], "timings": { "splitterMs": …, "plannerMs": …, "queryMs": …, "summarizerMs": …, "totalMs": … } }
@@ -496,7 +526,7 @@ curl -s localhost:3000/ask -H 'content-type: application/json' \
 
 | `status` | Anlamı | `answer` |
 |---|---|---|
-| `answered` | Sorgu çalıştı | Özetleyicinin Markdown cevabı (`summarize:false` ise yok, sadece `result`) |
+| `answered` | Sorgu çalıştı | Cümle, tablo ve notlardan oluşan Markdown cevap; aynı bilginin parçaları `headline`'da (`summarize:false` ise yok, sadece `result`) |
 | `clarify` | Değer bulunamadı veya belirsiz | Sorulacak soru; `options` seçenekler |
 | `info` | Soru uygulamanın kendisiyle ilgili (tanım, ölçüler, son yükleme …), sorgu planı yok. Bkz. [Bilgi soruları](#bilgi-soruları-uygulama-hakkında) | LLM'in yazdığı, kodun denetlediği Markdown cevap. `info: {kinds, facts, writtenBy}` |
 | `smalltalk` / `out_of_scope` | Veri sorusu değil | `assistant.smalltalkAnswer` / `outOfScopeAnswer` |
@@ -506,7 +536,7 @@ Tüm plan denemeleri başarısız olursa `{ok:false, error:{code:"PLAN_FAILED", 
 
 ### Prompt dosyaları
 
-`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `ozetleyici-prompt.md`, `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
+`/ask`'in kullandığı prompt'lar bundle içindeki `config/prompts/*.txt` dosyalarıdır. Repo kökündeki `ozetleyici-prompt.md` dışındaki dosyalar (o dosya, tabloyu da LLM'e yazdıran workflow kurulumları içindir), yani `ayristirici-prompt.md`, `yapilandirici-prompt.md` (v2), `terim-ayirici-prompt.md`, `planlayici-prompt.md` (v1), `bilgi-cevaplayici-prompt.md` (bilgi soruları) ve `soru-yeniden-yazici-prompt.md` (konuşma bağlamı) bu metinlerin açıklamalı halleridir. Bir prompt'u değiştirmek için ya `.txt` dosyasını düzenleyin ya da `assistant.prompts.<adım>` değerini doğrudan bir `.md` dosyasına yönlendirin: `.md` verilirse içindeki ilk ```` ````text ```` bloğu okunur. Prompt'lar ilk istekte okunur; değişiklik sonrası servisi yeniden başlatın.
 
 ---
 
@@ -652,11 +682,13 @@ Kutu yanıt akarken de iki sekmeyle gösterilir. `/ask/stream` içindeki `unders
 Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (kök adres `/` buraya yönlenir). Ekran tek bir HTML dosyasıdır (`public/chat.html`), ek kurulum veya build gerektirmez.
 
 - **Stream ve uygulama seçimi:** Liste `GET /apps` ile Qlik'ten gelir. Yayınlanmamış uygulamalar "Yayınlanmamış (kişisel)" grubunda görünür. Son seçim tarayıcıda hatırlanır. Uygulama değişince konuşma sıfırlanır.
-- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Cevaplar Markdown tablo olarak gösterilir. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
+- **Soru sorma:** Enter gönderir, Shift+Enter yeni satır açar. Yanıtta önce cümle, ana sayı, kapsam ve veri yükleme zamanı görünür; tablo, grafik ve "Şöyle anladım" altta açılıp kapanır. Sonuçta 2 ya da daha çok boyut varsa tablo **çapraz tablo** olarak gösterilir (`public/pivot.js`, ek sorgu yok): varsayılan olarak zaman boyutu (yoksa en az farklı değeri olan boyut) sütunlarda, diğerleri satırlardadır. Üstteki "Satırlar" ve "Sütunlar" kutularındaki boyutlar sürüklenerek taşınır ve sıralanır; çift tıklama boyutu diğer tarafa geçirir, ⇄ satırlarla sütunları değiştirir, "Düz tablo" özetleyicinin tablosunu gösterir. Zaman değerleri eskiden yeniye, diğerleri sorgu sırasındadır. Toplanabilir ölçülerde (Sum/Count) satır ve sütun toplamları eklenir; oran, ortalama ve yüzdelerde toplam yoktur. Çok büyük sonuçta en çok 60 sütun ve 20.000 hücre gösterilir. "Kullanılan ifadeler ve plan" altında Qlik ifadeleri ve plan görülebilir.
 - **Bekleme:** Sorunun altında dönen bir yükleme simgesi, o anki aşama ("Sorgu planı hazırlanıyor … 2,0 sn") ve tamamlanan aşamalar görünür. Aşamalar `POST /ask/stream` ile canlı gelir.
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
+- **Ayarlar:** "Yanıt uzunluğu" Kısa (ayrıntılar kapalı), Standart (tablo açık) ya da Ayrıntılı (tablo, grafik ve "Şöyle anladım" açık) seçilir; üçü tek tek de işaretlenebilir. Devam önerileri de buradan açılıp kapanır. Seçimler tarayıcıda saklanır (`qa.view`, `qa.suggest`) ve ekrandaki yanıtlara hemen uygulanır (grafik yalnız yeni yanıtlarda kendiliğinden açılır). Başlangıç değeri sunucudaki `ui.view` ayarıdır.
+- **Devam önerileri:** Yanıtın altındaki düğmeler; üstteki **Ayarlar** panelinden gizlenir ve tercih tarayıcıda hatırlanır (bkz. [Devam önerileri](#devam-önerileri)). Yeni konuşma başlayınca ya da uygulama değişince eski düğmeler kalkar.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
