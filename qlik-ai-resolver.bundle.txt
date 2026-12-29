@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 134
+# Dosya sayısı: 136
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -515,7 +515,17 @@ h4) DİĞERLERİ: "en çok 5 takım ve diğerleri", "ilk 5, kalanlar diğer" →
 h5) SÜRE: Aynı kaydın iki tarihi arasındaki süre ölçüdür: "olaylar açılıştan kapanışa ortalama kaç gün sürüyor" → "m1: açılış tarihinden kapanış tarihine ortalama süre (gün)". ALANLAR'da süreyi zaten tutan bir ölçü varsa ("çözüm süresi") onu kullan.
 h6) GRUP İÇİNDE İLK N: "her bölgede en çok talep açan 3 takım" → küme açma; "m1: talep sayısı" + "r: her bölgede m1'i en yüksek 3 takım".
 h7) SIRA SORMA: "Nolimit olay sayısında kaçıncı sırada?" → "m1: olay sayısı" + "c1: m1'e göre takımlar arasındaki sırası" + "r: Nolimit takımı için m1 ve c1".
-h8) ARALIKLAR: "0-5, 6-10, 10+ gün izin kullananların dağılımı" → "m1: izin günü toplamı" + "r: çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" (sayıları aynen yaz). Sınır söylenmemişse uydurma: "aralıklara göre dağılımı" yaz.
+h8) ÖLÇÜYE GÖRE DAĞILIM: Ölçünün kendisi kırılım olur. Ölçüyü m cümlesine, sınıflamayı r cümlesine yaz; küme açma.
+   - Aralık: "0-5, 6-10, 10+ gün izin kullananların dağılımı" → "m1: izin günü toplamı" + "r: çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" (sayıları aynen yaz). "2'şer gün" → "…, 2 genişliğinde aralıklar".
+   - Histogram / sınırsız dağılım: "izin günlerinin histogramı", "ortalama aylık izin kullanımlarının dağılımı" → "m1: ay başına ortalama izin günü" + "r: çalışanların m1'e göre dağılımı, aralık seçilmedi". Sınır uydurma ve sorma, sistem genişliği veriye göre seçer.
+     Her kaydın kendi değeri soruluyorsa ("çözüm sürelerinin histogramı", "tek seferde kullanılan izin günlerinin dağılımı") ölçü cümlesi açma: "r: kayıtların çözüm süresine göre dağılımı, aralık seçilmedi".
+   - Birebir değer: "1, 2, 3 kez talep açan kaç müşteri var" → "m1: talep sayısı" + "r: müşterilerin m1 değerine göre dağılımı, değerler 1, 2, 3". "3 ve üzeri" varsa aynen yaz. "Kaç müşteri kaç kez talep açmış" → "…, her değer ayrı".
+     Tek değer soruluyorsa ("3 kez talep açan kaç müşteri") bu DEĞİLDİR: "s1: m1 = 3 olan müşteriler".
+   - Eşit grup: "müşterileri cirosuna göre 4 eşit gruba böl", "çeyreklik dilimler" (4 grup) → "r: müşterilerin m1'e göre 4 eşit grubu için …". "yüksek, orta, düşük diye ayır" (sınır yok) → "r: çalışanların m1'e göre 3 eşit grubu: düşük, orta, yüksek".
+     Sınır söylenmişse ("5'e kadar düşük, 10'a kadar orta, üstü yüksek") → "r: … aralıklar 5, 10: düşük, orta, yüksek".
+   - Ortalamanın üstü/altı: "ortalamanın üstünde olanlarla altında olanları karşılaştır" → "r: çalışanların m1 ortalamasının üstünde ve altında olma durumuna göre m2" ("medyan" da olur). Yalnız bir taraf soruluyorsa ("ortalamanın üstünde olan çalışanlar") bu DEĞİLDİR, f'deki kümedir.
+   - Yüzdelik dilim: "en iyi %25'lik dilimdeki müşteriler", "en çok talep açan %10 çalışan" → kümedir: "s1: m1'i en yüksek %25'lik dilimdeki müşteriler".
+     Öncelik gibi hazır bir alanın "yüksek/orta/düşük" değerleri sınıflama DEĞİLDİR, değerdir.
 h9) İLK / SON KAYIT: "her müşterinin son talebinin durumu" → "m1: son talebin durumu" + "r: müşterilere göre m1".
 h10) PARETO: "taleplerin %80'i hangi ürünlerden geliyor" → "m1: talep sayısı" + "c1: m1'in kümülatif payı, %80'e kadar" + "r: ürünlere göre m1 ve c1".
 h11) DEĞİŞİME KATKI: "artış en çok hangi takımlardan geldi" → iki dönem için m1, m2 + "c1: m1 - m2" + "c2: m1 - m2'nin toplam değişime katkısı" + "r: takımlara göre m1, m2, c1 ve c2, c1'e göre en yüksekten". Soru düşüşü soruyorsa "c1'e göre en düşükten". Bu "neden" sorusu DEĞİLDİR; "neden arttı" yine reject "why".
@@ -531,10 +541,16 @@ h17) EN SIK DEĞER: "her takımda en sık görülen olay kategorisi" → "m1: ol
 h18) AĞIRLIKLI ORTALAMA: "adede göre ağırlıklı ortalama fiyat" → "m1: adede göre ağırlıklı ortalama fiyat" (ağırlığı atma).
 h19) TEK HÜCREDE LİSTE: "her takımın çalışanlarını tek hücrede / virgülle / yan yana yaz" → "m1: çalışanların tek hücrede listesi" + "r: takımlara göre m1". Kullanıcı tek hücre istemiyorsa ("takımların çalışanlarını listele") normal kırılım yaz.
 h20) N'İNCİ KAYIT: "her müşterinin sondan ikinci talebinin durumu", "ikinci talebinin tarihi" → "m1: sondan ikinci talebin durumu" / "m1: baştan ikinci talebin tarihi" + "r: müşterilere göre m1". Yön söylenmemişse baştan say. İki kayıt arasındaki süre ya da fark yine reject "sequence".
+h21) DÖNEM BAŞINA KOŞUL: "ayda 3 gün ve üstü izin kullanan" gibi koşulda soruda yazan anlamı kur:
+   - "en az bir ayda" / "herhangi bir ayda" → "m1: bir aydaki en yüksek izin günü" + "s1: m1 >= 3 olan çalışanlar" ("3 günden az" gibi üst sınırda "bir aydaki en düşük").
+   - "aylık ortalamada" → "m1: ay başına ortalama izin günü" + "s1: m1 >= 3 olan çalışanlar".
+   - "her ayda", "istisnasız her ayda" → "m1: izin günü toplamı" + "s1: istisnasız her ayda m1 >= 3 olan çalışanlar". Kaydı olmayan ayı sistem hesaba katar.
+   - "her ay için ayrı ayrı", "ay ay kaç kişi" → küme açma: "m1: izin günü toplamı" + "m2: m1 >= 3 olan çalışan sayısı" + "r: aylara göre m2".
+   Sayı soruluyorsa "m2: çalışan sayısı" + "r: s1'deki çalışanlar için m2". Dönem (2026) m1 cümlesine yazılır. "Ayda en çok kaç gün izin kullandığına göre dağılım" → "m1: bir aydaki en yüksek izin günü" + h8.
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · aralıklara dağılım · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı) · yüzdelik dilim · dönem başına koşul (en az bir ayda, her ayda, ay ay) · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
 Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
@@ -626,6 +642,27 @@ S: "2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden ol
 
 S: "Her takımda en sık görülen olay önceliği"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olaylarda en sık görülen öncelik"},{"id":"r","kind":"result","text":"takımlara göre m1"}]}
+
+S: "1, 2, 3 kez talep açan kaç çalışan var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"açılan talep sayısı"},{"id":"r","kind":"result","text":"çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3"}]}
+
+S: "2026'da çalışanları izin gününe göre 4 eşit gruba böl, grupların talep sayısını göster"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"izin günü toplamı"},{"id":"m2","kind":"measure","text":"talep sayısı"},{"id":"r","kind":"result","text":"2026 yılında çalışanların m1'e göre 4 eşit grubu için m2"}]}
+
+S: "2026'da ortalama aylık izin kullanımının dağılımı"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"ay başına ortalama izin günü"},{"id":"r","kind":"result","text":"2026 yılında çalışanların m1'e göre dağılımı, aralık seçilmedi"}]}
+
+S: "2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında bir aydaki en yüksek izin günü"},{"id":"s1","kind":"set","text":"m1 >= 3 olan çalışanlar"},{"id":"m2","kind":"measure","text":"çalışan sayısı"},{"id":"r","kind":"result","text":"s1'deki çalışanlar için m2"}]}
+
+S: "2026'da istisnasız her ayda en az 1 gün izin kullanan çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında izin günü toplamı"},{"id":"s1","kind":"set","text":"istisnasız her ayda m1 >= 1 olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
+
+S: "2026'da her ay için ayrı ayrı, ayda 3 gün ve üstü izin kullanan kaç kişi var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"izin günü toplamı"},{"id":"m2","kind":"measure","text":"m1 >= 3 olan çalışan sayısı"},{"id":"r","kind":"result","text":"2026 yılında aylara göre m2"}]}
+
+S: "2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında izin günü toplamı"},{"id":"s1","kind":"set","text":"m1'i en yüksek %10'luk dilimdeki çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
 
 S: "Her müşterinin ilk talebinden sonraki talebine kadar geçen süre"
 {"intent":"reject","reject":"sequence","rejectWhy":"tek tek taleplerin sırası","items":[]}
@@ -814,6 +851,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - tek hücrede liste: hücreyi tabloda olduğu gibi bırak; tek satırsa değerleri cevapta yaz. "215 farklı değer" yazıyorsa liste sığmamıştır, sayıyı söyle.
    - N'inci kayıt kolonu boşsa: o kadar kayıt yoktur ya da aynı güne birden fazla kayıt düşmüştür; bunu kısaca söyle.
    - "toplam değişime katkı": en büyük katkıyı yapan satırı ve payını söyle; nedenini YORUMLAMA.
+   - ölçüye göre dağılım (aralık, histogram, grup, sınıf satırları): en kalabalık aralığı söyle ("Çalışanların en büyük kısmı, **14** kişi, 2 – 3 gün aralığında."). Değeri 0 olan aralık satırlarını da tabloda BIRAK, atlama. Aralık adlarını aynen yaz.
+     warnings'te seçilen genişlik ya da sınır yazıyorsa cevabın notlarında MUTLAKA belirt (kullanıcı değiştirebilir). Dağılım hakkında tabloda olmayan yorum (normal dağılım, çarpıklık) yapma.
    - "Diğerleri" satırı: tablonun sonunda gelir, ilk N'e dahil değildir; cevapta en üst satır olarak ANMA, "#" sütununu boş bırak.
    - nested: sayıyı ve koşulu söyle: "Aylık ortalama izni 1 günden fazla olan **19** çalışan var."
    - çok adımlı (steps): sonucu sorudaki koşul zinciriyle birlikte söyle: "2026'da 30'dan fazla olayı olan takımların talep sayısı **412**."
@@ -1247,6 +1286,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
      Sütun söylenmediyse "Tablo sırası" satırındaki sütunu kullan; yalnızca "sıralamayı değiştir" / "tersten" dendiyse o yönün TERSİNİ yaz. Eski sıralama ifadesini soruda bırakma.
      Önceki: "2026'da takım bazında olay sayısı" · Tablo sırası: Olay Sayısı, azalan · Yeni: "sıralamayı değiştir, sadece kritikler olsun" → "2026'da takım bazında kritik olay sayısı (Olay Sayısı sütununa göre azdan çoğa)"
      Yeni: "takım adına göre dizsene" → "2026'da takım bazında olay sayısı (Takım sütununa göre A'dan Z'ye)"
+5c) Aralık değiştirme (followUp = true): önceki cevap bir aralık, histogram ya da grup dağılımıysa ve kullanıcı yalnızca bölmeyi değiştiriyorsa ölçüyü, filtreyi, dönemi AYNEN koru, eski bölme ifadesinin yerine yenisini yaz.
+   Önceki: "2026'da çalışanların izin gününün dağılımı" · Yeni: "2'şer gün yap" → "2026'da çalışanların izin gününün dağılımı, 2 genişliğinde aralıklarla" · Yeni: "5 ve 10 yap" → "…, 5 ve 10 sınırlarıyla aralıklar" · Yeni: "4 eşit gruba böl" → "2026'da çalışanların izin gününe göre 4 eşit grubu"
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.
@@ -1458,6 +1499,9 @@ multiPart = true: soru, her biri kendi ölçüsü, dönemi veya filtresi olan B�
     FARKLI alanlardaki değerlerin "veya" ile bağlanması ("kritik öncelikli veya Nolimit takımına ait olaylar"),
     birleşimi hariç tutma ("Nolimit'in kritik olayları hariç"), iki koşuldan yalnız birine uyanlar ("ikisi birden olmayan"), en sık değer ("en sık görülen kategori"),
     ağırlıklı ortalama, değerleri tek hücrede listeleme, N'inci kayıt ("sondan ikinci talebi")
+  - ölçüye göre dağılım: histogram ("izin günlerinin histogramı", "ortalama aylık izin kullanımının dağılımı"), birebir değer ("1, 2, 3 kez talep açan kaç müşteri"),
+    eşit grup ("4 eşit gruba böl", "yüksek, orta, düşük diye ayır"), ortalamanın üstü ve altı karşılaştırması, yüzdelik dilim ("en iyi %25'lik dilim")
+  - dönem başına koşul: "en az bir ayda 3 gün ve üstü", "istisnasız her ayda", "her ay için ayrı ayrı kaç kişi"
 multiPart = false: tek parçacık. Tek ya da birden çok ölçü aynı dönem ve filtreyle, kırılım, sıralama/ilk N, dönem karşılaştırması (bu yıl / geçen yıl), basit oran veya pay, evet/hayır,
   ve condition ile yazılan tek koşullu sayım ("76'dan fazla talep açan takım sayısı", "aylık ortalama izni 1 günden fazla olan çalışan sayısı"): koşulu sağlayan varlıkların kendisi sayılıyorsa tek parçacıktır.
 multiPart = true ise yine de diğer alanları elinden geldiğince doldur; servis soruyu daha ayrıntılı bir ayrıştırıcıya yönlendirir.
@@ -1662,7 +1706,8 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
 {"id","text","field","agg","base","time":ZAMAN,"values":[DEĞER]}
 - base: Cümle başka bir ölçünün türeviyse ("m1'in 2025 yılındaki değeri", "m1'in yüksek öncelikli karşılığı") o ölçünün id'si; field "" ve agg "" bırak, yalnızca FARKLI olan dönemi/değeri yaz. Alan, toplama ve filtreler temelden gelir. Değilse base "".
 - per (yalnızca gerekince yaz): "çalışan başına talep sayısının medyanı" → field TalepNo, agg "median", per "CalisanNo". "Takım başına ortalama" → agg "avg", per "Takim". agg burada dış hesaptır (avg|min|max|median|stdev|pNN); iç toplama alanın kendi agg'ıdır. "başına" yoksa per yazma.
-  "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg".
+  "aylık ortalama", "ay başına ortalama" → per = yılı da taşıyan hazır ay alanı (ör. "YilAy"), agg "avg". "bir aydaki en yüksek izin günü" → per "YilAy", agg "max"; "en düşük" → "min".
+- having (yalnızca "aylara göre … m1 >= 3 olan çalışan sayısı" gibi KIRILIM İÇİNDE KOŞULLU SAYIM için yaz): "m2: m1 >= 3 olan çalışan sayısı" → field CalisanNo, agg "countDistinct", "having":{"measure":"m1","op":">=","value":3,"value2":0}. m1 yalnız having'de kullanılıyorsa show'a yazma. Kırılım yoksa having değil rule "condition" kümesi kullan.
 - since, unit (yalnızca SÜRE için yaz): "açılış tarihinden kapanış tarihine ortalama süre (gün)" → field = BİTİŞ tarihi alanı, "since" = BAŞLANGIÇ tarihi alanı, "unit" "day"|"hour"|"minute", agg "avg" (sum|min|max|median|pNN de olur).
 - agg "first" / "last" (İLK / SON KAYIT): "son talebin durumu" → field = değeri istenen alan (Statu), agg "last", "by" = kayıtları sıralayan tarih alanı.
 - nth (N'İNCİ KAYIT): "sondan ikinci talebin durumu" → agg "last", "nth":2, by = tarih alanı; "baştan üçüncü" → agg "first", "nth":3.
@@ -1680,8 +1725,9 @@ ZAMAN boşsa: {"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"",
   * "filter": yalnızca değer/dönemle küme ("2025'te hastalık izni kullanan çalışanlar"). Değer ve dönem bu kaydın values/time'ına.
       record = kümenin hangi kayda göre kurulduğu: ALANLAR'da role=measure ya da key olan alan ("olay kaydı olan bölgeler" → OlayNo, "hastalık izni kullanan" → IzinGun, "yüksek öncelikli talebi olan" → TalepNo). "… kaydı olan" kümesinde değer yoksa record ZORUNLUDUR; boş kalırsa bütün bölgeler seçilir. Kayıt anılmıyorsa ("Nolimit takımındaki çalışanlar") "". Diğer kurallarda "".
   * "condition": "m1 > 10" → measure "m1", op ">", value 10. "m1 10 ile 20 arasında" → op "between", value 10, value2 20 (sınırlar dahil). Diğer kurallarda value2 0.
+      "istisnasız her ayda m1 >= 3" → ayrıca "every" = hazır ay alanı (ör. "YilAy"); ölçüye per YAZMA. Her ay koşulu yoksa every yazma.
   * "compare": "m1 > m2" → measure "m1", op ">", right "m2". Yön cümledeki gibi; asla çevirme.
-  * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc").
+  * "top": "m1'i en yüksek 5" → measure "m1", topN 5, direction "desc" (en düşük → "asc"). "m1'i en yüksek %25'lik dilimdeki" → topN 0, "percent":25, direction "desc".
   * "group": "m1 > kendi takımının ortalaması" → measure "m1", op ">", group "Takim", groupAgg "avg".
       Seviye YAZILMAMIŞSA ("m1 > ortalama", "tüm şirket ortalaması") group = "" bırak: boyutsuz, tüm veri üzerinden hesaplanır. Seviye uydurma.
       Ortalama m1 ile aynı filtre ve dönemle hesaplanır.
@@ -1706,8 +1752,13 @@ Bunlar kullanılınca dönem kırılımı result.dimensions'a yazılır ("aylara
 - show: gösterilecek ölçü/hesap id'leri (cümlede geçen m ve c'ler). Yalnızca kümede kullanılan ve sonuçta istenmeyen ölçüleri yazma. Liste sorusunda [].
 - dimensions: kırılımlar ("bölgeleri" → Bolge, "aylara göre" → YilAy, "takımlara göre" → Takim). "s1'deki çalışanlar" → dimensions [Calisan], from [s1].
   timeGrain: hazır alan yoksa tarih alanıyla "year"|"quarter"|"month"|"week"|"day". "haftanın günü" → "weekday", "günün saati" → "hour", yıldan bağımsız ay adı → "monthOfYear" (hazır alan varsa onu kullan, timeGrain "").
-  bins (yalnızca ARALIK için yaz): "çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" → {"text":"çalışanların dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","edges":[5,10],"width":0}}; show []. edges = üst sınırlar.
-    Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar" → edges [], width 10. Sınır söylenmemişse edges [] ve width 0 (kullanıcıya sorulur).
+  bins (yalnızca ÖLÇÜYE GÖRE DAĞILIM için yaz): "çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" → {"text":"çalışanların dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"range","edges":[5,10],"width":0}}; edges = üst sınırlar. field = sınıflanan varlığın anahtarı. Varlık sayısı kendiliğinden gösterilir: başka ölçü istenmiyorsa show [].
+    Sayısal alanın kendisi bölünüyorsa ("çözüm süresine göre 0-10, 10-20 …") field = o alan, bins.measure "". "10'ar 10'ar", "10 genişliğinde" → edges [], width 10. "aralık seçilmedi", histogram → mode "range", edges [], width 0 (genişliği sistem seçer).
+    mode "exact" (birebir değer): "değerler 1, 2, 3" → edges [1,2,3]; "1, 2, 3 ve üzeri" → edges [1,2,3], "more":true; "her değer ayrı" → edges [].
+    mode "groups" (eşit grup): "4 eşit grubu" → "count":4. Ad verilmişse "labels" DÜŞÜKTEN YÜKSEĞE count adet: ["Düşük","Orta","Yüksek"].
+    mode "average" / "median": ortalamanın / medyanın üstü ve altı; başka alan yazma.
+    Adlı sınır: "aralıklar 5, 10: düşük, orta, yüksek" → mode "range", edges [5,10], "labels":["Düşük","Orta","Yüksek"] (sınır sayısı + 1).
+    count, more, labels yalnızca gerekince yazılır. measure her zaman bir m'dir (c olamaz).
 - from: sonucu süzen kümeler ("s1'deki …" → [{"set":"s1","op":"in"}]). "s1'de olmayan …" (hiç … olmayan) → [{"set":"s1","op":"not_in"}] (Qlik: E() / -= P()).
 - values/time: r cümlesindeki ORTAK değer ve dönem (tüm ölçülere uygulanır).
 - sort: "en çok 5" gibi sonuç sıralaması → by = ölçü id, direction, topN. Kırılıma göre sıralama ("takım adına göre", "alfabetik", "eskiden yeniye") → by = kırılımın alan adı, "azdan çoğa" → direction "asc". "(tüm liste)" → topN 0, değer olarak yazma. Yoksa {"by":"","direction":"","topN":0}. "… ve diğerleri" / "kalanlar diğer" → sort'a "others":true ekle; yoksa others yazma.
@@ -1781,6 +1832,27 @@ CÜMLELER: m1 "olaylarda en sık görülen öncelik", r "takımlara göre m1"
 
 CÜMLELER: m1 "talep sayısı", s1 "m1'i art arda 3 ay artan çalışanlar", r "s1'deki çalışanlar"
 {"measures":[{"id":"m1","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i art arda 3 ay artan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"sequence","measure":"m1","op":"","value":0,"right":"","topN":3,"direction":"up","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "açılan talep sayısı", r "çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3"
+{"measures":[{"id":"m1","text":"açılan talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"exact","edges":[1,2,3],"width":0}}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "izin günü toplamı", m2 "talep sayısı", r "2026 yılında çalışanların m1'e göre 4 eşit grubu için m2"
+{"measures":[{"id":"m1","text":"izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]},{"id":"m2","text":"talep sayısı","field":"TalepNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[],"calcs":[],"result":{"show":["m2"],"dimensions":[{"text":"çalışanların m1'e göre 4 eşit grubu","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"groups","edges":[],"width":0,"count":4}}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "ay başına ortalama izin günü", r "2026 yılında çalışanların m1'e göre dağılımı, aralık seçilmedi"
+{"measures":[{"id":"m1","text":"ay başına ortalama izin günü","field":"IzinGun","agg":"avg","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"per":"YilAy"}],"sets":[],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanların m1'e göre dağılımı","field":"CalisanNo","timeGrain":"","bins":{"measure":"m1","mode":"range","edges":[],"width":0}}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında bir aydaki en yüksek izin günü", s1 "m1 >= 3 olan çalışanlar", m2 "çalışan sayısı", r "s1'deki çalışanlar için m2"
+{"measures":[{"id":"m1","text":"2026 yılında bir aydaki en yüksek izin günü","field":"IzinGun","agg":"max","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"per":"YilAy"},{"id":"m2","text":"çalışan sayısı","field":"CalisanNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1 >= 3 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"condition","record":"","measure":"m1","op":">=","value":3,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[]}],"calcs":[],"result":{"show":["m2"],"dimensions":[],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "istisnasız her ayda m1 >= 1 olan çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"istisnasız her ayda m1 >= 1 olan çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"condition","record":"","measure":"m1","op":">=","value":1,"value2":0,"right":"","topN":0,"direction":"","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"every":"YilAy"}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "izin günü toplamı", m2 "m1 >= 3 olan çalışan sayısı", r "2026 yılında aylara göre m2"
+{"measures":[{"id":"m1","text":"izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]},{"id":"m2","text":"m1 >= 3 olan çalışan sayısı","field":"CalisanNo","agg":"countDistinct","base":"","time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[],"having":{"measure":"m1","op":">=","value":3,"value2":0}}],"sets":[],"calcs":[],"result":{"show":["m2"],"dimensions":[{"text":"aylara göre","field":"YilAy","timeGrain":""}],"values":[],"time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
+
+CÜMLELER: m1 "2026 yılında izin günü toplamı", s1 "m1'i en yüksek %10'luk dilimdeki çalışanlar", r "s1'deki çalışanlar"
+{"measures":[{"id":"m1","text":"2026 yılında izin günü toplamı","field":"IzinGun","agg":"sum","base":"","time":{"text":"2026 yılında","type":"year","year":2026,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"values":[]}],"sets":[{"id":"s1","text":"m1'i en yüksek %10'luk dilimdeki çalışanlar","field":"CalisanNo","fieldWord":"çalışanlar","rule":"top","record":"","measure":"m1","op":"","value":0,"value2":0,"right":"","topN":0,"direction":"desc","group":"","groupAgg":"","values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[],"percent":10}],"calcs":[],"result":{"show":[],"dimensions":[{"text":"çalışanlar","field":"Calisan","timeGrain":""}],"values":[],"time":{"text":"","type":"","year":0,"month":0,"n":0,"unit":"","from":"","to":"","field":""},"from":[{"set":"s1","op":"in"}],"sort":{"by":"","direction":"","topN":0}},"check":{"kind":"","left":"","op":"","right":"","value":0,"subject":""},"unresolved":[]}
 
 <<<<<<<<<< BUNDLE END: config/prompts/yapilandirici.txt >>>>>>>>>>
 
@@ -8955,7 +9027,9 @@ CMD ["node", "dist/main.js"]
         const vals = rows.map((x) => str(x[c.name]));
         const card = new Set(vals).size;
         const grain = planDims[i] && planDims[i].timeGrain;
-        return { name: c.name, time: !!grain || TIME_NAME.test(c.name), card, longLabels: vals.some((v) => v.length > 14) };
+        const rd = (r.dimensions || []).find((d) => d.label === c.name);
+        const hist = !!(rd && rd.histogram);
+        return { name: c.name, time: !hist && (!!grain || TIME_NAME.test(c.name)), hist, card, longLabels: vals.some((v) => v.length > 14) };
       });
     const measAll = (r.measures || []).filter((m) => cols.some((c) => c.name === m.label));
     const meas = measAll.map((m) => {
@@ -8988,7 +9062,7 @@ CMD ["node", "dist/main.js"]
   const LABELS = {
     kpi: 'Gösterge', bar: 'Çubuk', hbar: 'Yatay çubuk', line: 'Çizgi', area: 'Alan', compare: 'Önceki / bu dönem',
     diverging: 'Fark', pie: 'Halka', scatter: 'Dağılım', bubble: 'Kabarcık', stacked: 'Yığılmış çubuk',
-    stacked100: '%100 yığılmış', grouped: 'Gruplu çubuk', multiline: 'Çoklu çizgi', heatmap: 'Isı haritası',
+    stacked100: '%100 yığılmış', grouped: 'Gruplu çubuk', multiline: 'Çoklu çizgi', heatmap: 'Isı haritası', histogram: 'Histogram',
   };
 
   /** Uygun grafikler: [{id, label, score, why}] (puana göre azalan; ilki varsayılan) */
@@ -9016,7 +9090,10 @@ CMD ["node", "dist/main.js"]
     const many = p.n > 8 || d0.longLabels;
 
     if (p.dims.length === 1) {
-      if (d0.time) {
+      if (d0.hist) {
+        add('histogram', 100, 'Bitişik sayısal aralıklar: dağılımın biçimi yan yana sütunlarla okunur.');
+        add('hbar', 45, 'Aralıkların kıyası, yatay.');
+      } else if (d0.time) {
         if (p.n >= 3) add('line', 100, 'Zaman ekseni sıralı ve süreklidir: eğilim çizgiyle okunur.');
         if (p.n >= 3 && additive && nonNeg && v.length === 1) add('area', 65, 'Toplanabilir tek ölçü: hacim alanla vurgulanır.');
         add('bar', p.n < 3 ? 90 : 60, 'Dönem değerleri tek tek kıyaslanır.');
@@ -9190,11 +9267,11 @@ CMD ["node", "dist/main.js"]
     if (type === 'kpi') return null;
 
     // --- kategori eksenli tek boyut (bar/hbar/line/area/compare/diverging) ---
-    if (['bar', 'hbar', 'line', 'area', 'compare', 'diverging'].includes(type) && p.dims.length <= 1) {
+    if (['bar', 'hbar', 'line', 'area', 'compare', 'diverging', 'histogram'].includes(type) && p.dims.length <= 1) {
       let horizontal = type === 'hbar';
       if (st.horizontal === true) horizontal = true;
       if (st.horizontal === false) horizontal = false;
-      if (type === 'line' || type === 'area') horizontal = false;
+      if (type === 'line' || type === 'area' || type === 'histogram') horizontal = false;
       let cat = d0 ? rows.map((x) => str(x[d0.name])) : [];
       let series;
       if (type === 'compare' && p.prev) {
@@ -9249,7 +9326,7 @@ CMD ["node", "dist/main.js"]
         yAxis: horizontal ? catAxis : valAxis,
         dataZoom: cat.length > 18 && !horizontal ? [{ type: 'slider', height: 18, bottom: 8 }] : undefined,
         series: series.map(({ axis2, ...s }) => ({
-          barMaxWidth: 36,
+          ...(type === 'histogram' ? { barCategoryGap: '2%' } : { barMaxWidth: 36 }),
           ...s,
           ...(horizontal ? { data: [...s.data].reverse(), xAxisIndex: axis2 ? 1 : 0 } : { yAxisIndex: axis2 ? 1 : 0 }),
         })),
@@ -9460,7 +9537,7 @@ CMD ["node", "dist/main.js"]
         if (s.type !== 'pie') s.label = { ...s.label, rotate: Number(st.labelRotate) || 0, fontSize: Number(st.labelSize) || 11 };
         s.labelLayout = { hideOverlap: true };
       }
-      if (s.type === 'bar' && st.barWidth) s.barMaxWidth = st.barWidth;
+      if (s.type === 'bar' && st.barWidth && type !== 'histogram') s.barMaxWidth = st.barWidth;
       // görünen ad (renk yukarıda özgün ada göre verildi)
       if (s.type === 'pie') {
         s.data = (s.data || []).map((d) => ({ ...d, _o: d.name, name: dn(d.name) }));
@@ -11786,7 +11863,7 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, aralıklara dağılım, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı), yüzdelik dilim, dönem başına koşul, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
 
 **Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
 - **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
@@ -11895,6 +11972,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Ek sorgu ya
   3 ya da daha çok boyutlu sonuçta grafik önerilmez ("Grafik" düğmesi çıkmaz): grafik en çok iki boyut taşır (eksen ve seri), boyut düşürülüp toplanarak gösterilmez; böyle sonuçlar çapraz tabloda incelenir.
 
   Uygun türler bu profile göre puanlanır. İlki varsayılandır, diğerleri düğme olarak sunulur; düğmenin üzerinde gerekçe görünür. Bazı kurallar:
+  - Sonucun kırılımı sayısal aralıksa (`dimensions[].histogram`) varsayılan tür **histogram**dır: sütunlar bitişik, dikey ve aralık sırasındadır, kaydı olmayan aralık 0 ile yerinde durur.
   - Halka yalnızca bütünün parçalarında kullanılır: toplanabilir ölçü, en çok 8 dilim, negatif değer yok; topN ve dönem kıyasında kullanılmaz.
   - Yığma yalnızca toplanabilir ölçüde kullanılır.
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
@@ -11937,6 +12015,7 @@ Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo �
   | Gösterge (en çok 2 ölçü) | kpi (2'den çok ölçü tek satırlık tablo olur) |
   | Çubuk, yatay çubuk, gruplu, yığılmış | barchart (yön ve gruplama ayarıyla) |
   | %100 yığılmış | yığılmış barchart, ölçü `(ifade) / Sum(TOTAL <Boyut1> Aggr(ifade, Boyut1, Boyut2))` (hesaplanmış boyutta düz yığılmış) |
+  | Histogram | barchart; aralıklar gönderildiği andaki sınırlarla sabittir, kaydı olmayan aralık Qlik'te görünmez (yanıtta not düşülür) |
   | Önceki / bu dönem | iki ölçülü gruplu barchart |
   | Fark | barchart, renk ifadesi (eksi kırmızı, artı yeşil) |
   | Çizgi, alan, çoklu çizgi | linechart |
@@ -12299,7 +12378,7 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | "s1'de veya s2'de olan çalışanlar" | `filterFrom[].op: "or"` | `[CalisanNo]=(P(…)+P(…))` |
 | "Açılıştan kapanışa ortalama kaç gün" | `measures: [{field: "Kapanis", since: "Acilis", unit: "day", agg: "avg"}]` | `Avg([Kapanis] - [Acilis])`. İki tarih aynı tabloda olmalı (`DURATION_TABLES`); biri boş olan kayıt hesaba girmez |
 | "En çok hangi gün / saatte" | `timeGrain: "weekday"`, `"hour"`, `"monthOfYear"` | `WeekDay()`, `Hour()`, `Month()`. Saat için alanda saat bilgisi gerekir (`NO_TIME_OF_DAY`) |
-| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. `measure` yoksa alanın kendisi bölünür. Sınır söylenmezse chat sorar |
+| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. Diğer biçimler için bkz. 12 |
 | "Her müşterinin son talebinin durumu" | `agg: "last"` (ya da `first`), `by: "Tarih"` | `FirstSortedValue(DISTINCT [Statu], -[Tarih])`. Aynı tarihte iki farklı değer varsa hücre boş kalır |
 | "Her müşterinin sondan ikinci talebinin durumu" | `agg: "last", nth: 2, by: "Tarih"` | `If(not IsNull(FirstSortedValue(DISTINCT [TalepNo], -[Tarih])) and …, FirstSortedValue(DISTINCT [Statu], -[Tarih], 2))`. Daha yeni bir günde birden fazla kayıt varsa sıra bilinemez, hücre boş kalır. Tabloda kayıtları tek tek ayıran bir anahtar olmalı (`NTH_NEEDS_KEY`); en fazla 10. kayıt |
 | "Nolimit'in kritik olayları hariç tüm olaylar" | Filtrelerde aynı `except` etiketi | `{1<kapsam>-1<kapsam,[Takim]={'Nolimit'},[Oncelik]={'Kritik'}>}`. Yalnız ikisine birden uyan kayıtlar çıkar; önceliği boş olan Nolimit olayları kalır |
@@ -12312,6 +12391,45 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | "Artış en çok hangi takımlardan geldi" | `calcs: [{kind: "contrib", left: "m1", right: "m2"}]` | `(m1 - m2) / (m1 TOTAL - m2 TOTAL)` |
 
 **`except` ve `xor` nerede hesaplanır:** küme işlemi kayıt düzeyindedir. Sayılan anahtar birden çok tabloda geçiyorsa (ör. `CalisanNo`) hangi tablonun kayıtlarının sayılacağı belirsiz kalmasın diye işlem anahtarın değerleri üzerinde kurulur: `[CalisanNo]-=P({1<kapsam,A,B>} [CalisanNo])`. Bu durumda birleşime uyan kaydı olan çalışan tümüyle çıkar. Parantezli karma birleşimler ("(A ve B) veya (C ve D)") desteklenmez.
+
+### 12) Ölçüyü boyut yapan sorular (dağılım, histogram, grup, sınıf)
+
+`dimensions[].bins`, bir ölçüyü kırılıma çevirir. `measure` verilirse `field`'ın her değeri için ölçü hesaplanır ve sınıfına konur; verilmezse sayısal alanın kendisi (kayıt düzeyi) bölünür. Ölçü `per` taşıyabilir: "ay başına ortalama izin günü" önce ay, sonra çalışan düzeyinde hesaplanıp bölünür (iç içe iki `Aggr`).
+
+| Soru | `bins` | Sonuç |
+|---|---|---|
+| "1, 2, 3 kez talep açan kaç müşteri var?" | `{measure: "m1", mode: "exact", edges: [1, 2, 3]}` | Her değer bir satır. `more: true` → son satır "3 ve üzeri". `edges` boşsa bütün değerler |
+| "0-5, 6-10, 10+ gün" | `{measure: "m1", edges: [5, 10]}` | ≤ 5, > 5 – 10, > 10 |
+| "İzin günlerinin histogramı" | `{measure: "m1"}` | Eşit genişlikte aralıklar, genişlik veriye göre seçilir |
+| "2'şer gün" | `{measure: "m1", width: 2}` | 2 genişliğinde aralıklar |
+| "4 eşit gruba böl" | `{measure: "m1", mode: "groups", count: 4}` | 1. grup en yüksek; `labels` ile "Düşük, Orta, Yüksek" |
+| "Ortalamanın üstünde ve altında olanlar" | `{measure: "m1", mode: "average"}` (ya da `median`) | İki satır |
+| "5'e kadar düşük, 10'a kadar orta, üstü yüksek" | `{measure: "m1", edges: [5, 10], labels: ["Düşük", "Orta", "Yüksek"]}` | Adlı aralıklar |
+
+- **Sınırları Qlik bulur.** Eşit grup `Fractile(Aggr(…))`, ortalama `Avg(Aggr(…))`, histogram `Min / Max / Fractile` ile tek satırlık bir ön sorguda hesaplanır; plan bu sayılarla yeniden derlenir. Servis yalnızca histogramın genişliğini yuvarlar (1, 2, 5 × 10ⁿ; %5 – %95 arası yaklaşık 8 aralık). Sayım ve toplamların hepsi Qlik ifadesidir.
+- **Sınır sorulmaz.** Kullanıcı sınır vermediyse seçilen genişlik ya da sınır yanıtın notunda yazar; kullanıcı "2'şer gün yap" ya da "5 ve 10 yap" diyerek değiştirir.
+- Otomatik genişlikte en çok 20, kullanıcının genişliğinde en çok 50 aralık olur; fazlası uçtaki "… ve üzeri" (gerekirse "… altı") aralığında toplanır.
+- Genişlikle kurulan aralıkta alt sınır dahil, üst sınır hariçtir. `edges` ile kurulan aralıkta üst sınır dahildir.
+- Tek kırılımlı dağılımda kaydı olmayan aralık satırı da gelir: sayım ve toplamda 0, ortalamada boş.
+- Kaydı olmayan varlık dağılıma girmez (`Aggr` onu göremez). "0 kez" istenirse `BINS_ZERO` ile açıklanır; "hiç … olmayan" sorusu ayrıca sorulabilir.
+- Eşit değerler aynı grupta kaldığı için eşit grupların sayıları tam eşit olmayabilir.
+
+**Yüzdelik dilim:** "En iyi %25'lik dilimdeki müşteriler" bir kümedir: adımda `topPct: 25` (`direction: "asc"` en düşük). Eşik `Fractile(Aggr(…), 0.75)` ile bulunur, eşikteki eşit değerler birlikte alınır.
+
+**Dönem başına koşul:** "Ayda 3 gün ve üstü izin kullanan kaç kişi var?" dört ayrı soru olabilir ve sonuçları çok farklıdır. Anlam yazılmamışsa chat sorar; ortalama varsayılmaz.
+
+| Anlam | Planda | Test uygulaması, 2026 |
+|---|---|---|
+| En az bir ayda | ölçü `agg: "max", per: "YilAy"`, adım koşulu `>= 3` | 29 kişi |
+| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 7 kişi (yalnız izin kullanılan ayların ortalaması; yanıtta yazar) |
+| İstisnasız her ayda | adım koşulu `{op: ">=", value: 3, every: "YilAy"}` | 0 kişi |
+| Her ay için ayrı ayrı | ölçü `having: {measure: "m1", op: ">=", value: 3}`, kırılım YilAy | Ocak 9, Şubat 3, … |
+
+`every`, kapsamda kaydı bulunan ay sayısını ön sorguda bulur ve koşulun o kadar ayda sağlanmasını ister; kaydı olmayan ay koşulu bozar. "Her ay 3 günden az" gibi sıfırın da sağladığı koşulda ise ihlal eden ay aranır. `having` yalnızca bir kırılımda ve `countDistinct` ile çalışır; dönem karşılaştırmasıyla birlikte kullanılamaz (`HAVING_COMPARE`).
+
+> Tek parçacıklı "aylık ortalama izni 1 günden fazla" kalıbı (6. bölüm, `nested`) modele bağlı davranır: çalışanın o ayda başka bir tablodan kaydı varsa izin kullanılmayan ay 0 olarak ortalamaya girer. `per` ile yazılan ortalamada bu aylar hesaba katılmaz.
+
+---
 
 ## Dinamik Tool tanımları (Admin UI)
 
@@ -12692,6 +12810,7 @@ src/
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S76-S82 ile kontrol edin.
+- **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S83-S96 ile kontrol edin.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
 
@@ -14325,7 +14444,7 @@ import { unknownAggWarning } from '../metadata/field-classifier';
 import { ToolError } from '../util/errors';
 import { applyOp, zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
-import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, DurationUnit, ExtraSet, isComboFilter, isCyclicGrain, OnlyCheck, PlanCalc, PlanFilter, PlanGuard, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
+import { CompiledDimension, CompiledMeasure, CompiledPlan, CompiledSort, DurationUnit, ExtraSet, isComboFilter, isCyclicGrain, OnlyCheck, PlanBins, PlanCalc, PlanFilter, PlanGuard, PlanHaving, PlanNested, PlanSort, PlanTime, QueryType, TimeGrain } from './plan-types';
 import { isWindowKind, MAX_WINDOW, paretoDimension, paretoExpression, PeriodAxis, PeriodGrain, periodNumber, sequenceExpression, SequenceRule, windowExpression, WindowKind, WindowSpec } from './window';
 
 /** Alan adını köşeli parantezle sarar: `Satış ]X` -> `[Satış ]]X]` */
@@ -14341,6 +14460,54 @@ export function quoteLiteral(v: string | number): string {
 /** Arama ifadesi: çift tırnak, içteki çift tırnak ikilenir. */
 export function quoteSearch(v: string): string {
   return `"${v.replace(/"/g, '""')}"`;
+}
+
+/** Sayının etikette yazılışı (yalnızca gösterim): 1234,567 → 1.234,57 */
+export const labelNumber = (v: number): string => v.toLocaleString('tr-TR', Math.abs(v) >= 1 || v === 0 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 3 });
+
+/**
+ * Qlik'in hesaplayıp döndürdüğü sınır, ifadeye metin olarak yazılırken son basamağı değişebilir; sınıra tam eşit değerin
+ * yanlış tarafa düşmemesi için kesirli sınır çok az genişletilir (dir 1: üst sınır, -1: alt sınır).
+ */
+export const limitLiteral = (v: number, dir: 1 | -1): string => String(Number.isInteger(v) ? v : v + dir * Math.abs(v) * 1e-12);
+
+/** Koşul metni: x op değer; between iki uç dahil */
+export const conditionText = (x: string, c: { op: string; value: number; value2?: number }): string =>
+  c.op === 'between' ? `(${x} >= ${c.value} and ${x} <= ${c.value2 ?? c.value})` : `${x} ${c.op === '!=' ? '<>' : c.op} ${c.value}`;
+
+/** Kaydı olmayan (değeri 0 sayılan) durum da koşulu sağlar mı; Aggr kaydı olmayanı göremediği için ayrı ele alınır */
+export const zeroPasses = (c: { op: string; value: number; value2?: number }): boolean => (c.op === 'between' ? c.value <= 0 && (c.value2 ?? c.value) >= 0 : applyOp(0, c.op as '>', c.value));
+
+/** Eşit genişlikte en fazla kaç aralık; fazlası uçlarda "… altı" / "… ve üzeri" aralığında toplanır */
+const MAX_AUTO_BINS = 20;
+const MAX_WIDTH_BINS = 50;
+
+/**
+ * Histogram genişliği (grafik ekseni gibi yuvarlak sayı: 1, 2, 5 × 10^k), yaklaşık 8 aralık olacak biçimde.
+ * Uç değerler genişliği bozmasın diye değerlerin %5 – %95 arasına bakılır. limits: Qlik'in hesapladığı [min, max, p5, p95].
+ */
+export function niceWidth([min, max, p5, p95]: number[], whole: boolean): number {
+  const span = p95 - p5 > 0 ? p95 - p5 : max - min;
+  if (!(span > 0)) return 1;
+  const raw = span / 8;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const k = [1, 2, 5, 10].find((x) => raw / p <= x + 1e-9)!;
+  const w = Number((k * p).toPrecision(12));
+  return whole ? Math.max(1, Math.round(w)) : w;
+}
+
+/** Eşit genişlikteki aralıkların başlangıçları; low/high: uçtaki aralık açık (altı / üzeri) */
+export function widthBins([min, max, p5]: number[], w: number, limit: number): { starts: number[]; low: boolean; high: boolean } {
+  const at = (v: number) => Math.floor(Number((v / w).toPrecision(12)));
+  let a = at(min);
+  const b = at(max);
+  let low = false;
+  if (b - a + 1 > limit && at(p5) - a > 1) {
+    a = at(p5) - 1; // ilk aralık "altı"
+    low = true;
+  }
+  const n = Math.min(b - a + 1, limit);
+  return { starts: Array.from({ length: n }, (_, i) => Number(((a + i) * w).toPrecision(12))), low, high: b - a + 1 > n };
 }
 
 /** Üyeliği gösteren gizli kolon: 0 ise satır kümenin dışındadır */
@@ -14369,6 +14536,8 @@ export interface MeasureField extends FieldMeta {
   weight?: string;
   /** mode: sıklığı sayılan anahtar ve sorgunun boyutları (Aggr aynı kırılımda hesaplanmalı) */
   countKey?: string;
+  /** having: yalnız bu koşulu (satırın kırılımında) sağlayan değerler sayılır */
+  havingCond?: string;
   dims?: string[];
   /** İfadenin dayandığı, çalışmadan önce denetlenecek varsayım */
   guard?: PlanGuard;
@@ -14378,6 +14547,14 @@ export interface MeasureField extends FieldMeta {
 const MAX_CONCAT = 100;
 /** Baştan / sondan en fazla kaçıncı kayıt */
 const MAX_NTH = 10;
+
+/** Boyuta çevrilecek ölçü: varlık başına ifade. whole: değerler tam sayı (adet) */
+interface BinSource {
+  E: string;
+  additive: boolean;
+  whole: boolean;
+  label: string;
+}
 
 const YEAR_WORDS = ['yil', 'year', 'yilay', 'ayyil', 'yearmonth', 'donem', 'period'];
 const GRAIN_WORDS: Record<PeriodGrain, string[]> = {
@@ -14476,7 +14653,7 @@ export class PlanCompiler {
     );
   }
 
-  private isNumericField(f: FieldMeta): boolean {
+  isNumericField(f: FieldMeta): boolean {
     return f.tags.includes('$numeric') || f.tags.includes('$integer');
   }
 
@@ -14996,6 +15173,10 @@ export class PlanCompiler {
       const n = `Count(${setPart}DISTINCT ${T}${bracket(field.name)})`;
       return `If(${n} <= ${MAX_CONCAT}, Concat(${setPart}DISTINCT ${T}${bracket(field.name)}, ', '), ${n} & ' farklı değer')`;
     }
+    if (field.havingCond) {
+      const F = bracket(field.name);
+      return `Count(${setPart}DISTINCT ${T}Aggr(If(${field.havingCond}, ${F}), ${[F, ...(field.dims ?? []).map(bracket)].join(', ')}))`;
+    }
     const distinct = agg === 'countDistinct' ? 'DISTINCT ' : '';
     const tot = total ? 'TOTAL ' : '';
     // null değerli kayıtlar da sayılsın: Hash256(null) de bir değer döndürür
@@ -15106,8 +15287,12 @@ export class PlanCompiler {
     used.add(resF.name);
     const label = (nested.result?.label ?? (result.agg === 'countDistinct' && resF.name === entity.name ? `${entity.label} sayısı (koşullu)` : `${resF.label} (${result.agg}, koşullu)`)).trim();
 
-    let method = nested.method ?? 'set';
     const isCount = result.agg === 'countDistinct' && resF.name === entity.name;
+    // dönem kırılımında ("aylara göre, 3 günden fazla izin kullanan çalışan sayısı") koşul her dönem için ayrı denetlenir;
+    // küme (set) yöntemi koşulu bütün dönemlerin toplamına uygulardı
+    const byPeriod = isCount && !zeroPasses(nested.condition) && dims.some((d) => d.timeGrain || this.isPeriodField(this.byName.get(d.field)!));
+    if (byPeriod && !nested.method) this.plainDims('Döneme göre koşullu sayım', dims);
+    let method = nested.method ?? (byPeriod ? 'aggr' : 'set');
     if (method === 'aggr' && !isCount) {
       warnings.push("nested.method='aggr' yalnızca varlık sayımında kullanılabilir; 'set' kullanıldı.");
       method = 'set';
@@ -15218,7 +15403,10 @@ export class PlanCompiler {
     const dimensions: CompiledDimension[] = planDims.map((d, i) => {
       const f = this.resolveField(d.field, `dimensions[${i}]`, warnings);
       used.add(f.name);
-      if (d.bins) return this.rawBins(f, d, warnings);
+      if (d.bins) {
+        if (!d.bins.measure && f.role !== 'measure' && !this.isNumericField(f)) throw new ToolError('INVALID_PLAN', `'${f.label}' sayısal değil; aralıklara bölünemez.`, { field: f.name }, 'Varlık başına ölçüyü bölmek için bins.measure verin.');
+        return { field: f.name, label: d.label ?? f.label, suppressNull: true }; // ifade buildBins'te kurulur
+      }
       if (d.timeGrain) {
         if (d.timeGrain === 'hour' && f.tags.includes('$date')) throw new ToolError('NOT_SUPPORTED_YET', `'${f.label}' saat bilgisi içermiyor; saate göre kırılım yapılamaz.`, { field: f.name }, undefined, 'NO_TIME_OF_DAY');
         if (f.role !== 'date') warnings.push(`dimensions[${i}]: '${f.name}' tarih alanı değil; timeGrain yine de uygulandı.`);
@@ -15237,17 +15425,24 @@ export class PlanCompiler {
     const baseExpr: string[] = [];
     const baseMeta: Array<{ f: MeasureField; agg: Aggregation; label: string; set: string; filters: PlanFilter[]; time?: PlanTime; id?: string; per?: PerSpec }> = [];
     const planMeasures = [...plan.measures];
-    const binDim = planDims.find((d) => d.bins?.measure);
+    const binDims = planDims.filter((d) => d.bins?.measure);
+    const binIds = new Set(binDims.map((d) => d.bins!.measure!));
+    /** Aralığa konacak ölçü: varlık başına, sorgunun diğer kırılımlarından bağımsız ifade */
+    const binSrc = new Map<string, BinSource>();
     // "izin gününe göre çalışan dağılımı": sayılacak ölçü verilmemişse aralıktaki varlıklar sayılır
-    if (planDims.some((d) => d.bins) && !planMeasures.some((m) => !m.id || m.id !== binDim?.bins?.measure)) {
+    if (planDims.some((d) => d.bins) && !planMeasures.some((m) => !m.id || !binIds.has(m.id))) {
       const d = planDims.find((x) => x.bins)!;
       planMeasures.push(d.bins!.measure ? { id: '__adet', field: d.field, agg: 'countDistinct', label: `${this.resolveField(d.field, 'dimensions', []).label} sayısı` } : { id: '__adet', field: d.field, agg: 'count', label: 'Kayıt sayısı' });
     }
     planMeasures.forEach((m, i) => {
-      const f = this.resolveMeasure(m, `measures[${i}]`, warnings, used, dimensions);
+      const binDim = binDims.find((d) => d.bins!.measure === m.id);
+      // aralığa konan ölçü ayrıca gösterilirse varlık düzeyinde hesaplanır (Aggr aralık boyutunu göremez)
+      const dims = binDim ? [{ field: this.resolveField(binDim.field, 'dimensions', []).name }, ...dimensions.filter((d) => !d.suppressNull)] : dimensions;
+      const f = this.resolveMeasure(m, `measures[${i}]`, warnings, used, dims);
+      if (m.having) Object.assign(f, this.havingOf(m, m.having, plan, dimensions, time, extra, warnings, used));
       if (f.guard && !guards.some((g) => g.expression === f.guard!.expression)) guards.push(f.guard);
       const agg = this.resolveAgg(f, m.agg, warnings);
-      const per = this.perSpec(m.id ?? `measures[${i}]`, f, agg, m.per, dimensions, warnings, used);
+      const per = this.perSpec(m.id ?? `measures[${i}]`, f, agg, m.per, dims, warnings, used);
       if ((agg === 'sum' || agg === 'avg') && f.role !== 'measure' && !per) {
         warnings.push(`measures[${i}]: '${f.name}' ölçü olarak etiketlenmemiş (${f.role}); ${agg} anlamsız olabilir.`);
       }
@@ -15260,6 +15455,14 @@ export class PlanCompiler {
       const mSet = own ? this.buildSet(mFilters, mTime, ignore, warnings, used, { extra }) : set;
       baseMeta.push({ f, agg, label, set: mSet, filters: mFilters, time: mTime, id: m.id, ...(per ? { per } : {}) });
       baseExpr.push(express(f, agg, mSet, label, false, per));
+      for (const d of binDims.filter((x) => x.bins!.measure === m.id)) {
+        const own = [{ field: this.resolveField(d.field, 'dimensions', []).name }];
+        const bf = this.resolveMeasure(m, `measures[${i}]`, [], used, own);
+        const bp = this.perSpec(m.id!, bf, agg, m.per, own, [], used);
+        if (agg === 'concat') throw this.textMeasure(label);
+        const counted = (a: Aggregation) => a === 'count' || a === 'countDistinct';
+        binSrc.set(own[0].field, { E: this.measureExpression(bf, agg, mSet, false, bp), additive: isAdditiveAgg(agg) && !bp, whole: counted(agg) || (!!bp && counted(bp.inner) && (agg === 'min' || agg === 'max')), label });
+      }
     });
     // ---- "Kaydı olmayanlar": dönem kaydındır, üyelerin değil ----
     // [Bolge]-=P({2026 olayları} [Bolge]) kümesine ana sorguda bir de 2026 filtresi konursa, 2026'da hiçbir kaydı olmayan
@@ -15308,7 +15511,8 @@ export class PlanCompiler {
     const usedRefs = new Set<string>();
     calcs.forEach((c) => [c.left, c.right].forEach((x) => x && usedRefs.add(x)));
     (plan.steps ?? []).forEach((st) => [st.measureRef, st.condition?.right].forEach((x) => x && usedRefs.add(x)));
-    if (binDim) usedRefs.add(binDim.bins!.measure!);
+    binIds.forEach((x) => usedRefs.add(x));
+    plan.measures.forEach((m) => m.having && usedRefs.add(m.having.measure));
     const show = showIds ? new Set(showIds) : undefined;
     for (const x of show ?? []) if (!ids.has(x) && !calcIds.has(x)) throw new ToolError('INVALID_PLAN', `show: '${x}' adlı ölçü/hesap yok.`);
     const isShown = (b: { id?: string }) => (!!b.id && winBases.has(b.id)) || (show ? !!b.id && show.has(b.id) : !b.id || !usedRefs.has(b.id));
@@ -15407,10 +15611,14 @@ export class PlanCompiler {
     if (winCalcs.length && plan.nested) throw new ToolError('NOT_SUPPORTED_YET', 'Dönem sırası hesapları nested koşulla birlikte kullanılamaz.', undefined, undefined, 'WINDOW_WITH_NESTED');
     const lateFirst = measures.length;
     if (winCalcs.length) this.compileLate(winCalcs, { ignore, dimensions, measures, baseMeta, calcs, extra, warnings, used, guards });
-    if (binDim) {
-      const k = refIdx(binDim.bins!.measure!, 'dimensions.bins.measure');
-      this.measureBins(dimensions[planDims.indexOf(binDim)], binDim.bins!, baseMeta[k], baseExpr[k], warnings);
-    }
+    // ---- Ölçünün boyut yapılması: sınırı veriden bulunacaklar önce ön sorguya gider ----
+    const binLimits: NonNullable<CompiledPlan['binLimits']> = [];
+    planDims.forEach((d, i) => {
+      if (!d.bins) return;
+      if (d.bins.measure) refIdx(d.bins.measure, 'dimensions.bins.measure');
+      const need = this.buildBins(dimensions[i], d.bins, d.bins.measure ? binSrc.get(dimensions[i].field) : undefined, set, !d.label, warnings);
+      if (need) binLimits.push({ dimension: plan.dimensions.findIndex((x) => x.bins === d.bins), expressions: need });
+    });
     if (calcList.length || show) {
       // aynı etiketli kolonlar hiperküpte karışmasın
       const seen = new Map<string, number>();
@@ -15571,7 +15779,7 @@ export class PlanCompiler {
       if (!measures.some((m) => m.expression.includes(u.source))) continue;
       if (!onlyChecks.some((c) => c.expression === u.check.expression)) onlyChecks.push(u.check);
     }
-    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: measures.every((m) => m.hidden) ? (memberSet ?? set) : set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}) };
+    return { ...(onlyChecks.length ? { onlyChecks } : {}), setExpression: measures.every((m) => m.hidden) ? (memberSet ?? set) : set, measures, dimensions, sort, ...(order ? { order } : {}), topN, warnings, fieldsUsed: [...used], queryTypes, periods, check, ...(guards.length ? { guards } : {}), ...(binLimits.length ? { binLimits } : {}), ...(dimensions.some((d) => d.classes) ? { emptyRow: measures.map((m) => (m.base !== undefined && (m.role === 'value' || m.role === 'ratio') && isAdditiveAgg(baseMeta[m.base].agg) && !baseMeta[m.base].per && (m.role === 'value' || calcList.some((c) => c.id === m.id && c.kind === 'share' && !c.right)) ? 0 : null)) } : {}), ...(topNPer ? { topNPer } : {}), ...(others ? { others } : {}) };
   }
 
   /** "İlk N + Diğerleri": hangi boyutun hangi ifadeye göre sınırlanacağı */
@@ -15645,7 +15853,7 @@ export class PlanCompiler {
     let dims = plan.dimensions.map((d) => ({ ...d }));
     const shown = calcs.filter((c) => !plan.show?.length || plan.show.includes(c.id));
     const wins = shown.filter((c) => isWindowKind(c.kind));
-    const aggr = plan.measures.some((m) => m.per || (m.agg === 'mode' && m.by)) || !!plan.topNPer || shown.some((c) => c.kind === 'rank');
+    const aggr = plan.measures.some((m) => m.per || m.having || (m.agg === 'mode' && m.by)) || !!plan.nested || !!plan.topNPer || shown.some((c) => c.kind === 'rank');
     if (wins.length || aggr) {
       dims = dims.map((d) => {
         if (!d.timeGrain || isCyclicGrain(d.timeGrain) || (d.timeGrain === 'day' && wins.length)) return d;
@@ -15668,40 +15876,144 @@ export class PlanCompiler {
     return dims;
   }
 
-  /** Aralık boyutu ifadesi: x sayısal ifade */
-  private binExpression(x: string, b: { edges?: number[]; width?: number }): string {
-    const n = (v: number) => String(v).replace('.', ',');
-    if (b.edges?.length) {
-      const e = b.edges;
-      let out = `If(${x} > ${e[e.length - 1]}, Dual('> ${n(e[e.length - 1])}', ${e.length + 1}))`;
-      for (let i = e.length - 1; i >= 0; i--) out = `If(${x} <= ${e[i]}, Dual('${i ? `> ${n(e[i - 1])} – ${n(e[i])}` : `≤ ${n(e[0])}`}', ${i + 1}), ${out})`;
-      return out;
-    }
-    const w = b.width!;
-    const lo = `Floor(${x} / ${w}) * ${w}`;
-    return `If(not IsNull(${x}), Dual(${lo} & ' – ' & (${lo} + ${w}), ${lo}))`;
+  /** having koşulu: başvurulan ölçü, sayılan alan + sorgunun kendi kırılımında hesaplanır */
+  private havingOf(m: ParsedPlanInput['measures'][number], h: PlanHaving, plan: ParsedPlanInput, dimensions: CompiledDimension[], time: PlanTime | undefined, extra: ExtraSet[], warnings: string[], used: Set<string>): Pick<MeasureField, 'havingCond' | 'dims'> {
+    const f = this.resolveField(m.field, 'measures', []);
+    const ref = plan.measures.find((x) => x.id === h.measure);
+    if (!ref || ref === m || ref.having) throw new ToolError('INVALID_PLAN', `having.measure: '${h.measure}' adlı ölçü yok ya da kendisi koşullu.`);
+    if ((m.agg ?? f.agg) !== 'countDistinct') throw new ToolError('INVALID_PLAN', `having yalnızca varlık sayımıyla (agg countDistinct) kullanılır; '${f.label}' için '${m.agg ?? f.agg}' verildi.`);
+    if (plan.compare) throw new ToolError('NOT_SUPPORTED_YET', 'Satır koşullu sayım, dönem karşılaştırmasıyla (timeCompare) birlikte yapılamaz.', undefined, undefined, 'HAVING_COMPARE');
+    this.plainDims('Koşullu sayım', dimensions);
+    const dims = [...new Set(dimensions.map((d) => d.field))].filter((d) => d !== f.name);
+    const by = [f.name, ...dims].map((field) => ({ field }));
+    const rf = this.resolveMeasure(ref, `measures(${h.measure})`, warnings, used, by);
+    if (rf.guard) throw new ToolError('NOT_SUPPORTED_YET', "N'inci kayda bağlı ölçü sayım koşulunda kullanılamaz.", undefined, undefined, 'NTH_IN_STEP');
+    const agg = this.stepAgg('having', rf, ref.agg, warnings);
+    const per = this.perSpec('having', rf, agg, ref.per, by, warnings, used);
+    const filters = this.keyed(this.mergeFilters(this.mergeFilters(plan.filters, m.filters ?? [], warnings), ref.filters ?? [], warnings), rf, agg);
+    const set = this.buildSet(filters, ref.time ?? m.time ?? time, plan.ignoreSelections !== false, warnings, used, { extra });
+    const E = this.measureExpression(rf, agg, set, false, per);
+    const zero = isAdditiveAgg(agg) && !per && zeroPasses(h);
+    if (zero) warnings.push(`Kaydı olmayan ${f.label} değerleri bu koşullu sayıma girmez.`);
+    return { havingCond: `${zero ? `${E} <> 0 and ` : ''}${conditionText(E, h)}`, dims };
   }
 
-  private binsRequired(b: { edges?: number[]; width?: number }): void {
-    if (!b.edges?.length && !b.width) throw new ToolError('NOT_SUPPORTED_YET', 'Aralıkların sınırları verilmedi.', undefined, 'bins.edges (ör. [5, 10]) ya da bins.width verin.', 'BINS_REQUIRED');
+  /** Sınıfların ifadesi: artan sınırlar e, sınıf adları names (düşükten yükseğe), order: gösterim sırası */
+  private classExpression(x: string, e: number[], names: string[], order: (i: number) => number, computed: boolean): string {
+    const up = (v: number) => (computed ? limitLiteral(v, 1) : String(v));
+    const dual = (i: number) => `Dual(${quoteLiteral(names[i])}, ${order(i)})`;
+    let out = `If(${x} > ${up(e[e.length - 1])}, ${dual(e.length)})`;
+    for (let i = e.length - 1; i >= 0; i--) out = `If(${x} <= ${up(e[i])}, ${dual(i)}, ${out})`;
+    return out;
   }
 
-  /** Kayıt düzeyinde aralık: alanın kendi değeri bölünür. Ölçüye göre aralık measureBins'te tamamlanır. */
-  private rawBins(f: FieldMeta, d: ParsedPlanInput['dimensions'][number], warnings: string[]): CompiledDimension {
-    const b = d.bins!;
-    this.binsRequired(b);
-    if (!b.measure && f.role !== 'measure' && !this.isNumericField(f)) throw new ToolError('INVALID_PLAN', `'${f.label}' sayısal değil; aralıklara bölünemez.`, { field: f.name }, 'Varlık başına ölçüyü bölmek için bins.measure verin.');
-    void warnings;
-    return { field: f.name, label: d.label ?? `${f.label} aralığı`, suppressNull: true, ...(b.measure ? {} : { expression: `=${this.binExpression(bracket(f.name), b)}` }) };
+  /** Eşit genişlikte aralıklar (histogram): alt sınır dahil, üst sınır hariç; adetlerde "0 – 1, 2 – 3" */
+  private widthExpression(dim: CompiledDimension, E: string, b: PlanBins, whole: boolean, warnings: string[]): string {
+    const w = b.width ?? niceWidth(b.limits!, whole);
+    const { starts, low, high } = widthBins(b.limits!, w, b.width ? MAX_WIDTH_BINS : MAX_AUTO_BINS);
+    const n = labelNumber;
+    const int = whole && Number.isInteger(w);
+    const end = (s: number) => Number((s + w).toPrecision(12));
+    const names = starts.map((s, i) => {
+      if (low && i === 0) return `${n(end(s))} altı`;
+      if (high && i === starts.length - 1) return `${n(s)} ve üzeri`;
+      return int ? (w === 1 ? n(s) : `${n(s)} – ${n(s + w - 1)}`) : `${n(s)} – ${n(end(s))}`;
+    });
+    dim.classes = names;
+    dim.histogram = true;
+    if (!b.width) warnings.push(`Aralık söylenmediği için genişlik verinin yayılımına göre ${n(w)} seçildi; başka bir genişlik ya da sınır yazılabilir (ör. "2'şer 2'şer", "5 ve 10").`);
+    if (!int) warnings.push('Aralıklarda alt sınır dahil, üst sınır hariçtir.');
+    if (names.length === 1) return `If(not IsNull(${E}), Dual(${quoteLiteral(names[0])}, 1))`;
+    const at = `Floor(Round((${E} - ${starts[0] < 0 ? `(${starts[0]})` : starts[0]}) / ${w}, 0.000000001)) + 1`;
+    return `Pick(RangeMax(1, RangeMin(${at}, ${names.length})), ${names.map((x, i) => `Dual(${quoteLiteral(x)}, ${i + 1})`).join(', ')})`;
   }
 
-  private measureBins(dim: CompiledDimension, b: { edges?: number[]; width?: number }, m: { agg: Aggregation; label: string; per?: PerSpec }, E: string, warnings: string[]): void {
-    if (m.per) throw new ToolError('NOT_SUPPORTED_YET', "'… başına' ölçüsü aralıklara bölünemez.", undefined, undefined, 'PER_WITH_BINS');
+  private rangeNames(e: number[]): string[] {
+    const n = labelNumber;
+    return [`≤ ${n(e[0])}`, ...e.slice(1).map((v, i) => `> ${n(e[i])} – ${n(v)}`), `> ${n(e[e.length - 1])}`];
+  }
+
+  /**
+   * Boyutun ifadesini kurar. Sınırlar veriden bulunacaksa (eşit grup, ortalama, medyan, otomatik) ve henüz hesaplanmamışsa
+   * onları hesaplayan Qlik ifadelerini döner. src yoksa alanın kendi değeri (kayıt düzeyi) kullanılır.
+   */
+  private buildBins(dim: CompiledDimension, b: PlanBins, src: BinSource | undefined, set: string, autoLabel: boolean, warnings: string[]): string[] | undefined {
     const f = this.byName.get(dim.field)!;
-    if (dim.label === `${f.label} aralığı`) dim.label = `${m.label} aralığı`;
-    const x = isAdditiveAgg(m.agg) ? `If(${E} <> 0, ${this.binExpression(E, b)})` : this.binExpression(E, b);
-    dim.expression = `=Aggr(${x}, ${bracket(f.name)})`;
-    warnings.push(`Aralıklar her ${f.label} için '${m.label}' değerine göredir. Kaydı olmayan ${f.label} değerleri dağılıma girmez.`);
+    const F = bracket(f.name);
+    const E = src?.E ?? F;
+    const valid = src?.additive ? `${E} <> 0` : `not IsNull(${E})`;
+    const what = src?.label ?? f.label;
+    const unit = src ? f.label : 'kayıt';
+    const mode = b.mode ?? 'range';
+    const whole = src ? src.whole : f.tags.includes('$integer');
+    if (autoLabel) dim.label = mode === 'exact' ? what : mode === 'range' && !b.labels ? `${what} aralığı` : `${what} ${mode === 'groups' && !b.labels ? 'grubu' : 'sınıfı'}`;
+    const finish = (x: string) => {
+      // sıfır (kaydı olmayan) varlıklar sınıfa girmez
+      dim.expression = src ? `=Aggr(${src.additive ? `If(${valid}, ${x})` : x}, ${F})` : `=${x}`;
+    };
+    if (src) warnings.push(`${mode === 'exact' ? 'Satırlar' : mode === 'range' ? 'Aralıklar' : 'Sınıflar'} her ${f.label} için '${what}' değerine göredir. Kaydı olmayan ${f.label} değerleri dağılıma girmez.`);
+
+    if (mode === 'exact') {
+      const x = whole ? E : `Round(${E}, 0.01)`;
+      if (x !== E) warnings.push(`'${what}' değerleri iki ondalığa yuvarlanarak gruplandı.`);
+      let vals = b.edges ?? [];
+      if (src?.additive && vals.includes(0)) {
+        vals = vals.filter((v) => v !== 0);
+        const msg = `'${what}' değeri 0 olan (hiç kaydı olmayan) ${f.label} değerleri bu dağılımda gösterilemez; "hiç … olmayan" diye ayrıca sorulabilir.`;
+        if (!vals.length) throw new ToolError('NOT_SUPPORTED_YET', msg, { field: f.name }, undefined, 'BINS_ZERO');
+        warnings.push(msg);
+      }
+      if (!vals.length) finish(x);
+      else {
+        const last = vals[vals.length - 1];
+        const list = b.more ? vals.slice(0, -1) : vals;
+        dim.classes = [...list.map(labelNumber), ...(b.more ? [`${labelNumber(last)} ve üzeri`] : [])];
+        const pick = list.length ? `Pick(Match(${x}, ${list.join(', ')}), ${list.map((v) => `Dual('${labelNumber(v)}', ${v})`).join(', ')})` : 'Null()';
+        finish(b.more ? `If(${x} >= ${last}, Dual('${labelNumber(last)} ve üzeri', ${last}), ${pick})` : pick);
+        warnings.push(`Yalnızca sorulan değerler gösterildi (${vals.map(labelNumber).join(', ')}${b.more ? ' ve üzeri' : ''}); '${what}' değeri bunların dışında kalanlar tabloda yok.`);
+      }
+      return undefined;
+    }
+
+    if (mode === 'range' && b.edges?.length) {
+      const r = this.rangeNames(b.edges);
+      const names = b.labels ? r.map((x, i) => `${b.labels![i]} (${x})`) : r;
+      finish(this.classExpression(E, b.edges, names, (i) => i + 1, false));
+      dim.classes = names;
+      dim.histogram = !b.labels;
+      return undefined;
+    }
+
+    // ---- sınırı Qlik'in bulduğu türler ----
+    if (!b.limits) {
+      const [pre, val] = src ? ['', `Aggr(If(${valid}, ${E}), ${F})`] : [set ? `${set} ` : '', F];
+      const cut = (p: number) => `Fractile(${pre}${val}, ${Number(p.toFixed(8))})`;
+      dim.expression = src ? `=Aggr(${E}, ${F})` : `=${F}`;
+      if (mode === 'average') return [`Avg(${pre}${val})`];
+      if (mode === 'median') return [`Median(${pre}${val})`];
+      if (mode === 'groups') return Array.from({ length: b.count! - 1 }, (_, i) => cut((i + 1) / b.count!));
+      return [`Min(${pre}${val})`, `Max(${pre}${val})`, cut(0.05), cut(0.95)]; // eşit genişlikte aralık
+    }
+    if (mode === 'range') {
+      finish(this.widthExpression(dim, E, b, whole, warnings));
+      return undefined;
+    }
+    const e = b.limits;
+    const r = this.rangeNames(e);
+    if (mode === 'groups') {
+      const n = b.count!;
+      const names = r.map((x, i) => `${b.labels?.[i] ?? `${n - i}. grup`} (${x})`);
+      finish(this.classExpression(E, e, names, (i) => n - i, true));
+      dim.classes = [...names].reverse();
+      warnings.push(`${b.labels ? `${b.labels.join(', ')} için sınır söylenmediğinden değerler` : 'Değerler'} büyükten küçüğe ${n} eşit kalabalık gruba bölündü${b.labels ? '' : ' (1. grup en yüksek)'}. Eşit değerler aynı grupta kaldığı için ${unit} sayıları tam eşit olmayabilir.`);
+      return undefined;
+    }
+    const w = mode === 'average' ? ['Ortalama', 'Ortalamanın', 'ortalaması'] : ['Medyan', 'Medyanın', 'medyanı'];
+    const names = [`${w[0]} ve altı (${r[0]})`, `${w[1]} üstü (${r[1]})`];
+    finish(this.classExpression(E, e, names, (i) => 2 - i, true));
+    dim.classes = [...names].reverse();
+    warnings.push(`Sınır, ${src ? `${f.label} başına '${what}' değerlerinin` : `'${what}' değerlerinin`} ${w[2]}: ${labelNumber(e[0])}.`);
+    return undefined;
   }
 
   /** "Her bölgede en çok talep açan 3 takım": ikinci boyut, grubundaki sırası N'den büyükse gizlenir */
@@ -15747,6 +16059,13 @@ export class PlanCompiler {
       hi: range('Max'),
       guard: `If(Count(${sp}DISTINCT ${P}) <> Count(${sp}DISTINCT ${num}), 1, 0)`,
     };
+  }
+
+  /** Dönem kapsamında, bu alanın kaydı bulunan dönemlerin sayısı ("her ayda" → kaç ay) */
+  periodsWithData(period: FieldMeta, field: string, scope: { filters: PlanFilter[]; time?: PlanTime }, ignore: boolean): string {
+    const own = scope.filters.filter((x) => !isComboFilter(x) && !x.or && x.op !== 'empty' && this.isPeriodField(this.resolveField(x.field, 'filters', [])));
+    const set = this.buildSet(own, scope.time, ignore, [], new Set(), { extra: [{ field, set: '{"*"}' }] });
+    return `Count(${set} DISTINCT ${bracket(period.name)})`;
   }
 
   private static sameScope(l: Array<{ filters: PlanFilter[]; time?: PlanTime }>): boolean {
@@ -15990,7 +16309,7 @@ import { AGGREGATION_NAMES, Aggregation } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { toObject, tryParseJson } from '../util/coerce';
 import { isWindowKind, WINDOW_KINDS } from './window';
-import { CheckOp, DURATION_UNITS, DurationUnit, TIME_GRAINS, FilterOp, PlanCalc, PlanCompare, PlanFilter, PlanStep, PlanStepRef, PlanNested, PlanRatio, PlanSort, PlanTime, QUERY_TYPES, QueryPlan, QueryType, TimeGrain, TimeType } from './plan-types';
+import { BIN_MODES, CheckOp, DURATION_UNITS, DurationUnit, TIME_GRAINS, FilterOp, PlanBins, PlanCalc, PlanCompare, PlanFilter, PlanHaving, PlanStep, PlanStepRef, PlanNested, PlanRatio, PlanSort, PlanTime, QUERY_TYPES, QueryPlan, QueryType, TimeGrain, TimeType } from './plan-types';
 
 const OP_ALIASES: Record<string, FilterOp> = {
   in: 'in', '=': 'in', '==': 'in', eq: 'in', equals: 'in', is: 'in',
@@ -16067,7 +16386,7 @@ function parseAgg(v: unknown): Aggregation | undefined {
 }
 
 export interface ParsedPlanInput extends Omit<QueryPlan, 'measures'> {
-  measures: Array<{ field: string; agg?: Aggregation; per?: string; since?: string; unit?: DurationUnit; by?: string; nth?: number; weight?: string; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
+  measures: Array<{ field: string; agg?: Aggregation; per?: string; since?: string; unit?: DurationUnit; by?: string; nth?: number; weight?: string; having?: PlanHaving; label?: string; id?: string; filters?: PlanFilter[]; time?: PlanTime }>;
 }
 
 function parseSort(v: unknown, ctx: string): PlanSort | undefined {
@@ -16105,6 +16424,7 @@ export function parsePlan(input: unknown): ParsedPlanInput {
       ...(str(m.by) ? { by: str(m.by) } : {}),
       ...(posNum(m.nth) ? { nth: Math.floor(posNum(m.nth)!) } : {}),
       ...(str(m.weight) ? { weight: str(m.weight) } : {}),
+      ...(parseHaving(m.having, `measures[${i}].having`) ? { having: parseHaving(m.having, `measures[${i}].having`) } : {}),
       label: m.label ? String(m.label) : undefined,
       ...(str(m.id) ? { id: str(m.id) } : {}),
       ...(filters.length ? { filters } : {}),
@@ -16189,15 +16509,44 @@ export function parsePlan(input: unknown): ParsedPlanInput {
   };
 }
 
-function parseBins(v: unknown, ctx: string): { measure?: string; edges?: number[]; width?: number } | undefined {
+/** "Dolar açılımı" tırnak içinde de çalışır: kullanıcıdan gelen sınıf adından temizlenir */
+export const cleanLabel = (x: unknown): string => String(x ?? '').replace(/\$\(/g, '(').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+function parseBins(v: unknown, ctx: string): PlanBins | undefined {
   const b = toObject<any>(v, ctx);
   if (!b) return undefined;
   const edges = [...new Set(asArray(b.edges).filter((x) => x !== '' && x !== null).map(Number))].filter(Number.isFinite).sort((x, y) => x - y);
   const width = posNum(b.width);
   const measure = str(b.measure);
-  if (!edges.length && !width && !measure) return undefined;
+  const m0 = str(b.mode);
+  const mode = m0 ? BIN_MODES.find((x) => x === m0.toLowerCase()) : undefined;
+  if (m0 && !mode) throw new ToolError('INVALID_PLAN', `${ctx}.mode geçersiz: '${m0}'. İzin verilenler: ${BIN_MODES.join(', ')}`);
+  const count = posNum(b.count);
+  const labels = asArray(b.labels).map(cleanLabel).filter(Boolean);
+  if (!edges.length && !width && !measure && !mode) return undefined;
   if (edges.length > 20) throw new ToolError('INVALID_PLAN', `${ctx}.edges en fazla 20 sınır içerebilir.`);
-  return { ...(measure ? { measure } : {}), ...(edges.length ? { edges } : width && width > 0 ? { width } : {}) };
+  if (mode === 'groups' && (!count || !Number.isInteger(count) || count < 2 || count > 20)) throw new ToolError('INVALID_PLAN', `${ctx}.count (grup sayısı) 2 ile 20 arasında tam sayı olmalı.`);
+  const ranged = !mode || mode === 'range';
+  const need = mode === 'groups' ? count : ranged && edges.length ? edges.length + 1 : undefined;
+  if (labels.length && need !== labels.length) throw new ToolError('INVALID_PLAN', `${ctx}.labels ${need ? `${need} ad içermeli` : 'yalnızca edges ya da groups ile kullanılır'}; ${labels.length} verildi.`);
+  return {
+    ...(measure ? { measure } : {}),
+    ...(mode && mode !== 'range' ? { mode } : {}),
+    ...(ranged || mode === 'exact' ? (edges.length ? { edges } : ranged && width && width > 0 ? { width } : {}) : {}),
+    ...(mode === 'groups' ? { count } : {}),
+    ...(mode === 'exact' && edges.length && (b.more === true || b.more === 'true') ? { more: true } : {}),
+    ...(labels.length ? { labels } : {}),
+  };
+}
+
+function parseHaving(v: unknown, ctx: string): PlanHaving | undefined {
+  const h = objOrUndef<any>(v, ctx);
+  if (!h || isBlank(h.measure)) return undefined;
+  if (!COND_OPS.includes(h.op)) throw new ToolError('INVALID_PLAN', `${ctx}.op geçersiz: '${h.op}'. İzin verilenler: ${COND_OPS.join(', ')}`);
+  const value = Number(h.value ?? 0);
+  const value2 = Number(h.value2);
+  if (!Number.isFinite(value) || (h.op === 'between' && !(value2 >= value))) throw new ToolError('INVALID_PLAN', `${ctx}: value sayı olmalı (between için value ≤ value2).`);
+  return { measure: String(h.measure), op: h.op, value, ...(h.op === 'between' ? { value2 } : {}) };
 }
 
 const CALC_KINDS = ['ratio', 'diff', 'pct', 'share', 'sum', 'contrib', 'rank', ...WINDOW_KINDS] as const;
@@ -16255,11 +16604,16 @@ function parseSteps(v: unknown): PlanStep[] {
         if (right) condition.right = right;
         const g = toObject<any>(c.group, `${ctx}.condition.group`);
         if (g && !isBlank(g.field)) condition.group = { field: String(g.field), agg: parseAgg(g.agg) ?? 'avg' };
+        if (str(c.every)) condition.every = str(c.every);
+        if (condition.every && (condition.right || condition.group)) throw new ToolError('INVALID_PLAN', `${ctx}.condition: every yalnızca sabit bir eşikle kullanılır.`);
       }
+      const topPct = posNum(st.topPct);
+      if (topPct !== undefined && (topPct <= 0 || topPct >= 100)) throw new ToolError('INVALID_PLAN', `${ctx}.topPct 0 ile 100 arasında olmalı.`);
       const topN = posNum(st.topN);
       if (topN !== undefined && topN < 1) throw new ToolError('INVALID_PLAN', `${ctx}.topN pozitif tam sayı olmalı.`);
       const sequence = parseSequence(st.sequence, `${ctx}.sequence`);
-      if ((condition || topN || sequence) && !measure && !measureRef) {
+      if (topPct && (topN || condition || sequence)) throw new ToolError('INVALID_PLAN', `${ctx}: topPct; topN, condition ve sequence ile birlikte kullanılamaz.`);
+      if ((condition || topN || topPct || sequence) && !measure && !measureRef) {
         throw new ToolError('INVALID_PLAN', `${ctx}: condition, topN veya sequence için measure {field, agg} gerekli.`);
       }
       return {
@@ -16272,6 +16626,7 @@ function parseSteps(v: unknown): PlanStep[] {
         condition,
         ...(sequence ? { sequence } : {}),
         topN: topN !== undefined ? Math.floor(topN) : undefined,
+        ...(topPct ? { topPct } : {}),
         direction: String(st.direction ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc',
         filterFrom: parseRefs(st.filterFrom, `${ctx}.filterFrom`),
         independent: st.independent === true || st.independent === 'true',
@@ -16477,6 +16832,11 @@ export interface PlanMeasure {
   nth?: number;
   /** Ağırlıklı ortalama: Sum(field * weight) / Sum(weight) */
   weight?: string;
+  /**
+   * Ay kırılımında "ayda 3 gün ve üstü izin kullanan çalışan sayısı": yalnızca, başka bir ölçünün (measure = id) değeri
+   * koşulu sağlayan field değerleri sayılır; koşul her satırın kendi kırılımında (her ay için ayrı) denetlenir. agg: countDistinct.
+   */
+  having?: PlanHaving;
   label?: string;
   /** İsimli ölçü (m1, m2…): hesaplar (calcs), koşullar, sıralama ve check bu id ile başvurur */
   id?: string;
@@ -16484,6 +16844,36 @@ export interface PlanMeasure {
   filters?: PlanFilter[];
   /** Ölçünün KENDİ dönemi (ana dönemin yerine geçer) */
   time?: PlanTime;
+}
+
+export interface PlanHaving {
+  measure: string;
+  op: CheckOp | 'between';
+  value: number;
+  value2?: number;
+}
+
+export const BIN_MODES = ['range', 'exact', 'groups', 'average', 'median'] as const;
+export type BinMode = (typeof BIN_MODES)[number];
+
+/**
+ * Ölçünün (measure verilirse) ya da sayısal alanın kendisinin boyuta çevrilmesi.
+ * - range: aralıklar. edges [5, 10] → ≤ 5, > 5 – 10, > 10 · width 10 → eşit genişlikte (histogram) · ikisi de yoksa genişlik verinin yayılımına göre seçilir
+ * - exact: değerin kendisi. edges = yalnızca bu değerler (boşsa hepsi); more: sonuncusu "ve üzeri"
+ * - groups: count adet eşit kalabalık grup (1. grup en yüksek)
+ * - average / median: ortalamanın / medyanın üstü ve altı
+ */
+export interface PlanBins {
+  measure?: string;
+  mode?: BinMode;
+  edges?: number[];
+  width?: number;
+  count?: number;
+  more?: boolean;
+  /** Sınıf adları, düşükten yükseğe ("Düşük","Orta","Yüksek"). range'de sınır sayısı + 1, groups'ta count adet */
+  labels?: string[];
+  /** Servis yazar: ön sorguda Qlik'in hesapladığı sınırlar (artan); eşit genişlikte [en düşük, en yüksek, %5, %95] */
+  limits?: number[];
 }
 
 /** İsimli ölçüler üzerinden türetilen kolon */
@@ -16518,10 +16908,10 @@ export interface PlanDimension {
   /** Tarih alanını periyoda çevirir (trend): month -> MonthName([Tarih]) */
   timeGrain?: TimeGrain;
   /**
-   * Aralıklara bölme. measure verilirse field'ın her değeri için ölçü hesaplanır ve aralığa konur ("izin gününe göre çalışanlar");
-   * verilmezse field'ın kendisi (sayısal) bölünür. edges [5, 10] → ≤ 5, > 5 – 10, > 10 · width 10 → 0 – 10, 10 – 20 …
+   * Ölçüyü boyut yapma. measure verilirse field'ın her değeri için ölçü hesaplanır ve sınıfına konur ("izin gününe göre çalışanlar");
+   * verilmezse field'ın kendisi (sayısal) bölünür.
    */
-  bins?: { measure?: string; edges?: number[]; width?: number };
+  bins?: PlanBins;
 }
 
 export interface PlanFilter {
@@ -16692,8 +17082,10 @@ export interface PlanStep {
    * group: grup içi kıyas (m1 > kendi takımının ortalaması): {field: grup alanı, agg: avg|max|min|sum}
    */
   /** op 'between': value ≤ ölçü ≤ value2 ("10 ile 20 arasında") */
-  condition?: { op: CheckOp | 'between'; value: number; value2?: number; right?: string; group?: { field: string; agg: Aggregation } };
+  condition?: { op: CheckOp | 'between'; value: number; value2?: number; right?: string; group?: { field: string; agg: Aggregation }; /** "istisnasız her ayda": koşul bu dönem alanının her değerinde sağlanmalı */ every?: string };
   topN?: number;
+  /** "en iyi %25'lik dilim": measure'a göre ilk/son yüzde (0-100); eşiği Qlik hesaplar (Fractile) */
+  topPct?: number;
   /** Dönem sırasına göre küme: "art arda 3 ay talebi artan çalışanlar" */
   sequence?: SequenceRule & { per: { field: string; timeGrain?: TimeGrain } };
   /** topN yönü: desc (en çok, varsayılan) / asc (en az) */
@@ -16767,6 +17159,10 @@ export interface CompiledDimension {
   timeGrain?: TimeGrain;
   /** Hesaplanmış boyutta koşul dışındaki değerler NULL olur ve gizlenir (grup içinde ilk N, aralıklar, %80 kesmesi) */
   suppressNull?: boolean;
+  /** Aralık/sınıf boyutunda bütün sınıfların adı, gösterim sırasında: kaydı olmayan sınıf da 0 ile gösterilir */
+  classes?: string[];
+  /** Bitişik sayısal aralıklar: histogram çizilir */
+  histogram?: boolean;
 }
 
 /** Çalışmadan önce denetlenen varsayım: ifade 1 dönerse sonuç yanlış olurdu, soru gerekçesiyle reddedilir */
@@ -16804,6 +17200,13 @@ export interface CompiledPlan {
   onlyChecks?: OnlyCheck[];
   check?: PlanCheck;
   guards?: PlanGuard[];
+  /**
+   * Sınırı Qlik'te hesaplanacak aralık boyutları (eşit grup, ortalama, otomatik sınır). Dolu ise plan henüz çalıştırılamaz:
+   * servis ifadeleri tek satırlık bir ön sorguda hesaplatır, sonuçları bins.limits'e yazıp yeniden derler.
+   */
+  /** Boş sınıf satırında ölçülerin değeri: toplanabilir ölçüde 0, diğerlerinde (ortalama, medyan) boş */
+  emptyRow?: Array<0 | null>;
+  binLimits?: Array<{ dimension: number; expressions: string[] }>;
   /** Grup içinde ilk N (topN ile birlikte verilmez) */
   topNPer?: { field: string; n: number };
   /** İlk N dışındakiler tek satırda: boyut sırası ve sıralayan ifade */
@@ -16838,7 +17241,7 @@ import { Aggregation, FieldMeta } from '../metadata/types';
 import { ToolError } from '../util/errors';
 import { zeroTest } from './verdict';
 import { ParsedPlanInput } from './plan-parser';
-import { bracket, MeasureField, PlanCompiler } from './plan-compiler';
+import { bracket, conditionText, labelNumber, limitLiteral, MeasureField, PlanCompiler, zeroPasses } from './plan-compiler';
 import { isComboFilter, ExtraSet, PlanFilter, PlanGuard, PlanStep, PlanStepRef, PlanTime } from './plan-types';
 
 export interface StepScoreWeights {
@@ -16971,9 +17374,13 @@ export function analyzeSteps(plan: ParsedPlanInput, limits: StepLimits): StepAna
         parts.push(`grup içi kıyas +${w.topN}`);
       }
     }
-    if (st.topN) {
+    if (st.topN || st.topPct) {
       score += w.topN;
-      parts.push(`topN +${w.topN}`);
+      parts.push(`${st.topN ? 'topN' : 'yüzde dilimi'} +${w.topN}`);
+    }
+    if (st.condition?.every) {
+      score += w.topN;
+      parts.push(`her dönemde +${w.topN}`);
     }
     if (st.sequence) {
       score += w.topN;
@@ -17031,7 +17438,7 @@ export class StepBuilder {
    * Koşulsuz ölçü → has; sayım > 0 → has; sayım = 0 → none. Sayım yerine {"*"}: boş anahtarlı satırlar kayıt sayılmaz.
    */
   private existence(st: PlanStep): { kind: 'has' | 'none'; record: FieldMeta; filters: PlanFilter[]; time?: PlanTime } | undefined {
-    if (st.topN || st.sequence || st.condition?.group || st.condition?.right) return undefined;
+    if (st.topN || st.topPct || st.sequence || st.condition?.group || st.condition?.right || st.condition?.every) return undefined;
     const m = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef) : st.measure;
     if (!m) return undefined;
     const record = this.compiler.resolveField(m.field, `steps(${st.id}).measure`, this.warnings);
@@ -17056,7 +17463,7 @@ export class StepBuilder {
 
   /** Adım yalnızca sıfırda sağlanan bir koşul mu taşıyor (sayım ya da toplam = 0) */
   private isAbsence(st: PlanStep): boolean {
-    return !!st.condition && !st.condition.right && !st.condition.group && zeroTest(st.condition) === 'none';
+    return !!st.condition && !st.condition.right && !st.condition.group && !st.condition.every && zeroTest(st.condition) === 'none';
   }
 
   /** "Olmayanlar"ın arandığı evren: üyenin kendi özellikleri kalır; kaydı niteleyen filtreler ve dönem girmez */
@@ -17166,6 +17573,7 @@ export class StepBuilder {
       throw new ToolError('INVALID_PLAN', `steps(${st.id}): '${id}' adlı ölçü ya da hesap yok. Tanımlı: ${known.join(', ') || '(yok)'}`);
     }
     const dims = [{ field: this.field(st).name }, ...(period ? [{ field: period }] : [])];
+    if (m.having) throw new ToolError('NOT_SUPPORTED_YET', `steps(${st.id}): satır koşullu sayım (having) küme koşulunda kullanılamaz.`, { step: st.id }, undefined, 'HAVING_IN_STEP');
     const f = this.compiler.resolveMeasure(m, `measures(${id})`, this.warnings, this.used, dims);
     if (f.guard) throw new ToolError('NOT_SUPPORTED_YET', `steps(${st.id}): N'inci kayda bağlı ölçü küme koşulunda kullanılamaz.`, { step: st.id }, undefined, 'NTH_IN_STEP');
     const e = this.effective(st);
@@ -17186,7 +17594,19 @@ export class StepBuilder {
 
   /** Koşulun sağ tarafı: sabit, başka ölçü; grup içi kıyas için undefined (values modunda ayrı kurulur) */
   condition(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
+    if (st.topPct) {
+      const L = this.measureExpr(st, set, extra)!;
+      const asc = st.direction === 'asc';
+      return `(${this.additive(st) ? `${L} <> 0 and ` : ''}${L} ${asc ? '<=' : '>='} ${limitLiteral(this.limitOf(st), asc ? 1 : -1)})`;
+    }
     if (!st.condition || st.condition.group) return undefined;
+    if (st.condition.every) {
+      const { L, by } = this.everyExpr(st, set, extra);
+      const ok = conditionText(L, st.condition);
+      // sıfırın da sağladığı koşulda ("her ay 3 günden az") kaydı olmayan ay koşulu bozmaz: bozan ay aranır
+      if (this.everyZero(st)) return `(Sum(Aggr(If(${L} <> 0, 1, 0), ${by})) > 0 and Sum(Aggr(If(${ok}, 0, 1), ${by})) = 0)`;
+      return `Sum(Aggr(If(${ok}, 1, 0), ${by})) >= ${Math.max(1, this.limitOf(st))}`;
+    }
     if (st.condition.op === 'between') {
       const L = this.measureExpr(st, set, extra);
       return `(${L} >= ${st.condition.value} and ${L} <= ${st.condition.value2 ?? st.condition.value})`;
@@ -17208,6 +17628,62 @@ export class StepBuilder {
     return { expr: `${L} ${op} ${aggCall(g.agg, `TOTAL <${bracket(gf.name)}> `, `Aggr(${L}, ${F}, ${bracket(gf.name)})`)}`, groupField: gf.name };
   }
 
+  /** Ön sorguda Qlik'in hesapladığı eşikler (adım id → değer) */
+  private readonly limits = new Map<string, number>();
+
+  private limitOf(st: PlanStep): number {
+    const v = this.limits.get(st.id);
+    if (v === undefined) throw new ToolError('INTERNAL', `steps(${st.id}): eşik hesaplanmadan ifade istendi.`);
+    return v;
+  }
+
+  setLimit(st: PlanStep, value: number): void {
+    this.limits.set(st.id, value);
+    if (st.topPct) {
+      this.warnings.push(`En ${st.direction === 'asc' ? 'düşük' : 'yüksek'} %${labelNumber(st.topPct)}'lik dilim: değeri ${labelNumber(value)} ve ${st.direction === 'asc' ? 'altı' : 'üzeri'} olan ${this.field(st).label} değerleri. Sınırdaki eşit değerler birlikte alındı.`);
+    } else {
+      this.warnings.push(`"Her ${this.everyPeriod(st).label}" koşulu, seçilen kapsamda kaydı bulunan ${value} dönemin hepsinde arandı; kaydı olmayan dönem koşulu sağlamaz.`);
+    }
+  }
+
+  /** Eşiği veriden bulunacak adımın ön sorgu ifadesi: yüzde dilimi ya da "her ayda" için ay sayısı */
+  limitExpression(st: PlanStep, set: string, extra: ExtraSet[] = []): string | undefined {
+    if (st.topPct) {
+      const L = this.measureExpr(st, set, extra)!;
+      const p = st.direction === 'asc' ? st.topPct / 100 : 1 - st.topPct / 100;
+      return `Fractile(Aggr(If(${this.additive(st) ? `${L} <> 0` : `not IsNull(${L})`}, ${L}), ${bracket(this.field(st).name)}), ${Number(p.toFixed(8))})`;
+    }
+    if (!st.condition?.every || this.everyZero(st)) return undefined;
+    const e = this.effective(st);
+    const m = st.measureRef ? this.plan.measures.find((x) => x.id === st.measureRef) : undefined;
+    const field = this.compiler.resolveField((m ?? st.measure!).field, `steps(${st.id}).measure`, []).name;
+    return this.compiler.periodsWithData(this.everyPeriod(st), field, { filters: this.compiler.mergeFilters(e.filters, m?.filters ?? [], []), time: m?.time ?? e.time }, this.plan.ignoreSelections !== false);
+  }
+
+  private everyPeriod(st: PlanStep): FieldMeta {
+    const p = this.compiler.sequencePeriod({ field: st.condition!.every! }, `steps(${st.id}).condition.every`, this.warnings);
+    this.used.add(p.name);
+    return p;
+  }
+
+  private everyZero(st: PlanStep): boolean {
+    return this.additive(st) && zeroPasses(st.condition!);
+  }
+
+  private everyExpr(st: PlanStep, set: string, extra: ExtraSet[]): { L: string; by: string } {
+    if (st.measureRef && !this.plan.measures.some((x) => x.id === st.measureRef)) throw new ToolError('NOT_SUPPORTED_YET', `steps(${st.id}): "her dönemde" koşulu iki ölçüden türetilen hesapla kurulamaz.`, { step: st.id }, undefined, 'EVERY_CALC');
+    const p = this.everyPeriod(st).name;
+    const L = st.measureRef ? this.refExpr(st, st.measureRef, extra, false, 0, p) : this.measureExpr(st, set, extra)!;
+    return { L, by: `${bracket(this.field(st).name)}, ${bracket(p)}` };
+  }
+
+  /** Adımın ölçüsünde kaydı olmayan üye 0 mı verir (toplam/adet), boş mu (ortalama, medyan…) */
+  private additive(st: PlanStep): boolean {
+    if (!st.measureRef) return isAdditiveAgg(this.compiler.resolveAgg(this.compiler.resolveField(st.measure!.field, st.id, []), st.measure!.agg, []));
+    const { roots, linear } = this.roots(st.measureRef);
+    return linear && roots.every((m) => !m.per && isAdditiveAgg(m.agg ?? this.compiler.resolveField(m.field, st.id, []).agg ?? 'sum'));
+  }
+
   /** P({set} [Alan]) */
   possible(st: PlanStep, set: string): string {
     return `P(${set ? `${set} ` : ''}${bracket(this.field(st).name)})`;
@@ -17225,7 +17701,7 @@ export class StepBuilder {
       return x.kind === 'has' ? has : `(${this.possible(st, this.universe(st, extra))}-${has})`;
     }
     const p = this.possible(st, this.isAbsence(st) ? this.universe(st, extra) : set);
-    if (!st.condition) return p;
+    if (!st.condition && !st.topPct) return p;
     const cond = this.condition(st, set, extra)!;
     if (cond.includes('`')) return undefined; // gelişmiş arama ` ile sınırlanır; iç içe olamaz
     return `({\`=${cond}\`}*${p})`;
@@ -17249,7 +17725,7 @@ export class StepBuilder {
       const g = this.groupCondition(st, set, extra);
       return { field: f.name, label: f.label, measure: `If(${g.expr}, 1, 0)`, sort: null, ...(g.groupField ? { groupField: g.groupField } : {}) };
     }
-    if (st.condition) {
+    if (st.condition || st.topPct) {
       // koşulu sağlamayan satır 0 → suppressZero ile atılır
       const only = this.isAbsence(st) ? ` and ${members(this.universe(st, extra))} > 0` : '';
       return { field: f.name, label: f.label, measure: `If(${this.condition(st, set, extra)}${only}, 1, 0)`, sort: null };
@@ -19790,11 +20266,11 @@ import { CompiledDimension, CompiledMeasure, CompiledPlan } from '../compiler/pl
 
 export type ExportChartType =
   | 'kpi' | 'bar' | 'hbar' | 'line' | 'area' | 'compare' | 'diverging' | 'pie' | 'scatter' | 'bubble'
-  | 'stacked' | 'stacked100' | 'grouped' | 'multiline' | 'heatmap' | 'pivot' | 'table';
+  | 'stacked' | 'stacked100' | 'grouped' | 'multiline' | 'heatmap' | 'histogram' | 'pivot' | 'table';
 
 export const EXPORT_TYPES: ExportChartType[] = [
   'kpi', 'bar', 'hbar', 'line', 'area', 'compare', 'diverging', 'pie', 'scatter', 'bubble',
-  'stacked', 'stacked100', 'grouped', 'multiline', 'heatmap', 'pivot', 'table',
+  'stacked', 'stacked100', 'grouped', 'multiline', 'heatmap', 'histogram', 'pivot', 'table',
 ];
 
 /** Grafik panelinden gelen (istemcide çözülmüş) ayarlar */
@@ -19940,7 +20416,7 @@ function pick(compiled: CompiledPlan, spec: ExportChartSpec, notes: string[]) {
         notes.push('Qlik KPI nesnesi en çok iki ölçü gösterir; ölçüler tek satırlık tablo olarak gönderildi.');
       }
       break;
-    case 'bar': case 'hbar': case 'line': case 'area':
+    case 'bar': case 'hbar': case 'line': case 'area': case 'histogram':
       ds = d0 ? [d0] : [];
       ms = d0 ? v.filter((m) => role(m) !== 'diff' && role(m) !== 'pct') : v;
       if (!ms.length) ms = v;
@@ -20169,7 +20645,7 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
       props = { ...common, qHyperCubeDef: cube({ qColumnOrder: Array.from({ length: width }, (_, i) => i), columnWidths: [] }), totals: { show: true, position: 'noTotals', label: 'Toplam' } };
       break;
     default: {
-      // bar, hbar, compare, diverging, grouped, stacked, stacked100
+      // bar, hbar, histogram, compare, diverging, grouped, stacked, stacked100
       qType = 'barchart';
       const stacked = type === 'stacked' || type === 'stacked100';
       const horizontal = spec.horizontal ?? type === 'hbar';
@@ -20185,6 +20661,7 @@ export function buildViz(input: VizBuildInput): VizBuildResult {
         dimensionAxis: { show: 'all', label: 'auto', dock: 'near' },
         measureAxis: { show: 'all', dock: 'near', spacing: 1, autoMinMax: true },
       };
+      if (type === 'histogram') notes.push('Histogram, aralıkları sabit bir çubuk grafik olarak gönderildi. Kaydı olmayan aralıklar Qlik grafiğinde sütun olarak görünmez; veri değişirse aralıklar kendiliğinden yenilenmez.');
       if (type === 'compare') notes.push('Önceki / bu dönem kıyası iki ölçülü gruplu çubuk olarak gönderildi.');
       if (type === 'diverging') notes.push('Fark grafiği, eksiler kırmızı artılar yeşil çubuklarla gönderildi.');
     }
@@ -20569,7 +21046,14 @@ function measureName(m: J, label: Label): string {
 const BIN = (d: J, label: Label): string => {
   const b = d.bins;
   if (!b) return '';
-  return ` (${b.edges?.length ? `${b.edges.join(', ')} sınırlarıyla` : `${b.width} genişliğinde`} aralıklar${b.measure ? `, ${label(d.field)} başına ölçüye göre` : ''})`;
+  const what =
+    b.mode === 'exact' ? (b.edges?.length ? `değeri ${b.edges.join(', ')}${b.more ? ' ve üzeri' : ''} olanlar ayrı ayrı` : 'her değer ayrı satır')
+      : b.mode === 'groups' ? `${b.count} eşit kalabalık grup${b.labels?.length ? `: ${b.labels.join(', ')}` : ''}`
+        : b.mode === 'average' ? 'ortalamanın üstü ve altı'
+          : b.mode === 'median' ? 'medyanın üstü ve altı'
+            : b.edges?.length ? `${b.edges.join(', ')} sınırlarıyla aralıklar${b.labels?.length ? `: ${b.labels.join(', ')}` : ''}`
+              : b.width ? `${b.width} genişliğinde aralıklar` : 'genişliği veriye göre seçilen eşit aralıklar';
+  return ` (${what}${b.measure ? `, ${label(d.field)} başına ölçüye göre` : ''})`;
 };
 const UNIT_WORD: Record<string, string> = { day: 'gün', hour: 'saat', minute: 'dakika' };
 /** Filtreler; gruplar: "A ya da B", "A ve B birlikte olanlar hariç", "A / B'den yalnız biri" */
@@ -20654,12 +21138,14 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     const c = s.condition;
     const what = s.measure ? measureName(s.measure, label) : s.measureRef ? (/^[msck]\d+$/.test(String(s.measureRef)) ? friendly(String(s.measureRef)) : `Ölçü ${String(s.measureRef).replace(/^\D+/, '')}`) : '';
     const rhs = c?.right ? friendly(String(c.right)) : String(c?.value ?? '');
-    const cond = !c && !s.topN && !s.sequence && what ? `${what} kaydı olanlar` : c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : s.sequence ? sequenceWords(what, s.sequence, label) : '';
+    const cond = !c && !s.topN && !s.topPct && !s.sequence && what ? `${what} kaydı olanlar` : c ? (c.op === 'between' ? `${what} ${c.value} ile ${c.value2} arasında` : condWords(what, c.op, rhs)) : s.topPct ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} %${s.topPct}'lik dilim` : s.topN ? `${what} en ${s.direction === 'asc' ? 'düşük' : 'yüksek'} ${s.topN}` : s.sequence ? sequenceWords(what, s.sequence, label) : '';
     const fl = filterList(s.filters ?? [], label);
-    out.push(`Önce: ${label(s.field)} değerleri bulunur${cond ? ` (${cond})` : ''}${fl.length ? `, ${fl.join(' · ')}` : ''}${s.time ? `, ${timeWords(s.time)}` : ''}`);
+    out.push(`Önce: ${label(s.field)} değerleri bulunur${cond ? ` (${cond}${c?.every ? `, istisnasız her ${label(c.every)} değerinde` : ''})` : ''}${fl.length ? `, ${fl.join(' · ')}` : ''}${s.time ? `, ${timeWords(s.time)}` : ''}`);
   }
   ms.forEach((m, i) => {
-    const extra = [...filterList(m.filters ?? [], label), ...(m.time ? [timeWords(m.time)] : [])];
+    const h = m.having;
+    const hm = h && ms.find((x) => x.id === h.measure);
+    const extra = [...(h ? [`yalnızca ${h.op === 'between' ? `${measureName(hm ?? {}, label)} ${h.value} ile ${h.value2} arasında` : condWords(measureName(hm ?? {}, label), h.op, String(h.value))} olanlar, her satırda ayrı`] : []), ...filterList(m.filters ?? [], label), ...(m.time ? [timeWords(m.time)] : [])];
     out.push(`${ms.length > 1 ? `Ölçü ${i + 1}` : 'Ölçü'}: ${measureName(m, label)}${extra.length ? ` (${extra.join(' · ')})` : ''}`);
   });
   for (const r of (plan.filterFrom ?? []) as J[]) {
@@ -20711,7 +21197,8 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
     if (s.measure) parts.push(agg(s.measure.agg, s.measure.field));
     else if (s.measureRef) parts.push(s.measureRef);
     const c = s.condition;
-    if (c) parts.push(`${c.op} ${c.right ?? c.value}${c.op === 'between' && c.value2 != null ? `..${c.value2}` : ''}`);
+    if (c) parts.push(`${c.op} ${c.right ?? c.value}${c.op === 'between' && c.value2 != null ? `..${c.value2}` : ''}${c.every ? ` every ${c.every}` : ''}`);
+    if (s.topPct) parts.push(`top %${s.topPct}`);
     if (s.topN) parts.push(`top ${s.topN}`);
     if (s.sequence) parts.push(`sequence ${s.sequence.length} ${s.sequence.op ? `${s.sequence.op} ${s.sequence.value}` : s.sequence.direction} per ${s.sequence.per?.field}${s.sequence.per?.timeGrain ? ` (${s.sequence.per.timeGrain})` : ''} at ${s.sequence.at ?? 'any'}`);
     if (s.filters?.length) parts.push(`filtre ${s.filters.map(fmtF).join('; ')}`);
@@ -20720,7 +21207,7 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
     out.push(`Step ${s.id}: ${parts.join(' · ')}`);
   }
   ((p.measures ?? []) as J[]).forEach((m, i) => {
-    const parts = [`${agg(m.agg, m.field)}${m.per ? ` per ${m.per}` : ''}${m.since ? ` since ${m.since} (${m.unit ?? 'day'})` : ''}${m.by ? ` by ${m.by}` : ''}${m.nth ? ` nth ${m.nth}` : ''}${m.weight ? ` weight ${m.weight}` : ''}`];
+    const parts = [`${agg(m.agg, m.field)}${m.per ? ` per ${m.per}` : ''}${m.since ? ` since ${m.since} (${m.unit ?? 'day'})` : ''}${m.by ? ` by ${m.by}` : ''}${m.nth ? ` nth ${m.nth}` : ''}${m.weight ? ` weight ${m.weight}` : ''}${m.having ? ` having ${m.having.measure} ${m.having.op} ${m.having.value}${m.having.op === 'between' ? `..${m.having.value2}` : ''}` : ''}`];
     if (m.filters?.length) parts.push(`filtre ${m.filters.map(fmtF).join('; ')}`);
     if (m.time) parts.push(`dönem ${fmtT(m.time)}`);
     out.push(`Measure ${m.id ?? i + 1}: ${parts.join(' · ')}`);
@@ -20728,7 +21215,7 @@ export function technicalLines(opts: { pipeline?: string; understood?: string[];
   if (p.filters?.length) out.push(`Filter: ${(p.filters as J[]).map(fmtF).join('; ')}`);
   if (p.filterFrom?.length) out.push(`Filter from: ${(p.filterFrom as J[]).map((x) => `${x.op} ${x.step}`).join(', ')}`);
   if (p.time?.type) out.push(`Time: ${fmtT(p.time)}`);
-  if (p.dimensions?.length) out.push(`Dimension: ${(p.dimensions as J[]).map((d) => `${d.field}${d.timeGrain ? ` (${d.timeGrain})` : ''}${d.bins ? ` bins ${d.bins.measure ?? ''} ${d.bins.edges ? `[${d.bins.edges.join(', ')}]` : d.bins.width}` : ''}`).join(', ')}`);
+  if (p.dimensions?.length) out.push(`Dimension: ${(p.dimensions as J[]).map((d) => `${d.field}${d.timeGrain ? ` (${d.timeGrain})` : ''}${d.bins ? ` bins ${[d.bins.measure, d.bins.mode, d.bins.edges && `[${d.bins.edges.join(', ')}]${d.bins.more ? '+' : ''}`, d.bins.count, d.bins.width, !d.bins.mode && !d.bins.edges && !d.bins.width && 'auto'].filter(Boolean).join(' ')}` : ''}`).join(', ')}`);
   if (p.calcs?.length) out.push(`Calc: ${(p.calcs as J[]).map((c) => `${c.id} ${c.kind}(${[c.left, c.right, c.n, c.over, c.limit].filter(Boolean).join(', ')})`).join('; ')}`);
   if (p.compare) out.push(`Compare: ${p.compare.shift ? `${p.compare.shift.n} ${p.compare.shift.unit} önce` : p.compare.time ? fmtT(p.compare.time) : 'önceki dönem'}`);
   if (p.ratio) out.push(`Ratio: ${p.ratio.kind}`);
@@ -20982,8 +21469,8 @@ import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { PlanCompiler } from '../compiler/plan-compiler';
 import { isWindowKind } from '../compiler/window';
-import { PlanCalc, PlanFilter, PlanStep, QueryPlan, TIME_GRAINS } from '../compiler/plan-types';
-import { isOp, needsRecord, Structure, SValue, toPlanTime } from './structure';
+import { PlanBins, PlanCalc, PlanFilter, PlanStep, QueryPlan, TIME_GRAINS } from '../compiler/plan-types';
+import { isOp, needsRecord, SBins, Structure, SValue, toPlanTime } from './structure';
 import { isRecordField, recordOf } from './record';
 import { cascadeTime, contextBreaks, describeFilter, describeTime, Inheritance, inheritFilters } from './context-chain';
 
@@ -21213,8 +21700,18 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     return { action: 'clarify', question: 'Uygulamada tarih ya da ay alanı bulamadım. Hangi dönem alanına göre bakayım?', options: dimOptions(fields), reason: 'NO_PERIOD_FIELD' };
   }
 
-  if (st.result.dimensions.some((d) => /aral[ıi]k|aral[ıi]ğ/i.test(d.text) && !d.bins) || st.result.dimensions.some((d) => d.bins && !d.bins.edges.length && !d.bins.width)) {
-    return { action: 'clarify', question: 'Aralıkların sınırları ne olsun? Örneğin "5 ve 10" yazarsanız 5 ve altı, 5-10 arası ve 10 üzeri olarak gösteririm.', options: [], reason: 'BINS_REQUIRED' };
+  // aralık / histogram isteniyor ama yapıda bins yok: genişliği veriye göre seçilen aralık kurulur
+  const binsOf = new Map<Structure['result']['dimensions'][number], SBins>();
+  for (const d of st.result.dimensions) {
+    if (d.bins) binsOf.set(d, d.bins);
+    else if (!d.timeGrain && /aral[ıi][kğ]|histogram/i.test(d.text)) {
+      const f = byName.get(d.field)!;
+      const auto = { mode: 'range' as const, edges: [], width: 0, count: 0, more: false, labels: [] };
+      const ms = st.measures.filter((m) => resolved.get(m.id)?.field !== f.name);
+      if (f.role === 'measure' || (f.role !== 'key' && pc.isNumericField(f) && !ms.length)) binsOf.set(d, { measure: '', ...auto });
+      else if (ms.length === 1) binsOf.set(d, { measure: ms[0].id, ...auto });
+      else return { action: 'clarify', question: `"${d.text}" için neyin değerini aralıklara böleyim?`, options: (ms.length ? ms.map((m) => cap(m.text)) : measureOptions(fields)).slice(0, 6), reason: 'BINS_REQUIRED' };
+    }
   }
 
   // "olay kaydı olan bölgeler": küme söylenen kayda bağlanır. Hangi kayıt olduğu bilinmiyorsa sorulur; tahmin edilirse
@@ -21243,12 +21740,13 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
         ...(r.by ? { by: r.by } : {}),
         ...(r.nth ? { nth: r.nth } : {}),
         ...(r.weight ? { weight: r.weight } : {}),
+        ...(m.having ? { having: { measure: m.having.measure, op: (m.having.op === 'between' ? 'between' : isOp(m.having.op) ? m.having.op : '>') as '>', value: m.having.value, ...(m.having.op === 'between' ? { value2: m.having.value2 } : {}) } } : {}),
         label: measureLabel(m, r.field, label),
         ...(filters.get(m.id)?.length ? { filters: filters.get(m.id) } : {}),
         ...(toPlanTime(r.time) ? { time: toPlanTime(r.time) } : {}),
       };
     }),
-    dimensions: st.result.dimensions.map((d) => ({ field: d.field, ...((TIME_GRAINS as string[]).includes(d.timeGrain) ? { timeGrain: d.timeGrain as 'month' } : {}), ...(d.bins ? { bins: { ...(d.bins.measure ? { measure: d.bins.measure } : {}), ...(d.bins.edges.length ? { edges: d.bins.edges } : { width: d.bins.width }) } } : {}) })),
+    dimensions: st.result.dimensions.map((d) => ({ field: d.field, ...((TIME_GRAINS as string[]).includes(d.timeGrain) ? { timeGrain: d.timeGrain as 'month' } : {}), ...(binsOf.has(d) ? { bins: planBins(binsOf.get(d)!) } : {}) })),
     filters: filters.get('result') ?? [],
     ...(toPlanTime(st.result.time) ? { time: toPlanTime(st.result.time) } : {}),
   };
@@ -21264,12 +21762,12 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
     };
     switch (x.rule) {
       case 'condition':
-        if (x.op === 'between') return { ...base, measureRef: x.measure, condition: { op: 'between', value: x.value, value2: x.value2 } };
-        return { ...base, measureRef: x.measure, condition: { op, value: x.value } };
+        if (x.op === 'between') return { ...base, measureRef: x.measure, condition: { op: 'between', value: x.value, value2: x.value2, ...(x.every ? { every: x.every } : {}) } };
+        return { ...base, measureRef: x.measure, condition: { op, value: x.value, ...(x.every ? { every: x.every } : {}) } };
       case 'compare':
         return { ...base, measureRef: x.measure, condition: { op, value: 0, right: x.right } };
       case 'top':
-        return { ...base, measureRef: x.measure, topN: Math.max(1, Math.floor(x.topN)), direction: x.direction === 'asc' ? 'asc' : 'desc' };
+        return { ...base, measureRef: x.measure, ...(x.percent ? { topPct: x.percent } : { topN: Math.max(1, Math.floor(x.topN)) }), direction: x.direction === 'asc' ? 'asc' : 'desc' };
       case 'sequence': {
         const level = isOp(x.op) && !['up', 'down'].includes(x.direction);
         if (!x.per) notes.push(`'${x.text}': dönem belirtilmediği için ay ay bakıldı.`);
@@ -21378,6 +21876,18 @@ export function buildPlan(st: Structure, matches: MatchLike[], refs: Array<TermR
   if (steps.length) qt.push('steps');
   plan.queryType = qt as QueryPlan['queryType'];
   return { action: 'run', plan, notes, inherits };
+}
+
+/** Boş bırakılan (0, "") alanlar plana yazılmaz; genişlik ve sınır yoksa aralık genişliği veriye göre seçilir */
+function planBins(b: SBins): PlanBins {
+  return {
+    ...(b.measure ? { measure: b.measure } : {}),
+    ...(b.mode !== 'range' ? { mode: b.mode } : {}),
+    ...(['range', 'exact'].includes(b.mode) && b.edges.length ? { edges: b.edges } : b.mode === 'range' && b.width ? { width: b.width } : {}),
+    ...(b.mode === 'groups' ? { count: b.count } : {}),
+    ...(b.mode === 'exact' && b.more && b.edges.length ? { more: true } : {}),
+    ...(b.labels.length ? { labels: b.labels } : {}),
+  };
 }
 
 /** Sütun başlığı. Türev ölçüde ("m1'in 2. çeyrekteki değeri") id yerine alan etiketi: "Talep Sayısı (2. çeyrekteki)" */
@@ -21515,14 +22025,15 @@ export function lostParts(g: GuardInput): string[] {
  * kesişim/fark (küme birleştirme), kırılım, sıralama (ilk N, "Diğerleri"), grup içi kıyas ve dönem sırası
  * (kümülatif, hareketli ortalama, önceki döneme göre değişim, art arda artış/azalış), sıra, grup içinde ilk N,
  * alanlar arası veya, süre, aralık, ilk/son/N'inci kayıt, değişime katkı, birleşimi hariç tutma, yalnız birinde olan,
- * en sık değer, ağırlıklı ortalama, tek hücrede liste. Bunun dışı reddedilir.
+ * en sık değer, ağırlıklı ortalama, tek hücrede liste, ölçüyü boyut yapma (aralık, histogram, birebir değer, eşit grup,
+ * ortalamanın üstü/altı), ilk %N'lik dilim, her dönemde sağlanan koşul, dönem kırılımında koşullu sayım. Bunun dışı reddedilir.
  */
 import { isViewPhrase } from './view-command';
 import { FieldMeta } from '../metadata/types';
 import { normalize } from '../text/normalize';
 import { recordOf } from './record';
 import { isWindowKind, WINDOW_KINDS } from '../compiler/window';
-import { CheckOp, PlanFilter, PlanTime, TimeType } from '../compiler/plan-types';
+import { BIN_MODES, BinMode, CheckOp, PlanFilter, PlanTime, TimeType } from '../compiler/plan-types';
 
 // ---------------------------------------------------------------- tipler
 
@@ -21573,13 +22084,23 @@ export interface STime {
 
 export type SetRule = 'filter' | 'condition' | 'compare' | 'top' | 'group' | 'combine' | 'sequence';
 
+export interface SBins {
+  measure: string;
+  mode: BinMode;
+  edges: number[];
+  width: number;
+  count: number;
+  more: boolean;
+  labels: string[];
+}
+
 /** Yapılandırıcı LLM çıktısı */
 export interface Structure {
   /**
    * base: kıyaslanan ölçü bu ölçünün bir türeviyse ("2025'tekinden fazla" → m2 = m1'in 2025 değeri) temel ölçünün id'si.
    * Alan, toplama, filtreler ve dönem temelden gelir; bu ölçüde yazılanlar (aynı alan için) temeli ezer.
    */
-  measures: Array<{ id: string; text: string; field: string; agg: string; /** "çalışan başına" → alan */ per?: string; /** süre: başlangıç tarihi (field = bitiş) */ since?: string; unit?: string; /** agg first/last: sıralayan tarih alanı; mode: sayılan kayıt anahtarı */ by?: string; /** first/last: kaçıncı kayıt */ nth?: number; /** ağırlıklı ortalamanın ağırlığı */ weight?: string; base: string; time: STime; values: SValue[] }>;
+  measures: Array<{ id: string; text: string; field: string; agg: string; /** "çalışan başına" → alan */ per?: string; /** süre: başlangıç tarihi (field = bitiş) */ since?: string; unit?: string; /** agg first/last: sıralayan tarih alanı; mode: sayılan kayıt anahtarı */ by?: string; /** first/last: kaçıncı kayıt */ nth?: number; /** ağırlıklı ortalamanın ağırlığı */ weight?: string; /** "her ay, m1 >= 3 olan çalışan sayısı": yalnız koşulu sağlayanlar sayılır, koşul her satırda ayrı denetlenir */ having?: { measure: string; op: string; value: number; value2: number }; base: string; time: STime; values: SValue[] }>;
   sets: Array<{
     id: string;
     text: string;
@@ -21595,6 +22116,10 @@ export interface Structure {
     value2: number;
     right: string;
     topN: number;
+    /** rule 'top': ilk N yerine ilk %N'lik dilim (0-100) */
+    percent?: number;
+    /** rule 'condition': koşul bu dönem alanının HER değerinde sağlanmalı ("istisnasız her ay") */
+    every?: string;
     direction: string;
     group: string;
     groupAgg: string;
@@ -21609,7 +22134,7 @@ export interface Structure {
   calcs: Array<{ id: string; kind: string; left: string; right: string; label: string; /** movingAvg / art arda dönem sayısı */ n?: number; /** rank: sıralanan alan */ over?: string; direction?: string; /** cumulativePct: "%80'i" */ limit?: number }>;
   result: {
     show: string[];
-    dimensions: Array<{ text: string; field: string; timeGrain: string; /** aralıklar: measure verilirse field başına ölçü bölünür */ bins?: { measure: string; edges: number[]; width: number } }>;
+    dimensions: Array<{ text: string; field: string; timeGrain: string; /** ölçüyü boyut yapma: measure verilirse field başına ölçü sınıflanır (bkz. PlanBins) */ bins?: SBins }>;
     values: SValue[];
     time: STime;
     from: Array<{ set: string; op: string }>;
@@ -21679,10 +22204,22 @@ export function parseDecomposition(raw: unknown): Decomposition {
       .map((x) => ({ id: s(x.id), kind: (['measure', 'set', 'calc', 'result', 'check'].includes(s(x.kind)) ? s(x.kind) : kindOf(s(x.id))) as ItemKind, text: s(x.text) })),
   };
 }
-function bins(v: any): { measure: string; edges: number[]; width: number } | undefined {
+function bins(v: any): SBins | undefined {
   if (!v || typeof v !== 'object') return undefined;
-  const b = { measure: s(v.measure), edges: arr(v.edges).map(Number).filter(Number.isFinite), width: n(v.width) };
-  return b.measure || b.edges.length || b.width ? b : undefined;
+  const m = s(v.mode).toLowerCase();
+  const b: SBins = {
+    measure: s(v.measure),
+    mode: BIN_MODES.find((x) => x === m) ?? 'range',
+    edges: arr(v.edges).filter((x) => x !== '' && x !== null).map(Number).filter(Number.isFinite),
+    width: Math.max(0, n(v.width)),
+    count: Math.floor(n(v.count)),
+    more: v.more === true || v.more === 'true',
+    labels: arr(v.labels).map(s).filter(Boolean),
+  };
+  return m || b.measure || b.edges.length || b.width ? b : undefined;
+}
+function having(v: any): { measure: string; op: string; value: number; value2: number } | undefined {
+  return v && typeof v === 'object' && s(v.measure) ? { measure: s(v.measure), op: s(v.op), value: n(v.value), value2: n(v.value2) } : undefined;
 }
 function kindOf(id: string): ItemKind {
   if (/^m\d/.test(id)) return 'measure';
@@ -21699,7 +22236,7 @@ export function parseStructure(raw: unknown): Structure {
   return {
     measures: arr(o.measures)
       .filter((m) => m && s(m.id))
-      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), ...(s(m.per) ? { per: s(m.per) } : {}), ...(s(m.since) ? { since: s(m.since), unit: s(m.unit) || 'day' } : {}), ...(s(m.by) ? { by: s(m.by) } : {}), ...(n(m.nth) > 1 ? { nth: Math.floor(n(m.nth)) } : {}), ...(s(m.weight) ? { weight: s(m.weight) } : {}), base: s(m.base), time: time(m.time), values: values(m.values) })),
+      .map((m) => ({ id: s(m.id), text: s(m.text), field: s(m.field), agg: s(m.agg), ...(s(m.per) ? { per: s(m.per) } : {}), ...(s(m.since) ? { since: s(m.since), unit: s(m.unit) || 'day' } : {}), ...(s(m.by) ? { by: s(m.by) } : {}), ...(n(m.nth) > 1 ? { nth: Math.floor(n(m.nth)) } : {}), ...(s(m.weight) ? { weight: s(m.weight) } : {}), ...(having(m.having) ? { having: having(m.having) } : {}), base: s(m.base), time: time(m.time), values: values(m.values) })),
     sets: arr(o.sets)
       .filter((x) => x && s(x.id))
       .map((x) => ({
@@ -21715,6 +22252,8 @@ export function parseStructure(raw: unknown): Structure {
         value2: n(x.value2),
         right: s(x.right),
         topN: n(x.topN),
+        ...(n(x.percent) > 0 ? { percent: n(x.percent) } : {}),
+        ...(s(x.every) ? { every: s(x.every) } : {}),
         direction: s(x.direction),
         group: s(x.group),
         groupAgg: s(x.groupAgg),
@@ -21852,6 +22391,16 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     seenMeasures.add(m.id);
     if (m.weight && m.agg && m.agg !== 'avg') add('structure', 'BAD_OP', `'${m.id}': weight yalnızca agg 'avg' ile kullanılır.`, m.id);
   }
+  for (const m of st.measures) {
+    if (!m.having) continue;
+    ref(m.having.measure, `${m.id}.having.measure`, [new Set([...mIds].filter((x) => x !== m.id))]);
+    if (!ops.includes(m.having.op) && m.having.op !== 'between') add('structure', 'BAD_OP', `'${m.id}'.having için op geçersiz: '${m.having.op}'.`, m.id);
+    if (!st.result.dimensions.length) add('structure', 'BAD_OP', `'${m.id}': having yalnızca bir kırılımda (ör. ay ay) kullanılır; kırılım yoksa rule 'condition' kümesi kurun ve sonucu ona bağlayın (result.from).`, m.id);
+    const rel = REL_RE.exec(textOf(m.id));
+    if (rel && !/^[mc]\d+$/.test(rel[3]) && (rel[1] !== m.having.measure || rel[2] !== m.having.op || Number(rel[3].replace(',', '.')) !== m.having.value)) {
+      add('structure', 'DIRECTION', `'${m.id}' cümlesi "${rel[1]} ${rel[2]} ${rel[3]}" diyor, having "${m.having.measure} ${m.having.op} ${m.having.value}".`, m.id);
+    }
+  }
   const seenSets = new Set<string>();
   for (const x of st.sets) {
     if (!x.field) add('structure', 'SET_FIELD', `'${x.id}' kümesinin alanı (field) boş.`, x.id);
@@ -21859,7 +22408,9 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     if (x.rule === 'compare') ref(x.right, `${x.id}.right`, [mIds, cIds]);
     if (x.rule === 'condition' && x.op === 'between' && !(x.value2 >= x.value)) add('structure', 'BAD_OP', `'${x.id}' için between: value ≤ value2 olmalı (${x.value}, ${x.value2}).`, x.id);
     if (['condition', 'compare', 'group'].includes(x.rule) && !ops.includes(x.op) && !(x.rule === 'condition' && x.op === 'between')) add('structure', 'BAD_OP', `'${x.id}' için op geçersiz: '${x.op}'.`, x.id);
-    if (x.rule === 'top' && x.topN <= 0) add('structure', 'TOP_N', `'${x.id}' için topN gerekli.`, x.id);
+    if (x.rule === 'top' && x.topN <= 0 && !x.percent) add('structure', 'TOP_N', `'${x.id}' için topN (yüzdelik dilimse percent) gerekli.`, x.id);
+    if (x.rule === 'top' && x.percent && x.percent >= 100) add('structure', 'TOP_N', `'${x.id}': percent 0 ile 100 arasında olmalı.`, x.id);
+    if (x.every && x.rule !== 'condition') add('structure', 'BAD_OP', `'${x.id}': every yalnızca rule 'condition' ile (ölçü op sayı) kullanılır.`, x.id);
     if (x.rule === 'sequence') {
       if (x.topN <= 0) add('structure', 'TOP_N', `'${x.id}' için topN (art arda kaç dönem) gerekli.`, x.id);
       if (!['up', 'down'].includes(x.direction) && !ops.includes(x.op)) add('structure', 'BAD_OP', `'${x.id}' için direction 'up' ya da 'down' olmalı (düzey koşuluysa op ve value).`, x.id);
@@ -21888,7 +22439,17 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     ref(c.left, `${c.id}.left`, [mIds]);
     if (c.kind !== 'share' || c.right) ref(c.right, `${c.id}.right`, [mIds]);
   }
-  for (const d of st.result.dimensions) if (d.bins?.measure) ref(d.bins.measure, 'result.dimensions.bins.measure', [mIds, cIds]);
+  for (const d of st.result.dimensions) {
+    const b = d.bins;
+    if (!b) continue;
+    if (b.measure) ref(b.measure, 'result.dimensions.bins.measure', [mIds]);
+    if (b.mode === 'groups' && (b.count < 2 || b.count > 20)) add('structure', 'BAD_BINS', `'${d.text || d.field}': eşit grupta count 2 ile 20 arasında olmalı.`);
+    const need = b.mode === 'groups' ? b.count : b.mode === 'range' && b.edges.length ? b.edges.length + 1 : 0;
+    if (b.labels.length && b.labels.length !== need) add('structure', 'BAD_BINS', `'${d.text || d.field}': ${need ? `labels ${need} ad içermeli (düşükten yükseğe)` : "labels yalnızca edges ya da mode 'groups' ile yazılır"}; ${b.labels.length} verildi.`);
+    const nums = (d.text.replace(/\b[mcs]\d+\b/g, ' ').match(/\d+(?:[.,]\d+)?/g) ?? []).map((z) => Number(z.replace(',', '.')));
+    const own = [...b.edges, b.width, b.count];
+    if (nums.length && own.some((x) => x > 0) && !nums.some((x) => own.includes(x))) add('structure', 'NUMBER_MISMATCH', `'${d.text}' kırılımındaki sayı (${nums.join(', ')}) bins ile uyuşmuyor.`);
+  }
   for (const id of st.result.show) ref(id, 'result.show', [mIds, cIds]);
   for (const f of st.result.from) {
     used.add(f.set);
@@ -21963,7 +22524,10 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
     if (x.rule === 'top') {
       const m = TOP_RE.exec(textOf(x.id));
       const k = m ? Number(m[1] ?? m[2]) : 0;
-      if (k && k !== x.topN) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesi ${k} diyor, topN ${x.topN}.`, x.id);
+      const pct = /%\s*(\d+(?:[.,]\d+)?)|yüzde\s*(\d+(?:[.,]\d+)?)/i.exec(textOf(x.id));
+      const p = pct ? Number((pct[1] ?? pct[2]).replace(',', '.')) : 0;
+      if (p && p !== x.percent) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesi %${p} diyor, percent ${x.percent ?? 0}.`, x.id);
+      else if (!p && k && k !== x.topN) add('structure', 'NUMBER_MISMATCH', `'${x.id}' cümlesi ${k} diyor, topN ${x.topN}.`, x.id);
     }
   }
   const numsOf = (t: string) => (t.replace(/\b[mcs]\d+\b/g, ' ').replace(YEAR_RE, ' ').match(/\d+(?:[.,]\d+)?/g) ?? []).map((z) => Number(z.replace(',', '.')));
@@ -21998,6 +22562,7 @@ export function validate(question: string, d: Decomposition, st: Structure, fiel
   st.sets.forEach((x) => {
     chk(x.field, `${x.id}.field`);
     chk(x.per ?? '', `${x.id}.per`);
+    chk(x.every ?? '', `${x.id}.every`);
     if (x.group !== '*' && normalize(x.group) !== normalize('Tüm şirket')) chk(x.group, `${x.id}.group`);
   });
   st.calcs.forEach((c) => chk(c.over ?? '', `${c.id}.over`));
@@ -22014,7 +22579,7 @@ export const HARD_ISSUES = new Set([
   // ayrıştırma: sonuç cümlesi yok, tanımsız başvuru, sorudaki yıl kayboldu
   'NO_RESULT', 'UNKNOWN_REF', 'YEAR_LOST',
   // yapı: eksik/fazla/yanlış bağlı parçalar, geçersiz işlem, bilinmeyen alan
-  'ITEM_MISSING', 'ITEM_EXTRA', 'BAD_REF', 'SET_FIELD', 'BAD_OP', 'TOP_N', 'COMBINE_EMPTY', 'BAD_CALC', 'EMPTY_RESULT', 'UNKNOWN_FIELD',
+  'ITEM_MISSING', 'ITEM_EXTRA', 'BAD_REF', 'SET_FIELD', 'BAD_OP', 'TOP_N', 'COMBINE_EMPTY', 'BAD_CALC', 'BAD_BINS', 'EMPTY_RESULT', 'UNKNOWN_FIELD',
   // yanlış bağlama: değer/dönem başka cümleye ait, yön ya da sayı ters, cümledeki yıl dönemde yok, değer iki yerde
   'DIRECTION', 'NUMBER_MISMATCH', 'VALUE_MISPLACED', 'TIME_MISPLACED', 'TIME_MISSING', 'VALUE_TWICE',
 ]);
@@ -24180,6 +24745,7 @@ export class MockGateway implements QlikGateway {
     const cell = (c: string[], m: HyperCubeRequest['measures'][number], i: number): string | number | null => {
       if (m.label.startsWith('__aralik')) return m.label.includes('_min_') ? '01.01.2025' : '08.12.2026';
       if (m.label.startsWith('__denetim')) return this.guardValue;
+      if (m.label.startsWith('__sinir')) return (i + 1) * 100; // artan sınırlar
       if (/^Only\((?!Aggr\()/.test(m.expression) && distinct(c, m.expression) > 1) return null;
       if (/^If\(Count\(.* > 1, Count\(/s.test(m.expression)) return distinct(c, m.expression) > 1 ? distinct(c, m.expression) : null;
       return val(c, m, i);
@@ -24489,6 +25055,7 @@ export function sheetTitleMatches(title: string, base: string): number {
 <<<<<<<<<< BUNDLE END: src/qlik/sheet-layout.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/services/assistant.service.ts >>>>>>>>>>
+import { applyPeriodChoice, periodAmbiguity } from '../core/structure/period-condition';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
@@ -24606,7 +25173,7 @@ const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'st
  * auto (varsayılan): önce terim ayırıcı; tek parçacıklı soru v1 ile, çok parçacıklı soru v2 ile devam eder (multiPartReason)
  */
 /** Sınır aşımı değil, hesap türünden gelen redler: "daraltın" yerine gerekçe gösterilir */
-const CALC_REASON = /^(CUMULATIVE|WINDOW|PER|TOPN_PER|RANK|CONTRIB|DURATION|NO_TIME|OR|BINS)_/;
+const CALC_REASON = /^(CUMULATIVE|WINDOW|PER|TOPN_PER|RANK|CONTRIB|DURATION|NO_TIME|OR|BINS|HAVING|EVERY)_/;
 
 @Injectable()
 export class AssistantService {
@@ -24894,6 +25461,8 @@ export class AssistantService {
     if (/kaçıncı/u.test(q)) return 'sıra';
     if (/(?<!\p{L})her\s+(?:bir\s+)?\p{L}+.*(?:(?:en\s+(?:çok|fazla|yüksek|az|düşük)|ilk)\s.*\d|\d+\s.*en\s+(?:çok|fazla|yüksek|az|düşük))/u.test(q)) return 'grup içinde ilk N';
     if (/geçen\s+(?:ortalama\s+|toplam\s+)?süre|(?:arasında|kadar)\s+(?:geçen\s+)?kaç\s+(?:gün|saat|dakika)|kaç\s+(?:gün|saat|dakika)(?:de|da)\s/u.test(q)) return 'süre';
+    const classed = AssistantService.classReason(q, split);
+    if (classed) return classed;
     if (/aralı[ğk]|\d+\s*[-–]\s*\d+.*(?:dağılım|grup)|\d+\s*\+/u.test(q)) return 'aralık';
     if (/(?<!\p{L})(?:son|ilk)\s+\p{L}+?(?:[ıiuü]n[ıiuü]n|n[ıiuü]n)\s+\p{L}+/u.test(q) && /(?<!\p{L})her\s|başına|göre/u.test(q)) return 'ilk/son kayıt';
     if (/(?:%\s*\d+|yüzde\s+\p{L}*\d*)['’]?\p{L}*\s.*(?:hangi|oluştur)/u.test(q)) return 'pareto';
@@ -24907,6 +25476,24 @@ export class AssistantService {
     if (/tek\s+(?:bir\s+)?hücre|virgülle|yan\s+yana/u.test(q)) return 'tek hücrede liste';
     if (/sondan\s|baştan\s|(?<!\p{L})\p{L}+(?:[ıiuü]n)\s+(?:ikinci|üçüncü|dördüncü|beşinci|[2-9]\.)\s+(?!çeyre|ay|hafta|yarı|yıl|gün|dönem|sıra)\p{L}+/u.test(q)) return "N'inci kayıt";
     if (/(?<!\p{L})(?:veya|veyahut|ya\s+da|yahut)(?!\p{L})/u.test(q) && fieldCount > 1) return 'alanlar arası veya';
+    return '';
+  }
+
+  /** Ölçünün boyuta dönüştüğü sorular: histogram, eşit grup, yüzdelik dilim, ortalamanın üstü/altı, birebir değer, dönem başına koşul */
+  private static classReason(q: string, split: Json): string {
+    const N = '(?:\\d+|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)';
+    if (/histogram/u.test(q)) return 'histogram';
+    if (new RegExp(`(?<!\\p{L})${N}\\s+(?:eşit\\s+)?(?:\\p{L}+\\s+)?(?:grub|grup|dilim|parça|sınıf)\\p{L}*\\s*(?:böl|ayır|ayr)|eşit\\s+(?:\\p{L}+\\s+)?(?:grup|grub|dilim|parça)|(?:çeyreklik|yüzdelik)\\s+(?:dilim|grup|grub)|kartil`, 'u').test(q)) return 'eşit gruplar';
+    if (/(?:%\s*\d+|yüzde\s+\p{L}+|yüzde\s+\d+)['’]?l[ıiuü]k|(?<!\p{L})(?:en\s+(?:iyi|kötü|yüksek|düşük|çok|az|fazla)|ilk)\s(?:\p{L}+\s+){0,3}(?:%\s*\d+|yüzde\s+\d+)(?!['’]?[dt][ae]n|\d)/u.test(q)) return 'yüzdelik dilim';
+    if (/(?:ortalama|medyan)\p{L}*\s+(?:alt|üst|üzer)\p{L}*\s+(?:\p{L}+\s+)?(?:ve|ile|veya|ya da|,)?\s*(?:\p{L}+\s+)?(?:alt|üst|üzer)(?:ı|ü|ın|ün)/u.test(q)) return 'ortalamanın üstü ve altı';
+    const vals: Json[] = Array.isArray(split?.values) ? split.values : [];
+    const level = /(?<!\p{L})(?:yüksek|düşük|çok|az)(?:\s*[,/-]\s*|\s+ve\s+|\s+)orta(?:\s*[,/-]\s*|\s+ve\s+|\s+)(?:yüksek|düşük|çok|az)(?!\p{L})/u;
+    if (level.test(q) && !vals.some((v) => /^(?:yüksek|orta|düşük)$/u.test(String(v?.text ?? '').toLocaleLowerCase('tr-TR'))) && !/orta(?:.{0,12})öncelik/u.test(q)) return 'düşük / orta / yüksek sınıfları';
+    if (/\d+\s*(?:,|ve|veya|ya da)\s*\d+\s*(?:(?:ve|ya da|veya)\s+\p{L}+\s+)?(?:kez|kere|defa)(?!\p{L})/u.test(q)) return 'birebir değerler';
+    if (/(?<!\p{L})kaç(?:ar)?\s+(?:kez|kere|defa|gün|saat|adet|tane)\s.*(?:göre|dağılım|kaç\s)/u.test(q)) return 'ölçüye göre dağılım';
+    if (/dağılım/u.test(q) && Array.isArray(split?.measures) && split.measures.length && !(Array.isArray(split.dimensions) && split.dimensions.length)) return 'ölçünün dağılımı';
+    if (/(?:aylık|haftalık|çeyreklik|yıllık)\s+ortalamada\s.*\d/u.test(q)) return 'dönem başına koşul';
+    if (/(?<!\p{L})(?:en\s+az\s+bir|herhangi\s+bir|her(?:\s+bir)?)\s+(?:ay|hafta|çeyrek|yıl)(?:d[ae]|t[ae]|[ıi]n)?\s.*\d/u.test(q) && /(?:üst|üzer|alt|fazla|az|aşan|geçen|kullanan|açan|olan)/u.test(q)) return 'dönem başına koşul';
     return '';
   }
 
@@ -25077,7 +25664,7 @@ export class AssistantService {
     const answered = lastTurn?.status === 'clarify' ? lastTurn : undefined;
     const said = normalize(req.clarification ?? req.question);
     const pickedOption = answered?.optionPins?.find((p) => normalize(p.option) === said);
-    const composed = !confirmed && answered && pickedOption && (pickedOption.term || pickedOption.additive) ? composePick(answered.question, pickedOption) : undefined;
+    const composed = !confirmed && answered && pickedOption && (pickedOption.term || pickedOption.additive) ? composePick(answered.question, pickedOption) : !confirmed && answered ? applyPeriodChoice(answered.question, req.clarification ?? req.question) : undefined;
     // görünüm komutu ("tüm listeyi göster", "sıralamayı değiştir"): yeni soru değil; önceki plan aynen kullanılır, LLM'e gidilmez
     let viewCmd: ViewCommand | undefined;
     let viewPlanNext: Json | undefined;
@@ -25186,6 +25773,12 @@ export class AssistantService {
         .map((p) => ({ value: p.value, field: p.field, ...((p as OptionPin).negate ? { negate: true } : {}) }));
       pins = [...picked, ...carried.filter((c) => !picked.some((p) => normalize(p.value) === normalize(c.value)))];
       if (pins.length) trace.pins = pins;
+    }
+
+    // "ayda 3 gün ve üstü …": en az bir ay mı, aylık ortalama mı, her ay mı? Yazmıyorsa sorulur
+    if (this.cfg.assistant.pipeline !== 'v1' && prompts.decomposer && prompts.structurer && !viewCmd && !confirmed && !infoFromText(question)) {
+      const amb = periodAmbiguity(question);
+      if (amb) return done('clarify', { answer: amb.question, question: amb.question, options: amb.options });
     }
 
     // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
@@ -27738,6 +28331,8 @@ export interface MultiValueHit {
 const ONLY_EXAMPLES = 5;
 /** Denetim sorgusunun kolon adı (mock geçit bu kolonlara 0 döner) */
 export const GUARD_LABEL = '__denetim';
+/** Ön sorguda hesaplanan sınırların kolon adı */
+export const LIMIT_LABEL = '__sinir';
 export const OTHERS_LABEL = 'Diğerleri';
 
 function onlyMessage(h: MultiValueHit, grouped: boolean): string {
@@ -27812,7 +28407,18 @@ export class QueryService {
     } else if (parsed.filterFrom?.length) {
       throw new ToolError('INVALID_PLAN', 'filterFrom kullanılmış ama plan.steps boş.');
     }
-    const compiled = compiler.compile(parsed, extra);
+    let compiled = compiler.compile(parsed, extra);
+    if (compiled.binLimits?.length) {
+      // eşit grup, ortalama, otomatik sınır: sınırları önce Qlik hesaplar, sonra plan bu sayılarla yeniden derlenir
+      const need = compiled.binLimits;
+      const flat = need.flatMap((x) => x.expressions);
+      for (const e of flat) this.checkAggr(e, md.fields, { limit: true });
+      const vals = await this.limits(ctx, appId, flat, 'Aralık sınırları');
+      let at = 0;
+      const limits = new Map(need.map((x) => [x.dimension, vals.slice(at, (at += x.expressions.length))]));
+      const dimensions = parsed.dimensions.map((d, i) => (limits.has(i) ? { ...d, bins: { ...d.bins, limits: limits.get(i)! } } : d));
+      compiled = compiler.compile({ ...parsed, dimensions }, extra);
+    }
     for (const m of compiled.measures) this.checkAggr(m.expression, md.fields, { measure: m.label });
     for (const d of compiled.dimensions) if (d.expression) this.checkAggr(d.expression, md.fields, { dimension: d.label });
     if (steps) {
@@ -27905,6 +28511,29 @@ export class QueryService {
     return this.qlik.getFieldValues(ctx, appId, field, 12).catch(() => []);
   }
 
+  /** Eşikleri tek satırlık bir sorguyla Qlik'e hesaplatır. Sonuç yoksa (kapsamda kayıt yok) açık gerekçeyle reddedilir. */
+  private async limits(ctx: QlikContext, appId: string, expressions: string[], what: string): Promise<number[]> {
+    const checks = await Promise.all(expressions.map((e) => this.qlik.checkExpression(ctx, appId, e)));
+    const bad = checks.findIndex((c) => !c.ok);
+    if (bad >= 0) throw new ToolError('EXPRESSION_INVALID', `${what} ifadesi Engine doğrulamasından geçmedi.`, { expression: expressions[bad], errorMsg: checks[bad].errorMsg, badFieldNames: checks[bad].badFieldNames });
+    const r = await this.withTimeout(
+      this.qlik.runHyperCube(ctx, appId, {
+        dimensions: [],
+        measures: expressions.map((expression, i) => ({ expression, label: `${LIMIT_LABEL}${i + 1}`, sort: null })),
+        interColumnSortOrder: expressions.map((_, i) => i),
+        maxRows: 1,
+        suppressZero: false,
+        suppressMissing: false,
+      }),
+      what,
+    );
+    const row = expressions.map((_, i) => r.rows[0]?.[i]);
+    if (row.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+      throw new ToolError('NOT_SUPPORTED_YET', 'Seçilen kapsamda sınır hesaplanacak kayıt bulunamadı.', { expressions }, undefined, 'BINS_NO_DATA');
+    }
+    return row as number[];
+  }
+
   /**
    * Maliyetli Aggr tespiti: Aggr boyutlarının tekil değer sayıları (qnTotalDistinctValues) çarpımı
    * steps.maxAggrRows'u aşarsa NOT_SUPPORTED_YET/AGGR_TOO_LARGE.
@@ -27947,6 +28576,11 @@ export class QueryService {
       const ex = b.extras(st.filterFrom, resolved);
       const set = b.stepSet(st, ex);
       const field = b.field(st).name;
+      const need = b.limitExpression(st, set, ex);
+      if (need) {
+        this.checkAggr(need, fields, { step: st.id });
+        b.setLimit(st, (await this.limits(ctx, appId, [need], `Adım ${st.id} eşiği`))[0]);
+      }
       const inline = an.preferInline ? b.inline(st, set, ex) : undefined;
       if (inline !== undefined) this.checkAggr(inline, fields, { step: st.id });
       if (inline !== undefined) {
@@ -28096,7 +28730,7 @@ export class QueryService {
         ? { helperMeasure: compiled.measures.find((m) => m.hidden)!.expression }
         : {}),
       dimensions: compiled.dimensions,
-      warnings: compiled.warnings,
+      warnings: [...new Set(compiled.warnings)],
       ...(compiled.topNPer ? { topNPer: compiled.topNPer.field } : {}),
       ...(compiled.others ? { others: { column: compiled.dimensions[compiled.others.dimension].label, value: OTHERS_LABEL } } : {}),
       ...(steps ? { steps } : {}),
@@ -28162,6 +28796,16 @@ export class QueryService {
       // toplam satır sayısı da düşen satırlar kadar azalır; yoksa cevap eksik liste gibi görünürdü
       res.totalRows -= res.rows.length - kept.length;
       res.rows = kept;
+    }
+    // boş aralık/sınıf da görünsün: tek boyutlu dağılımda kaydı olmayan sınıf sırasına 0 ile yazılır
+    const cd = nd === 1 && !compiled.topN && !res.truncated && s?.by === 'dimension' ? compiled.dimensions[0] : undefined;
+    if (cd?.classes && res.rows.length) {
+      const have = new Map(res.rows.map((r) => [String(r[0]), r]));
+      const names = s!.direction === 'desc' ? [...cd.classes].reverse() : cd.classes;
+      if (res.rows.every((r) => names.includes(String(r[0])))) {
+        res.rows = names.map((x) => have.get(x) ?? [x, ...compiled.emptyRow!]);
+        res.totalRows = res.rows.length;
+      }
     }
     const rows = res.rows.map((r) => Object.fromEntries(keep.map((i, k) => [names[k], r[i]])));
     const visibleMeasures = compiled.measures.map((m, i) => ({ m, i })).filter(({ m }) => !m.hidden);
@@ -28960,6 +29604,23 @@ describe('POST /ask v2 (ayrıştırıcı + yapılandırıcı, sahte LLM, mock Ql
     expect(llm.calls[0].messages[1].content).toContain('"son gün bakiyesi" = son_gun_bakiye (Son Gün Bakiyesi)');
     expect(r.body.result.measures[0].expression).toBe("Sum({1<[Kanal]={'Web'}>} [son_gun_bakiye])");
     expect(r.body.understood).toContain("↳ 'son gün bakiyesi' bir alan adı (Son Gün Bakiyesi); dönem olarak alınmadı");
+    await app.close();
+  });
+
+  it('"ayda 3 olay ve üstü": anlam sorulur, seçim LLM\'siz soruya işlenir ve yeniden sorulmaz', async () => {
+    const llm = new FakeLlm({
+      decomposer: [{ intent: 'query', reject: '', rejectWhy: '', items: [{ id: 'm1', kind: 'measure', text: 'bir aydaki en yüksek olay sayısı' }, { id: 's1', kind: 'set', text: 'm1 >= 3 olan takımlar' }, { id: 'r', kind: 'result', text: "s1'deki takımlar" }] }],
+      structurer: [{ ...STRUCT, measures: [{ id: 'm1', text: 'bir aydaki en yüksek olay sayısı', field: 'Olay No', agg: 'countDistinct', time: T0, values: [] }], sets: [{ ...STRUCT.sets[0], text: 'm1 >= 3 olan takımlar', rule: 'condition', op: '>=', value: 3, right: '' }], result: { ...STRUCT.result, show: [] } }],
+      summarizer: ['tamam'], rewriter: [{ question: 'yanlış: rewriter çağrılmamalı', followUp: true }],
+    });
+    const app = await makeApp(llm);
+    const q = 'Ayda 3 olay ve üstü açan takımlar';
+    const a = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: q }).expect(200);
+    expect(a.body).toMatchObject({ status: 'clarify', options: ['En az bir ayda', 'Aylık ortalamada', 'İstisnasız her ayda', 'Her ay için ayrı ayrı göster'] });
+    expect(llm.calls).toHaveLength(0);
+    const b = await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question: 'En az bir ayda', conversationId: a.body.conversationId }).expect(200);
+    expect(b.body).toMatchObject({ status: 'answered', resolvedQuestion: 'en az bir ayda 3 olay ve üstü açan takımlar' });
+    expect(llm.calls.map((c) => c.step)).not.toContain('rewriter');
     await app.close();
   });
 
@@ -32419,8 +33080,9 @@ describe('yeni soru türleri', () => {
     const e = compile({ measures: [{ ...M }], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1', edges: [5, 10] } }] });
     expect(e.dimensions[0].expression).toMatch(/^=Aggr\(If\(Count\(\{1\} DISTINCT \[TalepNo\]\) <> 0, If\(.*, \[CalisanNo\]\)$/);
     expect(e.measures.map((m) => m.expression)).toEqual(['Count({1} DISTINCT [CalisanNo])']);
-    expect(compile({ measures: [], dimensions: [{ field: 'Sure', bins: { width: 10 } }] }).dimensions[0].expression).toContain('Floor([Sure] / 10) * 10');
-    expect(err(() => compile({ measures: [M], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }] })).reason).toBe('BINS_REQUIRED');
+    // genişlik verilse de verilmese de sınırlar önce Qlik'e sorulur (ayrıntısı measure-dimension.spec.ts)
+    expect(compile({ measures: [], dimensions: [{ field: 'Sure', bins: { width: 10 } }] }).binLimits![0].expressions[0]).toBe('Min({1} [Sure])');
+    expect(compile({ measures: [M], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }] }).binLimits).toHaveLength(1);
   });
 
   it('ilk / son kayıt değeri', () => {
@@ -32497,7 +33159,7 @@ describe('yapıdan plana', () => {
     expect(build(st({ measures: [{ id: 'm1', text: 'süre', field: 'Tarih', since: 'Tarih2', unit: 'hour' }] })).plan.measures[0]).toMatchObject({ since: 'Tarih2', unit: 'hour', agg: 'avg' });
     expect(build(st({ measures: [{ id: 'm1', text: 'son takım', field: 'Takim', agg: 'last', by: 'Tarih' }] })).plan.measures[0]).toMatchObject({ agg: 'last', by: 'Tarih' });
     expect(build(st({ result: { dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1', edges: [5, 10] } }] } })).plan.dimensions[0]).toEqual({ field: 'CalisanNo', bins: { measure: 'm1', edges: [5, 10] } });
-    expect(build(st({ result: { dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }] } }))).toMatchObject({ action: 'clarify', reason: 'BINS_REQUIRED' });
+    expect(build(st({ result: { dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }] } })).plan.dimensions[0]).toEqual({ field: 'CalisanNo', bins: { measure: 'm1' } });
     const v = st({ result: { show: ['m1'], values: [{ text: 'A', fieldHint: 'Takim', or: 'g1' }, { text: 'Ocak', fieldHint: 'Ay', or: 'g1' }] } });
     const { refs } = collectTerms(v);
     const mt = [['Takim', 'A'], ['Ay', 'Oca']].map(([field, value]) => ({ term: value, status: 'matched', matches: [{ field, value, score: 100 }] }));
@@ -36774,4 +37436,388 @@ describe('bilgi soruları (/ask, sahte LLM, mock Qlik)', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/info.e2e.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/structure/period-condition.ts >>>>>>>>>>
+/**
+ * "Ayda 3 gün ve üstü izin kullanan kaç kişi var?" dört ayrı soruya karşılık gelir ve sayıları birbirinden çok farklıdır:
+ * en az bir ayda (en yüksek ay), aylık ortalamada, istisnasız her ayda, ya da her ay için ayrı ayrı. Hangisi olduğu soruda
+ * yazmıyorsa sessizce ortalama alınmaz, kullanıcıya sorulur (Serhan'ın sorusu, 2026-12-29).
+ */
+import { normalize } from '../text/normalize';
+
+const UNITS: Array<{ at: string; adj: string; word: string }> = [
+  { at: 'ayda', adj: 'aylık', word: 'ay' },
+  { at: 'haftada', adj: 'haftalık', word: 'hafta' },
+  { at: 'çeyrekte', adj: 'çeyreklik', word: 'çeyrek' },
+  { at: 'yılda', adj: 'yıllık', word: 'yıl' },
+];
+
+/** Anlam zaten yazılmış ("en az bir ayda", "aylık ortalama", "her ay", "ay ay") */
+const RESOLVED = /ortalama|herhangi|istisnasız|ayrı\s+ayrı|bazında|art\s*arda|üst\s*üste|(?<!\p{L})(?:en\s+az\s+)?bir\s+(?:ayda|haftada|çeyrekte|yılda)|(?<!\p{L})her\s+(?:bir\s+)?(?:ay|hafta|çeyre|yıl)|(?<!\p{L})ay\s+ay(?!\p{L})|(?:ay|hafta|çeyrek|yıl)l[aeıiuü]r?[ak]?\s+göre|(?:aylık|haftalık|çeyreklik|yıllık)/u;
+/** "2 ayda", "son ayda", "hangi ayda": dönem kıstası değil, belirli bir dönem ya da süre */
+const NOT_PER = /^(?:\d+[.,]?|son|ilk|bu|şu|o|geçen|geçtiğimiz|önceki|gelecek|hangi|aynı|kaç|birkaç|birinci|ikinci|üçüncü|dördüncü|bir|iki|üç|dört|beş|altı)$/u;
+
+interface Hit {
+  unit: (typeof UNITS)[number];
+  index: number;
+  phrase: string;
+}
+
+function find(question: string): Hit | undefined {
+  const q = question.toLocaleLowerCase('tr-TR');
+  if (q.length !== question.length || RESOLVED.test(q)) return undefined;
+  for (const unit of UNITS) {
+    const m = new RegExp(`(?<!\\p{L})${unit.at}\\s+(?:en\\s+(?:az|çok|fazla)\\s+)?\\d+(?:[.,]\\d+)?(?:\\s+\\p{L}+)?`, 'u').exec(q);
+    if (!m) continue;
+    const prev = q.slice(0, m.index).trim().split(/\s+/).pop() ?? '';
+    if (NOT_PER.test(prev)) continue;
+    return { unit, index: m.index, phrase: question.slice(m.index, m.index + m[0].length) };
+  }
+  return undefined;
+}
+
+const optionsOf = (u: Hit['unit']) => [
+  { label: `En az bir ${u.at}`, text: `en az bir ${u.at}` },
+  { label: `${u.adj.charAt(0).toLocaleUpperCase('tr-TR')}${u.adj.slice(1)} ortalamada`, text: `${u.adj} ortalamada` },
+  { label: `İstisnasız her ${u.at}`, text: `istisnasız her ${u.at}` },
+  { label: `Her ${u.word} için ayrı ayrı göster`, text: `her ${u.word} için ayrı ayrı, ${u.at}` },
+];
+
+/** Dönem başına koşulun anlamı belirsizse sorulacak soru */
+export function periodAmbiguity(question: string): { question: string; options: string[] } | undefined {
+  const h = find(question);
+  if (!h) return undefined;
+  return { question: `"${h.phrase}" koşulunu nasıl uygulayayım? Sonuç buna göre değişiyor.`, options: optionsOf(h.unit).map((o) => o.label) };
+}
+
+/** Seçilen anlam soruya işlenir: "ayda 3 gün" + "En az bir ayda" → "en az bir ayda 3 gün". Seçenek değilse undefined. */
+export function applyPeriodChoice(question: string, answer: string): string | undefined {
+  const h = find(question);
+  const o = h && optionsOf(h.unit).find((x) => normalize(x.label) === normalize(answer));
+  return h && o ? `${question.slice(0, h.index)}${o.text}${question.slice(h.index + h.unit.at.length)}` : undefined;
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/period-condition.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/measure-dimension.spec.ts >>>>>>>>>>
+import { niceWidth, PlanCompiler, widthBins } from '../src/core/compiler/plan-compiler';
+import { DEFAULT_COMPILER_OPTIONS } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { DEFAULT_STEP_LIMITS } from '../src/core/compiler/steps';
+import { FieldMeta } from '../src/core/metadata/types';
+import { EXPORT_TYPES, buildViz } from '../src/core/qlik-viz/viz-builder';
+import { planNaturalLines, technicalLines } from '../src/core/structure/explain';
+import { applyPeriodChoice, periodAmbiguity } from '../src/core/structure/period-condition';
+import { buildPlan, collectTerms } from '../src/core/structure/plan-builder';
+import { parseStructure, validate } from '../src/core/structure/structure';
+import { HyperCubeRequest } from '../src/qlik/qlik-gateway';
+import { AssistantService } from '../src/services/assistant.service';
+import { QueryService } from '../src/services/query.service';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const C = require('../public/charts.js');
+
+const f = (name: string, role: FieldMeta['role'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 8, tags: [], tables: ['X'], source: 'comment', ...extra,
+});
+const FIELDS = [
+  f('TalepNo', 'measure', { agg: 'countDistinct', tables: ['Talepler'] }),
+  f('IzinGun', 'measure', { agg: 'sum', tags: ['$numeric'], tables: ['Izinler'] }),
+  f('CalisanNo', 'key', { agg: 'countDistinct', cardinality: 30, tables: ['Calisan', 'Link'] }),
+  f('Calisan', 'dimension', { cardinality: 30, tables: ['Calisan'] }),
+  f('Takim', 'dimension', { tables: ['Calisan'] }),
+  f('YilAy', 'dimension', { cardinality: 35, tables: ['Takvim'], tags: ['$numeric', '$date'] }),
+  f('Tarih', 'date', { priority: 1, tags: ['$date', '$numeric'], tables: ['Takvim', 'Link'] }),
+];
+const compile = (plan: unknown) => new PlanCompiler(FIELDS).compile(parsePlan(plan));
+const reason = (fn: () => unknown): string => {
+  try { fn(); } catch (e) { return (e as any).reason ?? (e as any).code; }
+  throw new Error('hata bekleniyordu');
+};
+const T = { id: 'm1', field: 'TalepNo' };
+const I = { id: 'm1', field: 'IzinGun', agg: 'sum' };
+/** limits: servisin ön sorgudan yazdığı sınırlar (planla dışarıdan verilemez, ayrıştırıcı atar) */
+const dim = (measures: object[], bins: { limits?: number[]; [k: string]: unknown }, field = 'CalisanNo') => {
+  const p = parsePlan({ measures, dimensions: [{ field, bins }] });
+  if (bins.limits) p.dimensions[0].bins = { ...p.dimensions[0].bins, limits: bins.limits };
+  return new PlanCompiler(FIELDS).compile(p);
+};
+const SUM = 'Sum({1} [IzinGun])';
+
+/** Sınır ön sorgusuna limits, ana sorguya rows döner */
+function service(limits: number[], rows: Array<Array<string | number>> = []) {
+  const calls: HyperCubeRequest[] = [];
+  const cfg: any = { compiler: DEFAULT_COMPILER_OPTIONS, steps: { ...DEFAULT_STEP_LIMITS }, query: { defaultRows: 100, maxRows: 1000, suppressZero: true, suppressMissing: true } };
+  const gw: any = {
+    kind: 'enigma',
+    checkExpression: async () => ({ ok: true, badFieldNames: [], dangerousFieldNames: [] }),
+    getFieldsFromExpression: async () => [],
+    getFieldValues: async () => [],
+    runHyperCube: async (_c: unknown, _a: string, req: HyperCubeRequest) => {
+      calls.push(req);
+      const pre = req.measures.every((m) => m.label.startsWith('__'));
+      const out = pre ? [req.measures.map((m, i) => (m.label.startsWith('__sinir') ? limits[i] : 0))] : rows;
+      return { columns: [...req.dimensions.map((d) => ({ name: d.label ?? d.field, kind: 'dimension' })), ...req.measures.map((m) => ({ name: m.label, kind: 'measure' }))], rows: out, formatted: [], totalRows: out.length, truncated: false };
+    },
+  };
+  return { svc: new QueryService(cfg, gw, { getMetadata: async () => ({ fields: FIELDS }), getFieldValues: async () => [] } as any), calls };
+}
+const run = async (plan: any, limits: number[], rows: Array<Array<string | number>> = []) => {
+  const { svc, calls } = service(limits, rows);
+  return { r: (await svc.compileAndRun({} as any, 'app', plan)) as any, calls };
+};
+
+describe('ölçüyü boyut yapma: derleyici', () => {
+  it('birebir değer: yalnızca sorulan değerler, "ve üzeri", her değer ayrı', () => {
+    const r = dim([T], { measure: 'm1', mode: 'exact', edges: [1, 2, 3] });
+    expect(r.binLimits).toBeUndefined();
+    expect(r.dimensions[0].expression).toBe("=Aggr(If(Count({1} DISTINCT [TalepNo]) <> 0, Pick(Match(Count({1} DISTINCT [TalepNo]), 1, 2, 3), Dual('1', 1), Dual('2', 2), Dual('3', 3))), [CalisanNo])");
+    expect(r.dimensions[0].classes).toEqual(['1', '2', '3']);
+    expect(r.measures.map((m) => m.expression)).toEqual(['Count({1} DISTINCT [CalisanNo])']);
+    expect(r.warnings.join()).toContain('dışında kalanlar tabloda yok');
+    const more = dim([T], { measure: 'm1', mode: 'exact', edges: [1, 2, 3], more: true });
+    expect(more.dimensions[0].classes).toEqual(['1', '2', '3 ve üzeri']);
+    expect(more.dimensions[0].expression).toContain(">= 3, Dual('3 ve üzeri', 3)");
+    const all = dim([T], { measure: 'm1', mode: 'exact' });
+    expect(all.dimensions[0].expression).toBe('=Aggr(If(Count({1} DISTINCT [TalepNo]) <> 0, Count({1} DISTINCT [TalepNo])), [CalisanNo])');
+    expect(all.dimensions[0].classes).toBeUndefined();
+  });
+
+  it('birebir değer 0: kaydı olmayan varlık Aggr ile görülemez, açık gerekçeyle reddedilir', () => {
+    expect(reason(() => dim([T], { measure: 'm1', mode: 'exact', edges: [0] }))).toBe('BINS_ZERO');
+    expect(dim([T], { measure: 'm1', mode: 'exact', edges: [0, 1] }).warnings.join()).toContain('0 olan');
+  });
+
+  it('eşit grup: sınırları Qlik bulur (Fractile), 1. grup en yüksek; adlar düşükten yükseğe', () => {
+    const a = dim([I, { id: 'm2', field: 'TalepNo' }], { measure: 'm1', mode: 'groups', count: 4 });
+    expect(a.binLimits).toEqual([{ dimension: 0, expressions: [0.25, 0.5, 0.75].map((p) => `Fractile(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo]), ${p})`) }]);
+    const b = dim([I], { measure: 'm1', mode: 'groups', count: 4, limits: [9.625, 12.25, 14.875] });
+    expect(b.binLimits).toBeUndefined();
+    expect(b.dimensions[0].classes).toEqual(['1. grup (> 14,88)', '2. grup (> 12,25 – 14,88)', '3. grup (> 9,63 – 12,25)', '4. grup (≤ 9,63)']);
+    const c = dim([I], { measure: 'm1', mode: 'groups', count: 3, labels: ['Düşük', 'Orta', 'Yüksek'], limits: [10.5, 14] });
+    expect(c.dimensions[0].classes).toEqual(['Yüksek (> 14)', 'Orta (> 10,5 – 14)', 'Düşük (≤ 10,5)']);
+  });
+
+  it('ortalamanın / medyanın üstü ve altı', () => {
+    expect(dim([I], { measure: 'm1', mode: 'average' }).binLimits![0].expressions).toEqual([`Avg(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo]))`]);
+    expect(dim([I], { measure: 'm1', mode: 'median' }).binLimits![0].expressions[0]).toMatch(/^Median\(/);
+    const r = dim([I], { measure: 'm1', mode: 'average', limits: [12.55] });
+    expect(r.dimensions[0].classes).toEqual(['Ortalamanın üstü (> 12,55)', 'Ortalama ve altı (≤ 12,55)']);
+    expect(r.warnings.join()).toContain('ortalaması: 12,55');
+  });
+
+  it('histogram: genişlik veriye göre seçilir ve uyarıda yazar; iki aşamalı Aggr da bölünür', () => {
+    const per = { ...I, agg: 'avg', per: 'YilAy' };
+    expect(dim([per], { measure: 'm1' }).binLimits![0].expressions[0]).toContain('[YilAy], [CalisanNo])');
+    const r = dim([per], { measure: 'm1', limits: [1.375, 4.125, 1.5, 3.75] });
+    expect(r.dimensions[0]).toMatchObject({ histogram: true, classes: ['1 – 1,5', '1,5 – 2', '2 – 2,5', '2,5 – 3', '3 – 3,5', '3,5 – 4', '4 – 4,5'] });
+    expect(r.warnings.join()).toContain('göre 0,5 seçildi');
+    expect(r.warnings.join()).toContain('alt sınır dahil');
+    // kayıt düzeyi: alanın kendisi, kullanıcının genişliği
+    const raw = dim([], { width: 1, limits: [0.5, 5, 0.5, 5] }, 'IzinGun');
+    expect(raw.dimensions[0].classes).toHaveLength(6);
+    expect(raw.dimensions[0].expression).toMatch(/^=Pick\(/);
+    expect(raw.measures[0].label).toBe('Kayıt sayısı');
+    // adetlerde aralık adı "1 – 2" değil, tam sayılarla
+    expect(dim([T], { measure: 'm1', width: 5, limits: [1, 9, 1, 9] }).dimensions[0].classes).toEqual(['0 – 4', '5 – 9']);
+  });
+
+  it('genişlik seçimi: 1-2-5 kuralı, uç değer genişliği bozmaz, aralık sayısı sınırlı', () => {
+    expect(niceWidth([5.5, 22.5, 7.725, 18], false)).toBe(2);
+    expect(niceWidth([0, 1_000_000, 0, 80], false)).toBe(10);
+    expect(niceWidth([3, 3, 3, 3], false)).toBe(1);
+    expect(niceWidth([1, 4, 1, 4], true)).toBe(1);
+    const w = widthBins([0, 1_000_000, 0, 80], 10, 20);
+    expect(w).toMatchObject({ low: false, high: true });
+    expect(w.starts).toHaveLength(20);
+    expect(widthBins([-7, 3, -7, 3], 5, 20).starts).toEqual([-10, -5, 0]);
+  });
+
+  it('adlı sınırlar ve geçersiz tanımlar', () => {
+    expect(dim([I], { measure: 'm1', edges: [5, 10], labels: ['Düşük', 'Orta', 'Yüksek'] }).dimensions[0]).toMatchObject({ classes: ['Düşük (≤ 5)', 'Orta (> 5 – 10)', 'Yüksek (> 10)'], histogram: false });
+    expect(reason(() => dim([I], { measure: 'm1', edges: [5], labels: ['a', 'b', 'c'] }))).toBe('INVALID_PLAN');
+    expect(reason(() => dim([I], { measure: 'm1', mode: 'groups', count: 1 }))).toBe('INVALID_PLAN');
+    expect(reason(() => dim([I], { measure: 'm1', mode: 'yok' }))).toBe('INVALID_PLAN');
+    // sınıf adındaki dolar açılımı ve tırnak ifadeye sızmaz
+    const x = dim([I], { measure: 'm1', edges: [5], labels: ["a$(=x)", "b'c"] }).dimensions[0].expression!;
+    expect(x).not.toContain('$(=x');
+    expect(x).toContain("b''c");
+  });
+
+  it('kırılım içinde koşullu sayım (having): koşul her ay ayrı denetlenir', () => {
+    const p = { measures: [I, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct', having: { measure: 'm1', op: '>=', value: 3 } }], show: ['m2'], dimensions: [{ field: 'YilAy' }] };
+    expect(compile(p).measures.find((m) => !m.hidden)!.expression).toBe(`Count({1} DISTINCT Aggr(If(${SUM} >= 3, [CalisanNo]), [CalisanNo], [YilAy]))`);
+    expect(reason(() => compile({ ...p, measures: [I, { id: 'm2', field: 'TalepNo', agg: 'sum', having: { measure: 'm1', op: '>=', value: 3 } }] }))).toBe('INVALID_PLAN');
+  });
+});
+
+describe('ölçüyü boyut yapma: servis', () => {
+  const Y = { type: 'year', year: 2026 };
+  it('sınırlar ön sorguda Qlik’e hesaplatılır, plan yeniden derlenir, boş aralık 0 ile yazılır', async () => {
+    const { r, calls } = await run({ measures: [I], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }], time: Y }, [5.5, 22.5, 7.725, 18], [['18 – 20', 2], ['22 – 24', 1]]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].measures.map((m) => m.label)).toEqual(['__sinir1', '__sinir2', '__sinir3', '__sinir4']);
+    const rows = r.rows.map((x: object) => Object.values(x));
+    expect(rows).toHaveLength(10);
+    expect(rows.slice(-3)).toEqual([['18 – 20', 2], ['20 – 22', 0], ['22 – 24', 1]]);
+    expect(r.dimensions[0].histogram).toBe(true);
+    expect(r.warnings.join()).toContain('2 seçildi');
+  });
+
+  it('kapsamda kayıt yoksa açık gerekçe', async () => {
+    const { svc } = service([NaN]);
+    await expect(svc.compileAndRun({} as any, 'app', { measures: [I], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1', mode: 'average' } }] } as any)).rejects.toMatchObject({ reason: 'BINS_NO_DATA' });
+  });
+
+  it('yüzdelik dilim: eşik Fractile ile bulunur, eşitler birlikte alınır', async () => {
+    const { r, calls } = await run({ measures: [I], dimensions: [{ field: 'Calisan' }], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', topPct: 10 }], filterFrom: [{ step: 's1' }] }, [16.65]);
+    expect(calls[0].measures[0].expression).toBe(`Fractile(Aggr(If(${SUM} <> 0, ${SUM}), [CalisanNo]), 0.9)`);
+    expect(calls[1].measures[0].expression).toMatch(/>= 16\.6/);
+    expect(r.warnings.join()).toContain('eşit değerler birlikte');
+  });
+
+  it('istisnasız her ay: kaydı olmayan ay koşulu bozar; üst sınır koşulunda ihlal eden ay aranır', async () => {
+    const q = (op: string) => ({ measures: [I, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct' }], show: ['m2'], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', condition: { op, value: 3, every: 'YilAy' } }], filterFrom: [{ step: 's1' }] });
+    const a = await run(q('>='), [11]);
+    expect(a.calls[0].measures[0].expression).toContain('DISTINCT [YilAy]');
+    expect(a.calls[1].measures[0].expression).toContain(`Sum(Aggr(If(${SUM} >= 3, 1, 0), [CalisanNo], [YilAy])) >= 11`);
+    const b = await run(q('<'), []);
+    expect(b.calls).toHaveLength(1);
+    expect(b.calls[0].measures[0].expression).toContain(`Sum(Aggr(If(${SUM} < 3, 0, 1), [CalisanNo], [YilAy])) = 0`);
+  });
+
+  it('en az bir ayda (max) ve aylık ortalamada (avg): iki aşamalı koşul', async () => {
+    for (const [agg, fn] of [['max', 'Max'], ['avg', 'Avg']]) {
+      const { r, calls } = await run({ measures: [{ ...I, agg, per: 'YilAy' }, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct' }], show: ['m2'], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', condition: { op: '>=', value: 3 } }], filterFrom: [{ step: 's1' }] }, []);
+      expect(calls[0].measures[0].expression).toContain(`=${fn}({1} Aggr(If(Count({1} [IzinGun]) > 0, ${SUM}), [YilAy], [CalisanNo])) >= 3`);
+      expect(r.warnings.filter((w: string) => w.includes('kaydı olmayan YilAy'))).toHaveLength(1);
+    }
+  });
+});
+
+describe('ölçüyü boyut yapma: yapı → plan', () => {
+  const st = (o: object) => parseStructure({ measures: [{ id: 'm1', text: 'izin günü', field: 'IzinGun', agg: 'sum' }], sets: [], calcs: [], result: { show: [], dimensions: [], from: [] }, check: {}, ...o });
+  const build = (s: ReturnType<typeof st>) => buildPlan(s, [], collectTerms(s).refs, FIELDS) as any;
+  const D = (text: string, bins?: object, field = 'CalisanNo') => ({ result: { show: [], dimensions: [{ text, field, timeGrain: '', ...(bins ? { bins } : {}) }] } });
+  const dec = (r: string, ...more: Array<[string, string]>) => ({ intent: 'query' as const, items: [{ id: 'm1', kind: 'measure' as const, text: 'izin günü' }, ...more.map(([id, text]) => ({ id, kind: (id[0] === 'm' ? 'measure' : 'set') as 'set', text })), { id: 'r', kind: 'result' as const, text: r }] });
+  const codes = (s: ReturnType<typeof st>, d: ReturnType<typeof dec>) => validate('soru', d, s, FIELDS).map((x) => x.code);
+
+  it('boş alanlar plana yazılmaz', () => {
+    expect(build(st(D('x', { measure: 'm1', mode: 'range', edges: [], width: 0, count: 0, more: false, labels: [] }))).plan.dimensions[0].bins).toEqual({ measure: 'm1' });
+    expect(build(st(D('x', { measure: 'm1', mode: 'groups', edges: [], width: 0, count: 4 }))).plan.dimensions[0].bins).toEqual({ measure: 'm1', mode: 'groups', count: 4 });
+    expect(build(st(D('x', { measure: 'm1', mode: 'exact', edges: [1, 2], more: true }))).plan.dimensions[0].bins).toEqual({ measure: 'm1', mode: 'exact', edges: [1, 2], more: true });
+  });
+
+  it('bins yazılmamış "aralık" / "histogram": sınır sorulmaz, genişlik otomatik; neyin bölüneceği belirsizse sorulur', () => {
+    expect(build(st(D('izin gününe göre aralıklar'))).plan.dimensions[0].bins).toEqual({ measure: 'm1' });
+    expect(build(parseStructure({ measures: [], result: { show: [], dimensions: [{ text: 'izin günü histogramı', field: 'IzinGun' }] } })).plan.dimensions[0].bins).toEqual({});
+    expect(build(parseStructure({ measures: [], result: { show: [], dimensions: [{ text: 'çalışan aralıkları', field: 'CalisanNo' }] } }))).toMatchObject({ action: 'clarify', reason: 'BINS_REQUIRED' });
+  });
+
+  it('percent, every, having plana geçer ve doğrulanır', () => {
+    const top = st({ sets: [{ id: 's1', field: 'CalisanNo', rule: 'top', measure: 'm1', percent: 25, topN: 0, direction: 'desc' }], result: { dimensions: [{ field: 'Calisan' }], from: [{ set: 's1', op: 'in' }] } });
+    expect(build(top).plan.steps[0]).toMatchObject({ topPct: 25 });
+    expect(build(top).plan.steps[0].topN).toBeUndefined();
+    expect(codes(top, dec("s1'deki çalışanlar", ['s1', "m1'i en yüksek %25'lik dilimdeki çalışanlar"]))).toEqual([]);
+    expect(codes(top, dec("s1'deki çalışanlar", ['s1', "m1'i en yüksek %10'luk dilimdeki çalışanlar"]))).toEqual(['NUMBER_MISMATCH']);
+    const ev = st({ sets: [{ id: 's1', field: 'CalisanNo', rule: 'condition', measure: 'm1', op: '>=', value: 3, every: 'YilAy' }], result: { dimensions: [{ field: 'Calisan' }], from: [{ set: 's1', op: 'in' }] } });
+    expect(build(ev).plan.steps[0].condition).toEqual({ op: '>=', value: 3, every: 'YilAy' });
+    const M2 = { id: 'm2', text: 'm1 >= 3 olan çalışan sayısı', field: 'CalisanNo', agg: 'countDistinct', having: { measure: 'm1', op: '>=', value: 3 } };
+    const hv = (m2: object, dims: object[]) => st({ measures: [{ id: 'm1', text: 'izin günü', field: 'IzinGun', agg: 'sum' }, m2], result: { show: ['m2'], dimensions: dims } });
+    const d2 = dec('aylara göre m2', ['m2', M2.text]);
+    expect(build(hv(M2, [{ field: 'YilAy' }])).plan.measures[1].having).toEqual({ measure: 'm1', op: '>=', value: 3 });
+    expect(codes(hv(M2, [{ field: 'YilAy' }]), d2)).toEqual([]);
+    expect(codes(hv(M2, []), d2)).toEqual(['BAD_OP']);
+    expect(codes(hv({ ...M2, having: { measure: 'm1', op: '<', value: 3 } }, [{ field: 'YilAy' }]), d2)).toEqual(['DIRECTION']);
+  });
+
+  it('geçersiz grup ve ad sayısı BAD_BINS', () => {
+    expect(codes(st(D('4 eşit grup', { measure: 'm1', mode: 'groups', count: 1 })), dec('4 eşit grup'))).toContain('BAD_BINS');
+    expect(codes(st(D('gruplar', { measure: 'm1', mode: 'groups', count: 3, labels: ['a'] })), dec('gruplar'))).toContain('BAD_BINS');
+    expect(codes(st(D('4 eşit grup', { measure: 'm1', mode: 'groups', count: 5 })), dec('4 eşit grup'))).toContain('NUMBER_MISMATCH');
+  });
+
+  it('"Şöyle anladım" satırlarında undefined yok', () => {
+    const plans = [
+      { measures: [I], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1' } }] },
+      { measures: [I], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1', mode: 'groups', count: 4 } }] },
+      { measures: [I], dimensions: [{ field: 'CalisanNo', bins: { measure: 'm1', mode: 'average' } }] },
+      { measures: [I, { id: 'm2', field: 'CalisanNo', agg: 'countDistinct', having: { measure: 'm1', op: '>=', value: 3 } }], dimensions: [{ field: 'YilAy' }] },
+      { measures: [I], steps: [{ id: 's1', field: 'CalisanNo', measureRef: 'm1', topPct: 25, direction: 'desc' }, { id: 's2', field: 'CalisanNo', measureRef: 'm1', condition: { op: '>=', value: 3, every: 'YilAy' } }] },
+    ];
+    const text = plans.flatMap((plan) => [...planNaturalLines(plan, (x) => x), ...technicalLines({ plan })]).join('\n');
+    expect(text).not.toMatch(/undefined|NaN|\[object/);
+    expect(text).toContain('4 eşit kalabalık grup');
+    expect(text).toContain("en yüksek %25'lik dilim");
+    expect(text).toContain('istisnasız her YilAy değerinde');
+  });
+});
+
+describe('yönlendirme ve "ayda 3 gün" belirsizliği', () => {
+  it.each([
+    ['1, 2, 3 kez talep açan kaç müşteri var?', 'birebir değerler'],
+    ['Müşterileri cirosuna göre 4 eşit gruba böl', 'eşit gruplar'],
+    ["En iyi %25'lik dilimdeki müşteriler", 'yüzdelik dilim'],
+    ['En çok talep açan %10 çalışan', 'yüzdelik dilim'],
+    ['Ciroda ortalamanın üstünde ve altında olanları karşılaştır', 'ortalamanın üstü ve altı'],
+    ['Çalışanları izin gününe göre yüksek, orta, düşük diye ayır', 'düşük / orta / yüksek sınıfları'],
+    ['İzin günlerinin histogramı', 'histogram'],
+    ['Ayda en çok kaç gün izin kullandığına göre çalışan dağılımı', 'ölçüye göre dağılım'],
+    ['En az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?', 'dönem başına koşul'],
+    ['İstisnasız her ayda 1 gün ve üstü izin kullananlar', 'dönem başına koşul'],
+    ['Aylık ortalamada 3 gün ve üstü izin kullanan kaç kişi var?', 'dönem başına koşul'],
+  ])('v2: %s → %s', (q, why) => expect(AssistantService.multiPartReason({}, q)).toBe(why));
+  it('kırılımsız "dağılım" v2; kırılım varsa v1', () => {
+    const q = 'Ortalama aylık izin kullanımlarının dağılımı';
+    expect(AssistantService.multiPartReason({ measures: [{ field: 'IzinGun' }], dimensions: [] }, q)).toBe('ölçünün dağılımı');
+    expect(AssistantService.multiPartReason({ measures: [{ field: 'TalepNo' }], dimensions: [{ field: 'Bolge' }] }, 'Taleplerin bölge dağılımı')).toBe('');
+  });
+  it.each(['Yüksek, orta ve düşük öncelikli talepler', "Talebi geçen yıla göre %10'dan fazla artan takımlar", 'Her yıl kaç talep açıldı', 'Aylık ortalama izni 1 günden fazla olan çalışan sayısı', 'Takım grubuna göre 3 gün'])('v1 kalır: %s', (q) => expect(AssistantService.multiPartReason({}, q)).toBe(''));
+
+  it('anlam yazılmamışsa dört seçenek; seçim soruya işlenince yeniden sorulmaz', () => {
+    const q = "2026'da ayda 3 gün ve üstü izin kullanan kaç kişi var?";
+    const a = periodAmbiguity(q)!;
+    expect(a.options).toEqual(['En az bir ayda', 'Aylık ortalamada', 'İstisnasız her ayda', 'Her ay için ayrı ayrı göster']);
+    expect(applyPeriodChoice(q, 'en az bir ayda')).toBe("2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?");
+    for (const o of a.options) {
+      const done = applyPeriodChoice(q, o)!;
+      expect(periodAmbiguity(done)).toBeUndefined();
+      expect(AssistantService.multiPartReason({}, done)).toBe('dönem başına koşul');
+      expect(periodAmbiguity(`${q} (${o})`)).toBeUndefined();
+    }
+    expect(applyPeriodChoice(q, 'başka bir şey')).toBeUndefined();
+  });
+  it.each(['Son 3 ayda 5 gün izin kullananlar', '2. ayda 3 gün izin', 'Bu ayda 3 günden fazla izin', '2026 Mart ayında 3 gün', 'Ayda ortalama 3 gün izin kullananlar', 'Her ayda 3 gün', 'Aylara göre 3 günden fazla izin kullananlar'])('sorulmaz: %s', (q) => expect(periodAmbiguity(q)).toBeUndefined());
+});
+
+describe('histogram grafiği', () => {
+  const result = {
+    columns: [{ name: 'İzin aralığı', kind: 'dimension' }, { name: 'Çalışan sayısı', kind: 'measure' }],
+    dimensions: [{ label: 'İzin aralığı', histogram: true }],
+    measures: [{ label: 'Çalışan sayısı', expression: 'Count({1} DISTINCT [CalisanNo])', role: 'value' }],
+    rows: [['4 – 6', 1], ['6 – 8', 0], ['8 – 10', 6]].map(([a, b]) => ({ 'İzin aralığı': a, 'Çalışan sayısı': b })),
+    queryTypes: ['grouped'], totalRows: 3,
+  };
+  it('varsayılan tür histogram; sütunlar bitişik, dikey ve sayı sırasında; boş aralık 0', () => {
+    const p = C.profile(result);
+    expect(C.candidates(p).map((x: any) => x.id)[0]).toBe('histogram');
+    expect(C.candidates(p).map((x: any) => x.id)).not.toContain('pie');
+    const o = C.buildOption(p, 'histogram', { horizontal: true });
+    expect(o.xAxis.data).toEqual(['4 – 6', '6 – 8', '8 – 10']);
+    expect(o.series[0]).toMatchObject({ type: 'bar', barCategoryGap: '2%', data: [1, 0, 6] });
+    expect(o.series[0].barMaxWidth).toBeUndefined();
+  });
+  it('aralık değilse histogram önerilmez', () => {
+    expect(C.candidates(C.profile({ ...result, dimensions: [{ label: 'İzin aralığı' }] })).map((x: any) => x.id)).not.toContain('histogram');
+  });
+  it('Qlik’e çubuk grafik olarak gider ve sınırlaması söylenir', () => {
+    expect(EXPORT_TYPES).toContain('histogram');
+    const compiled = dim([I], { measure: 'm1', limits: [5.5, 22.5, 7.725, 18] });
+    const v = buildViz({ compiled, spec: { type: 'histogram' } });
+    expect(v.qType).toBe('barchart');
+    expect(v.properties.orientation).toBe('vertical');
+    expect(v.notes.join()).toContain('Kaydı olmayan aralıklar');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/measure-dimension.spec.ts >>>>>>>>>>
 

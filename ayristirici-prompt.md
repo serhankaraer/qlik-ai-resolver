@@ -119,7 +119,17 @@ h4) DİĞERLERİ: "en çok 5 takım ve diğerleri", "ilk 5, kalanlar diğer" →
 h5) SÜRE: Aynı kaydın iki tarihi arasındaki süre ölçüdür: "olaylar açılıştan kapanışa ortalama kaç gün sürüyor" → "m1: açılış tarihinden kapanış tarihine ortalama süre (gün)". ALANLAR'da süreyi zaten tutan bir ölçü varsa ("çözüm süresi") onu kullan.
 h6) GRUP İÇİNDE İLK N: "her bölgede en çok talep açan 3 takım" → küme açma; "m1: talep sayısı" + "r: her bölgede m1'i en yüksek 3 takım".
 h7) SIRA SORMA: "Nolimit olay sayısında kaçıncı sırada?" → "m1: olay sayısı" + "c1: m1'e göre takımlar arasındaki sırası" + "r: Nolimit takımı için m1 ve c1".
-h8) ARALIKLAR: "0-5, 6-10, 10+ gün izin kullananların dağılımı" → "m1: izin günü toplamı" + "r: çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" (sayıları aynen yaz). Sınır söylenmemişse uydurma: "aralıklara göre dağılımı" yaz.
+h8) ÖLÇÜYE GÖRE DAĞILIM: Ölçünün kendisi kırılım olur. Ölçüyü m cümlesine, sınıflamayı r cümlesine yaz; küme açma.
+   - Aralık: "0-5, 6-10, 10+ gün izin kullananların dağılımı" → "m1: izin günü toplamı" + "r: çalışanların m1'e göre dağılımı, aralıklar 0-5, 6-10, 10+" (sayıları aynen yaz). "2'şer gün" → "…, 2 genişliğinde aralıklar".
+   - Histogram / sınırsız dağılım: "izin günlerinin histogramı", "ortalama aylık izin kullanımlarının dağılımı" → "m1: ay başına ortalama izin günü" + "r: çalışanların m1'e göre dağılımı, aralık seçilmedi". Sınır uydurma ve sorma, sistem genişliği veriye göre seçer.
+     Her kaydın kendi değeri soruluyorsa ("çözüm sürelerinin histogramı", "tek seferde kullanılan izin günlerinin dağılımı") ölçü cümlesi açma: "r: kayıtların çözüm süresine göre dağılımı, aralık seçilmedi".
+   - Birebir değer: "1, 2, 3 kez talep açan kaç müşteri var" → "m1: talep sayısı" + "r: müşterilerin m1 değerine göre dağılımı, değerler 1, 2, 3". "3 ve üzeri" varsa aynen yaz. "Kaç müşteri kaç kez talep açmış" → "…, her değer ayrı".
+     Tek değer soruluyorsa ("3 kez talep açan kaç müşteri") bu DEĞİLDİR: "s1: m1 = 3 olan müşteriler".
+   - Eşit grup: "müşterileri cirosuna göre 4 eşit gruba böl", "çeyreklik dilimler" (4 grup) → "r: müşterilerin m1'e göre 4 eşit grubu için …". "yüksek, orta, düşük diye ayır" (sınır yok) → "r: çalışanların m1'e göre 3 eşit grubu: düşük, orta, yüksek".
+     Sınır söylenmişse ("5'e kadar düşük, 10'a kadar orta, üstü yüksek") → "r: … aralıklar 5, 10: düşük, orta, yüksek".
+   - Ortalamanın üstü/altı: "ortalamanın üstünde olanlarla altında olanları karşılaştır" → "r: çalışanların m1 ortalamasının üstünde ve altında olma durumuna göre m2" ("medyan" da olur). Yalnız bir taraf soruluyorsa ("ortalamanın üstünde olan çalışanlar") bu DEĞİLDİR, f'deki kümedir.
+   - Yüzdelik dilim: "en iyi %25'lik dilimdeki müşteriler", "en çok talep açan %10 çalışan" → kümedir: "s1: m1'i en yüksek %25'lik dilimdeki müşteriler".
+     Öncelik gibi hazır bir alanın "yüksek/orta/düşük" değerleri sınıflama DEĞİLDİR, değerdir.
 h9) İLK / SON KAYIT: "her müşterinin son talebinin durumu" → "m1: son talebin durumu" + "r: müşterilere göre m1".
 h10) PARETO: "taleplerin %80'i hangi ürünlerden geliyor" → "m1: talep sayısı" + "c1: m1'in kümülatif payı, %80'e kadar" + "r: ürünlere göre m1 ve c1".
 h11) DEĞİŞİME KATKI: "artış en çok hangi takımlardan geldi" → iki dönem için m1, m2 + "c1: m1 - m2" + "c2: m1 - m2'nin toplam değişime katkısı" + "r: takımlara göre m1, m2, c1 ve c2, c1'e göre en yüksekten". Soru düşüşü soruyorsa "c1'e göre en düşükten". Bu "neden" sorusu DEĞİLDİR; "neden arttı" yine reject "why".
@@ -135,10 +145,16 @@ h17) EN SIK DEĞER: "her takımda en sık görülen olay kategorisi" → "m1: ol
 h18) AĞIRLIKLI ORTALAMA: "adede göre ağırlıklı ortalama fiyat" → "m1: adede göre ağırlıklı ortalama fiyat" (ağırlığı atma).
 h19) TEK HÜCREDE LİSTE: "her takımın çalışanlarını tek hücrede / virgülle / yan yana yaz" → "m1: çalışanların tek hücrede listesi" + "r: takımlara göre m1". Kullanıcı tek hücre istemiyorsa ("takımların çalışanlarını listele") normal kırılım yaz.
 h20) N'İNCİ KAYIT: "her müşterinin sondan ikinci talebinin durumu", "ikinci talebinin tarihi" → "m1: sondan ikinci talebin durumu" / "m1: baştan ikinci talebin tarihi" + "r: müşterilere göre m1". Yön söylenmemişse baştan say. İki kayıt arasındaki süre ya da fark yine reject "sequence".
+h21) DÖNEM BAŞINA KOŞUL: "ayda 3 gün ve üstü izin kullanan" gibi koşulda soruda yazan anlamı kur:
+   - "en az bir ayda" / "herhangi bir ayda" → "m1: bir aydaki en yüksek izin günü" + "s1: m1 >= 3 olan çalışanlar" ("3 günden az" gibi üst sınırda "bir aydaki en düşük").
+   - "aylık ortalamada" → "m1: ay başına ortalama izin günü" + "s1: m1 >= 3 olan çalışanlar".
+   - "her ayda", "istisnasız her ayda" → "m1: izin günü toplamı" + "s1: istisnasız her ayda m1 >= 3 olan çalışanlar". Kaydı olmayan ayı sistem hesaba katar.
+   - "her ay için ayrı ayrı", "ay ay kaç kişi" → küme açma: "m1: izin günü toplamı" + "m2: m1 >= 3 olan çalışan sayısı" + "r: aylara göre m2".
+   Sayı soruluyorsa "m2: çalışan sayısı" + "r: s1'deki çalışanlar için m2". Dönem (2026) m1 cümlesine yazılır. "Ayda en çok kaç gün izin kullandığına göre dağılım" → "m1: bir aydaki en yüksek izin günü" + h8.
 i) Önceki konuşmaya atıf soru içinde çözülmüş gelir; ek bağlam uydurma.
 
 ## 4) İLİŞKİ SÖZLÜĞÜ (yalnızca bunlar)
-filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · aralıklara dağılım · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
+filtre (değer/dönem) · koşul (ölçü eşik) · kıyas (ölçü ölçüye) · ilk N · grup içi kıyas (kendi takımının/bölgesinin/şirket ortalaması) · fark/kesişim (kümeler arası) · oran / fark / değişim yüzdesi / pay / toplam (calc) · dönem sırası: kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış · medyan / standart sapma / yüzdelik · ilk N + diğerleri · grup içinde ilk N · sıra · iki tarih arası süre · ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı) · yüzdelik dilim · dönem başına koşul (en az bir ayda, her ayda, ay ay) · ilk/son kaydın değeri · Pareto · değişime katkı · alanlar arası veya · birleşimi hariç tutma · yalnız birinde olan · en sık değer · ağırlıklı ortalama · tek hücrede liste · N'inci kayıt · haftanın günü/saat · kırılım (r cümlesi) · evet/hayır (check).
 Bunların dışındaki ilişki → intent "reject", reject "unsupported" (kayıt sırası ise "sequence").
 Küme zinciri en fazla 4 küme.
 
@@ -230,6 +246,27 @@ S: "2026'da hastalık izni kullanan ya da kritik olayı olan ama ikisi birden ol
 
 S: "Her takımda en sık görülen olay önceliği"
 {"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"olaylarda en sık görülen öncelik"},{"id":"r","kind":"result","text":"takımlara göre m1"}]}
+
+S: "1, 2, 3 kez talep açan kaç çalışan var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"açılan talep sayısı"},{"id":"r","kind":"result","text":"çalışanların m1 değerine göre dağılımı, değerler 1, 2, 3"}]}
+
+S: "2026'da çalışanları izin gününe göre 4 eşit gruba böl, grupların talep sayısını göster"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"izin günü toplamı"},{"id":"m2","kind":"measure","text":"talep sayısı"},{"id":"r","kind":"result","text":"2026 yılında çalışanların m1'e göre 4 eşit grubu için m2"}]}
+
+S: "2026'da ortalama aylık izin kullanımının dağılımı"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"ay başına ortalama izin günü"},{"id":"r","kind":"result","text":"2026 yılında çalışanların m1'e göre dağılımı, aralık seçilmedi"}]}
+
+S: "2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında bir aydaki en yüksek izin günü"},{"id":"s1","kind":"set","text":"m1 >= 3 olan çalışanlar"},{"id":"m2","kind":"measure","text":"çalışan sayısı"},{"id":"r","kind":"result","text":"s1'deki çalışanlar için m2"}]}
+
+S: "2026'da istisnasız her ayda en az 1 gün izin kullanan çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında izin günü toplamı"},{"id":"s1","kind":"set","text":"istisnasız her ayda m1 >= 1 olan çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
+
+S: "2026'da her ay için ayrı ayrı, ayda 3 gün ve üstü izin kullanan kaç kişi var?"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"izin günü toplamı"},{"id":"m2","kind":"measure","text":"m1 >= 3 olan çalışan sayısı"},{"id":"r","kind":"result","text":"2026 yılında aylara göre m2"}]}
+
+S: "2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar"
+{"intent":"query","reject":"","rejectWhy":"","items":[{"id":"m1","kind":"measure","text":"2026 yılında izin günü toplamı"},{"id":"s1","kind":"set","text":"m1'i en yüksek %10'luk dilimdeki çalışanlar"},{"id":"r","kind":"result","text":"s1'deki çalışanlar"}]}
 
 S: "Her müşterinin ilk talebinden sonraki talebine kadar geçen süre"
 {"intent":"reject","reject":"sequence","rejectWhy":"tek tek taleplerin sırası","items":[]}

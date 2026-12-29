@@ -346,7 +346,7 @@ Bu soruların sayıları henüz gerçek uygulamada ölçülmedi; aşağıdakiler
 | S56 | "2026'da takım başına ortalama talep sayısı" / "aylık ortalama talep sayısı" | `Avg(Aggr(…, [Takim]))` / `Avg(Aggr(…, [YilAy]))`, tek sayı |
 | S57 | "2026'da kritik öncelikli veya Nolimit takımına ait olay sayısı" | Kritik olaylar + Nolimit olayları − ikisi birden olanlar |
 | S58 | "2026'da en çok talep haftanın hangi günü geliyor?" | 7 satıra kadar gün kırılımı, en yüksek gün cevapta |
-| S59 | "2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı" | En çok 3 satır; toplamı 2026'da izni olan çalışan sayısı |
+| S59 | "2026'da 0-5, 6-10, 10+ gün izin kullanan çalışanların dağılımı" | ≤ 5 **0**, > 5 – 10 **9**, > 10 **21** (boş aralık da görünür; toplam 30) |
 | S60 | "2026'da taleplerin %80'i hangi takımlardan geliyor?" | Çoktan aza takımlar; son satırın kümülatif payı ilk kez %80'e ulaşır ya da geçer |
 | S61 | "Her çalışanın son talebinin durumu" | `FirstSortedValue`; aynı gün iki farklı statü varsa boş |
 | S62 | "2026'da 2025'e göre talep artışı en çok hangi takımlardan geldi?" | Takım, iki yıl, fark, katkı; katkıların toplamı %100 |
@@ -442,3 +442,26 @@ Sorgu planı oluşmaz. Debug panelinde `trace.info` bilgileri, `writtenBy` cevab
 - **S80. "Hangi tarihten beri veri var?"** → olay, talep, izin gibi her tablo için ilk ve son tarih. Kontrol: Qlik'te `Date(Min({1<[OlayNo]={"*"}>} Tarih))`.
 - **S81. "Hangi takımlar var?"** → bilgi sorusu DEĞİL, veri sorusu (`answered`).
 - **S82. Section access'li bir uygulamada kısıtlı kullanıcıyla "Hangi kırılımlar var?"** → örnek değerlerde yalnızca o kullanıcının görebildiği değerler çıkmalı.
+
+## 11) Ölçüyü boyut yapan sorular, histogram ve dönem başına koşul
+
+Beklenen sayılar script'in veri üretimi Python'da aynen yürütülerek bulundu; gerçek Engine'de henüz doğrulanmadı. 2026'da 30 çalışanın hepsinin izni vardır (toplam 376,5 gün).
+
+- **S83. "Ocak 2026'da 1, 2, 3 kez talep açan kaç çalışan var?"** → 1 kez **11**, 2 kez **10**, 3 kez **5**. (4 kez açan 1 kişi tabloda yoktur, notta belirtilir.)
+- **S84. "Ocak 2026'da 1, 2, 3 ve üzeri kez talep açan kaç çalışan var?"** → 11, 10, "3 ve üzeri" **6**.
+- **S85. "2026'da çalışanları izin gününe göre 4 eşit gruba böl, grupların talep sayısını göster"** → sınırlar 9,625 / 12,25 / 14,875; talep sayısı 1. grup **160**, 2. grup **121**, 3. grup **133**, 4. grup **145** (toplam 559). Grupların çalışan sayısı 8, 7, 7, 8.
+- **S86. "2026'da çalışanları izin gününe göre yüksek, orta, düşük diye ayır"** → Yüksek (> 14) **9**, Orta (> 10,5 – 14) **10**, Düşük (≤ 10,5) **11**.
+- **S87. "2026'da izin günü ortalamanın üstünde ve altında olan çalışanların talep sayısını karşılaştır"** → sınır **12,55**; üstü 13 çalışan **249** talep, altı 17 çalışan **310** talep.
+- **S88. "2026'da izin gününe göre en üst %10'luk dilimdeki çalışanlar"** → eşik 16,65; Şule Doğan **22,5**, Çağrı Kurt **18**, Emre Aydın **18**.
+- **S89. "2026'da çalışanların izin günlerinin histogramı"** → genişlik 2 seçilir; 4 – 6'dan 22 – 24'e **1, 1, 6, 4, 7, 6, 2, 2, 0, 1**. 20 – 22 aralığı 0 ile görünmelidir. Grafik varsayılanı Histogram.
+- **S90. S89'dan sonra "5'er gün yap"** → 5 – 10 **8**, 10 – 15 **14**, 15 – 20 **7**, 20 – 25 **1**.
+- **S91. "2026'da ortalama aylık izin kullanımlarının dağılımı"** → genişlik 0,5; 1 – 1,5'ten 4 – 4,5'e **1, 7, 7, 8, 4, 2, 1** (yalnız izin kullanılan ayların ortalaması).
+- **S92. "2026'da tek seferde kullanılan izin günlerinin dağılımı, 1'er gün"** (kayıt düzeyi) → 0 – 1 **27**, 1 – 2 **64**, 2 – 3 **34**, 3 – 4 **32**, 4 – 5 **0**, 5 – 6 **27** kayıt.
+- **S93. "2026'da ayda 3 gün ve üstü izin kullanan kaç kişi var?"** → anlam sorulur, dört seçenek çıkar:
+  - En az bir ayda → **29** (yalnız Gökçe Ateş dışarıda)
+  - Aylık ortalamada → **7** (Emre Aydın, Fatma Koç, Çağrı Kurt, Burak Arslan, Şule Doğan, Serkan Polat, Merve Çetin)
+  - İstisnasız her ayda → **0** (kimsenin 7'den fazla ayda izni yok)
+  - Her ay için ayrı ayrı → Ocak'tan Kasım'a **9, 3, 3, 9, 7, 5, 6, 10, 5, 5, 2**
+- **S94. "2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var?"** → soru sorulmadan **29**.
+- **S95. "2026'da ayda en çok kaç gün izin kullandığına göre çalışan dağılımı, her değer ayrı"** → 2,5 → 1, 3 → 6, 4 → 3, 5 → 12, 5,5 → 1, 6 → 2, 7 → 2, 8 → 2, 9 → 1.
+- **S96. "Yüksek, orta ve düşük öncelikli olaylar"** → sınıflama DEĞİL, değer filtresi (Olay Önceliği).

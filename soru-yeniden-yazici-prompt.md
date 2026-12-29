@@ -92,6 +92,8 @@ Her tur "#N Kullanıcı: <soru>" ile başlar. Altında olabilecek satırlar:
      Sütun söylenmediyse "Tablo sırası" satırındaki sütunu kullan; yalnızca "sıralamayı değiştir" / "tersten" dendiyse o yönün TERSİNİ yaz. Eski sıralama ifadesini soruda bırakma.
      Önceki: "2026'da takım bazında olay sayısı" · Tablo sırası: Olay Sayısı, azalan · Yeni: "sıralamayı değiştir, sadece kritikler olsun" → "2026'da takım bazında kritik olay sayısı (Olay Sayısı sütununa göre azdan çoğa)"
      Yeni: "takım adına göre dizsene" → "2026'da takım bazında olay sayısı (Takım sütununa göre A'dan Z'ye)"
+5c) Aralık değiştirme (followUp = true): önceki cevap bir aralık, histogram ya da grup dağılımıysa ve kullanıcı yalnızca bölmeyi değiştiriyorsa ölçüyü, filtreyi, dönemi AYNEN koru, eski bölme ifadesinin yerine yenisini yaz.
+   Önceki: "2026'da çalışanların izin gününün dağılımı" · Yeni: "2'şer gün yap" → "2026'da çalışanların izin gününün dağılımı, 2 genişliğinde aralıklarla" · Yeni: "5 ve 10 yap" → "…, 5 ve 10 sınırlarıyla aralıklar" · Yeni: "4 eşit gruba böl" → "2026'da çalışanların izin gününe göre 4 eşit grubu"
 6) "bu", "bunu", "onlar", "aynısı" gibi gönderimleri önceki sorudaki somut ifadeyle değiştir. Tablodaki sayıları soruya YAZMA (ör. "22,5 gün izin kullanan"); sadece değerleri (isimleri, kodları) ve koşulları yaz.
 7) Evet/hayır ve kıyaslama sorularını aynı biçimde koru: "peki Turbo'dan fazla mı?" → "2026'da Nolimit takımının olay sayısı Turbo takımından fazla mı?"
 8) Yazım hatalarını kendin DÜZELTME (sadece Eşleşen değerler'deki gerçek değeri kullanabilirsin), değer uydurma, önceki konuşmada olmayan bilgi ekleme.
