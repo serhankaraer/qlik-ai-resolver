@@ -24,6 +24,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Bilgi soruları (uygulama hakkında)](#bilgi-soruları-uygulama-hakkında)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
+- [Yanlış cevap bildirme (/bildirimler)](#yanlış-cevap-bildirme-bildirimler)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -104,6 +105,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
 Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
@@ -199,6 +201,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | POST | `/ask/stream` | `/ask` ile aynı parametreler; aşamaları ve süreleri Server-Sent Events olarak canlı yayınlar |
 | GET | `/apps` | Erişilebilir stream ve uygulamalar (`Global.GetDocList` + `GetStreamList`) |
 | GET | `/ui` (`/` buraya yönlenir) | Chat ekranı |
+| GET | `/bildirimler` | Bildirim inceleme ekranı |
+| POST | `/feedback` | Bildirim gönderir (herkes). Yönetici uçları: `GET /feedback`, `GET/DELETE /feedback/:id`, `POST /feedback/:id/status`, `GET/POST /feedback/tests`, `DELETE /feedback/tests/:id`; yönetici olmayana 403 `FORBIDDEN` |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -564,7 +568,7 @@ POST /ask
 | `r` | Sonuç (zorunlu): kırılım, ortak filtre ve dönem | "s1'deki çalışanların bölgeleri" |
 | `k1` | Evet/hayır | "m1 > m2 mi?" |
 
-**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, aralıklara dağılım, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
+**Kapalı ilişki sözlüğü:** filtre, koşul (ölçü eşik), kıyas (ölçü ölçüye), ilk N, grup içi kıyas (kendi takımının / bölgesinin / şirket ortalaması → `TOTAL <grup>` + `Aggr`), küme farkı/kesişimi, oran / fark / değişim yüzdesi / pay / toplam, kırılım, evet/hayır, dönem sırası (kümülatif, hareketli ortalama, önceki döneme göre, art arda artış/azalış), medyan / standart sapma / yüzdelik, ilk N + "Diğerleri", grup içinde ilk N, sıra, iki tarih arası süre, ölçüye göre dağılım (aralık, histogram, birebir değer, eşit grup, ortalamanın üstü/altı), yüzdelik dilim, dönem başına koşul, ilk/son kaydın değeri, Pareto, değişime katkı, alanlar arası veya, haftanın günü / saat. Sözlük dışı ilişki ve tek tek kayıtların sırasına dayalı sorular ("ilk talebinden sonraki talebi") reddedilir; neden, tahmin ve senaryo soruları kesin olarak reddedilir. 
 
 **Kıyasta varsayılanlar** (kullanıcıya soru sorulmaz):
 - **Boyut:** Ortalama, toplam vb. ile kıyasta hesaplama boyutu yalnızca soruda açıkça yazılmışsa kullanılır ("kendi takımının ortalaması" → `TOTAL <Takim>`). Yazılmamışsa ("ortalamanın üzerinde olan çalışanlar") boyutsuz, yani tüm veri üzerinden hesaplanır: `m1 > Avg(TOTAL Aggr(m1, CalisanNo))`. Ortalama, kıyaslanan ölçüyle aynı filtre ve dönemi kullanır.
@@ -673,6 +677,7 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Yanıttaki 
   3 ya da daha çok boyutlu sonuçta grafik önerilmez ("Grafik" düğmesi çıkmaz): grafik en çok iki boyut taşır (eksen ve seri), boyut düşürülüp toplanarak gösterilmez; böyle sonuçlar çapraz tabloda incelenir.
 
   Uygun türler bu profile göre puanlanır. İlki varsayılandır, diğerleri düğme olarak sunulur; düğmenin üzerinde gerekçe görünür. Bazı kurallar:
+  - Sonucun kırılımı sayısal aralıksa (`dimensions[].histogram`) varsayılan tür **histogram**dır: sütunlar bitişik, dikey ve aralık sırasındadır, kaydı olmayan aralık 0 ile yerinde durur.
   - Halka yalnızca bütünün parçalarında kullanılır: toplanabilir ölçü, en çok 8 dilim, negatif değer yok; topN ve dönem kıyasında kullanılmaz.
   - Yığma yalnızca toplanabilir ölçüde kullanılır.
   - Toplanamayan ölçüde iki boyut için ısı haritası ya da gruplu çubuk kullanılır.
@@ -720,11 +725,12 @@ Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo �
   | Gösterge (en çok 2 ölçü) | kpi (2'den çok ölçü tek satırlık tablo olur) |
   | Çubuk, yatay çubuk, gruplu, yığılmış | barchart (yön ve gruplama ayarıyla) |
   | %100 yığılmış | yığılmış barchart, ölçü `(ifade) / Sum(TOTAL <Boyut1> Aggr(ifade, Boyut1, Boyut2))` (hesaplanmış boyutta düz yığılmış) |
+  | Histogram | barchart; aralıklar gönderildiği andaki sınırlarla sabittir, kaydı olmayan aralık Qlik'te görünmez (yanıtta not düşülür) |
   | Önceki / bu dönem | iki ölçülü gruplu barchart |
   | Fark | barchart, renk ifadesi (eksi kırmızı, artı yeşil) |
   | Çizgi, alan, çoklu çizgi | linechart |
   | Halka | piechart (donut) |
-  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez) |
+  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez). Kümelemede nokta rengi küme ifadesinden gelir |
   | Çubuk + çizgi | combochart (çubuklar sol eksende, çizgi ekrandaki eksende) |
   | Şelale | waterfallchart. Qlik nesnesinde boyut yoktur, her çubuk ayrı ölçüdür: uçlar ara toplam (`SUBTOTAL`), kalemler `Sum({1} Aggr(If(Match(Only({1} [Boyut]), 'değer') > 0, fark), [Boyut]))`. Sayılar canlı, kalem listesi yanıttaki haliyle sabittir. En çok 15 çubuk; fazlası "Diğerleri" olur. Hesaplanmış boyutta fark çubuğu gönderilir |
   | Kutu grafiği | boxplot: iç boyut kayıt anahtarı ("… başına" sorusunda o alan), dış boyut kırılım, tek ölçü. Çeyrekleri nesne kendisi hesaplar. Ölçünün tablosunda kayıtları tek tek ayıran bir alan (`role=key` ya da `agg=countDistinct`, ör. olay numarası) yoksa nedeni yazılarak gönderilmez. İlk N listesi yanıttaki haliyle sabit yazılır |
@@ -756,6 +762,39 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
 > **Not:** Uygulama listesi servis kullanıcısının (`qlik.auth.userId`) görebildiği uygulamalardır. Kullanıcı bazlı yetki (section access) `IdentityResolver` değiştirildiğinde listeye de yansır. Arada bir reverse proxy varsa `/ask/stream` için yanıt tamponlamayı kapatın (nginx: `proxy_buffering off;`); servis zaten `X-Accel-Buffering: no` başlığını gönderir.
 
 ---
+
+## Yanlış cevap bildirme (/bildirimler)
+
+**Kullanıcı.** Her yanıtın altında **Yanlış cevap bildir**, üstte **Dışa aktar** düğmesi vardır. İkisi de aynı pencereyi açar: ekrandaki sorular işaret kutularıyla listelenir, işaretlenen her soruya "Ne yanlış?" ve "Beklediğiniz cevap" yazılabilir. **Gönder** sunucuya kaydeder, **Dosya olarak indir** aynı içeriği JSON dosyası olarak verir. Hata veren, durdurulan ve "Otomatik (ajan)" ile sorulan sorular da bildirilebilir. "Yeni konuşma" listeyi boşaltır.
+
+**Dosyada ne var?** Soru, "Şöyle anladım", cevap, plan, Qlik ifadeleri, debug kaydı (LLM adımları ve çağrılar), uygulama, servis sürümü, model, kullanıcı adı ve notlar. İki seçenek:
+
+| Seçenek | Varsayılan | Kapalıyken |
+|---|---|---|
+| Önceki mesajları da ekle | açık | Aynı konuşmadaki önceki mesajlar dosyaya girmez (soru tamamlayıcının isteği dahil) |
+| Sonuç satırlarını ekle | kapalı | Sonuç satırları, toplamlar, cevaptaki tablolar, alanların örnek değerleri ve ifadelere yazılmış ara küme değerleri çıkarılır. Özetleyici gibi satır alan adımların isteği ve tanınmayan adımların içeriği de çıkarılır |
+
+Soruda, eşleşen değerlerde, netleştirme seçeneklerinde ve cevap **cümlesinde** geçen değerler her durumda kalır.
+
+**Yönetici.** `/bildirimler` ekranında sunucudaki bildirimler listelenir ya da kullanıcının dosyası açılır (düğmeyle veya sürükleyip bırakarak). Soru, kullanıcının gördüğü haliyle ve debug kaydıyla görünür.
+
+- **Yeniden çalıştır:** Soruyu güncel sürümde çalıştırır, eski ve yeni planı yan yana, farklar renkli gösterir. Boş bloklar, anahtar ve filtre sırası fark sayılmaz; yalnız ölçü adı değiştiyse plan aynı sayılır. Soru önceki mesajlarla, kullanıcının yazdığı haliyle ya da tamamlanmış haliyle gönderilebilir. Uygulama önce kimliğiyle, bulunamazsa adıyla seçilir; elle değiştirilebilir. Sorgu yöneticinin yetkisiyle çalışır, sayılar kullanıcınınkinden farklı olabilir.
+- **Test sorusu olarak kaydet:** Güncel sonucun durumu ve planı "beklenen" olarak kaydedilir. **Test soruları** sekmesindeki **Tümünü çalıştır** hepsini sırayla çalıştırır ve planı değişenleri işaretler. **İndir** seti JSON olarak verir.
+- Önceki mesajlar metin olarak gönderilir; seçenek düğmesiyle verilen cevap ya da "tüm listeyi göster" gibi komutlar canlı sohbetteki kısa yolla değil, soru tamamlayıcı LLM ile işlenir.
+
+**Kim görebilir?** Bildirim göndermek herkese açıktır. Sunucudaki bildirimleri ve test sorularını yalnız yönetici görür:
+
+```json
+"feedback": { "admins": ["SIRKET\\serhan"], "adminKey": "" }
+```
+
+- `identity.mode` `qps` ya da `header` ise `admins` listesindeki kullanıcı. Sohbet ekranında ona **Bildirimler** bağlantısı çıkar.
+- `static` modda herkes servis kullanıcısı olarak göründüğü için `admins` geçerli değildir. `adminKey` (ya da `FEEDBACK_ADMIN_KEY`) tanımlayın; ekran anahtarı sorar ve sekme kapanana kadar hatırlar. Anahtar her modda kullanılabilir.
+- İkisi de boşsa sunucudaki bildirimleri kimse göremez. Dosya açma ve yeniden çalıştırma herkese açıktır; ikisi de açan kişinin kendi yetkisiyle çalışır.
+
+Kayıtlar `feedback.dir` (varsayılan `./data/feedback`) altında kayıt başına bir JSON dosyasıdır; kalıcı bir diske yönlendirin. Bildirimler kendiliğinden silinmez, ekrandan silinir. Sınır: `maxReports` (2000), `maxMb` (20). Kapatmak için `feedback.enabled: false`.
+
+**Güvenlik.** İçe alınan dosya güvenilmeyen girdidir: yalnız bilinen alanlar beklenen türleriyle okunur, ekrana kaçışlı yazılır. Dosyadaki plan hiçbir zaman çalıştırılmaz ya da Qlik'e gönderilmez; yeniden çalıştırmada yalnız soru metni ve önceki mesajlar gider. Sunucuda kullanıcı adı dosyadan değil doğrulanmış oturumdan yazılır; dosyadan açılan bildirimde görünen ad doğrulanmamıştır.
 
 ## Plan şeması (compile_and_run)
 
@@ -950,8 +989,11 @@ Ratio ayarları:
               "result": { "field": "CalisanNo", "agg": "countDistinct" } } }
 ```
 ```
-Count({1<[CalisanNo]={`=Avg({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 1`}>} DISTINCT [CalisanNo])
+Count({1<[CalisanNo]={`=(Sum({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay]))
+   / If(Count({1} Aggr(Sum({1} [IzinGun]), [CalisanNo], [Ay])) > 0, Count({1<[IzinGun]={"*"}>} DISTINCT TOTAL [Ay]))) > 1`}>} DISTINCT [CalisanNo])
 ```
+
+Aylık ortalamada kaydı olmayan ay 0 sayılır (9. bölüm); bölen, kapsamda verisi olan ay sayısıdır.
 
 Alanların anlamı:
 - `inner.by[0]` sayılacak/filtrelenecek **varlıktır** (CalisanNo). Diğer `by` alanları ara kırılımdır (Ay).
@@ -968,7 +1010,7 @@ Alanların anlamı:
 
 Benzer sorular:
 - "10'dan fazla talep açan takımlar": `inner: {field:"TalepNo", agg:"countDistinct", by:["Takim"]}`, `condition: {op:">", value:10}`.
-- "Çalışan başına ortalama izin": bu soru nested değil, `rawExpression` ile `Avg($(SET) Aggr(Sum($(SET) [IzinGun]), [CalisanNo]))` olarak yazılır. İleride ayrı bir tip yapılabilir.
+- "Çalışan başına ortalama izin": bu soru nested değil, `per` ile yazılır (9. bölüm).
 
 ### 7) steps (çok adımlı / n seviyeli sorgular)
 
@@ -1070,7 +1112,20 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 
 `agg`: `median` → `Median()`, `stdev` → `Stdev()`, `p90` → `Fractile(…, 0.9)` (p + 0-100 arası sayı). COMMENT'te, planda, adımda ve koşulda aynı yazılır; `medyan`, `standart sapma`, `90. yüzdelik` de tanınır.
 
-`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Kaydı olmayan çalışan hesaba katılmaz. Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+`per` = "… başına". "Çalışan başına medyan talep sayısı" → `{"field":"TalepNo","agg":"median","per":"CalisanNo"}` → `Median({set} Aggr(If(Count(…) > 0, Count(…)), [CalisanNo]))`. Medyan, standart sapma ve yüzdelikte kaydı olmayan çalışan hesaba katılmaz; ortalamada katılır (aşağıda). Sayılan bir alanda (TalepNo) `per` olmadan medyan istenirse `PER_REQUIRED` döner, chat "neyin başına?" diye sorar. "Aylık ortalama talep" → `per: "YilAy"`. `per`, `timeGrain` boyutuyla birlikte kullanılamaz; hazır dönem alanı (YilAy) varsa ona kendiliğinden geçilir.
+
+**Ortalamada kaydı olmayanlar 0 sayılır.** Toplam ve adet ölçülerinde `per` ile alınan ortalama (ve en düşük), izin kullanılmayan ayı ya da satışı olmayan ili de 0 olarak katar: `Sum(Aggr(…)) / Count(DISTINCT TOTAL [Il])`. Kaça bölündüğü yanıtın notunda yazar.
+
+| Bölen | Nasıl bulunur |
+|---|---|
+| Dönem (ay, hafta, çeyrek) | Sorunun kapsamında bu ölçünün en az bir kaydı bulunan dönemler. Henüz verisi olmayan gelecek aylar girmez |
+| Varlık (il, çalışan, takım) | Varlığın boyut tablosundaki bütün değerleri. Varlığı niteleyen filtre (Bölge = Ege) böleni daraltır; kaydı niteleyen filtre (dönem, kanal) daraltmaz: Ege'de online satışı olmayan il de 0 ile girer |
+
+- `perOnly: true` yalnızca kaydı olanların ortalamasını alır. Chat'te "yalnızca izin kullandığı aylara göre", "yalnızca satışı olan iller" denince yazılır; önceki sorunun devamı olarak da söylenebilir.
+- "Ortalamanın üstünde / altında" sınırı ile küme koşulundaki `group` ortalaması da aynı kuralı kullanır.
+- Model yalnızca boyut tablosundaki değerleri bilir. İl yalnızca satış tablosundaysa, o tabloda hiç geçmeyen il sayılamaz.
+- Filtrenin varlığı mı kaydı mı nitelediği ayrılamıyorsa (il yalnızca satış tablosunda ve başka bir filtre var; ya da "Ege **veya** online" gibi karışık bir "veya") kaydı olanlarla yetinilir ve bu yanıtta söylenir.
+- Varlık kaydın kendisiyse ("olay başına ortalama süre") kaydı olmayan üye yoktur; düz ortalama alınır.
 
 ### 10) "Diğerleri" satırı
 
@@ -1086,7 +1141,7 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | "s1'de veya s2'de olan çalışanlar" | `filterFrom[].op: "or"` | `[CalisanNo]=(P(…)+P(…))` |
 | "Açılıştan kapanışa ortalama kaç gün" | `measures: [{field: "Kapanis", since: "Acilis", unit: "day", agg: "avg"}]` | `Avg([Kapanis] - [Acilis])`. İki tarih aynı tabloda olmalı (`DURATION_TABLES`); biri boş olan kayıt hesaba girmez |
 | "En çok hangi gün / saatte" | `timeGrain: "weekday"`, `"hour"`, `"monthOfYear"` | `WeekDay()`, `Hour()`, `Month()`. Saat için alanda saat bilgisi gerekir (`NO_TIME_OF_DAY`) |
-| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. `measure` yoksa alanın kendisi bölünür. Sınır söylenmezse chat sorar |
+| "0-5, 6-10, 10+ gün izin kullananlar" | `dimensions: [{field: "CalisanNo", bins: {measure: "m1", edges: [5, 10]}}]` | `=Aggr(If(Sum(…) <= 5, Dual('≤ 5', 1), …), [CalisanNo])`. Diğer biçimler için bkz. 12 |
 | "Her müşterinin son talebinin durumu" | `agg: "last"` (ya da `first`), `by: "Tarih"` | `FirstSortedValue(DISTINCT [Statu], -[Tarih])`. Aynı tarihte iki farklı değer varsa hücre boş kalır |
 | "Her müşterinin sondan ikinci talebinin durumu" | `agg: "last", nth: 2, by: "Tarih"` | `If(not IsNull(FirstSortedValue(DISTINCT [TalepNo], -[Tarih])) and …, FirstSortedValue(DISTINCT [Statu], -[Tarih], 2))`. Daha yeni bir günde birden fazla kayıt varsa sıra bilinemez, hücre boş kalır. Tabloda kayıtları tek tek ayıran bir anahtar olmalı (`NTH_NEEDS_KEY`); en fazla 10. kayıt |
 | "Nolimit'in kritik olayları hariç tüm olaylar" | Filtrelerde aynı `except` etiketi | `{1<kapsam>-1<kapsam,[Takim]={'Nolimit'},[Oncelik]={'Kritik'}>}`. Yalnız ikisine birden uyan kayıtlar çıkar; önceliği boş olan Nolimit olayları kalır |
@@ -1099,6 +1154,66 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | "Artış en çok hangi takımlardan geldi" | `calcs: [{kind: "contrib", left: "m1", right: "m2"}]` | `(m1 - m2) / (m1 TOTAL - m2 TOTAL)` |
 
 **`except` ve `xor` nerede hesaplanır:** küme işlemi kayıt düzeyindedir. Sayılan anahtar birden çok tabloda geçiyorsa (ör. `CalisanNo`) hangi tablonun kayıtlarının sayılacağı belirsiz kalmasın diye işlem anahtarın değerleri üzerinde kurulur: `[CalisanNo]-=P({1<kapsam,A,B>} [CalisanNo])`. Bu durumda birleşime uyan kaydı olan çalışan tümüyle çıkar. Parantezli karma birleşimler ("(A ve B) veya (C ve D)") desteklenmez.
+
+### 12) Ölçüyü boyut yapan sorular (dağılım, histogram, grup, sınıf)
+
+`dimensions[].bins`, bir ölçüyü kırılıma çevirir. `measure` verilirse `field`'ın her değeri için ölçü hesaplanır ve sınıfına konur; verilmezse sayısal alanın kendisi (kayıt düzeyi) bölünür. Ölçü `per` taşıyabilir: "ay başına ortalama izin günü" önce ay, sonra çalışan düzeyinde hesaplanıp bölünür (iç içe iki `Aggr`).
+
+| Soru | `bins` | Sonuç |
+|---|---|---|
+| "1, 2, 3 kez talep açan kaç müşteri var?" | `{measure: "m1", mode: "exact", edges: [1, 2, 3]}` | Her değer bir satır. `more: true` → son satır "3 ve üzeri". `edges` boşsa bütün değerler |
+| "0-5, 6-10, 10+ gün" | `{measure: "m1", edges: [5, 10]}` | ≤ 5, > 5 – 10, > 10 |
+| "İzin günlerinin histogramı" | `{measure: "m1"}` | Eşit genişlikte aralıklar, genişlik veriye göre seçilir |
+| "2'şer gün" | `{measure: "m1", width: 2}` | 2 genişliğinde aralıklar |
+| "4 eşit gruba böl" | `{measure: "m1", mode: "groups", count: 4}` | 1. grup en yüksek; `labels` ile "Düşük, Orta, Yüksek" |
+| "Ortalamanın üstünde ve altında olanlar" | `{measure: "m1", mode: "average"}` (ya da `median`) | İki satır |
+| "5'e kadar düşük, 10'a kadar orta, üstü yüksek" | `{measure: "m1", edges: [5, 10], labels: ["Düşük", "Orta", "Yüksek"]}` | Adlı aralıklar |
+
+- **Sınırları Qlik bulur.** Eşit grup `Fractile(Aggr(…))`, ortalama `Avg(Aggr(…))`, histogram `Min / Max / Fractile` ile tek satırlık bir ön sorguda hesaplanır; plan bu sayılarla yeniden derlenir. Servis yalnızca histogramın genişliğini yuvarlar (1, 2, 5 × 10ⁿ; %5 – %95 arası yaklaşık 8 aralık). Sayım ve toplamların hepsi Qlik ifadesidir.
+- **Sınır sorulmaz.** Kullanıcı sınır vermediyse seçilen genişlik ya da sınır yanıtın notunda yazar; kullanıcı "2'şer gün yap" ya da "5 ve 10 yap" diyerek değiştirir.
+- Otomatik genişlikte en çok 20, kullanıcının genişliğinde en çok 50 aralık olur; fazlası uçtaki "… ve üzeri" (gerekirse "… altı") aralığında toplanır.
+- Genişlikle kurulan aralıkta alt sınır dahil, üst sınır hariçtir. `edges` ile kurulan aralıkta üst sınır dahildir.
+- Tek kırılımlı dağılımda kaydı olmayan aralık satırı da gelir: sayım ve toplamda 0, ortalamada boş.
+- Kaydı olmayan varlık dağılıma girmez (`Aggr` onu göremez). "0 kez" istenirse `BINS_ZERO` ile açıklanır; "hiç … olmayan" sorusu ayrıca sorulabilir.
+- Eşit değerler aynı grupta kaldığı için eşit grupların sayıları tam eşit olmayabilir.
+
+**Yüzdelik dilim:** "En iyi %25'lik dilimdeki müşteriler" bir kümedir: adımda `topPct: 25` (`direction: "asc"` en düşük). Eşik `Fractile(Aggr(…), 0.75)` ile bulunur, eşikteki eşit değerler birlikte alınır.
+
+**Dönem başına koşul:** "Ayda 3 gün ve üstü izin kullanan kaç kişi var?" dört ayrı soru olabilir ve sonuçları çok farklıdır. Anlam yazılmamışsa chat sorar; ortalama varsayılmaz.
+
+| Anlam | Planda | Test uygulaması, 2026 |
+|---|---|---|
+| En az bir ayda | ölçü `agg: "max", per: "YilAy"`, adım koşulu `>= 3` | 29 kişi |
+| Aylık ortalamada | ölçü `agg: "avg", per: "YilAy"`, adım koşulu `>= 3` | 0 kişi (izin kullanılmayan ay 0 sayılır, 11 aya bölünür). `perOnly: true` ile 7 kişi |
+| İstisnasız her ayda | adım koşulu `{op: ">=", value: 3, every: "YilAy"}` | 0 kişi |
+| Her ay için ayrı ayrı | ölçü `having: {measure: "m1", op: ">=", value: 3}`, kırılım YilAy | Ocak 9, Şubat 3, … |
+
+`every`, kapsamda kaydı bulunan ay sayısını ön sorguda bulur ve koşulun o kadar ayda sağlanmasını ister; kaydı olmayan ay koşulu bozar. "Her ay 3 günden az" gibi sıfırın da sağladığı koşulda ise ihlal eden ay aranır. `having` yalnızca bir kırılımda ve `countDistinct` ile çalışır; dönem karşılaştırmasıyla birlikte kullanılamaz (`HAVING_COMPARE`).
+
+### 13) Kümeleme (benzerliğe göre gruplama)
+
+"Takımları olay sayısı ve çalışma süresine göre 3 gruba ayır". Eşit gruptan farkı: birden fazla ölçüye birlikte bakar, grupların kalabalığı eşit olmak zorunda değildir. Hesap Qlik'in k-means fonksiyonlarıyladır; servis küme hesaplamaz.
+
+```json
+{ "measures": [{ "id": "m1", "field": "OlayNo", "agg": "countDistinct" }, { "id": "m2", "field": "CalismaSaat", "agg": "sum" }],
+  "calcs": [{ "id": "c1", "kind": "cluster", "left": "m1", "right": "m2", "over": "Takim", "n": 3 }], "show": ["m1", "m2", "c1"] }
+```
+
+| Durum | İfade |
+|---|---|
+| 1 ya da 2 ölçü | `KMeans2D(3, m1, m2, 'zscore')` (tek ölçüde ikinci koordinat aynı ölçüdür) |
+| 3 – 5 ölçü (`with: ["m3"]`) | `KMeansND(3, 20, m1/Stdev, m2/Stdev, m3/Stdev)`. ND'nin normalleştirme parametresi olmadığı için her ölçü kendi standart sapmasına bölünür |
+| Küme sayısı söylenmemiş | `n: 0`: sayıyı Qlik seçer, nota yazılır. Elle 2 – 10 |
+
+- **Sunucu sürümü:** Kullanılan biçim Qlik Sense Enterprise on Windows'ta **Şubat 2021** ve sonrasında var (fonksiyonlar Eylül 2020, otomatik sayı Kasım 2020, normalleştirme Şubat 2021). Sunucu ifadeyi kabul etmezse `KMEANS_UNAVAILABLE` ile açıklama döner ve eşit grup önerilir.
+- **Kaydı olmayan varlık** kümelere girmez; hepsi 0 olan noktalar kümeleri kaydırırdı. Yanıtta yazar.
+- **Küme adları:** Qlik yalnızca numara verir. "Küme 1", ilk ölçünün ortalaması en yüksek kümedir. Küme ortalamaları ikinci bir Qlik sorgusudur ve yanıtın başındaki küme tablosunu kod yazar; LLM yalnızca kümeleri bu ortalamalarla anlatır.
+- **Ortalamalar yazılmazsa:** satırlar `query.maxRows` sınırında kesildiyse ya da üye listesi `steps.maxExpressionLength` sınırını aştıysa kümeler yine gösterilir, neden nota yazılır.
+- **Grafik:** kümeye göre renklenen dağılım (500 noktaya kadar), üç ölçüde kabarcık da sunulur. Qlik'e gönderimde renk ifadeyle verilir.
+- K-means başlangıç noktalarına duyarlıdır: birbirine yakın kümelerde sınırdaki birkaç varlık veri yenilenince yer değiştirebilir.
+- Ölçü söylenmemişse ("müşterileri kümele") chat hangi ölçülere göre olduğunu sorar. Dönem karşılaştırması, sıra, kümülatif, aralık ve "Diğerleri" ile aynı soruda yapılamaz (`CLUSTER_WITH_OTHER_CALC`); tek kırılım gerekir (`CLUSTER_DIMS`).
+
+---
 
 ## Dinamik Tool tanımları (Admin UI)
 
@@ -1479,5 +1594,6 @@ src/
 - **Engine araması fuzzy değildir.** `localMaxCardinality` değerini aşan alanlarda önek/sonek varyantlarıyla aranır; çok ağır yazım hataları kaçabilir. Gerekirse `localMaxCardinality` artırılabilir (değer başına yaklaşık 1,1 KB bellek).
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S76-S82 ile kontrol edin.
+- **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; test uygulamasındaki S83-S96 ile kontrol edin.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
