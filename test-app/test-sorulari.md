@@ -901,7 +901,7 @@ Not: kayıt düzeyi
 <a id="s16-3"></a>
 ### 16.3. 2026'da en az bir ayda 3 gün ve üstü izin kullanan kaç kişi var? ⏳
 
-**Beklenen:** soru sorulmadan **29**.
+**Beklenen:** soru sorulmadan **29**. Tek sayı döner, çalışan kırılımı olmaz. Kapsam satırında 2026 ve "en az 3" koşulu yazar.
 
 <a id="s16-4"></a>
 ### 16.4. 2026'da ayda en çok kaç gün izin kullandığına göre çalışan dağılımı, her değer ayrı ⏳
@@ -1069,27 +1069,27 @@ Yanıtın altındaki düğmeler. Hepsinde debug panelinde düğmenin kaydında L
 <a id="b22"></a>
 ## 22. Yanıt düzeni ve Ayarlar
 
-Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altta açılıp kapanır.
+Yanıtta sıra hep aynıdır: cümle, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altta açılıp kapanır.
 
 <a id="s22-1"></a>
 ### 22.1. "2026'da olay sayısı" ⏳
 
-**Kontrol:** Büyük yazılan sayı, cümledeki sayı ve Qlik'teki değer aynıdır. Kapsam "2026 yılı", veri yükleme zamanı uygulamanın son yüklenmesidir. Tek sayı için ayrıca tablo çıkmaz.
+**Kontrol:** Cümledeki sayı Qlik'teki değerle aynıdır; cümlenin altında ayrı bir sayı kutusu yoktur. Kapsam "2026 yılı", veri yükleme zamanı uygulamanın son yüklenmesidir. Tek sayı için ayrıca tablo çıkmaz.
 
 <a id="s22-2"></a>
 ### 22.2. "Geçen yıla göre olay sayısı en çok artan 3 takım" ⏳
 
-**Kontrol:** Ana sayı ilk takımın güncel değeridir; altındaki önceki değer, fark ve yüzde tablonun ilk satırıyla aynıdır.
+**Kontrol:** Cümledeki takım ve sayılar tablonun ilk satırıyla aynıdır.
 
 <a id="s22-3"></a>
 ### 22.3. Birkaç farklı soruda cümle denetimi ⏳
 
-**Kontrol:** Cümledeki her sayı tabloda ya da ana sayıda vardır. Debug'da `summarizer` iki kez çalıştıysa ikinci isteğin sonunda "ÖNCEKİ HATA" yazar; bu sık oluyorsa hangi sayının reddedildiğini bildirin.
+**Kontrol:** Cümledeki her sayı tabloda, toplamda ya da soruda vardır. Debug'da `summarizer` iki kez çalıştıysa ikinci isteğin sonunda "ÖNCEKİ HATA" yazar; bu sık oluyorsa hangi sayının reddedildiğini bildirin.
 
 <a id="s22-4"></a>
 ### 22.4. Ayarlar panelinde Kısa, Standart, Ayrıntılı ⏳
 
-**Kontrol:** Kısa'da ayrıntılar kapanır, Standart'ta tablo, Ayrıntılı'da tablo, grafik ve "Şöyle anladım" açık gelir. Sayfa yenilenince seçim korunur. Telefonda cümle ve ana sayı kaydırmadan görünür.
+**Kontrol:** Kısa'da ayrıntılar kapanır, Standart'ta tablo, Ayrıntılı'da tablo, grafik ve "Şöyle anladım" açık gelir. Sayfa yenilenince seçim korunur. Telefonda cümle ve kapsam kaydırmadan görünür.
 
 <a id="b23"></a>
 ## 23. Birim, ölçek, biçim, yön ve varsayılan
@@ -1126,7 +1126,7 @@ Birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `K
 <a id="s23-3"></a>
 ### 23.3. Tahsilat Hacmi'nin takımlara göre gerçekleşeni ⏳
 
-**Beklenen:** ana sayı **4,50 milyon TL** (Nolimit), birimiyle büyük yazılır. Nolimit 4,50, Faturalama 3,60, Kurumsal Satış 3,25, Çağrı Merkezi 2,90, Bireysel Destek 2,75, İş Zekâsı 2,25, Ağ Operasyon 1,50; toplam **20,75 milyon TL**. Grafikte eksen adı "Gerçekleşen (milyon TL)" olur. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+**Beklenen:** cümlede en yüksek değer **4,50 milyon TL** (Nolimit) birimiyle yazılır. Nolimit 4,50, Faturalama 3,60, Kurumsal Satış 3,25, Çağrı Merkezi 2,90, Bireysel Destek 2,75, İş Zekâsı 2,25, Ağ Operasyon 1,50; toplam **20,75 milyon TL**. Grafikte eksen adı "Gerçekleşen (milyon TL)" olur. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
 
 <a id="s23-4"></a>
 ### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
