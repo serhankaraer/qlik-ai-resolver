@@ -105,10 +105,11 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `assistant.suggestions` | Devam önerileri: `enabled`, `max` (3), `maxValues` (50), `apps.<appId>.enabled` (bkz. [Devam önerileri](#devam-önerileri)) |
 | `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`, `SUGGESTIONS_ENABLED`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -474,6 +475,24 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
 
+### Devam önerileri
+
+Yanıtın altında en çok üç düğme çıkar: "Statü bazında", "Bir önceki yılla kıyasla", "Aylara göre". Öneriyi LLM değil kod üretir (`core/suggest/suggest.ts`): son yanıtın planı ve alan bilgileri kullanılır. Düğmeye basınca hazır plan Qlik'te çalışır, LLM'e gidilmez, yanıt metnini kod yazar.
+
+| Öneri (`id`) | Ne zaman | Ne yapar |
+|---|---|---|
+| `breakdown` "X bazında" | Yanıt tek sayı ya da zaman serisi | Ölçüyü en uygun alana göre kırar |
+| `drill` "Kadıköy: X bazında" | Tek kırılımlı liste | İlk satırın değerini filtre yapar, başka bir alana göre kırar |
+| `reverse` "En düşük 5" | İlk N listesi ya da en az 10 satırlık liste | Sıralamanın öbür ucunu gösterir |
+| `compare` "Bir önceki yılla kıyasla" | Dönem var, kıyas yok | Aynı dönemin bir yıl öncesini, farkı ve % değişimi ekler |
+| `trend` "Aylara göre" / "Son 12 ay, aylara göre" | Yanıt tek sayı | Aylık seyir. Dönem iki aydan kısaysa ya da yoksa son 12 aya bakar |
+
+- **Alan seçimi:** COMMENT'teki `priority` (küçük önce), sonra yorumu yazılmış alanlar, az değerli alanlar ve ölçünün tablosuna yakınlık. `priority=5` alanlar hiç önerilmez. Önerilmeyenler: yanıtta sabitlenmiş alan ve onun üst düzeyi (İlçe seçiliyken İl), `maxValues`'tan çok değeri olan alan, başka bir kayıt tablosunun alanı (olay sayısı için Talep Kanalı).
+- **Öneri çıkmayan yanıtlar:** boş sonuç; kümülatif, sıra, pay, kümeleme, aralık ve koşullu sayım gibi kırılım değişince anlamı kayan hesaplar. Derleyicinin kabul etmediği plan düğme olarak gösterilmez. Bu denetim sorgu çalıştırmaz: önceki yıla ait veri yoksa kıyas düğmesi yine çıkabilir.
+- **API:** yanıtta `turnId` ve `suggestions: [{id, label}]` döner. Basmak için aynı `conversationId` ve `appId` ile `"question": "<label>", "action": {"turnId": "…", "suggestionId": "breakdown"}` gönderilir. İstemciden plan alınmaz; plan sunucudaki konuşma turunda durur. Tur düştüyse (`historyTurns`, süre, yeniden başlatma) `SUGGESTION_EXPIRED` hatası döner. İstemci geçmişiyle (`history`) çalışan isteklerde öneri üretilmez.
+- **Birden çok uygulama:** öneriler yanıtı veren uygulamanın alanlarından çıkar. Ajan modunda düğme `appId` ile gönderilir, ajan yeniden uygulama seçmez (qlik-ai-agent'ın `action` alanını ileten sürümü gerekir).
+- **Açma / kapatma:** `assistant.suggestions.enabled` (ortam: `SUGGESTIONS_ENABLED=false`) hepsini kapatır; `assistant.suggestions.apps.<appId>.enabled` tek uygulama içindir ve genel ayarın yerine geçer. Kullanıcı chat ekranındaki **Öneriler: açık / kapalı** düğmesiyle kendi tarayıcısında kapatır; istek o zaman `"suggestions": false` ile gider ve sunucu öneri üretmez.
+
 ### İstek ve yanıt
 
 ```bash
@@ -657,6 +676,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
+- **Devam önerileri:** Yanıtın altındaki düğmeler; üstteki "Öneriler: açık / kapalı" düğmesiyle gizlenir ve tercih tarayıcıda hatırlanır (bkz. [Devam önerileri](#devam-önerileri)). Yeni konuşma başlayınca ya da uygulama değişince eski düğmeler kalkar.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt

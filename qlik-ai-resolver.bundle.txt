@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 146
+# Dosya sayısı: 148
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -357,6 +357,13 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
       "narrow": true,
       "maxOptions": 20,
       "candidateLimit": 200
+    },
+    "suggestions": {
+      "_aciklama": "Devam önerileri: yanıtın altındaki düğmeler (kırılım, bir önceki yılla kıyas, aylara göre, ilk satırın ayrıntısı, en düşük/yüksek N). Öneriyi kod üretir, düğmeye basınca LLM çalışmaz. enabled: tamamen aç/kapat; apps.<appId>.enabled: tek uygulamada aç/kapat (genel ayarın yerine geçer). Kullanıcı ekrandaki Öneriler düğmesiyle kendisi için kapatabilir. max: yanıt başına en fazla düğme; maxValues: kırılım olarak önerilecek alanın en fazla tekil değer sayısı. Ortam: SUGGESTIONS_ENABLED.",
+      "enabled": true,
+      "max": 3,
+      "maxValues": 50,
+      "apps": {}
     },
     "historyTurns": 6,
     "historyRows": 20,
@@ -10184,6 +10191,11 @@ CMD ["node", "dist/main.js"]
   .badge.val.bad { color: var(--err); background: var(--err-soft); }
   .options { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .options button { border-color: var(--accent); color: var(--accent); }
+  .suggest { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .suggest span { color: var(--muted); font-size: 12px; }
+  .suggest button { border-color: var(--accent); color: var(--accent); border-radius: 999px; }
+  .suggest button:disabled { opacity: .5; }
+  body.no-suggest .suggest { display: none; }
   .loading { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); }
   .spinner { width: 16px; height: 16px; border: 2px solid #d5dbe1; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; margin-top: 2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -10241,6 +10253,7 @@ CMD ["node", "dist/main.js"]
   <span class="spacer"></span>
   <span id="who" title="Oturumdaki Qlik kullanıcısı"></span>
   <button id="newChat" title="Konuşma geçmişini sıfırlar">Yeni konuşma</button>
+  <button id="toggleSuggest" aria-pressed="true" title="Yanıtların altındaki devam önerilerini açar / kapatır" hidden>Öneriler</button>
   <button id="toggleDebug" aria-pressed="true">Debug</button>
 </header>
 <main>
@@ -10446,6 +10459,21 @@ CMD ["node", "dist/main.js"]
   };
   if (localStorage.getItem('qa.debug') === '0') { $('debug').classList.add('hidden'); $('toggleDebug').setAttribute('aria-pressed', 'false'); }
 
+  // ---------- devam önerileri: kullanıcı tercihi (sunucuda kapalıysa düğme çıkmaz) ----------
+  let suggestOn = !!(window.QA_CONFIG || {}).suggestions && localStorage.getItem('qa.suggest') !== '0';
+  function showSuggestState() {
+    $('toggleSuggest').hidden = !(window.QA_CONFIG || {}).suggestions || !!(window.QA_CONFIG || {}).review;
+    $('toggleSuggest').setAttribute('aria-pressed', String(suggestOn));
+    $('toggleSuggest').textContent = `Öneriler: ${suggestOn ? 'açık' : 'kapalı'}`;
+    document.body.classList.toggle('no-suggest', !suggestOn);
+  }
+  $('toggleSuggest').onclick = () => {
+    suggestOn = !suggestOn;
+    localStorage.setItem('qa.suggest', suggestOn ? '1' : '0');
+    showSuggestState();
+  };
+  showSuggestState();
+
   // ---------- stream / uygulama seçimi ----------
   async function loadApps() {
     const run = newRun('Uygulama listesi (GET /apps)');
@@ -10552,6 +10580,7 @@ CMD ["node", "dist/main.js"]
       fetch(agentMode() ? `${AGENT}/agent/ask/reset` : 'ask/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: state.conversationId }) }).catch(() => {});
     }
     state.conversationId = null;
+    document.querySelectorAll('.suggest').forEach((x) => x.remove()); // öneriler biten konuşmaya aittir
     if (clearScreen || !$('messages').children.length) showEmpty();
   }
   $('newChat').onclick = () => resetConversation(true);
@@ -10572,13 +10601,14 @@ CMD ["node", "dist/main.js"]
     if (!b) $('question').focus();
   }
 
-  async function ask(text) {
+  /** action: basılan öneri {appId, turnId, suggestionId}; plan sunucudadır, yalnız kimlikler gider */
+  async function ask(text, action) {
     const question = String(text || '').trim();
     const appId = $('app').value;
     if (!question) return;
     if (state.busy) {
       // beklerken yeni soru: mevcut isteği durdur, bitince yenisini gönder
-      state.pending = question;
+      state.pending = { question, action };
       stopRun();
       return;
     }
@@ -10609,7 +10639,12 @@ CMD ["node", "dist/main.js"]
       const res = await fetch(viaAgent ? `${AGENT}/agent/ask/stream` : 'ask/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(viaAgent ? { question, conversationId: state.conversationId, debug: true } : { appId, question, conversationId: state.conversationId, debug: true }),
+        body: JSON.stringify({
+          // öneri, yanıtı veren uygulamada çalışır: ajan yeniden uygulama seçmez
+          ...(viaAgent ? (action ? { appId: action.appId } : {}) : { appId }),
+          question, conversationId: state.conversationId, debug: true, suggestions: suggestOn,
+          ...(action ? { action: { turnId: action.turnId, suggestionId: action.suggestionId } } : {}),
+        }),
         signal: ac.signal,
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -10639,7 +10674,7 @@ CMD ["node", "dist/main.js"]
             addEvent(run, ev);
           } else if (ev.type === 'app') {
             // ajan uygulamayı seçti
-            const why = { explicit: 'seçildi', user_choice: 'sizin seçiminiz', context: 'önceki soruyla aynı', score: 'en uygun', preferred: 'ana uygulama', llm: 'LLM seçti', only_app: 'tek uygulama' }[ev.reason] || ev.reason;
+            const why = { explicit: 'seçildi', suggestion: 'önerinin ait olduğu yanıt', user_choice: 'sizin seçiminiz', context: 'önceki soruyla aynı', score: 'en uygun', preferred: 'ana uygulama', llm: 'LLM seçti', only_app: 'tek uygulama' }[ev.reason] || ev.reason;
             addEvent(run, { type: 'call', kind: 'agent', name: `Uygulama: ${ev.title} (${why})`, ms: 0, ok: true, response: ev, at: ev.at });
             const box = bot.querySelector('.loading');
             if (box && !bot.querySelector('.app-chip')) box.insertAdjacentHTML('beforebegin', `<div class="app-chip">Uygulama: ${esc(ev.title)}</div>`);
@@ -10701,7 +10736,7 @@ CMD ["node", "dist/main.js"]
       if (state.pending) {
         const next = state.pending;
         state.pending = null;
-        ask(next);
+        ask(next.question, next.action);
       }
     }
   }
@@ -11317,7 +11352,11 @@ CMD ["node", "dist/main.js"]
     } else {
       html += md(d.answer || '');
     }
+    if (d.suggestions?.length && d.turnId) {
+      html += '<div class="suggest" role="group" aria-label="Devam önerileri"><span>Devam:</span>' + d.suggestions.map((s) => `<button type="button" data-s="${esc(s.id)}">${esc(s.label)}</button>`).join('') + '</div>';
+    }
     bot.innerHTML = wrapTables(html);
+    bot.querySelectorAll('.suggest button').forEach((b) => (b.onclick = () => { if (!bot._readonly) ask(b.textContent, { appId: bot._appId, turnId: d.turnId, suggestionId: b.dataset.s }); }));
     bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => { if (!bot._readonly) ask(b.textContent); }));
     if (pivot) {
       bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: !!d.view?.sortAsked };
@@ -11784,10 +11823,11 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `assistant.suggestions` | Devam önerileri: `enabled`, `max` (3), `maxValues` (50), `apps.<appId>.enabled` (bkz. [Devam önerileri](#devam-önerileri)) |
 | `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
-Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
+Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`, `SUGGESTIONS_ENABLED`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
 
 **Alias dosyası** (`config/aliases.json`): kısaltma ve argo ifadeleri gerçek değere eşler. `global` tüm uygulamalarda, `apps.<appId>` yalnızca o uygulamada geçerlidir. `field` verilmezse değer aranan tüm alanlarda birebir aranır. Dosyayı değiştirdikten sonra `POST /cache/refresh` çağırın.
 
@@ -12153,6 +12193,24 @@ LLM servisi geçmiş tutmadığı için geçmişi bu servis tutar ve her turda p
 - Geçmiş bellekte tutulur (`assistant.conversationTtlMs` 30 dk, `maxConversations` 2000). Servis yeniden başlarsa silinir. Geçmişi istemci tutmak isterse `history: [{role:"user"|"assistant", content}]` gönderir; bu durumda servis kendi geçmişini kullanmaz ve kaydetmez.
 - `POST /ask/reset {conversationId}` geçmişi siler.
 
+### Devam önerileri
+
+Yanıtın altında en çok üç düğme çıkar: "Statü bazında", "Bir önceki yılla kıyasla", "Aylara göre". Öneriyi LLM değil kod üretir (`core/suggest/suggest.ts`): son yanıtın planı ve alan bilgileri kullanılır. Düğmeye basınca hazır plan Qlik'te çalışır, LLM'e gidilmez, yanıt metnini kod yazar.
+
+| Öneri (`id`) | Ne zaman | Ne yapar |
+|---|---|---|
+| `breakdown` "X bazında" | Yanıt tek sayı ya da zaman serisi | Ölçüyü en uygun alana göre kırar |
+| `drill` "Kadıköy: X bazında" | Tek kırılımlı liste | İlk satırın değerini filtre yapar, başka bir alana göre kırar |
+| `reverse` "En düşük 5" | İlk N listesi ya da en az 10 satırlık liste | Sıralamanın öbür ucunu gösterir |
+| `compare` "Bir önceki yılla kıyasla" | Dönem var, kıyas yok | Aynı dönemin bir yıl öncesini, farkı ve % değişimi ekler |
+| `trend` "Aylara göre" / "Son 12 ay, aylara göre" | Yanıt tek sayı | Aylık seyir. Dönem iki aydan kısaysa ya da yoksa son 12 aya bakar |
+
+- **Alan seçimi:** COMMENT'teki `priority` (küçük önce), sonra yorumu yazılmış alanlar, az değerli alanlar ve ölçünün tablosuna yakınlık. `priority=5` alanlar hiç önerilmez. Önerilmeyenler: yanıtta sabitlenmiş alan ve onun üst düzeyi (İlçe seçiliyken İl), `maxValues`'tan çok değeri olan alan, başka bir kayıt tablosunun alanı (olay sayısı için Talep Kanalı).
+- **Öneri çıkmayan yanıtlar:** boş sonuç; kümülatif, sıra, pay, kümeleme, aralık ve koşullu sayım gibi kırılım değişince anlamı kayan hesaplar. Derleyicinin kabul etmediği plan düğme olarak gösterilmez. Bu denetim sorgu çalıştırmaz: önceki yıla ait veri yoksa kıyas düğmesi yine çıkabilir.
+- **API:** yanıtta `turnId` ve `suggestions: [{id, label}]` döner. Basmak için aynı `conversationId` ve `appId` ile `"question": "<label>", "action": {"turnId": "…", "suggestionId": "breakdown"}` gönderilir. İstemciden plan alınmaz; plan sunucudaki konuşma turunda durur. Tur düştüyse (`historyTurns`, süre, yeniden başlatma) `SUGGESTION_EXPIRED` hatası döner. İstemci geçmişiyle (`history`) çalışan isteklerde öneri üretilmez.
+- **Birden çok uygulama:** öneriler yanıtı veren uygulamanın alanlarından çıkar. Ajan modunda düğme `appId` ile gönderilir, ajan yeniden uygulama seçmez (qlik-ai-agent'ın `action` alanını ileten sürümü gerekir).
+- **Açma / kapatma:** `assistant.suggestions.enabled` (ortam: `SUGGESTIONS_ENABLED=false`) hepsini kapatır; `assistant.suggestions.apps.<appId>.enabled` tek uygulama içindir ve genel ayarın yerine geçer. Kullanıcı chat ekranındaki **Öneriler: açık / kapalı** düğmesiyle kendi tarayıcısında kapatır; istek o zaman `"suggestions": false` ile gider ve sunucu öneri üretmez.
+
 ### İstek ve yanıt
 
 ```bash
@@ -12336,6 +12394,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
+- **Devam önerileri:** Yanıtın altındaki düğmeler; üstteki "Öneriler: açık / kapalı" düğmesiyle gizlenir ve tercih tarayıcıda hatırlanır (bkz. [Devam önerileri](#devam-önerileri)). Yeni konuşma başlayınca ya da uygulama değişince eski düğmeler kalkar.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
   - **ENDPOINT** (`get_metadata`, `match_values`, `compile_and_run`): süre, istek ve yanıt
@@ -13362,8 +13421,8 @@ import { AskEvent, AskRequest, AssistantService } from '../services/assistant.se
 import { AppListService } from '../services/app-list.service';
 
 /**
- * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, summarize?, debug?, maxRows?}
- * Yanıt: {ok:true, status: answered|info|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, trace?}
+ * Tek uçtan soru-cevap: POST /ask {appId, question, conversationId?, history?, clarification?, action?, suggestions?, summarize?, debug?, maxRows?}
+ * Yanıt: {ok:true, status: answered|info|clarify|smalltalk|out_of_scope, conversationId, resolvedQuestion, answer, question?, options?, plan?, result?, turnId?, suggestions?, trace?}
  */
 @Controller()
 export class AssistantController {
@@ -13402,6 +13461,8 @@ export class AssistantController {
       debug: toBool(p.debug, false),
       conversationId: typeof p.conversationId === 'string' ? p.conversationId : undefined,
       history: parseHistory(p.history),
+      action: parseAction(p.action),
+      suggestions: p.suggestions === undefined ? undefined : toBool(p.suggestions, true),
       maxRows: p.maxRows !== undefined ? toInt(p.maxRows, 'maxRows', this.cfg.query.defaultRows, 1, this.cfg.query.maxRows) : undefined,
     };
   }
@@ -13464,6 +13525,16 @@ export class AssistantController {
     this.assistant.resetConversation(await this.identity.resolve(req.headers), id);
     return { ok: true, conversationId: id };
   }
+}
+
+/** Devam önerisi düğmesi: yalnızca kimlikler kabul edilir, istemciden plan alınmaz */
+function parseAction(v: unknown): AskRequest['action'] {
+  if (v === undefined || v === null || v === '') return undefined;
+  const a = v as Record<string, unknown>;
+  if (typeof a !== 'object' || typeof a.turnId !== 'string' || !a.turnId || typeof a.suggestionId !== 'string' || !a.suggestionId) {
+    throw new ToolError('INVALID_PARAM', "'action' {turnId, suggestionId} olmalı (yanıttaki turnId ve suggestions[].id).");
+  }
+  return { turnId: a.turnId, suggestionId: a.suggestionId };
 }
 
 function parseHistory(v: unknown): Array<{ role: string; content: string }> | undefined {
@@ -14252,6 +14323,7 @@ export class UiController {
     const conf = JSON.stringify({
       agentUrl: this.cfg.ui?.agentUrl ?? '',
       review,
+      suggestions: !!this.cfg.assistant.suggestions?.enabled || Object.values(this.cfg.assistant.suggestions?.apps ?? {}).some((x) => x?.enabled),
       feedback: { enabled: this.cfg.feedback.enabled, maxMb: this.cfg.feedback.maxMb },
       service: { version: serviceVersion(), model: this.cfg.llm.model },
     }).replace(/</g, '\\u003c');
@@ -14654,6 +14726,8 @@ export interface AppConfig {
      * maxOptions = alanın uyan değerleri en çok bu kadarsa düğme olarak listelenir · candidateLimit = daraltmaya giren aday sayısı
      */
     clarifyOptions?: { narrow?: boolean; maxOptions?: number; candidateLimit?: number };
+    /** Devam önerileri: yanıtın altındaki düğmeler. apps.<appId>.enabled uygulama bazında açar/kapatır */
+    suggestions?: { enabled?: boolean; max?: number; maxValues?: number; apps?: Record<string, { enabled?: boolean }> };
     /** v2: reddedilen soru türleri için kullanıcı mesajları (why, forecast, scenario, sequence, unsupported, no_data) */
     rejectAnswers?: Record<string, string>;
     /** v2: sorunun bir kısmı reddedildiğinde cevabın sonuna eklenen not ({answer} = rejectAnswers[tür]) */
@@ -14746,6 +14820,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
   if (env.SECURITY_VERIFY_VALUES) cfg.security.verifyValues = env.SECURITY_VERIFY_VALUES as SecurityConfig['verifyValues'];
   cfg.apps = { cacheTtlMs: 300_000, ...(cfg.apps ?? {}) };
 
+  if (env.SUGGESTIONS_ENABLED) cfg.assistant.suggestions = { ...cfg.assistant.suggestions, enabled: env.SUGGESTIONS_ENABLED !== 'false' };
   if (env.LLM_URL) cfg.llm.url = env.LLM_URL;
   if (env.LLM_MODEL) cfg.llm.model = env.LLM_MODEL;
   if (env.LLM_HEADERS) {
@@ -26141,13 +26216,15 @@ import { QueryService } from './query.service';
 import { classifyReject, RejectionCode, RejectionLogService } from './rejection-log.service';
 import { withInheritance, wordMatchesField } from '../core/structure/context-chain';
 import { FieldMeta } from '../core/metadata/types';
-import { composeAnswer, resultTable, limitNote, shownRows, tableByCode, trInt } from '../core/answer/table';
+import { cleanLabel, composeAnswer, measureCell, resultTable, limitNote, shownRows, tableByCode, trInt } from '../core/answer/table';
 import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wantsFullList } from '../core/structure/view-command';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
 import { composePick, lostParts } from '../core/structure/rewrite-guard';
 import { asksForAbsence } from '../core/structure/record';
 import { isAffirmative, isEmptyWord, isHardIssue, issuesText, onlyWithRecords, parseDecomposition, parseStructure, understoodLines, validate, ValidationIssue } from '../core/structure/structure';
 import { buildPlan, collectTerms, nearFields } from '../core/structure/plan-builder';
+import { PlanCompiler } from '../core/compiler/plan-compiler';
+import { buildSuggestions, mergeTrail, Suggestion, trailText } from '../core/suggest/suggest';
 
 export interface AskRequest {
   appId: string;
@@ -26163,6 +26240,10 @@ export interface AskRequest {
   conversationId?: string;
   /** İstemci geçmişi kendisi tutuyorsa: [{role:'user'|'assistant', content}] (servisteki geçmişin yerine geçer) */
   history?: Array<{ role: string; content: string }>;
+  /** Basılan devam önerisi: yalnızca kimlikler. Plan sunucudaki turdan okunur, LLM çalışmaz */
+  action?: { turnId: string; suggestionId: string };
+  /** false: kullanıcı önerileri kapattı (üretilmez) */
+  suggestions?: boolean;
   /**
    * İstemci bağlantıyı kapatınca (chat ekranında "Durdur") tetiklenir: süren LLM çağrısı kesilir,
    * sonraki adımlar başlamaz, tur geçmişe "stopped" olarak yazılır. Süren Engine sorgusu bitince akış durur.
@@ -26224,6 +26305,10 @@ const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'st
  * v2: get_metadata → ayrıştırıcı LLM → yapılandırıcı LLM → kodla doğrulama → match_values → plan kurucu (kod) → compile_and_run → özetleyici LLM
  * auto (varsayılan): önce terim ayırıcı; tek parçacıklı soru v1 ile, çok parçacıklı soru v2 ile devam eder (multiPartReason)
  */
+/** Planı yazana yönelik uyarılar (alan yolu, plan anahtarı): kodla yazılan yanıtta kullanıcıya gösterilmez */
+const TECHNICAL_NOTE = /^(?:measures|dimensions|filters|calcs|steps|check|nested|ratio|topN|time|plan|queryType|rawExpression)\b|timeCompare|queryType|olarak eşlendi/;
+const plainCompare = (result: Json) => Array.isArray(result.queryTypes) && result.queryTypes.includes('timeCompare');
+
 /** Sınır aşımı değil, hesap türünden gelen redler: "daraltın" yerine gerekçe gösterilir */
 const CALC_REASON = /^(CUMULATIVE|WINDOW|PER|TOPN_PER|RANK|CONTRIB|DURATION|NO_TIME|OR|BINS|HAVING|EVERY|CLUSTER|KMEANS)_/;
 
@@ -26701,12 +26786,14 @@ export class AssistantService {
     /** Bu turun planı ve gösterimi: sonraki "tüm listeyi göster" / "sıralamayı değiştir" bununla çalışır */
     let turnPlan: Json | undefined;
     let turnView: ConversationTurn['view'];
+    let turnId: string | undefined;
+    let turnSuggestions: Suggestion[] = [];
     /** Bu turda sunulan seçeneklerin alanı (düğmeye basılınca kesin ipucu) */
     let optionPins: OptionPin[] = [];
     const remember = (status: string, answer?: string, options?: string[]) => {
       if (req.history) return; // geçmişi istemci tutuyor
       if (req.signal?.aborted) return; // durdurulan tur ask() içinde "stopped" olarak yazılır
-      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), ...(turnPlan ? { plan: turnPlan, appId: req.appId, view: turnView } : {}), at: Date.now() });
+      this.store.append(AssistantService.convKey(ctx, conversationId), { message, question, status, answer, options, values: turnValues, data: turnData, ...(pins.length ? { pins } : {}), ...(options?.length && optionPins.length ? { optionPins: optionPins.filter((p) => options.includes(p.option)) } : {}), ...(turnUnderstood?.length ? { understood: turnUnderstood } : {}), ...(pendingConfirm ? { pending: pendingConfirm } : {}), ...(turnPlan ? { plan: turnPlan, appId: req.appId, view: turnView } : {}), ...(turnSuggestions.length ? { id: turnId, suggestions: turnSuggestions } : {}), at: Date.now() });
     };
     const done = (status: AskStatus, body: Json) => {
       if (Array.isArray(body.understood)) turnUnderstood = body.understood as string[];
@@ -26735,8 +26822,12 @@ export class AssistantService {
     const turns = req.history ? [] : this.store.get(AssistantService.convKey(ctx, conversationId));
     const history = AssistantService.historyText(turns, req.history, this.cfg.assistant.answerMemoryChars);
     // "Şöyle anladım, doğru mu?" sorusuna onay: aynı ayrıştırma yeniden üretilmeden kullanılır (rewriter ve ayrıştırıcı atlanır)
-    const lastTurn = turns[turns.length - 1];
-    const confirmed = lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
+    // öneri düğmesi: plan o yanıtın turundan alınır (başka kullanıcının ya da uygulamanın turu bulunamaz), LLM'e gidilmez
+    const actionTurn = req.action ? turns.find((t) => t.id === req.action!.turnId && t.appId === req.appId) : undefined;
+    const action = actionTurn?.suggestions?.find((s) => s.id === req.action!.suggestionId);
+    if (req.action && !action) throw new ToolError('SUGGESTION_EXPIRED', 'Bu öneri artık geçerli değil: konuşma yenilenmiş ya da bu yanıtın üzerinden çok soru geçmiş. Sorunuzu yazarak devam edebilirsiniz.');
+    const lastTurn = action ? actionTurn : turns[turns.length - 1];
+    const confirmed = !action && lastTurn?.status === 'clarify' && lastTurn.pending?.kind === 'confirm_understood' && isAffirmative(req.clarification ?? req.question) ? lastTurn.pending : undefined;
     // seçenek düğmesi: seçim önceki soruya kodla işlenir, LLM'e gidilmez (rewriter başka bir seçimi düşüremez)
     const answered = lastTurn?.status === 'clarify' ? lastTurn : undefined;
     const said = normalize(req.clarification ?? req.question);
@@ -26745,7 +26836,7 @@ export class AssistantService {
     // görünüm komutu ("tüm listeyi göster", "sıralamayı değiştir"): yeni soru değil; önceki plan aynen kullanılır, LLM'e gidilmez
     let viewCmd: ViewCommand | undefined;
     let viewPlanNext: Json | undefined;
-    if (lastTurn?.status === 'answered' && lastTurn.plan && lastTurn.data && lastTurn.appId === req.appId && !req.clarification) {
+    if (lastTurn?.status === 'answered' && lastTurn.plan && lastTurn.data && lastTurn.appId === req.appId && !req.clarification && !action) {
       const prev = parsePlan(lastTurn.plan) as unknown as Json;
       if (prev.dimensions?.length) {
         const mdv = await this.metadata.getMetadata(ctx, req.appId, { includeSamples: this.cfg.metadata.includeSamples });
@@ -26763,7 +26854,13 @@ export class AssistantService {
         }
       }
     }
-    if (viewCmd) {
+    const trail = action ? mergeTrail(lastTurn?.view?.trail ?? [], action.trail) : [];
+    const trailBase = lastTurn?.view?.base ?? lastTurn?.view?.question ?? lastTurn?.question ?? message;
+    if (action) {
+      question = trailText(trailBase, trail);
+      live.question = question;
+      trace.rewrite = { question, followUp: true, suggestion: action.id };
+    } else if (viewCmd) {
       /* soru yukarıda kodla kuruldu */
     } else if (confirmed) {
       question = confirmed.question;
@@ -26841,9 +26938,9 @@ export class AssistantService {
 
     // netleştirme seçimi: "Düşük (Talep Önceliği)" → TalepOnceligi = Düşük. Bu turda ve konuşma devam ettikçe (followUp) geçerli.
     {
-      const last = turns[turns.length - 1];
+      const last = lastTurn;
       const carried = last?.pins && (last.status === 'clarify' || (trace.rewrite as Json | undefined)?.followUp === true) ? last.pins : [];
-      const picked = [req.clarification, req.question]
+      const picked = (action ? [] : [req.clarification, req.question])
         .filter((x): x is string => typeof x === 'string' && !!x.trim())
         .map((x) => parseFieldOption(x, md.fields) ?? (last?.status === 'clarify' ? last.optionPins?.find((p) => normalize(p.option) === normalize(x)) : undefined))
         .filter((x): x is { value: string; field: string } => !!x)
@@ -26853,14 +26950,14 @@ export class AssistantService {
     }
 
     // "ayda 3 gün ve üstü …": en az bir ay mı, aylık ortalama mı, her ay mı? Yazmıyorsa sorulur
-    if (this.cfg.assistant.pipeline !== 'v1' && prompts.decomposer && prompts.structurer && !viewCmd && !confirmed && !infoFromText(question)) {
+    if (this.cfg.assistant.pipeline !== 'v1' && prompts.decomposer && prompts.structurer && !viewCmd && !action && !confirmed && !infoFromText(question)) {
       const amb = periodAmbiguity(question);
       if (amb) return done('clarify', { answer: amb.question, question: amb.question, options: amb.options });
     }
 
     // çok kelimeli değerler ("bireysel artıpara" → Ürün = Bireysel Artıpara): LLM'e ipucu + bölünürse kodla birleştirme
     let phrases: PhraseHit[] = [];
-    if (this.cfg.matching.phraseSpotting !== false && !viewCmd) {
+    if (this.cfg.matching.phraseSpotting !== false && !viewCmd && !action) {
       try {
         phrases = await this.matcher.spotPhrases(ctx, req.appId, question);
       } catch (e: any) {
@@ -26891,7 +26988,8 @@ export class AssistantService {
     const keepView = (plan: Json, result: Json): Json => {
       const full = fullFor(plan);
       turnPlan = plan;
-      turnView = { full, question: viewCmd ? (lastTurn?.view?.question ?? lastTurn?.question ?? question) : question, ...(result.sort ? { sort: result.sort } : {}) };
+      const kept = viewCmd ? lastTurn?.view : undefined;
+      turnView = { full, question: viewCmd ? (lastTurn?.view?.question ?? lastTurn?.question ?? question) : question, ...(action ? { base: trailBase, trail } : kept?.trail ? { base: kept.base, trail: kept.trail } : {}), ...(result.sort ? { sort: result.sort } : {}) };
       const asked = viewCmd ? !!viewCmd.sort : /\bsirala/.test(normalize(message));
       return { view: { full, ...(result.sort ? { sort: result.sort } : {}), ...(asked ? { sortAsked: true } : {}) } };
     };
@@ -26951,6 +27049,37 @@ export class AssistantService {
       }
     };
 
+    /** Öneri düğmesinin yanıtı kodla yazılır: ne gösterildiği + tablo + notlar (sayıları ve sırayı Qlik verir) */
+    const actionAnswer = (result: Json): string => {
+      const rows = (result.rows ?? []) as Json[];
+      if (!rows.length) return 'Bu kriterlere uyan kayıt bulunamadı.';
+      const tv = { full: false, tableRows };
+      const head = `**${action!.label}**`;
+      const dim = (result.columns as Json[]).find((c) => c.kind === 'dimension')?.name;
+      const m = ((result.measures ?? []) as Json[]).find((x) => x.label === result.sort?.column);
+      const cell = (r: Json) => `**${String(r[dim]).replace(/[|*]/g, ' ')}** (${measureCell(r[m!.label], m)})`;
+      // satırlar Qlik'ten ölçüye göre sıralı ve eksiksiz geldiyse ilk ve son satır en yüksek / en düşük değerdir
+      const ends = dim && m && result.sort?.by === 'measure' && result.sort.direction === 'desc' && !plainCompare(result) && rows.length > 1 && rows.length >= Number(result.totalRows ?? 0) && [rows[0], rows[rows.length - 1]].every((r) => typeof r[m.label] === 'number' && r[dim] !== null && r[dim] !== undefined && r[dim] !== '');
+      const lead = ends ? `${head}\n\n${cleanLabel(String(m!.label))} en yüksek ${cell(rows[0])}, en düşük ${cell(rows[rows.length - 1])}.` : head;
+      const notes = [limitNote(result, tv), ...((result.warnings ?? []) as string[]).filter((w) => !TECHNICAL_NOTE.test(w)).map((w) => `> ${w}`), ...(result.mock ? ['> Test verisi (mock) ile üretildi.'] : [])].filter(Boolean);
+      return [lead, resultTable(result, shownRows(result, tv)), notes.join('\n')].filter(Boolean).join('\n\n');
+    };
+    /** Yanıtın altındaki düğmeler. Öneri üretilemezse yanıt etkilenmez */
+    const suggest = (plan: Json, result: Json): Json => {
+      const c = this.cfg.assistant.suggestions;
+      const on = c?.apps?.[req.appId]?.enabled ?? c?.enabled ?? false;
+      if (!on || req.suggestions === false || req.history) return {};
+      try {
+        turnSuggestions = buildSuggestions({ plan, result, fields: md.fields, compiler: new PlanCompiler(md.fields, this.cfg.compiler), accepts: (p) => this.query.compiles(md.fields, p), max: c?.max ?? 3, maxValues: c?.maxValues ?? 50 });
+      } catch (e: any) {
+        this.log.warn(`Devam önerileri üretilemedi: ${e?.message ?? e}`);
+        turnSuggestions = [];
+      }
+      if (!turnSuggestions.length) return {};
+      turnId = randomUUID();
+      return { turnId, suggestions: turnSuggestions.map(({ id, label }) => ({ id, label })) };
+    };
+
     /** compile_and_run sonucu → özet → yanıt (v2 kullanır) */
     const finish = async (plan: Json, result: Json, match: Json[], extra: Json = {}, note = '') => {
       const cols = ((result.columns ?? []) as Json[]).map((c) => String(c.name));
@@ -26964,11 +27093,12 @@ export class AssistantService {
         ...keepView(plan, result),
         plan,
         result: AssistantService.chatResult(result),
+        ...suggest(plan, result),
       };
       if (req.summarize ?? this.cfg.assistant.summarize) {
         const ts = Date.now();
-        if (!viewCmd) stage('summarize', 'Cevap ve tablo hazırlanıyor');
-        out.answer = viewCmd ? viewAnswer(result) : await summarizeResult(plan, result, match);
+        if (!viewCmd && !action) stage('summarize', 'Cevap ve tablo hazırlanıyor');
+        out.answer = action ? actionAnswer(result) : viewCmd ? viewAnswer(result) : await summarizeResult(plan, result, match);
         timings.summarizerMs = Date.now() - ts;
       }
       if (note) out.answer = out.answer ? `${out.answer}\n\n${note}` : note;
@@ -27031,6 +27161,21 @@ export class AssistantService {
       return done('clarify', { ...extra, answer: q, question: q, options, error: { code: e.code, details: e.details } });
     };
 
+    if (action) {
+      const plan = action.plan;
+      turnValues = lastTurn?.values;
+      emit({ type: 'understood', lines: [], plan });
+      stage('query', "Qlik'te sorgu çalıştırılıyor");
+      const tq = Date.now();
+      try {
+        const result = (await svcCall('compile_and_run', { appId: req.appId, plan }, () => runPlan(plan), (r) => r)) as Json;
+        timings.queryMs = Date.now() - tq;
+        return await finish(plan, result, []);
+      } catch (e) {
+        if (e instanceof ToolError && e.code === 'NOT_SUPPORTED_YET') return limitReject(e, plan);
+        throw e;
+      }
+    }
     if (viewCmd && viewPlanNext) {
       const plan = viewPlanNext;
       turnValues = lastTurn?.values;
@@ -27436,6 +27581,7 @@ export class AssistantService {
           ...keepView(planner.plan, result),
           plan: planner.plan,
           result: AssistantService.chatResult(result),
+          ...suggest(planner.plan, result),
         };
 
         // 6) özetleyici
@@ -27743,8 +27889,13 @@ export class ClarifyOptionsService {
 
 <<<<<<<<<< BUNDLE FILE: src/services/conversation.store.ts >>>>>>>>>>
 import { LruCache } from '../core/cache/lru-cache';
+import { Suggestion, TrailPart } from '../core/suggest/suggest';
 
 export interface ConversationTurn {
+  /** Yanıtla dönen turnId: öneri düğmesi hangi yanıta ait olduğunu bununla söyler */
+  id?: string;
+  /** Yanıtın altında gösterilen öneriler, çalıştırılacak planlarıyla (istemci planı görmez, göndermez) */
+  suggestions?: Suggestion[];
   /** Kullanıcının yazdığı mesaj */
   message: string;
   /** Bağlamla tamamlanmış, tek başına anlaşılır soru */
@@ -27770,8 +27921,8 @@ export interface ConversationTurn {
   /** Cevabı üreten plan: "tüm listeyi göster", "sıralamayı değiştir" bu planla çalışır */
   plan?: Record<string, unknown>;
   appId?: string;
-  /** Tablonun gösterimi. question: görünüm eki olmadan asıl soru */
-  view?: { full: boolean; question: string; sort?: { by: 'dimension' | 'measure'; column: string; direction: 'asc' | 'desc' } };
+  /** Tablonun gösterimi. question: görünüm eki olmadan asıl soru. base + trail: ilk soru ve üstüne seçilen öneriler */
+  view?: { full: boolean; question: string; base?: string; trail?: TrailPart[]; sort?: { by: 'dimension' | 'measure'; column: string; direction: 'asc' | 'desc' } };
   at: number;
 }
 
@@ -29436,6 +29587,25 @@ export class QueryService {
     @Inject(QLIK_GATEWAY) private readonly qlik: QlikGateway,
     private readonly metadata: MetadataService,
   ) {}
+
+  /**
+   * Plan derlenebiliyor mu? Yalnız kod: Engine'e gidilmez, sorgu çalışmaz (devam önerileri her yanıtta birkaç planı bununla eler).
+   * Ara adımlar çalıştırılmaz; öneri adımları değiştirmediği için temel planda geçtikleri bilinir.
+   */
+  compiles(fields: FieldMeta[], planInput: unknown): boolean {
+    try {
+      const { steps, filterFrom, ...plan } = parsePlan(planInput);
+      void steps;
+      void filterFrom;
+      const compiler = new PlanCompiler(fields, this.cfg.compiler);
+      compiler.useAnchorFrom(plan);
+      const c = compiler.compile(plan);
+      for (const e of [...c.measures.map((m) => m.expression), ...c.dimensions.map((d) => d.expression ?? '')]) this.checkAggr(e, fields, {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   async compile(ctx: QlikContext, appId: string, planInput: unknown): Promise<CompiledPlan> {
     return (await this.prepare(ctx, appId, planInput)).compiled;
@@ -36682,7 +36852,7 @@ function text(v: unknown): string {
   return String(v).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 }
 
-function measureCell(v: unknown, m: Json | undefined): string {
+export function measureCell(v: unknown, m: Json | undefined): string {
   if (v === null || v === undefined || v === '') return '–';
   if (typeof v !== 'number') return text(v);
   if (m?.format === 'percent') {
@@ -36693,7 +36863,7 @@ function measureCell(v: unknown, m: Json | undefined): string {
   return m?.role === 'diff' ? signed(v, N2.format(Math.abs(v))) : N2.format(v);
 }
 
-const cleanLabel = (x: string) => x.replace(/\s*\((?:countDistinct|count|sum|avg|min|max|only|median|stdev|first|last|p\d{1,2})\)\s*$/i, '');
+export const cleanLabel = (x: string) => x.replace(/\s*\((?:countDistinct|count|sum|avg|min|max|only|median|stdev|first|last|p\d{1,2})\)\s*$/i, '');
 
 /** Sonuç (compile_and_run) → Markdown tablo. limit: gösterilecek satır sayısı */
 export function resultTable(result: Json, limit = Infinity): string {
@@ -39330,6 +39500,253 @@ export function clusterAverage(c: ClusterCoord, F: string, members: string[], ig
 
 <<<<<<<<<< BUNDLE END: src/core/compiler/cluster.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: src/core/suggest/suggest.ts >>>>>>>>>>
+/**
+ * Devam önerileri: yanıtın altındaki düğmeler ("Kategori bazında", "Bir önceki yılla kıyasla").
+ * Öneriyi LLM değil kod üretir: son yanıtın planı + alan bilgileri → en çok birkaç yeni plan. Düğmeye basılınca bu plan aynen
+ * çalışır, LLM'e gidilmez. Plan sunucuda, konuşma turunda saklanır; istemci yalnızca öneri kimliğini gönderir.
+ *
+ * Kurallar: her öneri başka türden · yanıtta zaten sabitlenmiş, ölçüyle ilişkisiz ya da çok değerli alan önerilmez ·
+ * anlamı kayacak hesaplarda (kümülatif, sıra, pay …) kırılım değiştirilmez · derleyicinin kabul etmediği plan hiç gösterilmez.
+ */
+import { ParsedPlanInput, parsePlan } from '../compiler/plan-parser';
+import { isComboFilter, PlanFilter, PlanTime } from '../compiler/plan-types';
+import { PlanCompiler } from '../compiler/plan-compiler';
+import { FieldMeta } from '../metadata/types';
+import { normalize } from '../text/normalize';
+
+export type SuggestionKind = 'breakdown' | 'compare' | 'trend' | 'drill' | 'reverse';
+
+/** Soru metnine eklenen parça: aynı slot yeniden gelirse eskisinin yerine geçer ("Kategori bazında" → "Statü bazında") */
+export interface TrailPart {
+  slot: string;
+  text: string;
+}
+
+export interface Suggestion {
+  id: SuggestionKind;
+  label: string;
+  plan: Record<string, any>;
+  trail: TrailPart[];
+}
+
+export interface SuggestInput {
+  plan: unknown;
+  result: Record<string, any>;
+  fields: FieldMeta[];
+  compiler: PlanCompiler;
+  /** Plan çalıştırılabilir mi (derleme; sorgu çalıştırılmaz) */
+  accepts: (plan: Record<string, any>) => boolean;
+  max: number;
+  /** Kırılım olarak önerilecek alanın en fazla tekil değer sayısı */
+  maxValues: number;
+}
+
+const REVERSE_N = 5;
+const TEXT_AGGS = new Set(['only', 'mode', 'concat', 'first', 'last']);
+const SAFE_CALCS = new Set(['ratio', 'diff', 'pct', 'sum']);
+/** "Diğerleri" ve küme satırları gerçek alan değeri değildir */
+const NOT_VALUES = new Set(['Diğerleri', '-', '']);
+
+type Plan = ParsedPlanInput;
+const clone = (p: Plan): Plan => JSON.parse(JSON.stringify(p));
+
+/** Kırılım, sıra ve ilk N baştan kurulur; soru tipi plan içeriğinden yeniden çıkarılır */
+function regroup(p: Plan, dimensions: Plan['dimensions']): Plan {
+  const out = clone(p);
+  out.dimensions = dimensions;
+  for (const k of ['queryType', 'sort', 'order', 'topN', 'topNPer', 'others', 'check'] as const) delete out[k];
+  return out;
+}
+
+/** Tek ölçünün kendi dönemi varsa ana döneme taşınır (v2 dönemi ölçüye yazar): kıyas ve seyir önerileri dönemi tek yerde görür */
+function liftTime(p: Plan): Plan {
+  const m = p.measures[0];
+  if (p.time || p.measures.length !== 1 || !m?.time || p.steps?.length) return p;
+  const out = clone(p);
+  out.time = out.measures[0].time;
+  delete out.measures[0].time;
+  return out;
+}
+
+/** En az iki ay süren dönem: aylara bölmek anlamlı */
+function spansMonths(t: PlanTime): boolean {
+  if (['CY', 'PY', 'YTD', 'PYTD', 'R12', 'year', 'QTD'].includes(t.type)) return true;
+  if (t.type === 'last_n') return t.unit === 'year' || (t.unit === 'month' && (t.n ?? 0) >= 2) || (t.unit === 'week' && (t.n ?? 0) >= 9) || (t.unit === 'day' && (t.n ?? 0) >= 62);
+  if (t.type === 'range' && t.from && t.to) return (Date.parse(t.to) - Date.parse(t.from)) / 86400000 >= 60;
+  return false;
+}
+
+const counts = (f: FieldMeta) => f.agg === 'count' || f.agg === 'countDistinct';
+
+/**
+ * Ölçüyle ilişkili tablolar ve uzaklıkları. Başka bir kayıt tablosunun (kendi ölçüsü olan tablo) alanları ortak anahtarla
+ * bağlı olsa bile sayılmaz: "olay sayısı" Talep Kanalı'na göre kırılınca sayı doğru görünür ama bir şey anlatmaz.
+ */
+export function relatedTables(measure: FieldMeta, fields: FieldMeta[]): Map<string, number> {
+  const dated = new Set(fields.filter((f) => f.role === 'date').flatMap((f) => f.tables));
+  const facts = new Set(fields.flatMap((f) => (f.role === 'measure' ? f.tables : f.role === 'key' && counts(f) && f.tables.length === 1 && dated.has(f.tables[0]) ? f.tables : [])));
+  const own = measure.tables.filter((t) => !facts.has(t));
+  // birden çok tabloda geçen anahtar (CalisanNo): kendi tanım tablosundan başlanır
+  const start = measure.tables.length > 1 && own.length ? own : measure.tables;
+  // yalnız tanım tablosuna geçilir: bağ alanı orada en ayrıntılı anahtar olmalı. Tersi yönde (Çalışan → bağlantı tablosu) kayıtlar çoğalır
+  const defines = (key: FieldMeta, t: string) => fields.every((f) => f === key || f.tables.length < 2 || !f.tables.includes(t) || f.cardinality <= key.cardinality);
+  const dist = new Map(start.map((t) => [t, 0]));
+  for (let queue = [...start]; queue.length; ) {
+    const t = queue.shift()!;
+    for (const f of fields) {
+      if (!f.tables.includes(t)) continue;
+      for (const n of f.tables) {
+        if (dist.has(n) || facts.has(n) || !defines(f, n)) continue;
+        dist.set(n, dist.get(t)! + 1);
+        queue.push(n);
+      }
+    }
+  }
+  return dist;
+}
+
+const words = (f: FieldMeta) => normalize(f.label).split(' ').filter(Boolean);
+
+/** used tek değere sabitken f de (büyük olasılıkla) tek değer alır: kod/ad çifti, üst düzey (İlçe seçiliyken İl), "Statü" / "Statü Grubu" */
+function impliedBy(f: FieldMeta, used: FieldMeta, start: Set<string>): boolean {
+  const shared = f.tables.filter((t) => used.tables.includes(t));
+  if (!shared.length) return false;
+  if (shared.some((t) => !start.has(t)) && f.cardinality <= used.cardinality) return true;
+  if (f.cardinality === used.cardinality && f.cardinality >= 10) return true;
+  const [a, b] = [words(f), words(used)];
+  return f.cardinality <= used.cardinality && (a.every((w) => b.includes(w)) || b.every((w) => a.includes(w)));
+}
+
+/** Kırılım adayları, iyiden kötüye: COMMENT önceliği, yorumu yazılmış alan, okunur sayıda değer, ölçüye yakınlık */
+export function breakdownFields(p: Plan, fields: FieldMeta[], compiler: PlanCompiler, maxValues: number): FieldMeta[] {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const measures = p.measures.map((m) => byName.get(m.field)).filter((f): f is FieldMeta => !!f);
+  if (!measures.length || measures.length !== p.measures.length) return [];
+  const near = measures.map((m) => relatedTables(m, fields));
+  const start = new Set(near.flatMap((d) => [...d].filter(([, n]) => n === 0).map(([t]) => t)));
+  const filters = [...p.filters, ...p.measures.flatMap((m) => m.filters ?? [])];
+  const fixed = filters.filter((f) => f.op === 'in' && f.values.length === 1 && !isComboFilter(f) && !f.or).map((f) => byName.get(f.field)).filter((f): f is FieldMeta => !!f);
+  const taken = new Set([...p.dimensions.map((d) => d.field), ...p.measures.map((m) => m.field), ...fixed.map((f) => f.name), ...measures.flatMap((m) => m.pivot ?? [])]);
+  const distance = (f: FieldMeta) => Math.max(...near.map((d) => Math.min(...f.tables.map((t) => d.get(t) ?? Infinity))));
+  return fields
+    .filter((f) => f.role === 'dimension' && f.priority < 5 && !taken.has(f.name) && f.cardinality >= 2 && f.cardinality <= maxValues && !compiler.isPeriodField(f) && Number.isFinite(distance(f)) && !fixed.some((u) => impliedBy(f, u, start)))
+    .map((f, i) => ({ f, key: [f.priority, f.source === 'heuristic' ? 1 : 0, f.cardinality <= 20 ? 0 : 1, distance(f), i] }))
+    .sort((a, b) => a.key.map((v, i) => v - b.key[i]).find((d) => d !== 0) ?? 0)
+    .map((x) => x.f);
+}
+
+/** Dikey (crosstable) ölçü: her pivot alanı kırılım ya da tek değerli filtre olmalı; yoksa düğme kullanıcıya soru sorardı */
+function pivotsSettled(p: Plan, byName: Map<string, FieldMeta>): boolean {
+  const single = (l: PlanFilter[], f: string) => l.some((x) => x.field === f && x.op === 'in' && x.values.length === 1);
+  return p.measures.every((m) => (byName.get(m.field)?.pivot ?? []).every((f) => p.dimensions.some((d) => d.field === f) || single([...p.filters, ...(m.filters ?? [])], f)));
+}
+
+export function buildSuggestions(input: SuggestInput): Suggestion[] {
+  const { fields, compiler, result } = input;
+  let p: Plan;
+  try {
+    p = liftTime(parsePlan(input.plan));
+  } catch {
+    return [];
+  }
+  const rows = (result.rows ?? []) as Array<Record<string, unknown>>;
+  // boş sonuç, tek ölçü tanımı olmayan ya da metin döndüren yanıt: önerilecek güvenli adım yok
+  if (!rows.length || !p.measures.length || p.rawExpression || p.nested) return [];
+  if (p.measures.some((m) => m.having || (m.agg && TEXT_AGGS.has(m.agg)))) return [];
+  if (p.dimensions.some((d) => d.bins)) return [];
+  const calcs = p.calcs ?? [];
+  if (calcs.some((c) => !SAFE_CALCS.has(c.kind)) || p.ratio?.kind === 'share') return [];
+
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const isTime = (d: Plan['dimensions'][number]) => !!d.timeGrain || (byName.has(d.field) && compiler.isPeriodField(byName.get(d.field)!));
+  const timed = p.dimensions.some(isTime);
+  const allFilters = [...p.filters, ...p.measures.flatMap((m) => m.filters ?? []), ...(p.steps ?? []).flatMap((s) => s.filters)];
+  const periodFilter = allFilters.some((f) => byName.has(f.field) && compiler.isPeriodField(byName.get(f.field)!));
+  const single = p.measures.length === 1 && !calcs.length && !p.ratio;
+
+  const out: Suggestion[] = [];
+  const add = (id: SuggestionKind, label: string, plan: Plan, trail: TrailPart[]) => {
+    if (!pivotsSettled(plan, byName)) return false;
+    // boş anahtarlar atılır: saklanan ve ekranda görünen plan sade kalsın
+    const slim = JSON.parse(JSON.stringify(plan)) as Record<string, any>;
+    if (!input.accepts(slim)) return false;
+    out.push({ id, label, plan: slim, trail });
+    return true;
+  };
+  /** İlk uygun alan: en iyi aday derleyiciden geçmezse sıradaki denenir */
+  const breakdown = (from: Plan, id: 'breakdown' | 'drill', prefix = '', trail: TrailPart[] = []) => {
+    for (const f of breakdownFields(from, fields, compiler, input.maxValues).slice(0, 4)) {
+      const text = `${f.label} bazında`;
+      if (add(id, prefix ? `${prefix}: ${text}` : text, regroup(from, [{ field: f.name }]), [...trail, { slot: 'dim', text }])) return;
+    }
+  };
+
+  if (!p.dimensions.length || (timed && p.dimensions.length === 1)) breakdown(p, 'breakdown');
+
+  if (p.dimensions.length === 1 && !timed) {
+    const dim = p.dimensions[0];
+    const col = result.columns?.find((c: any) => c.kind === 'dimension')?.name;
+    const v = rows[0]?.[col];
+    const mixed = p.filters.some((f) => f.field === dim.field && (isComboFilter(f) || f.or)) || p.measures.some((m) => m.filters?.some((f) => f.field === dim.field));
+    if (rows.length > 1 && (typeof v === 'string' || typeof v === 'number') && !NOT_VALUES.has(String(v).trim()) && byName.has(dim.field) && !mixed) {
+      const from = regroup(p, []);
+      from.filters = [...from.filters.filter((f) => f.field !== dim.field), { field: dim.field, op: 'in', values: [v] }];
+      const label = byName.get(dim.field)!.label;
+      breakdown(from, 'drill', String(v), [{ slot: `filter:${dim.field}`, text: `${label}: ${v}` }]);
+    }
+    if (!p.compare && !p.topNPer) {
+      const n = p.topN ?? REVERSE_N;
+      const byMeasure = result.sort ? result.sort.by === 'measure' : p.sort?.by !== 'dimension';
+      const asc = byMeasure ? (result.sort?.direction ?? p.sort?.direction ?? 'desc') !== 'asc' : false;
+      // kısa listede bütün satırlar zaten görünüyor: ilk N istenmediyse en az iki katı satır olmalı
+      if (Number(result.totalRows ?? rows.length) >= (p.topN ? n + 1 : 2 * n)) {
+        const q = clone(p);
+        for (const k of ['queryType', 'order', 'others', 'check'] as const) delete q[k];
+        q.sort = { ...(byMeasure && q.sort ? q.sort : { by: 'measure', index: 0 }), direction: asc ? 'asc' : 'desc' };
+        q.topN = n;
+        const text = `En ${asc ? 'düşük' : 'yüksek'} ${n}`;
+        add('reverse', text, q, [{ slot: 'order', text: text.toLocaleLowerCase('tr-TR') }]);
+      }
+    }
+  }
+
+  // adımlı soruda küme ("bu yıl 10'dan fazla olayı olanlar") bu döneme aittir: geçen yılla kıyası yanıltır
+  if (p.time && !p.compare && single && !timed && !periodFilter && !p.steps?.length && p.dimensions.length <= 1 && !p.topNPer && !p.others) {
+    const q = clone(p);
+    delete q.queryType;
+    delete q.check;
+    q.compare = { shift: { unit: 'year', n: 1 } };
+    add('compare', 'Bir önceki yılla kıyasla', q, [{ slot: 'compare', text: 'bir önceki yılın aynı dönemiyle kıyasla' }]);
+  }
+
+  if (!p.dimensions.length && !p.compare && !p.steps?.length && (single || !p.measures.some((m) => m.time))) {
+    const tables = p.measures.map((m) => (byName.has(m.field) ? relatedTables(byName.get(m.field)!, fields) : new Map<string, number>()));
+    const dates = fields.filter((f) => f.role === 'date' && tables.every((t) => f.tables.some((x) => t.has(x)))).sort((a, b) => a.priority - b.priority);
+    const date = p.time?.field ? dates.find((f) => f.name === p.time!.field) : dates[0];
+    if (date) {
+      const q = regroup(p, [{ field: date.name, timeGrain: 'month' }]);
+      q.sort = { by: 'dimension', index: 0, direction: 'asc' };
+      const keep = periodFilter || (!!p.time && spansMonths(p.time));
+      if (!keep) q.time = { type: 'R12', field: date.name };
+      add('trend', keep ? 'Aylara göre' : 'Son 12 ay, aylara göre', q, [{ slot: 'dim', text: 'aylara göre' }, ...(keep ? [] : [{ slot: 'time', text: 'son 12 ay' }])]);
+    }
+  }
+  return out.slice(0, input.max);
+}
+
+/** Asıl soru + seçilen öneriler: "bu yıl olay sayısı (Takım: Nolimit; Kategori bazında)" */
+export function mergeTrail(old: TrailPart[], next: TrailPart[]): TrailPart[] {
+  const slots = new Set(next.map((x) => x.slot));
+  // yeni kırılımda önceki "en düşük 5" geçersizdir
+  if (slots.has('dim')) slots.add('order');
+  return [...old.filter((x) => !slots.has(x.slot)), ...next];
+}
+
+export const trailText = (base: string, trail: TrailPart[]): string => (trail.length ? `${base} (${trail.map((x) => x.text).join('; ')})` : base);
+
+<<<<<<<<<< BUNDLE END: src/core/suggest/suggest.ts >>>>>>>>>>
+
 <<<<<<<<<< BUNDLE FILE: test/cluster.spec.ts >>>>>>>>>>
 import { clusterAverage } from '../src/core/compiler/cluster';
 import { composeAnswer } from '../src/core/answer/table';
@@ -41162,3 +41579,268 @@ describe('combo, şelale, kutu grafiği, ağaç haritası', () => {
 
 <<<<<<<<<< BUNDLE END: test/chart-types.e2e.spec.ts >>>>>>>>>>
 
+<<<<<<<<<< BUNDLE FILE: test/suggest.e2e.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+import { PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { FieldMeta } from '../src/core/metadata/types';
+import { breakdownFields, buildSuggestions, mergeTrail, trailText } from '../src/core/suggest/suggest';
+import { MetadataService } from '../src/services/metadata.service';
+import { QueryService } from '../src/services/query.service';
+
+class FakeLlm implements LlmClient {
+  calls: string[] = [];
+  constructor(private readonly script: Record<string, unknown[]> = {}) {}
+  async chat(_m: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    this.calls.push(opts.step);
+    const q = this.script[opts.step] ?? [];
+    const next = q.length > 1 ? q.shift() : q[0];
+    return opts.json ? { text: JSON.stringify(next), json: next, elapsedMs: 1 } : { text: String(next), elapsedMs: 1 };
+  }
+}
+async function makeApp(llm: LlmClient, tweak?: (c: AppConfig) => void): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.assistant.pipeline = 'v1';
+  cfg.rejections.enabled = false;
+  tweak?.(cfg);
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+const CTX: any = { identityKey: 'x', isService: true };
+const T = { type: 'month', year: 2026, month: 3 };
+const Y = { type: 'year', year: 2026 };
+
+describe('öneri üretimi (plan → öneri)', () => {
+  let app: INestApplication;
+  let md: MetadataService;
+  let query: QueryService;
+  beforeAll(async () => {
+    app = await makeApp(new FakeLlm());
+    md = app.get(MetadataService);
+    query = app.get(QueryService);
+  });
+  afterAll(() => app.close());
+
+  const fieldsOf = async (id: string) => (await md.getMetadata(CTX, id, { includeSamples: false })).fields;
+  const suggest = async (id: string, plan: any, over: { fields?: FieldMeta[]; max?: number } = {}) => {
+    const fields = over.fields ?? (await fieldsOf(id));
+    const result = (await query.compileAndRun(CTX, id, plan, {})) as any;
+    return buildSuggestions({ plan, result, fields, compiler: new PlanCompiler(fields), accepts: (p) => query.compiles(fields, p), max: over.max ?? 9, maxValues: 50 });
+  };
+  const by = async (id: string, field: string) => {
+    const f = await fieldsOf(id);
+    return breakdownFields(parsePlan({ measures: [{ field }], dimensions: [], filters: [] }), f, new PlanCompiler(f), 50).map((x) => x.name);
+  };
+
+  it('dört uygulamada her ölçü için üretilen her öneri çalışır, türler tekrar etmez', async () => {
+    let n = 0;
+    for (const id of ['demo-satis', 'demo-olay', 'test-app']) {
+      const fields = await fieldsOf(id);
+      for (const f of fields.filter((x) => x.role === 'measure' && !x.pivot?.length)) {
+        const base = { measures: [{ field: f.name }], dimensions: [] as any[], filters: [], time: T };
+        const dim = (await by(id, f.name))[0];
+        for (const plan of [base, { ...base, time: Y }, { ...base, time: undefined }, { ...base, dimensions: [{ field: dim }] }, { ...base, dimensions: [{ field: dim }], topN: 2 }]) {
+          const s = await suggest(id, plan);
+          expect(s.length).toBeGreaterThan(0);
+          expect(new Set(s.map((x) => x.id)).size).toBe(s.length);
+          for (const x of s) {
+            const r = (await query.compileAndRun(CTX, id, x.plan, {})) as any;
+            expect(r.rows.length).toBeGreaterThan(0);
+            n++;
+          }
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(60);
+  });
+
+  it('tek sayı: öncelikli kırılım, önceki yıl, aylar; kısa dönemde son 12 ay, yılda dönem korunur', async () => {
+    const plan = { measures: [{ field: 'Olay No' }], dimensions: [], filters: [], time: T };
+    const s = await suggest('demo-olay', plan);
+    expect(s.map((x) => x.label)).toEqual(['Statü bazında', 'Bir önceki yılla kıyasla', 'Son 12 ay, aylara göre']);
+    expect(s[0].plan).toMatchObject({ dimensions: [{ field: 'Statü' }], time: T });
+    expect(s[1].plan.compare).toEqual({ shift: { unit: 'year', n: 1 } });
+    expect(s[2].plan).toMatchObject({ time: { type: 'R12' }, dimensions: [{ field: 'Açılış Tarihi', timeGrain: 'month' }], sort: { by: 'dimension', direction: 'asc' } });
+    const y = await suggest('demo-olay', { ...plan, time: Y });
+    expect(y[2].label).toBe('Aylara göre');
+    expect(y[2].plan.time).toMatchObject(Y);
+  });
+
+  it('filtrelenmiş alan ve onun üst düzeyi önerilmez', async () => {
+    const f = await fieldsOf('test-app');
+    const pick = (filters: any[]) => breakdownFields(parsePlan({ measures: [{ field: 'OlayNo' }], filters }), f, new PlanCompiler(f), 50).map((x) => x.name);
+    expect(pick([])).toEqual(expect.arrayContaining(['Statu', 'StatuGrubu', 'Bolge']));
+    const st = pick([{ field: 'Statu', op: 'in', values: ['Açık'] }]);
+    expect(st).not.toContain('Statu');
+    expect(st).not.toContain('StatuGrubu');
+    expect(pick([{ field: 'Takim', op: 'in', values: ['Nolimit'] }])).not.toContain('Bolge');
+    expect(pick([{ field: 'Takim', op: 'not_in', values: ['Nolimit'] }])).toContain('Bolge');
+  });
+
+  it('başka kayıt tablosunun alanı ve çok değerli alan önerilmez; hedef, kayıt tablolarına taşmaz', async () => {
+    const olay = await by('test-app', 'OlayNo');
+    expect(olay[0]).toBe('Oncelik');
+    for (const x of ['Talep Kanalı', 'TalepTipi', 'IzinTuru', 'YilAy', 'Ay']) expect(olay).not.toContain(x);
+    expect(await by('test-app', 'TalepNo')).toContain('Talep Kanalı');
+    expect(await by('test-app', 'HedefDeger')).not.toContain('Statu');
+    expect(await by('demo-olay', 'Olay No')).not.toContain('Müşteri');
+  });
+
+  it('liste: ilk satırın ayrıntısı o değeri filtreye çevirir, en düşük N yönü çevirir', async () => {
+    const plan = { measures: [{ field: 'Satış Tutarı' }], dimensions: [{ field: 'Bölge' }], filters: [], topN: 3, others: true };
+    const s = await suggest('demo-satis', plan);
+    expect(s.map((x) => x.id)).toEqual(['drill', 'reverse']);
+    const drill = s[0];
+    const v = drill.label.split(':')[0];
+    expect(drill.plan.filters).toEqual([{ field: 'Bölge', op: 'in', values: [v] }]);
+    expect(drill.plan.topN).toBeUndefined();
+    expect(s[1]).toMatchObject({ label: 'En düşük 3', plan: { topN: 3, sort: { direction: 'asc' } } });
+    expect(s[1].plan.others).toBeUndefined();
+    const back = await suggest('demo-satis', s[1].plan);
+    expect(back.find((x) => x.id === 'reverse')!.label).toBe('En yüksek 3');
+  });
+
+  it('v2 dönemi ölçüye yazar: tek ölçüde kıyas ve seyir yine önerilir', async () => {
+    const s = await suggest('demo-olay', { measures: [{ id: 'm1', field: 'Olay No', agg: 'countDistinct', time: Y }], dimensions: [], filters: [], show: ['m1'] });
+    expect(s.map((x) => x.id)).toEqual(['breakdown', 'compare', 'trend']);
+    expect(s[1].plan.time).toMatchObject(Y);
+  });
+
+  it('anlamı kayacak planlarda öneri yok ya da kısıtlı', async () => {
+    const f = await fieldsOf('demo-olay');
+    const run = (plan: any, result: any = { rows: [{ a: 1 }], columns: [] }) => buildSuggestions({ plan, result, fields: f, compiler: new PlanCompiler(f), accepts: () => true, max: 9, maxValues: 50 }).map((x) => x.id);
+    const m = [{ id: 'm1', field: 'Olay No' }];
+    expect(run({ measures: m, filters: [], time: Y }, { rows: [] })).toEqual([]);
+    expect(run({ measures: m, calcs: [{ id: 'c1', kind: 'cumulative', left: 'm1' }], time: Y })).toEqual([]);
+    expect(run({ measures: m, ratio: { kind: 'share' }, time: Y })).toEqual([]);
+    expect(run({ measures: [{ field: 'Statü', agg: 'mode' }], time: Y })).toEqual([]);
+    expect(run({ measures: m, time: Y, steps: [{ id: 's1', field: 'Takım', measure: { field: 'Olay No' }, condition: { op: '>', value: 10 } }], filterFrom: [{ step: 's1', op: 'in' }] })).toEqual(['breakdown']);
+    // derleyicinin kabul etmediği plan gösterilmez
+    expect(buildSuggestions({ plan: { measures: m, time: Y }, result: { rows: [{}] }, fields: f, compiler: new PlanCompiler(f), accepts: () => false, max: 9, maxValues: 50 })).toEqual([]);
+    expect(query.compiles(f, { measures: [{ field: 'Yok' }] })).toBe(false);
+  });
+
+  it('zorunlu seçimi (pivot) kaldıran kırılım önerilmez', async () => {
+    const plan = { measures: [{ field: 'HedefDeger' }], dimensions: [{ field: 'HedefTipi' }], filters: [{ field: 'Senaryo', op: 'in', values: ['Bütçe'] }] };
+    for (const x of await suggest('test-app', plan)) await expect(query.compileAndRun(CTX, 'test-app', x.plan, {})).resolves.toBeDefined();
+  });
+
+  it('soru eki: aynı türden yeni seçim eskisinin yerine geçer', () => {
+    const a = mergeTrail([], [{ slot: 'dim', text: 'Statü bazında' }]);
+    const b = mergeTrail(mergeTrail(a, [{ slot: 'order', text: 'en düşük 5' }]), [{ slot: 'filter:Statü', text: 'Statü: Açık' }, { slot: 'dim', text: 'Takım bazında' }]);
+    expect(trailText('olay sayısı', b)).toBe('olay sayısı (Statü: Açık; Takım bazında)');
+    expect(trailText('olay sayısı', [])).toBe('olay sayısı');
+  });
+});
+
+const SPLIT = { intent: 'query', multiPart: false, queryType: ['kpi'], measures: [{ text: 'olay sayısı', field: 'Olay No', agg: 'countDistinct' }], dimensions: [], values: [], sort: { direction: '', topN: 0, on: '', by: '' } };
+const PLAN = { action: 'run', question: '', options: [], plan: { queryType: ['kpi'], measures: [{ field: 'Olay No', agg: 'countDistinct', label: 'Olay Sayısı' }], dimensions: [], filters: [], time: { type: 'year', year: 2026 }, sort: { by: '', index: 0, direction: '', on: '' }, topN: 0 } };
+const script = () => ({ splitter: [SPLIT], planner: [PLAN], summarizer: ['2026 olay sayısı 10.'], rewriter: [{ question: 'yeni soru', followUp: true }] });
+
+describe('öneri düğmesi (sahte LLM, mock Qlik)', () => {
+  const Q = "2026'da olay sayısı";
+  const talk = (app: INestApplication) => async (question: string, extra: object = {}) =>
+    (await request(app.getHttpServer()).post('/ask').send({ appId: 'demo-olay', question, conversationId: 'k', debug: true, ...extra }).expect(200)).body;
+  const press = (b: any, id: string) => ({ action: { turnId: b.turnId, suggestionId: id } });
+  const label = (b: any, id: string) => b.suggestions.find((s: any) => s.id === id).label;
+
+  it('düğme LLM çağırmadan çalışır, zincirlenir; önceki yanıtın düğmesi de çalışır', async () => {
+    const llm = new FakeLlm(script());
+    const app = await makeApp(llm);
+    const ask = talk(app);
+    const a = await ask(Q);
+    expect(a.suggestions).toEqual([{ id: 'breakdown', label: 'Statü bazında' }, { id: 'compare', label: 'Bir önceki yılla kıyasla' }, { id: 'trend', label: 'Aylara göre' }]);
+    const n = llm.calls.length;
+
+    const b = await ask(label(a, 'breakdown'), press(a, 'breakdown'));
+    expect(b.status).toBe('answered');
+    expect(b.resolvedQuestion).toBe(`${Q} (Statü bazında)`);
+    expect(b.result.columns[0].name).toBe('Statü');
+    expect(b.answer).toMatch(/^\*\*Statü bazında\*\*\n\n.*en yüksek \*\*.+\*\* \(.+\), en düşük \*\*/);
+    expect(b.answer).toContain('| Statü |');
+    expect(b.explain.natural.join('\n')).toContain('Kırılım: Statü');
+
+    const c = await ask(label(b, 'drill'), press(b, 'drill'));
+    const top = b.result.rows[0]['Statü'];
+    expect(c.plan.filters).toEqual([{ field: 'Statü', op: 'in', values: [top] }]);
+    expect(c.resolvedQuestion).toBe(`${Q} (Statü: ${top}; Takım bazında)`);
+
+    // ilk yanıtın düğmesi: onun planıyla çalışır, sonraki seçimler karışmaz
+    const d = await ask(label(a, 'compare'), press(a, 'compare'));
+    expect(d.result.queryTypes).toContain('timeCompare');
+    expect(d.plan.filters).toEqual([]);
+    expect(d.resolvedQuestion).toBe(`${Q} (bir önceki yılın aynı dönemiyle kıyasla)`);
+
+    // görünüm komutu öneriden sonra da LLM'siz
+    const e = await ask(label(a, 'breakdown'), press(a, 'breakdown'));
+    const v = await ask('sıralamayı değiştir');
+    expect(v.result.rows[0]).toEqual(e.result.rows[e.result.rows.length - 1]);
+    expect(llm.calls).toHaveLength(n);
+
+    // yazılan soru normal akışta, seçilen kırılımı bilerek
+    await ask('peki 2025?');
+    expect(llm.calls.slice(n)).toContain('rewriter');
+    await app.close();
+  });
+
+  it('geçersiz kimlik, başka uygulama, başka konuşma ve silinen konuşma: açık hata, LLM yok', async () => {
+    const llm = new FakeLlm(script());
+    const app = await makeApp(llm);
+    const ask = talk(app);
+    const a = await ask(Q);
+    const n = llm.calls.length;
+    const p = press(a, 'breakdown');
+    for (const x of [press(a, 'yok'), { action: { turnId: 'x', suggestionId: 'breakdown' } }, { ...p, appId: 'demo-satis' }, { ...p, conversationId: 'baska' }]) {
+      expect(await ask('Statü bazında', x)).toMatchObject({ ok: false, error: { code: 'SUGGESTION_EXPIRED' } });
+    }
+    expect(await ask('x', { action: { plan: {} } })).toMatchObject({ ok: false, error: { code: 'INVALID_PARAM' } });
+    await request(app.getHttpServer()).post('/ask/reset').send({ conversationId: 'k' });
+    expect(await ask('Statü bazında', p)).toMatchObject({ ok: false, error: { code: 'SUGGESTION_EXPIRED' } });
+    expect(llm.calls).toHaveLength(n);
+    await app.close();
+  });
+
+  it('kapatma: genel ayar, uygulama bazında ayar, kullanıcının isteği; istemci geçmişinde öneri yok', async () => {
+    const run = async (tweak: ((c: AppConfig) => void) | undefined, extra: object = {}) => {
+      const app = await makeApp(new FakeLlm(script()), tweak);
+      const r = await talk(app)(Q, extra);
+      const ui = (await request(app.getHttpServer()).get('/ui')).text;
+      await app.close();
+      expect(r.status).toBe('answered');
+      return { on: !!r.suggestions, turnId: r.turnId, ui: /"suggestions":true/.test(ui) };
+    };
+    expect(await run(undefined)).toMatchObject({ on: true, ui: true });
+    expect(await run((c) => (c.assistant.suggestions!.enabled = false))).toEqual({ on: false, turnId: undefined, ui: false });
+    expect(await run((c) => (c.assistant.suggestions!.apps = { 'demo-olay': { enabled: false } }))).toMatchObject({ on: false, ui: true });
+    expect(await run((c) => (c.assistant.suggestions = { enabled: false, apps: { 'demo-olay': { enabled: true } } }))).toMatchObject({ on: true, ui: true });
+    expect(await run(undefined, { suggestions: false })).toMatchObject({ on: false });
+    expect(await run(undefined, { history: [{ role: 'user', content: 'x' }] })).toMatchObject({ on: false });
+    process.env.SUGGESTIONS_ENABLED = 'false';
+    try {
+      expect(loadConfig(path.join(__dirname, '..')).assistant.suggestions).toMatchObject({ enabled: false, max: 3 });
+    } finally {
+      delete process.env.SUGGESTIONS_ENABLED;
+    }
+  });
+
+  it('bildirim dosyasına öneri etiketleri (veri değeri içerebilir) girmez', () => {
+    const R = require('../public/feedback.js');
+    const f = R.build({ turns: [{ id: '1', question: 'q', conversationId: 'k', events: [], data: { status: 'answered', answer: 'a', turnId: 't', suggestions: [{ id: 'drill', label: 'GizliDeğer: Takım bazında' }] } }], selected: [{ id: '1' }] });
+    expect(JSON.stringify(f)).not.toContain('GizliDeğer');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/suggest.e2e.spec.ts >>>>>>>>>>
