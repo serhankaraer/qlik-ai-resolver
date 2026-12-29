@@ -132,6 +132,9 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
 | `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
 | `nulls` | `count` veya `skip` | Sayma fonksiyonlarında null davranışını belirler (aşağıya bakın). Yazılmazsa Engine'den otomatik belirlenir |
+| `unit` (eş: `birim`) | `[Alan]` ya da sabit metin (`TL`, `kg`) | Değerin birimi. `[Alan]`: birim o alandan okunur (aşağıya bakın) |
+| `scale` (eş: `olcek`, `ölçek`) | `[Alan]` ya da sayı (`1000`, `1000000`) | Gösterimde değerin bölüneceği sayı. `[Alan]`: ölçek o alandan okunur; alandaki değer sayısal olmalı |
+| `scaled` (eş: `bolunmus`, `bölünmüş`) | `evet` | Kolondaki değer ölçeğe **zaten bölünmüş** olarak saklanıyor; servis yeniden bölmez. Yazılmazsa değer ham kabul edilir |
 | `pivot` (eş: `sabit`, `fixed`) | Virgülle ayrılmış alan adları | Yalnızca bir ölçüye özel durum için. Normalde **tablo yorumuna** yazılır (aşağıya bakın) |
 
 Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamamı `desc` olarak alınır.
@@ -142,6 +145,22 @@ Ayraç olarak `;` ya da `|` kullanılabilir. Yapısal olmayan bir yorumun tamam�
 - Alan metin ya da tarihse sonuç sayı yerine metin olarak döner.
 - `Only` toplanabilir sayılmaz: pivotta toplam satırı, grafikte yığma ve pasta önerilmez.
 - Ara adım ve koşullarda ("kuru 30'dan büyük olan ürünler") birden fazla farklı değeri olan kayıtlar koşula girmez; bu da `warnings` ile bildirilir.
+
+**Birim ve ölçek (`unit`, `scale`, `scaled`).** Her KPI'ın birimi (TL, USD, ton) ve ölçeği (bin, milyon, milyar) farklıysa ve bunlar ayrı kolonlardaysa, ölçünün yorumunda nereden okunacağı yazılır. Kolondaki değerlerin hepsi aynı birimdeyse gerek yoktur, `desc` yeterlidir; istenirse sabit de yazılabilir (`unit=TL; scale=1000000`).
+
+```
+label=Gerçekleşen; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]
+label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
+```
+
+- İlk satırda kolon ham değeri tutar (12500000 → "12,5 milyon TL"). İkincide değer bölünmüş saklanır (12,5 → "12,5 milyon TL").
+- Birim ve ölçek değerle **aynı satırda** (aynı tabloda) olmalıdır. Köşeli parantez önerilir: alan adı yanlışsa uyarı verilir. Parantezsiz yazılan ad modelde varsa alan, yoksa sabit birim sayılır.
+- Bölme ve okuma Qlik ifadesidir (`src/core/compiler/units.ts`); sorguya gizli yardımcı kolonlar eklenir. Ölçek kelimesi: 1000 = bin, 1000000 = milyon, 1000000000 = milyar, 1000000000000 = trilyon; başka sayılar "× 500" gibi yazılır.
+- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Ham değerde yalnızca ölçek farklıysa toplam doğrudur, ölçeksiz ve birimiyle yazılır. Bölünmüş değerde ölçek farklıysa toplanmaz.
+- Sayım, oran, pay ve yüzde birim almaz. Birimi farklı satırlar arasında pay, sıra ve birikimli toplam gösterilmez; iki farklı birim kıyaslanmaz.
+- "10 milyondan büyük olanlar" gibi eşikler ham değerle, bölünmüş kolonda ise saklanan değerle karşılaştırılır (ikincisinde uyarı yazılır). Histogram aralıklarının adları ham değerledir.
+- Birim alanı boş olan satırlar karışık sayılmaz.
+- Bu anahtarlar alan yorumuna (ya da merkezi sözlüğe) yazılır; `COMMENT TABLE` içinde okunmaz.
 
 **Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
 
@@ -253,6 +272,7 @@ Yanıttaki anahtarlar:
 | `fields[].samples` | Boyut/tarih alanlarından yükleme sırasıyla ilk `metadata.samplesPerField` değer. LLM'in bir değerin hangi alana ait olduğunu tahmin etmesine yardım eder. `sampleMaxCardinality` üstündeki alanlarda okunmaz |
 | `fields[].priority` | Yorumdaki `priority=` (1 en önemli, varsayılan 5); belirsizlikte önce gelen alan tercih edilir |
 | `fields[].pivot` | Crosstable sabit kolonları (tablo ya da alan yorumundaki `pivot=`) |
+| `fields[].unit` | Birim ve ölçek: `{unit?, unitField?, scale?, scaleField?, scaled?}` (yorumdaki `unit=`, `scale=`, `scaled=`) |
 
 `/ask` içinde: terim ayırıcı ve ayrıştırıcı alanları `fieldsText` (compact satırlar, örnek değerler dahil) olarak alır. Planlayıcı ise `assistant.plannerFieldKeys` listesindeki anahtarlarla süzülmüş JSON alır (varsayılan: name, label, role, agg, syn, desc, priority). Debug ekranındaki `get_metadata` yanıtı LLM'e giden compact satırların aynısını gösterir.
 
@@ -325,6 +345,14 @@ Yanıttaki anahtarlar:
   "rowCount": 5, "totalRows": 7, "truncated": true,
   "grandTotals": { "Ciro": 4262318 }, "warnings": [] }
 ```
+
+Ölçünün birimi ya da ölçeği varsa yanıta şunlar eklenir; `rows` ve `grandTotals` saklanan (ham) değerleri taşımaya devam eder:
+
+- `units`: `{"Gerçekleşen": {"uniform": true, "text": "milyon TL", "scale": 1000000}}`. `uniform: false`: satırların birimi ya da ölçeği farklı.
+- `scaled`: `{"rows": [{"Gerçekleşen": [12.5, "milyon TL"]}], "totals": {…}}`. Gösterilecek değer ve birimi, `rows` ile aynı sırada.
+- `mixedUnits`: `[{"measure", "rows", "total"}]`. Birim karıştığı için değeri boş bırakılan satır sayısı ve toplamın boş bırakılıp bırakılmadığı.
+
+`/ask` özetleyiciye değerleri hazır metin olarak verir ("12,5 milyon TL"). Kendi iş akışınızda özetleyici kullanıyorsanız `rows` yerine `scaled` değerlerini yazdırın.
 
 Hata örneği (LLM bunu okuyup planı düzeltir):
 
@@ -709,6 +737,8 @@ Yanıtın altındaki **Grafik** düğmesi sonucu ECharts ile çizer. Yanıttaki 
 - **Tema:** `charts.theme` (ECharts tema nesnesi) ya da `charts.themeFile` / `CHART_THEME_FILE` ile ayarlanır. Örnek dosya: `config/chart-theme.example.json`.
 - **Büyüt:** Grafik büyük pencerede açılır. Boyut genişlik/yükseklik yazarak ya da çerçeveyi sürükleyerek ayarlanır; her boyutta grafik yeniden çizilir. PNG indirme vardır.
 - **Kütüphane:** npm paketi `echarts`. `GET /ui/echarts.js` olarak sunulur ve grafik ilk açılınca yüklenir.
+
+**Birimli ölçüler.** Bütün satırların birimi ve ölçeği aynıysa grafik ölçeklenmiş değerleri çizer, birim eksen ve seri adında yazar ("Gerçekleşen (milyon TL)"). Çapraz tabloda birim aynıysa ölçü adında, farklıysa hücrededir. Birimler farklıysa grafik önerilmez, tablo gösterilir. Qlik'e gönderirken aynı kural geçerlidir: birim aynıysa ifade ölçeğe bölünür; farklıysa yalnızca tablo gönderilir ve hücre `Dual` ile birimiyle yazılır.
 
 ### Qlik'e gönder
 
@@ -1578,6 +1608,7 @@ src/
 
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
+- **KpiKarne:** diğer tablolara bağlı olmayan küçük KPI tablosu. Birim ve ölçek ayrı kolonlardadır (`unit=[KpiBirim]; scale=[KpiOlcek]`); `KpiGerceklesen` ham, `KpiHedef` bölünmüş (`scaled=evet`) saklanır.
 - **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar. Tarih gösterim biçimi `fmt=` ile: `İşe Giriş Tarihi` (`DD MMMM YYYY`) ve `Tarih` (`DD.MM.YYYY`).
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
@@ -1595,5 +1626,6 @@ src/
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 19. bölümdeki sorularla kontrol edin.
 - **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 15. ve 16. bölümlerdeki sorularla ve 4.12 ile kontrol edin.
+- **Birim ve ölçek** (`unit`, `scale`, `scaled`) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 23. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.

@@ -10,7 +10,7 @@
 - ⏳ Gerçek uygulamada henüz doğrulanmadı. Doğruladığınızda işareti silin.
 - Planlar ve "Şöyle anladım" ayrıntıları soruların altında kapalı durur, tıklayınca açılır. Planlar `compile_and_run` için örnektir: LLM farklı ama eşdeğer bir plan üretebilir, önemli olan sayıdır. "Şöyle anladım" cümleleri de birebir aynı olmak zorunda değildir.
 - m1, m2 ölçüleri, s1, s2 ara kümeleri, c1 hesapları gösterir. Bu ayrıştırma `assistant.pipeline = "v2"` yolunda oluşur.
-- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 21. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
+- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 24. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
 
 ## İçindekiler
 
@@ -36,6 +36,7 @@
 | [18. Grafikler](#b18) | [18.1](#s18-1), [18.2](#s18-2), [18.3](#s18-3), [18.4](#s18-4), [18.5](#s18-5), [18.6](#s18-6) |
 | [19. Bilgi soruları](#b19) | [19.1](#s19-1), [19.2](#s19-2), [19.3](#s19-3), [19.4](#s19-4), [19.5](#s19-5), [19.6](#s19-6), [19.7](#s19-7) |
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
+| [23. Birim ve ölçek](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
 
@@ -67,6 +68,7 @@ Tarife ──┼─ Olaylar ─┐
            Talepler ─┼─ %LinkKey ─ Link ── Tarih ── Takvim
            Izinler ──┤               └── %StatuKod ── Statu
            Calisma ──┘
+KpiKarne (bağımsız tablo)
 ```
 
 <a id="b2"></a>
@@ -81,6 +83,7 @@ Tarife ──┼─ Olaylar ─┐
 | `CalisanNo` | role=key, agg=countDistinct | iki tabloda geçen alan, yorumla key |
 | `Unvan` | role=dimension, source=heuristic | yorumsuz metin alan |
 | `Çözüm Süresi (saat)` | role=measure, agg=sum, source=heuristic | yorumsuz, tamsayı olmayan sayı; alan adında boşluk ve parantez |
+| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `KpiHedef`'te ayrıca `scaled: true` ⏳ | birim ve ölçeğin başka alandan okunması |
 | `TarifeTipi` | desc = yorumun tamamı, rol sezgisel (dimension) | yapısal olmayan yorum |
 | `%LinkKey`, `%StatuKod`, `%TakimNo`, `%OncelikKod`, `%TarifeKod` | **listede yok** | `HidePrefix='%'` → `$hidden` |
 
@@ -1024,6 +1027,54 @@ Yanıtın durumu `rejected` olur ve `logs/rejections.jsonl` dosyasına yazılır
 | <a id="s20-13"></a>20.13 | "Çalışma süresine göre ağırlıklı ortalama izin günü" ⏳ | NOT_SUPPORTED_YET | WEIGHT_TABLES (iki alan ayrı tablolarda) |
 
 Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
+
+<a id="b23"></a>
+## 23. Birim ve ölçek
+
+`KpiKarne` tablosu: birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır.
+
+<a id="s23-1"></a>
+### 23.1. Tahsilat Hacmi KPI'ının gerçekleşeni kaç? ⏳
+
+**Beklenen:** **20,75 milyon TL**. Grafikteki gösterge de birimiyle yazar.
+
+<a id="s23-2"></a>
+### 23.2. KPI bazında gerçekleşen ve KPI hedefi ⏳
+
+**Beklenen:** aşağıdaki tablo. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. **Grafik** düğmesi çıkmaz.
+
+| KPI | Gerçekleşen | KPI Hedefi |
+|---|---:|---:|
+| Kredi Bakiyesi | 5,5 milyar TL | 6 milyar TL |
+| Tahsilat Hacmi | 20,75 milyon TL | 22 milyon TL |
+| İhracat Geliri | 6,1 milyon USD | 7 milyon USD |
+| Kağıt Tüketimi | 26 bin kg | 28 bin kg |
+| Atık Miktarı | 73 ton | 70 ton |
+
+<a id="s23-3"></a>
+### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
+
+**Beklenen:** Kuzey **12,5 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,5 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+
+<a id="s23-4"></a>
+### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
+
+**Beklenen:** **5.520.750.000 TL**. Birim aynı, ölçek farklı: ham değerler toplanabilir, ölçek kelimesi yazılmaz.
+
+<a id="s23-5"></a>
+### 23.5. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam KPI hedefi ⏳
+
+**Beklenen:** sayı yazılmaz. Hedef bölünmüş saklandığından milyon ile milyar toplanamaz (28 yanlış olurdu); nedeni açıklanır.
+
+<a id="s23-6"></a>
+### 23.6. KPI gerçekleşenlerinin toplamı kaç? ⏳
+
+**Beklenen:** sayı yazılmaz; TL, USD, kg ve ton toplanamadığı açıklanır. "Kayıt bulunamadı" denmemelidir.
+
+<a id="s23-7"></a>
+### 23.7. KPI ve şubeye göre gerçekleşen ⏳
+
+**Beklenen:** çapraz tablo; her hücre kendi birimiyle (Kredi Bakiyesi / Kuzey **3,4 milyar TL**, Kağıt Tüketimi / Güney **7,4 bin kg**). Sütun toplamı yoktur.
 
 <a id="ek-a"></a>
 ## Ek A. Yönlendirme ve tarih biçimi

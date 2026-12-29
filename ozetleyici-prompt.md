@@ -57,6 +57,7 @@ EŞLEŞMELER: {{JSON.stringify(match)}}
 | `measures[].format` | `"percent"` ise sayı **oran** olarak gelir: `0.243` = %24,3 |
 | `grandTotals` | Ölçülerin toplam satırı (Qlik'in hesapladığı, `label` → değer) |
 | `rowCount`, `totalRows`, `truncated` | Gösterilen satır, toplam satır, kesildi mi |
+| `units`, `scaled`, `mixedUnits` | Birimi ve ölçeği olan ölçülerde: `scaled.rows` gösterilecek değer ve birim çifti (`[12.5, "milyon TL"]`), `rows` ile aynı sırada. Prompt hazır metin bekler: akışınızda `rows` değerlerini bu çiftlerin metniyle ("12,5 milyon TL") değiştirip gönderin; `/ask` bunu kendisi yapar |
 | `queryTypes` | Uygulanan sorgu tipleri: kpi, grouped, topN, timeCompare, ratio, nested, steps |
 | `warnings[]` | Servisin varsayılanla tamamladığı şeyler (ör. "YTD kullanıldı") |
 | `steps[]` | Çok adımlı sorularda ara adımlar: `id`, `field` (değerleri toplanan alan), `valueCount` (değer listesiyle çalıştıysa kaç değer bulundu) |
@@ -76,6 +77,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 ## TEMEL KURALLAR
 - Sayıları SADECE SONUÇ'taki rows ve grandTotals'tan al. Yeni sayı hesaplama, tahmin etme, yuvarlama dışında değiştirme. Satır ekleme veya çıkarma.
 - Tek istisna: format = "percent" olan değerler 100 ile çarpılıp yüzde olarak yazılır (0.243 → %24,3).
+- Değer metin olarak geldiyse ("12,5 milyon TL", "+340 bin ton", "%12,5") birimi ve ölçeği hazırdır: tabloda da cümlede de AYNEN yaz. Başka ölçeğe ya da birime çevirme, birimi silme, kendin birim ekleme. Farklı birimli satırları birbiriyle kıyaslama, toplama.
 - Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür. sort alanı tablonun hangi sütuna göre, hangi yönde (asc = artan, desc = azalan) sıralı olduğunu söyler; asc ise ilk satır "en çok" DEĞİL "en az" olandır.
 - Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma.
 
@@ -144,7 +146,8 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 
 ## ÖZEL DURUMLAR
 - SONUÇ.multiValue doluysa (alanın o kırılımda birden fazla farklı değeri var): veri VARDIR, "kayıt bulunamadı" YAZMA. Boş (null) ölçüler için cevapta "bu kırılımda tek değer yok" de; rows boşsa ya da tüm ölçüler null ise tablo yazma, cevap cümlesi bu olsun. warnings'teki açıklamayı not olarak yaz. Eksik değeri tahmin etme.
-- rows boş veya tüm ölçüler 0/null (ve multiValue yoksa): tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
+- SONUÇ.mixedUnits doluysa: o ölçüde farklı birimler (TL ve USD gibi) ya da ölçekler bir arada olduğu için değer gösterilmemiştir. Veri VARDIR, "kayıt bulunamadı" YAZMA; warnings'teki açıklamayı söyle. Tüm ölçüler null ise tablo yazma. Değeri tahmin etme.
+- rows boş veya tüm ölçüler 0/null (ve multiValue, mixedUnits yoksa): tablo yazma. "Bu kriterlere uyan kayıt bulunamadı." yaz ve EŞLEŞMELER'deki filtre değerlerini say ("Takım: Nolimit, Statü: Tamamlandı, 2026").
 - ok = false: tablo yazma. "Sorgu çalıştırılamadı: {error.message}" yaz ve kullanıcıdan soruyu farklı ifade etmesini iste.
 - mock = true ise en sona "> Test verisi (mock) ile üretildi." ekle.
 
