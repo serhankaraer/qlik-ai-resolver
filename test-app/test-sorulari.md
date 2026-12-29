@@ -36,7 +36,7 @@
 | [18. Grafikler](#b18) | [18.1](#s18-1), [18.2](#s18-2), [18.3](#s18-3), [18.4](#s18-4), [18.5](#s18-5), [18.6](#s18-6) |
 | [19. Bilgi soruları](#b19) | [19.1](#s19-1), [19.2](#s19-2), [19.3](#s19-3), [19.4](#s19-4), [19.5](#s19-5), [19.6](#s19-6), [19.7](#s19-7) |
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
-| [23. Birim ve ölçek](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7) |
+| [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
 
@@ -83,7 +83,7 @@ KpiKarne (bağımsız tablo)
 | `CalisanNo` | role=key, agg=countDistinct | iki tabloda geçen alan, yorumla key |
 | `Unvan` | role=dimension, source=heuristic | yorumsuz metin alan |
 | `Çözüm Süresi (saat)` | role=measure, agg=sum, source=heuristic | yorumsuz, tamsayı olmayan sayı; alan adında boşluk ve parantez |
-| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `KpiHedef`'te ayrıca `scaled: true` ⏳ | birim ve ölçeğin başka alandan okunması |
+| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `fmtField: KpiFormat`; `KpiHedef`'te ayrıca `scaled: true`; `KpiGerceklesen`'de `direction: {field: KpiYon}`; `KpiVersiyon`'da `defaults: [Kesin]` ⏳ | birim ve ölçeğin başka alandan okunması |
 | `TarifeTipi` | desc = yorumun tamamı, rol sezgisel (dimension) | yapısal olmayan yorum |
 | `%LinkKey`, `%StatuKod`, `%TakimNo`, `%OncelikKod`, `%TarifeKod` | **listede yok** | `HidePrefix='%'` → `$hidden` |
 
@@ -1029,9 +1029,9 @@ Yanıtın durumu `rejected` olur ve `logs/rejections.jsonl` dosyasına yazılır
 Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
 
 <a id="b23"></a>
-## 23. Birim ve ölçek
+## 23. Birim, ölçek, biçim, yön ve varsayılan
 
-`KpiKarne` tablosu: birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır.
+`KpiKarne` tablosu: birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır. Biçim `KpiFormat`, yön `KpiYon` kolonundadır. Soruda versiyon geçmezse `Kesin` alınır; bu, aşağıdaki her yanıtın notunda yazmalıdır.
 
 <a id="s23-1"></a>
 ### 23.1. Tahsilat Hacmi KPI'ının gerçekleşeni kaç? ⏳
@@ -1045,16 +1045,18 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 
 | KPI | Gerçekleşen | KPI Hedefi |
 |---|---:|---:|
-| Kredi Bakiyesi | 5,5 milyar TL | 6 milyar TL |
-| Tahsilat Hacmi | 20,75 milyon TL | 22 milyon TL |
-| İhracat Geliri | 6,1 milyon USD | 7 milyon USD |
-| Kağıt Tüketimi | 26 bin kg | 28 bin kg |
+| Kredi Bakiyesi | 5,5 milyar TL | 6,0 milyar TL |
+| Takipteki Kredi Tutarı | 116,9 milyon TL | 100,0 milyon TL |
+| Tahsilat Hacmi | 20,75 milyon TL | 22,00 milyon TL |
+| İhracat Geliri | 6,1 milyon USD | 7,0 milyon USD |
+| Kağıt Tüketimi | 26,0 bin kg | 28,0 bin kg |
 | Atık Miktarı | 73 ton | 70 ton |
+| Takipteki Kredi Oranı | %2,1 | %2,0 |
 
 <a id="s23-3"></a>
 ### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
 
-**Beklenen:** Kuzey **12,5 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,5 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+**Beklenen:** Kuzey **12,50 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,50 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
 
 <a id="s23-4"></a>
 ### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
@@ -1075,6 +1077,36 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 ### 23.7. KPI ve şubeye göre gerçekleşen ⏳
 
 **Beklenen:** çapraz tablo; her hücre kendi birimiyle (Kredi Bakiyesi / Kuzey **3,4 milyar TL**, Kağıt Tüketimi / Güney **7,4 bin kg**). Sütun toplamı yoktur.
+
+<a id="s23-8"></a>
+### 23.8. Takipteki Kredi Tutarı KPI'ında gerçekleşeni en kötü şube ⏳
+
+**Beklenen:** **Güney**, **71,3 milyon TL**. Yön kolonunda `düşük` yazar, bu yüzden en yüksek değer en kötüdür. "En iyi şube" sorulunca Kuzey, 45,6 milyon TL.
+
+<a id="s23-9"></a>
+### 23.9. Tahsilat Hacmi KPI'ında gerçekleşeni en kötü şube ⏳
+
+**Beklenen:** **Güney**, **8,25 milyon TL** (yön `yüksek`: en düşük değer en kötü).
+
+<a id="s23-10"></a>
+### 23.10. Takipteki Kredi Oranı KPI'ının gerçekleşeni kaç? ⏳
+
+**Beklenen:** **%2,1** (kolonda 0,021 durur, biçim `0,0%`).
+
+<a id="s23-11"></a>
+### 23.11. KPI bazında gerçekleşeni en kötü 3 KPI ⏳
+
+**Beklenen:** KPI'ların yönü farklı olduğundan iyi/kötü sıralaması yapılamadığı yazılır.
+
+<a id="s23-12"></a>
+### 23.12. Geçici versiyonda Tahsilat Hacmi'nin gerçekleşeni ⏳
+
+**Beklenen:** **18,00 milyon TL**. Varsayılan (`Kesin`) uygulanmaz.
+
+<a id="s23-13"></a>
+### 23.13. Tüm versiyonlarda Tahsilat Hacmi'nin toplam gerçekleşeni ⏳
+
+**Beklenen:** **38,75 milyon TL**. Varsayılan uygulanmaz.
 
 <a id="ek-a"></a>
 ## Ek A. Yönlendirme ve tarih biçimi

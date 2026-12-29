@@ -448,22 +448,40 @@ LOAD * INLINE [
 //  KpiGerceklesen HAM değerdir (12500000 -> "12,5 milyon TL").
 //  KpiHedef ölçeğe BÖLÜNMÜŞ saklanır (14 -> "14 milyon TL").
 //  Nereden okunacağı COMMENT'te: unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet
+//  Biçim ve yön de kolondadır: fmt=[KpiFormat]; yon=[KpiYon]
+//  KpiVersiyon: her KPI Kesin ve Geçici olarak iki kez vardır; varsayilan=Kesin
 //  Diğer tablolara ve takvime bağlı DEĞİLDİR.
 // =====================================================================
 KpiKarne:
 LOAD * INLINE [
-KpiAdi, KpiSube, KpiBirim, KpiOlcek, KpiGerceklesen, KpiHedef
-Tahsilat Hacmi, Kuzey, TL, 1000000, 12500000, 14
-Tahsilat Hacmi, Güney, TL, 1000000, 8250000, 8
-Kredi Bakiyesi, Kuzey, TL, 1000000000, 3400000000, 4
-Kredi Bakiyesi, Güney, TL, 1000000000, 2100000000, 2
-İhracat Geliri, Kuzey, USD, 1000000, 4200000, 4
-İhracat Geliri, Güney, USD, 1000000, 1900000, 3
-Kağıt Tüketimi, Kuzey, kg, 1000, 18600, 20
-Kağıt Tüketimi, Güney, kg, 1000, 7400, 8
-Atık Miktarı, Kuzey, ton, 1, 42, 40
-Atık Miktarı, Güney, ton, 1, 31, 30
-];
+KpiAdi|KpiSube|KpiVersiyon|KpiBirim|KpiOlcek|KpiFormat|KpiYon|KpiGerceklesen|KpiHedef
+Tahsilat Hacmi|Kuzey|Kesin|TL|1000000|#.##0,00|yüksek|12500000|14
+Tahsilat Hacmi|Güney|Kesin|TL|1000000|#.##0,00|yüksek|8250000|8
+Kredi Bakiyesi|Kuzey|Kesin|TL|1000000000|#.##0,0|yüksek|3400000000|4
+Kredi Bakiyesi|Güney|Kesin|TL|1000000000|#.##0,0|yüksek|2100000000|2
+İhracat Geliri|Kuzey|Kesin|USD|1000000|#.##0,0|yüksek|4200000|4
+İhracat Geliri|Güney|Kesin|USD|1000000|#.##0,0|yüksek|1900000|3
+Kağıt Tüketimi|Kuzey|Kesin|kg|1000|1|düşük|18600|20
+Kağıt Tüketimi|Güney|Kesin|kg|1000|1|düşük|7400|8
+Atık Miktarı|Kuzey|Kesin|ton|1|0|düşük|42|40
+Atık Miktarı|Güney|Kesin|ton|1|0|düşük|31|30
+Takipteki Kredi Tutarı|Kuzey|Kesin|TL|1000000|1|düşük|45600000|40
+Takipteki Kredi Tutarı|Güney|Kesin|TL|1000000|1|düşük|71300000|60
+Takipteki Kredi Oranı|Kuzey|Kesin||1|0,0%|düşük|0,021|0,02
+Tahsilat Hacmi|Kuzey|Geçici|TL|1000000|#.##0,00|yüksek|11000000|14
+Tahsilat Hacmi|Güney|Geçici|TL|1000000|#.##0,00|yüksek|7000000|8
+Kredi Bakiyesi|Kuzey|Geçici|TL|1000000000|#.##0,0|yüksek|3300000000|4
+Kredi Bakiyesi|Güney|Geçici|TL|1000000000|#.##0,0|yüksek|2000000000|2
+İhracat Geliri|Kuzey|Geçici|USD|1000000|#.##0,0|yüksek|4000000|4
+İhracat Geliri|Güney|Geçici|USD|1000000|#.##0,0|yüksek|1800000|3
+Kağıt Tüketimi|Kuzey|Geçici|kg|1000|1|düşük|18000|20
+Kağıt Tüketimi|Güney|Geçici|kg|1000|1|düşük|7000|8
+Atık Miktarı|Kuzey|Geçici|ton|1|0|düşük|41|40
+Atık Miktarı|Güney|Geçici|ton|1|0|düşük|30|30
+Takipteki Kredi Tutarı|Kuzey|Geçici|TL|1000000|1|düşük|45000000|40
+Takipteki Kredi Tutarı|Güney|Geçici|TL|1000000|1|düşük|70000000|60
+Takipteki Kredi Oranı|Kuzey|Geçici||1|0,0%|düşük|0,02|0,02
+] (delimiter is '|');
 
 
 ///$tab Yorumlar
@@ -514,8 +532,11 @@ KpiAdi|label=KPI; syn=kpi,kpi adı,gösterge; role=dimension
 KpiSube|label=KPI Şubesi; syn=şube; role=dimension
 KpiBirim|label=KPI Birimi; syn=para birimi,ölçü birimi; role=dimension
 KpiOlcek|label=KPI Ölçeği; role=dimension; desc=Gösterimde değerin bölüneceği sayı
-KpiGerceklesen|label=Gerçekleşen; syn=gerçekleşen,kpi sonucu; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; desc=KPI'ın gerçekleşen değeri
-KpiHedef|label=KPI Hedefi; syn=kpi hedefi; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; desc=KPI'ın hedef değeri
+KpiFormat|label=KPI Biçimi; role=dimension; desc=Ondalık sayısı ya da sayı deseni
+KpiYon|label=KPI Yönü; role=dimension; desc=Yüksek mi düşük mü iyi
+KpiVersiyon|label=Versiyon; syn=versiyon; role=dimension; varsayilan=Kesin; desc=Kesin ya da Geçici KPI değerleri
+KpiGerceklesen|label=Gerçekleşen; syn=gerçekleşen,kpi sonucu; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; fmt=[KpiFormat]; yon=[KpiYon]; desc=KPI'ın gerçekleşen değeri
+KpiHedef|label=KPI Hedefi; syn=kpi hedefi; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; fmt=[KpiFormat]; desc=KPI'ın hedef değeri
 ] (delimiter is '|');
 
 COMMENT FIELDS USING AlanSozlugu;

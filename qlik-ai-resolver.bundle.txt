@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 150
+# Dosya sayısı: 152
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -128,6 +128,7 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
   "metadata": {
     "includeSamples": true,
     "samplesPerField": 5,
+    "directionWords": { "high": [], "low": [] },
     "sampleMaxCardinality": 200000,
     "sampleConcurrency": 8,
     "keyPrefixes": [
@@ -845,6 +846,7 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
 - Sayıları SADECE SONUÇ'taki rows ve grandTotals'tan al. Yeni sayı hesaplama, tahmin etme, yuvarlama dışında değiştirme. Satır ekleme veya çıkarma.
 - Tek istisna: format = "percent" olan değerler 100 ile çarpılıp yüzde olarak yazılır (0.243 → %24,3).
 - Değer metin olarak geldiyse ("12,5 milyon TL", "+340 bin ton", "%12,5") birimi ve ölçeği hazırdır: tabloda da cümlede de AYNEN yaz. Başka ölçeğe ya da birime çevirme, birimi silme, kendin birim ekleme. Farklı birimli satırları birbiriyle kıyaslama, toplama.
+- measures[].better "low" ise düşük değer iyidir (şikayet, takipteki kredi): artışa "iyileşme", düşüşe "kötüleşme" deme. "high" ise yüksek değer iyidir. better yoksa iyi/kötü yorumu yapma.
 - Satır sırasını DEĞİŞTİRME; servis zaten sıralı döndürür. sort alanı tablonun hangi sütuna göre, hangi yönde (asc = artan, desc = azalan) sıralı olduğunu söyler; asc ise ilk satır "en çok" DEĞİL "en az" olandır.
 - Qlik ifadesi, set analizi, JSON veya teknik alan adı (role, queryType, countDistinct) yazma.
 
@@ -2354,7 +2356,7 @@ CMD ["node", "dist/main.js"]
         "vAI_Aciklama": "Olay (incident) kayıtları."
       }
     },
-    "demo-kpi": {"title": "KPI Karnesi (Demo)", "stream": "Operasyon", "lastReloadTime": "2026-12-08T05:00:00.000Z", "tables": [{"qName": "KpiDeger", "qNoOfRows": 600, "qFields": [{"qName": "KPI_ADI", "qTags": ["$text"], "qComment": "label=KPI; syn=kpi,gösterge; role=dimension", "qnTotalDistinctValues": 5, "qnRows": 600}, {"qName": "SUBE", "qTags": ["$text"], "qComment": "label=Şube; syn=şube; role=dimension", "qnTotalDistinctValues": 3, "qnRows": 600}, {"qName": "BIRIM", "qTags": ["$text"], "qComment": "label=Birim; syn=birim,para birimi; role=dimension", "qnTotalDistinctValues": 4, "qnRows": 600}, {"qName": "OLCEK", "qTags": ["$numeric", "$integer"], "qComment": "label=Ölçek; role=dimension", "qnTotalDistinctValues": 4, "qnRows": 600}, {"qName": "GERCEKLESEN", "qTags": ["$numeric"], "qComment": "label=Gerçekleşen; syn=gerçekleşen,sonuç; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; desc=KPI'ın gerçekleşen değeri", "qnTotalDistinctValues": 600, "qnRows": 600}, {"qName": "HEDEF", "qTags": ["$numeric"], "qComment": "label=Hedef; syn=hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet; desc=KPI hedefi, ölçeğe bölünmüş", "qnTotalDistinctValues": 600, "qnRows": 600}]}], "values": {"KPI_ADI": ["Tahsilat Hacmi", "Kredi Bakiyesi", "İhracat Geliri", "Atık Miktarı", "Kağıt Tüketimi"], "SUBE": ["Ankara", "İstanbul", "İzmir"], "BIRIM": ["TL", "USD", "ton", "kg"], "OLCEK": ["1", "1000", "1000000", "1000000000"]}, "unitRows": {"field": "KPI_ADI", "rows": {"Tahsilat Hacmi": ["TL", 1000000], "Kredi Bakiyesi": ["TL", 1000000000], "İhracat Geliri": ["USD", 1000000], "Atık Miktarı": ["ton", 1], "Kağıt Tüketimi": ["kg", 1000]}}},
+    "demo-kpi": {"title": "KPI Karnesi (Demo)", "stream": "Operasyon", "lastReloadTime": "2026-12-08T05:00:00.000Z", "tables": [{"qName": "KpiDeger", "qNoOfRows": 600, "qFields": [{"qName": "KPI_ADI", "qTags": ["$text"], "qComment": "label=KPI; syn=kpi,gösterge; role=dimension", "qnTotalDistinctValues": 6, "qnRows": 600}, {"qName": "SUBE", "qTags": ["$text"], "qComment": "label=Şube; syn=şube; role=dimension", "qnTotalDistinctValues": 3, "qnRows": 600}, {"qName": "BIRIM", "qTags": ["$text"], "qComment": "label=Birim; syn=birim,para birimi; role=dimension", "qnTotalDistinctValues": 4, "qnRows": 600}, {"qName": "OLCEK", "qTags": ["$numeric", "$integer"], "qComment": "label=Ölçek; role=dimension", "qnTotalDistinctValues": 4, "qnRows": 600}, {"qName": "GERCEKLESEN", "qTags": ["$numeric"], "qComment": "label=Gerçekleşen; syn=gerçekleşen,sonuç; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; fmt=[FORMAT]; yon=[YON]; desc=KPI'ın gerçekleşen değeri", "qnTotalDistinctValues": 600, "qnRows": 600}, {"qName": "HEDEF", "qTags": ["$numeric"], "qComment": "label=Hedef; syn=hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet; desc=KPI hedefi, ölçeğe bölünmüş", "qnTotalDistinctValues": 600, "qnRows": 600}, {"qName": "FORMAT", "qTags": ["$text"], "qComment": "label=Biçim; role=dimension", "qnTotalDistinctValues": 3, "qnRows": 600}, {"qName": "YON", "qTags": ["$text"], "qComment": "label=Yön; role=dimension", "qnTotalDistinctValues": 2, "qnRows": 600}, {"qName": "SENARYO", "qTags": ["$text"], "qComment": "label=Senaryo; syn=senaryo; role=dimension; varsayilan=fiili", "qnTotalDistinctValues": 2, "qnRows": 600}, {"qName": "SIKAYET", "qTags": ["$numeric"], "qComment": "label=Şikayet Oranı; syn=şikayet oranı; role=measure; agg=avg; fmt=0,0%; yon=düşük", "qnTotalDistinctValues": 600, "qnRows": 600}]}], "values": {"KPI_ADI": ["Tahsilat Hacmi", "Kredi Bakiyesi", "İhracat Geliri", "Atık Miktarı", "Kağıt Tüketimi", "Takipteki Kredi Oranı"], "SUBE": ["Ankara", "İstanbul", "İzmir"], "BIRIM": ["TL", "USD", "ton", "kg"], "OLCEK": ["1", "1000", "1000000", "1000000000"], "FORMAT": ["#.##0,00", "#.##0", "0,0%"], "YON": ["yüksek", "düşük"], "SENARYO": ["Fiili", "Tahmin"]}, "unitRows": {"field": "KPI_ADI", "rows": {"Tahsilat Hacmi": ["TL", 1000000, "#.##0,00", "yüksek"], "Kredi Bakiyesi": ["TL", 1000000000, "#.##0,00", "yüksek"], "İhracat Geliri": ["USD", 1000000, "#.##0,00", "yüksek"], "Atık Miktarı": ["ton", 1, "#.##0", "düşük"], "Kağıt Tüketimi": ["kg", 1000, "#.##0", "düşük"], "Takipteki Kredi Oranı": ["", 1, "0,0%", "düşük"]}, "formatField": "FORMAT", "directionField": "YON"}},
     "demo-kanal": {
       "title": "Kanal Analizi (Demo)",
       "stream": "Operasyon",
@@ -9038,6 +9040,8 @@ CMD ["node", "dist/main.js"]
   /** Kümeleme: dağılım grafiğinde her varlık bir noktadır, çubuktan çok daha fazlası okunur */
   const MAX_POINTS = 500;
 
+  /** Değer ve birimi: "12,5 milyon TL", "%85" */
+  const withUnitText = (txt, unit) => (!unit ? txt : unit === '%' ? (/^-/.test(txt) ? `-%${txt.slice(1)}` : `%${txt}`) : `${txt} ${unit}`);
   const trNum = (v) => (typeof v === 'number' ? v.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : v == null ? '–' : String(v));
   const trPct = (v) => (typeof v === 'number' ? '%' + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : v == null ? '–' : String(v));
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -9142,7 +9146,7 @@ CMD ["node", "dist/main.js"]
       rows: (r.rows || []).map((x, i) => conv(x, (S.rows || [])[i])),
       grandTotals: totals,
       columns: (r.columns || []).filter((c) => c.kind !== 'measure' || ok(c.name)),
-      measures: (r.measures || []).filter((m) => ok(m.label)).map((m) => (has(m.label) && has(m.label).text ? { ...m, unitText: String(has(m.label).text) } : m)),
+      measures: (r.measures || []).filter((m) => ok(m.label)).map((m) => (has(m.label) && has(m.label).text ? { ...m, unitText: String(has(m.label).text), unitDec: has(m.label).decimals } : has(m.label) ? { ...m, unitDec: has(m.label).decimals } : m)),
     };
   }
 
@@ -9172,6 +9176,8 @@ CMD ["node", "dist/main.js"]
         role: m.role || 'value',
         pct: m.format === 'percent',
         ...(m.unitText ? { unit: m.unitText } : {}),
+        ...(Number.isInteger(m.unitDec) ? { dec: m.unitDec } : {}),
+        ...(m.better ? { better: m.better } : {}),
         additive: additiveOf(m),
         hasNeg: vals.some((v) => v < 0),
         allZero: vals.every((v) => v === 0),
@@ -9420,7 +9426,10 @@ CMD ["node", "dist/main.js"]
   /** ECharts option: (profil, tür, ayarlar). KPI ECharts değil, HTML kart (null döner). */
   function buildRaw(p, type, st, opts) {
     st = { ...defaultState(), ...(st || {}) };
-    const N = makeNum(st);
+    // ölçülerin hepsinde aynı ondalık sayısı tanımlıysa (fmt=) ve kullanıcı seçmediyse o kullanılır
+    const decs = new Set(p.meas.map((m) => m.dec));
+    const dec = decs.size === 1 ? [...decs][0] : undefined;
+    const N = makeNum(dec !== undefined && !st.abbreviate && (st.decimals === 'auto' || st.decimals === undefined) ? { ...st, decimals: dec } : st);
     const P = makePct(st);
     const F = (m) => (m && m.pct ? P : N);
     const themed = !!(opts && opts.themed);
@@ -9975,11 +9984,11 @@ CMD ["node", "dist/main.js"]
     if (p.prev && p.values[0]) {
       const cur = p.values[0];
       return [
-        { label: cur.label, value: num(row[cur.label]), ...(cur.unit ? { unit: cur.unit } : {}), pct: p.pctChange ? num(row[p.pctChange.label]) : null },
-        { label: p.prev.label, value: num(row[p.prev.label]), ...(p.prev.unit ? { unit: p.prev.unit } : {}) },
+        { label: cur.label, value: num(row[cur.label]), ...(cur.unit ? { unit: cur.unit } : {}), ...(cur.dec !== undefined ? { dec: cur.dec } : {}), ...(cur.better ? { better: cur.better } : {}), pct: p.pctChange ? num(row[p.pctChange.label]) : null },
+        { label: p.prev.label, value: num(row[p.prev.label]), ...(p.prev.unit ? { unit: p.prev.unit } : {}), ...(p.prev.dec !== undefined ? { dec: p.prev.dec } : {}) },
       ];
     }
-    return p.meas.filter((m) => m.role !== 'diff').map((m) => ({ label: m.label, value: num(row[m.label]), percent: m.pct, ...(m.unit ? { unit: m.unit } : {}) }));
+    return p.meas.filter((m) => m.role !== 'diff').map((m) => ({ label: m.label, value: num(row[m.label]), percent: m.pct, ...(m.unit ? { unit: m.unit } : {}), ...(m.dec !== undefined ? { dec: m.dec } : {}) }));
   }
 
   /**
@@ -10066,7 +10075,7 @@ CMD ["node", "dist/main.js"]
 
   const LABEL_POS = ['auto', 'outside', 'inside', 'insideEnd', 'insideBase', 'below'];
 
-  return { profile, candidates, needsData, setData, buildOption, timeKey, sortedRows, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct };
+  return { profile, candidates, needsData, setData, buildOption, timeKey, sortedRows, titleCase, kpiItems, defaultState, sanitizePatch, seriesOf, tableNames, LABELS, LABEL_POS, trNum, trPct, withUnitText };
 });
 
 <<<<<<<<<< BUNDLE END: public/charts.js >>>>>>>>>>
@@ -10797,8 +10806,8 @@ CMD ["node", "dist/main.js"]
   const themeName = () => (chartCfg && chartCfg.theme ? 'kurum' : null);
   function kpiHtml(items) {
     return '<div class="kpis">' + items.map((it) => {
-      const v = (it.percent ? QaCharts.trPct(it.value) : QaCharts.trNum(it.value)) + (it.unit && it.value != null ? ` ${it.unit}` : '');
-      const d = typeof it.pct === 'number' ? `<div class="d ${it.pct >= 0 ? 'up' : 'down'}">${it.pct >= 0 ? '▲' : '▼'} ${QaCharts.trPct(Math.abs(it.pct))}</div>` : '';
+      const v = it.percent ? QaCharts.trPct(it.value) : QaCharts.withUnitText(it.dec !== undefined && typeof it.value === 'number' ? it.value.toLocaleString('tr-TR', { minimumFractionDigits: it.dec, maximumFractionDigits: it.dec }) : QaCharts.trNum(it.value), it.value == null ? '' : it.unit);
+      const d = typeof it.pct === 'number' ? `<div class="d ${(it.pct >= 0) === (it.better !== 'low') ? 'up' : 'down'}">${it.pct >= 0 ? '▲' : '▼'} ${QaCharts.trPct(Math.abs(it.pct))}</div>` : '';
       return `<div class="kpi"><div class="l">${esc(it.label)}</div><div class="v">${esc(v)}</div>${d}</div>`;
     }).join('') + '</div>';
   }
@@ -11610,6 +11619,12 @@ CMD ["node", "dist/main.js"]
    * Çapraz tablonun HTML'i. fmt(value, measure) hücre metnini verir (Türkçe sayı / yüzde).
    * Döner: { html, rows, cols, truncated }
    */
+  /** Birimi satırdan satıra değişen hücre: [değer, birim, ondalık] → "12,5 milyon TL" · "%85" */
+  function cellText(c) {
+    const d = Number.isInteger(c[2]) ? { minimumFractionDigits: c[2], maximumFractionDigits: c[2] } : { maximumFractionDigits: 2 };
+    const t = Math.abs(c[0]).toLocaleString('tr-TR', d);
+    return (c[0] < 0 ? '-' : '') + (c[1] === '%' ? `%${t}` : t + (c[1] ? ` ${c[1]}` : ''));
+  }
   function render(result, plan, layout, fmt) {
     const { dims, meas } = shape(result, plan);
     const units = (result && result.units) || {};
@@ -11627,7 +11642,7 @@ CMD ["node", "dist/main.js"]
       for (const m of meas) {
         const c = m.unit === undefined ? null : (cells[i] || {})[m.name];
         if (!Array.isArray(c) || typeof c[0] !== 'number') continue;
-        o[m.name] = m.unit === null ? c[0].toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + (c[1] ? ` ${c[1]}` : '') : c[0];
+        o[m.name] = m.unit === null ? cellText(c) : c[0];
       }
       return o;
     });
@@ -11835,6 +11850,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `metadata.dictionaryFile` | Alanda COMMENT yoksa kullanılacak yedek sözlük (`config/dictionary.json`) |
 | `metadata.fieldWhitelist / fieldBlacklist` | `{"*": [...], "<appId>": [...]}`. Birebir ad veya `re:<regex>`. Whitelist boşsa tüm alanlar açıktır |
 | `metadata.includeSamples` | Boyut alanları için örnek değer okunur mu. Adedi `metadata.samplesPerField` (varsayılan 5); LLM'e giden metinde de bu kadarı yazılır |
+| `metadata.directionWords` | Yön alanındaki kuruma özel yazımlar: `{high: [], low: []}` |
 | `matching.*` | Eşikler (aşağıya bakın), `localMaxCardinality` (varsayılan 50000), `aliasesFile` |
 | `compiler.defaultAnchor` | Göreli tarihlerde referans: `max` (veride en büyük tarih) veya `today` |
 | `compiler.allowRawExpression` | Deneysel `rawExpression` kaçış kapısı |
@@ -11866,7 +11882,10 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only`, `median`, `stdev`, `pNN` (yüzdelik, ör. `p90`) | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `mode`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
 | `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
-| `fmt` (eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
+| `yon` (eş: `yön`, `direction`) | `yüksek`, `düşük` ya da `[Alan]` | Hangi yönün iyi olduğu. "En kötü 5 şube" sorusunda sıralamayı bu belirler (aşağıya bakın) |
+| `varsayilan` (eş: `varsayılan`, `default`) | Değer ya da virgülle ayrılmış değerler, ör. `Bütçe` | Boyut alanına yazılır: soruda bu alan geçmezse kendiliğinden filtre olur (aşağıya bakın) |
+| `fmt` (ölçüde) | Ondalık sayısı (`2`), desen (`#.##0,00`, `0,0%`), `yüzde`, `adet`, `tutar` ya da `[Alan]` | Sayının gösterim biçimi (aşağıya bakın) |
+| `fmt` (tarihte; eş: `format`, `biçim`) | Qlik tarih/zaman biçimi, ör. `DD.MM.YYYY`, `DD MMMM YYYY`, `DD.MM.YYYY hh:mm` | Sonuçta gösterim biçimi. Tarih alanı kırılım olarak (ya da `timeGrain: day` ile) kullanıldığında boyut `=Date([Alan], 'fmt')` olarak yazılır; biçim saat içeriyorsa `Timestamp()` kullanılır. Değer dual kalır, sıralama sayısaldır. Ay/çeyrek/yıl kırılımları (`MonthName` vb.) değişmez. Yoksa uygulamanın `DateFormat`'ı geçerlidir |
 | `nulls` | `count` veya `skip` | Sayma fonksiyonlarında null davranışını belirler (aşağıya bakın). Yazılmazsa Engine'den otomatik belirlenir |
 | `unit` (eş: `birim`) | `[Alan]` ya da sabit metin (`TL`, `kg`) | Değerin birimi. `[Alan]`: birim o alandan okunur (aşağıya bakın) |
 | `scale` (eş: `olcek`, `ölçek`) | `[Alan]` ya da sayı (`1000`, `1000000`) | Gösterimde değerin bölüneceği sayı. `[Alan]`: ölçek o alandan okunur; alandaki değer sayısal olmalı |
@@ -11897,6 +11916,30 @@ label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
 - "10 milyondan büyük olanlar" gibi eşikler ham değerle, bölünmüş kolonda ise saklanan değerle karşılaştırılır (ikincisinde uyarı yazılır). Histogram aralıklarının adları ham değerledir.
 - Birim alanı boş olan satırlar karışık sayılmaz.
 - Bu anahtarlar alan yorumuna (ya da merkezi sözlüğe) yazılır; `COMMENT TABLE` içinde okunmaz.
+
+**Sayı biçimi (`fmt`).** `fmt=[FORMAT]`: biçim satırdan satıra değişir, o alandan okunur. Alanda ondalık sayısı (`2`), desen (`#.##0,00`) ya da `yüzde` / `adet` / `tutar` bulunabilir.
+
+- Yuvarlama yalnızca gösterimdedir; hesap, sıralama ve eşikler tam değerle yapılır.
+- `%` içeren biçimde değer oran kabul edilir ve 100 ile çarpılır (0,85 → "%85"). Kolonda 85 duruyorsa `fmt` yerine birimi `%` yazın (`unit=%`).
+- Yüzde satırı ölçek almaz. Desendeki para birimi okunmaz, onun yeri `unit`'tir.
+- Tanınmayan biçim uygulanmaz; `compile_and_run` yanıtındaki `debugNotes` listesinde (debug paneli) yazar.
+
+**Yön (`yon`).** `yon=düşük`: düşük değer iyidir (şikayet, takipteki kredi). KPI'ya göre değişiyorsa `yon=[YON]`.
+
+- "En iyi", "en kötü", "en başarılı", "en sorunlu" gibi sorularda sıralama yönünü LLM değil bu anahtar belirler. "En çok", "en yüksek" etkilenmez. Kendi iş akışınızda plana `quality: "best"` ya da `"worst"` yazılabilir.
+- Tanınan yazımlar: yüksek/düşük, high/low, artan/azalan, yukarı/aşağı, 1/-1, +/-, ▲/▼. Sizdeki farklıysa `config/default.json` → `metadata.directionWords`: `{ "high": ["Y"], "low": ["D"] }`; sonra servis yeniden başlatılır.
+- Tanınmayan değer tahmin edilmez: yön kullanılmaz, `debugNotes` içinde yazar.
+- Sonuçta yönleri farklı KPI'lar varsa iyi/kötü sıralaması yapılmaz ve bu söylenir; tek KPI'ya filtreleyin.
+- Yanıtta `measures[].better` (`high` / `low`) döner; göstergedeki değişim rengi buna göredir (düşük iyiyse artış kırmızı).
+- "Kaçıncı sırada" sorusu yönü kullanmaz: 1. sıra varsayılan olarak en yüksek değerdir.
+
+**Varsayılan değer (`varsayilan`).** `label=Senaryo; role=dimension; varsayilan=Bütçe`: soruda senaryo geçmezse Bütçe filtrelenir.
+
+- Yalnızca alanla **aynı tablodaki** ölçülere uygulanır; başka tablodaki ölçülere dokunmaz.
+- Alan soruda filtre ya da kırılım olarak geçiyorsa uygulanmaz. "Tüm senaryolar", "senaryoların hepsi" de kapatır. İş akışında `noDefaults: ["Senaryo"]` yazılır.
+- Kullanıcı görür: "Şöyle anladım" kutusunda ve yanıtın notunda yazar; yanıtta `defaults` olarak döner.
+- `pivot=` ile zorunlu tutulan alanda varsayılan varsa kullanıcıya sorulmaz.
+- Değer veride yoksa uygulanmaz, uyarı yazılır.
 
 **Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
 
@@ -12008,7 +12051,8 @@ Yanıttaki anahtarlar:
 | `fields[].samples` | Boyut/tarih alanlarından yükleme sırasıyla ilk `metadata.samplesPerField` değer. LLM'in bir değerin hangi alana ait olduğunu tahmin etmesine yardım eder. `sampleMaxCardinality` üstündeki alanlarda okunmaz |
 | `fields[].priority` | Yorumdaki `priority=` (1 en önemli, varsayılan 5); belirsizlikte önce gelen alan tercih edilir |
 | `fields[].pivot` | Crosstable sabit kolonları (tablo ya da alan yorumundaki `pivot=`) |
-| `fields[].unit` | Birim ve ölçek: `{unit?, unitField?, scale?, scaleField?, scaled?}` (yorumdaki `unit=`, `scale=`, `scaled=`) |
+| `fields[].unit` | Birim ve ölçek: `{unit?, unitField?, scale?, scaleField?, scaled?, fmtField?, decimals?}` (yorumdaki `unit=`, `scale=`, `scaled=`, `fmt=`) |
+| `fields[].direction`, `fields[].defaults` | Yorumdaki `yon=` (`{value}` ya da `{field}`) ve `varsayilan=` |
 
 `/ask` içinde: terim ayırıcı ve ayrıştırıcı alanları `fieldsText` (compact satırlar, örnek değerler dahil) olarak alır. Planlayıcı ise `assistant.plannerFieldKeys` listesindeki anahtarlarla süzülmüş JSON alır (varsayılan: name, label, role, agg, syn, desc, priority). Debug ekranındaki `get_metadata` yanıtı LLM'e giden compact satırların aynısını gösterir.
 
@@ -13344,7 +13388,7 @@ src/
 
 - **Boyutlar:** Takim (Bolge), Calisan (Sicil, Unvan, İşe Giriş Tarihi), Statu (StatuGrubu), Oncelik ("Olay Önceliği"), Tarife (TarifeTipi), Takvim (Yil, Ceyrek, Ay, YilAy, Gun).
 - **Fact'ler:** Olaylar (OlayNo, Çözüm Süresi), Talepler (TalepNo, Talep Kanalı, TalepTipi, TalepOnceligi), Izinler (IzinNo, IzinTuru, IzinGun), Calisma (CalismaSaat). Ortak boyutlara tek bir Link tablosuyla bağlanır; sentetik anahtar ve döngü yoktur. TalepOnceligi, olay önceliğiyle aynı değerleri taşır (alan ipucu testi).
-- **KpiKarne:** diğer tablolara bağlı olmayan küçük KPI tablosu. Birim ve ölçek ayrı kolonlardadır (`unit=[KpiBirim]; scale=[KpiOlcek]`); `KpiGerceklesen` ham, `KpiHedef` bölünmüş (`scaled=evet`) saklanır.
+- **KpiKarne:** diğer tablolara bağlı olmayan küçük KPI tablosu. Birim ve ölçek ayrı kolonlardadır (`unit=[KpiBirim]; scale=[KpiOlcek]`); `KpiGerceklesen` ham, `KpiHedef` bölünmüş (`scaled=evet`) saklanır. Biçim ve yön de kolondadır (`fmt=[KpiFormat]; yon=[KpiYon]`); `KpiVersiyon` için `varsayilan=Kesin`.
 - **Hedefler (crosstable):** `CROSSTABLE (HedefTipi, HedefDeger, 2)` ile dikeye çevrilmiş takım hedefleri; `pivot=HedefTipi,Senaryo` tablo yorumunda (`COMMENT TABLE Hedefler`).
 - **Yorumlar:** merkezi sözlük taklidi (`MAPPING INLINE` + `COMMENT FIELDS USING`), tek alan için `COMMENT FIELD ... WITH`, bilerek yorumsuz ve serbest metin yorumlu alanlar, `HidePrefix='%'` ile gizli anahtarlar. Tarih gösterim biçimi `fmt=` ile: `İşe Giriş Tarihi` (`DD MMMM YYYY`) ve `Tarih` (`DD.MM.YYYY`).
 - **Eşleştirme vakaları:** Türkçe karakterler, `Nolimit` yazım hataları, `BE-1001` kodları, birden fazla alanda aynı değer (`Çağrı Merkezi`, `Açık`), ortak kelime önerisi (`*Anadolu*`, `*Nolimit*`).
@@ -13362,7 +13406,7 @@ src/
 - **Kayıt sırası soruları** ("bir önceki kayda göre", "ilk talebinden sonraki") henüz desteklenmez (`NOT_SUPPORTED_YET / ROW_SEQUENCE`). Dönem sırası (kümülatif, hareketli ortalama, art arda) desteklenir.
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 19. bölümdeki sorularla kontrol edin.
 - **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 15. ve 16. bölümlerdeki sorularla ve 4.12 ile kontrol edin.
-- **Birim ve ölçek** (`unit`, `scale`, `scaled`) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 23. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
+- **Birim, ölçek, biçim, yön ve varsayılan** (`unit`, `scale`, `scaled`, `fmt`, `yon`, `varsayilan`) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 23. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
 
@@ -13692,7 +13736,7 @@ export class ChartController {
     const units: Record<string, MeasureUnit> = Object.fromEntries(
       Object.entries((body?.units && typeof body.units === 'object' ? body.units : {}) as Record<string, any>).slice(0, 50).map(([k, u]) => [
         k,
-        u?.uniform === true ? { uniform: true, text: str(u.text, 40), scale: Number(u.scale) > 0 ? Number(u.scale) : 1 } : { uniform: false },
+        u?.uniform === true ? { uniform: true, text: str(u.text, 40), scale: Number(u.scale) > 0 ? Number(u.scale) : 1, ...(Number.isInteger(u.decimals) && u.decimals >= 0 && u.decimals <= 6 ? { decimals: u.decimals } : {}) } : { uniform: false },
       ]),
     );
     // yanıt satırları ham değeri taşır; nesnedeki ölçü ölçeğe bölündüğü için aynı ölçekte karşılaştırılır
@@ -14614,6 +14658,8 @@ export interface AppConfig {
   metadata: ClassifierOptions & {
     includeSamples: boolean;
     samplesPerField: number;
+    /** Yön alanındaki (COMMENT yon=[Alan]) kuruma özel yazımlar: { high: ['Y'], low: ['D'] } */
+    directionWords?: { high?: Array<string | number>; low?: Array<string | number> };
     sampleMaxCardinality: number;
     sampleConcurrency: number;
     dictionaryFile?: string | null;
@@ -16492,6 +16538,7 @@ export class PlanCompiler {
       ];
       for (const n of new Set(limits)) {
         const f = n ? this.resolveField(n, 'unit', []) : undefined;
+        if (f?.unit?.unit === '%' && f.unit.scale === 0.01) warnings.push(`'${f.label}' veride oran olarak tutuluyor (0,85 = %85); sorudaki sınır bu değerle karşılaştırıldı.`);
         if (f?.unit?.scaled) warnings.push(`'${f.label}' veride ölçeğe bölünmüş tutuluyor; sorudaki sınır bu bölünmüş değerle karşılaştırıldı (12,5 milyon için 12,5).`);
       }
     }
@@ -17376,6 +17423,9 @@ export function parsePlan(input: unknown): ParsedPlanInput {
     ratio,
     nested,
     check,
+    ...(raw.quality === 'best' || raw.quality === 'worst' ? { quality: raw.quality } : {}),
+    ...(asArray(raw.noDefaults).length ? { noDefaults: asArray(raw.noDefaults).map(String) } : {}),
+    ...(asArray(raw.defaulted).length ? { defaulted: asArray(raw.defaulted).filter((x: any) => x?.field && Array.isArray(x.values)).map((x: any) => ({ field: String(x.field), label: String(x.label ?? x.field), values: x.values.map(String) })) } : {}),
     ...(steps.length ? { steps } : {}),
     ...(filterFrom.length ? { filterFrom } : {}),
     ...(calcs.length ? { calcs } : {}),
@@ -17904,6 +17954,12 @@ export interface PlanNested {
 }
 
 export interface QueryPlan {
+  /** Yorumdaki varsayilan= değeri uygulanmayacak alanlar ("tüm senaryolar") */
+  noDefaults?: string[];
+  /** Kendiliğinden eklenen varsayılan filtreler (yanıtta belirtilir) */
+  defaulted?: Array<{ field: string; label: string; values: string[] }>;
+  /** Sorudaki iyi/kötü sıralaması: yönü ölçünün yorumundaki yon= belirler */
+  quality?: 'best' | 'worst';
   /** Planlayıcının seçtiği tip(ler). Verilmezse plan içeriğinden çıkarılır. */
   queryType?: QueryType | QueryType[];
   measures: PlanMeasure[];
@@ -18028,6 +18084,8 @@ export interface CompiledMeasure {
   id?: string;
   /** Only: metin/tarih değeri olabilir; sayı değilse metni döner */
   dual?: 'auto' | 'text';
+  /** Yüksek değer mi iyi, düşük değer mi (COMMENT yon=) */
+  better?: 'high' | 'low';
 }
 
 /**
@@ -20723,6 +20781,8 @@ const KEY_ALIASES: Record<string, string> = {
   unit: 'unit', 'unıt': 'unit', birim: 'unit', 'bırım': 'unit',
   scale: 'scale', olcek: 'scale', ölçek: 'scale',
   scaled: 'scaled', bolunmus: 'scaled', bölünmüş: 'scaled',
+  yon: 'direction', yön: 'direction', direction: 'direction', 'dırectıon': 'direction',
+  varsayilan: 'defaults', varsayılan: 'defaults', default: 'defaults',
   desc: 'desc', description: 'desc', aciklama: 'desc', açıklama: 'desc',
 };
 
@@ -20792,6 +20852,12 @@ export function parseFieldComment(raw: string | undefined | null): ParsedComment
         break;
       case 'scaled':
         if (/^(evet|yes|true|1)$/i.test(value)) result.scaled = true;
+        break;
+      case 'direction':
+        if (value) result.direction = value;
+        break;
+      case 'defaults':
+        result.defaults = value.split(',').map((s) => s.trim()).filter(Boolean);
         break;
       case 'priority': {
         const n = Number(value);
@@ -20907,6 +20973,7 @@ export function buildFieldMeta(
     desc: parsed.desc,
     ...(pivotOf(parsed.extra) ? { pivot: pivotOf(parsed.extra) } : {}),
     ...(fmtOf(parsed.extra) ? { fmt: fmtOf(parsed.extra) } : {}),
+    ...(parsed.defaults?.length ? { defaults: parsed.defaults } : {}),
     ...(f.nulls ? { nulls: f.nulls } : {}),
     // sayma fonksiyonlarında Hash256: alanda null varsa (COMMENT nulls=skip kapatır, nulls=count zorlar)
     ...(hashCountOf(f.nulls ?? 0, parsed.extra) ? { hashCount: true } : {}),
@@ -20974,7 +21041,7 @@ export function mergeTableFields(
 }
 
 /** COMMENT'teki fmt=DD.MM.YYYY (eş: format=, biçim=, bicim=) */
-function fmtOf(extra: Record<string, string>): string | undefined {
+export function fmtOf(extra: Record<string, string>): string | undefined {
   const v = (extra.fmt ?? extra.format ?? extra['biçim'] ?? extra.bicim ?? '').trim();
   return v || undefined;
 }
@@ -21060,6 +21127,8 @@ export function slimField(f: FieldMeta) {
   if (f.priority !== 5) o.priority = f.priority;
   if (f.pivot?.length) o.pivot = f.pivot;
   if (f.unit) o.unit = f.unit;
+  if (f.direction) o.direction = f.direction;
+  if (f.defaults?.length) o.defaults = f.defaults;
   return o;
 }
 
@@ -21120,6 +21189,16 @@ export interface FieldUnit {
   scaleField?: string;
   /** Değer modele ölçeğe bölünmüş yüklenmiş (12,5 = 12,5 milyon); yoksa değer hamdır ve gösterirken bölünür */
   scaled?: boolean;
+  /** Sayı biçiminin okunduğu alan (COMMENT fmt=[Alan]): '%' ya da "yüzde" içeriyorsa değer yüzde yazılır, ondalık sayısı maskeden alınır */
+  fmtField?: string;
+  /** Sabit biçimdeki (fmt=#.##0,00) ondalık sayısı */
+  decimals?: number;
+}
+
+/** Ölçünün yönü (COMMENT yon=): yüksek değer mi iyi, düşük değer mi; satırdan satıra değişiyorsa alandan okunur */
+export interface FieldDirection {
+  value?: 'high' | 'low';
+  field?: string;
 }
 
 /** Yorumdan ayrıştırılmış yapı. */
@@ -21136,6 +21215,10 @@ export interface ParsedComment {
   unit?: string;
   scale?: string;
   scaled?: boolean;
+  /** yon= metni (yüksek / düşük ya da [Alan]) */
+  direction?: string;
+  /** varsayilan= değerleri */
+  defaults?: string[];
   /** Ek anahtar=değer çiftleri (ileride kullanmak için) */
   extra: Record<string, string>;
   /** Yorum yapılandırılmış formatta değildi, tümü desc olarak alındı */
@@ -21170,6 +21253,10 @@ export interface FieldMeta {
   fmt?: string;
   /** Birim ve ölçek (COMMENT unit=, scale=, scaled=) */
   unit?: FieldUnit;
+  /** COMMENT yon=yüksek|düşük ya da yon=[Alan] */
+  direction?: FieldDirection;
+  /** COMMENT varsayilan=Bütçe: soruda bu alan geçmezse aynı tablodaki ölçülere uygulanan değer(ler) */
+  defaults?: string[];
   /** role/agg yorumdan mı geldi, sezgisel mi? */
   source: 'comment' | 'dictionary' | 'heuristic';
   /** Alanın tablolarındaki null satır sayısı (0 ise yok) */
@@ -21182,9 +21269,10 @@ export interface FieldMeta {
 
 /**
  * Yorum ayrıştırma kuralları değişince artırılır: disk indeksindeki eski sürümle yazılmış metadata kullanılmaz,
- * Engine'den yeniden okunur (2: agg=only ve unknownAgg, 3: median/stdev/pNN, 5: unit/scale).
+ * Engine'den yeniden okunur (2: agg=only ve unknownAgg, 3: median/stdev/pNN, 5: unit/scale,
+ * 6: yon, varsayilan, sayısal fmt).
  */
-export const METADATA_VERSION = 5;
+export const METADATA_VERSION = 6;
 
 export interface AppMetadata {
   version?: number;
@@ -22393,6 +22481,7 @@ export function planNaturalLines(plan: J, label: Label): string[] {
     if (r.op === 'not_in' && st) out.push(`Sonra: bulunanların dışında kalan ${label(st.field)} değerleri alınır`);
   }
   if (plan.filters?.length) out.push(`Filtre: ${filterList(plan.filters, label).join(' · ')}`);
+  for (const d of (plan.defaulted ?? []) as J[]) out.push(`Varsayılan: ${d.label} = ${(d.values ?? []).join(', ')} (soruda belirtilmedi)`);
   if (plan.time?.type) out.push(`Dönem: ${timeWords(plan.time)}`);
   if (plan.dimensions?.length) out.push(`Kırılım: ${(plan.dimensions as J[]).map((d) => `${d.label || label(d.field)}${d.timeGrain ? ` (${GRAIN[d.timeGrain] ?? d.timeGrain})` : ''}${BIN(d, label)}`).join(', ')}`);
   for (const c of (plan.calcs ?? []) as J[]) if (WINDOW_WORD[c.kind]) out.push(`Hesap: ${c.label || WINDOW_WORD[c.kind]}${c.kind === 'movingAvg' ? ` (${c.n ?? 3} dönem)` : ''}${c.kind === 'cluster' ? ` (${c.n ? `${c.n} küme` : 'küme sayısını Qlik seçer'})` : ''}${c.kind === 'rank' ? ` (${label(c.over)} değerleri arasında, ${c.direction === 'asc' ? 'en düşük' : 'en yüksek'} 1.)` : ''}${c.limit ? ` (toplamın %${c.limit}'ine kadar)` : ''}`);
@@ -25787,7 +25876,7 @@ interface MockApp {
   /** Alan ilişkileri (ör. Şehir → Bölge): seçenek daraltma mock'ta da denenebilsin */
   relations?: Record<string, Record<string, Record<string, string>>>;
   /** Birim ve ölçeği değere göre değişen ölçüler: field değeri → [birim, ölçek] */
-  unitRows?: { field: string; rows: Record<string, [string, number]> };
+  unitRows?: { field: string; formatField?: string; directionField?: string; rows: Record<string, [string, number, string?, string?]> };
 }
 
 /**
@@ -25992,6 +26081,16 @@ export class MockGateway implements QlikGateway {
     };
   }
 
+  /** Yön alanının, KPI filtresi altında mümkün değerleri (yon=[Alan]) */
+  private directionRows(appId: string, req: HyperCubeRequest): HyperCubeResult | undefined {
+    const ur = this.app(appId).unitRows;
+    if (!ur?.directionField || req.dimensions.length !== 1 || req.dimensions[0].field !== ur.directionField || req.measures[0]?.label !== '__mumkun') return undefined;
+    const own = [...(req.measures[0].expression.match(new RegExp(`\\[${ur.field}\\]=\\{([^}]*)\\}`))?.[1] ?? '').matchAll(/'([^']*)'/g)].map((x) => x[1]);
+    const vals = [...new Set((own.length ? own : Object.keys(ur.rows)).map((k) => ur.rows[k]?.[3]).filter((x): x is string => !!x))];
+    const rows = vals.map((v) => [v, 1] as Array<string | number>);
+    return { columns: [], rows, formatted: rows.map((r) => r.map(String)), totalRows: rows.length, truncated: false } as unknown as HyperCubeResult;
+  }
+
   async runHyperCube(ctx: QlikContext, appId: string, req: HyperCubeRequest): Promise<HyperCubeResult> {
     this.appFor(ctx, appId);
     this.counters.hyperCubes++;
@@ -26006,6 +26105,8 @@ export class MockGateway implements QlikGateway {
         }, { once: true });
       });
     }
+    const dr = this.directionRows(appId, req);
+    if (dr) return dr;
     const pv = this.possibleRows(ctx, appId, req);
     if (pv) return pv;
     const a = this.app(appId);
@@ -26038,8 +26139,11 @@ export class MockGateway implements QlikGateway {
       const di = req.dimensions.findIndex((d) => d.field === ur.field);
       const own = di >= 0 && c.length ? [c[di]] : [...(m.expression.match(new RegExp(`\\[${ur.field}\\]=\\{([^}]*)\\}`))?.[1] ?? '').matchAll(/'([^']*)'/g)].map((x) => x[1]);
       const hit = (own.length ? own : Object.keys(ur.rows)).map((x) => ur.rows[x]).filter(Boolean);
-      const us = new Set(hit.map((x) => x[0]));
-      const ks = new Set(hit.map((x) => x[1]));
+      const pctOf = (x: (typeof hit)[number]) => /%/.test(x[2] ?? '');
+      const byFormat = m.expression.includes('WildMatch(') || req.measures.some((x) => x.label.startsWith('__bicim'));
+      const us = new Set(hit.map((x) => (byFormat && pctOf(x) ? '%' : x[0])));
+      const ks = new Set(hit.map((x) => (byFormat && pctOf(x) && !m.label.startsWith('__olcek') ? 0.01 : byFormat && pctOf(x) && /WildMatch/.test(m.expression) ? 0.01 : x[1])));
+      if (m.label.startsWith('__bicim')) return new Set(hit.map((x) => x[2] ?? '')).size === 1 ? (hit[0][2] ?? null) : null;
       const scale = ks.size === 1 ? [...ks][0] : 0;
       if (m.label.startsWith('__birim')) return us.size > 1 ? '__cok' : ([...us][0] ?? null);
       if (m.label.startsWith('__olcek')) return scale || (/> 1, -1/.test(m.expression) ? -1 : null);
@@ -26413,6 +26517,7 @@ import { classifyReject, RejectionCode, RejectionLogService } from './rejection-
 import { withInheritance, wordMatchesField } from '../core/structure/context-chain';
 import { FieldMeta } from '../core/metadata/types';
 import { displayResult } from '../core/answer/units';
+import { DefaultUse, defaultNote, missingDefaults, wantsAll } from '../core/structure/comment-rules';
 import { composeAnswer, resultTable, limitNote, shownRows, tableByCode, trInt } from '../core/answer/table';
 import { isViewPhrase, parseViewCommand, sortWords, ViewColumn, ViewCommand, wantsFullList } from '../core/structure/view-command';
 import { applyPhrases, clearFieldPhraseTimes, fieldPhraseHintText, patchSentence, PhraseHit, phraseHintText, spotFieldPhrases } from '../core/structure/phrases';
@@ -26654,6 +26759,8 @@ export class AssistantService {
       const notes = ((result.warnings ?? []) as string[]).filter((w) => mixed.some((m) => w.startsWith(m)));
       answer = [answer, ...notes.map((w) => `> ${w}`)].join('\n\n');
     }
+    const missing = ((result.defaults ?? []) as DefaultUse[]).filter((d) => !/varsayılan/i.test(answer) || !d.values.every((v) => answer.includes(v)));
+    if (missing.length) answer = [answer, ...missing.map((d) => `> ${defaultNote(d)}`)].join('\n\n');
     if (!result.multiValue?.length || /tek (bir )?değer yok/i.test(answer)) return answer;
     const notes = ((result.warnings ?? []) as string[]).filter((w) => w.startsWith('Bu kırılımda tek değer yok'));
     return [answer, ...notes.map((w) => `> ${w}`)].join('\n\n');
@@ -26770,19 +26877,21 @@ export class AssistantService {
       ...(result.clusters ? { clusters: result.clusters } : {}),
       ...(result.units ? { units: result.units, scaled: result.scaled } : {}),
       ...(result.mixedUnits ? { mixedUnits: result.mixedUnits } : {}),
+      ...(result.defaults ? { defaults: result.defaults } : {}),
       ...(result.verdict ? { verdict: result.verdict } : {}),
       ...(result.helperMeasure ? { helperMeasure: result.helperMeasure } : {}),
       ...(result.steps ? { steps: result.steps } : {}),
       // grafik türü seçimi (sayısal aralık → histogram)
       ...(result.dimensions?.length ? { dimensions: (result.dimensions as Json[]).map((d) => ({ label: d.label, ...(d.histogram ? { histogram: true } : {}) })) } : {}),
-      measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format })),
+      measures: (result.measures ?? []).map((m: Json) => ({ label: m.label, expression: m.expression, role: m.role, format: m.format, ...(m.better ? { better: m.better } : {}) })),
       ...(result.mock ? { mock: true } : {}),
     };
   }
 
   /** Özetleyiciye giden sonuçtan gereksiz (uzun) alanları atar. */
   static slimResult(res: Json): Json {
-    const { setExpression, periods, steps, ...rest } = res;
+    const { setExpression, periods, steps, debugNotes, ...rest } = res;
+    void debugNotes; // yalnızca debug paneli
     void setExpression;
     void periods;
     return {
@@ -27217,6 +27326,16 @@ export class AssistantService {
      * Zorunlu seçim (pivot) bu konuşmada yapılmışsa yeniden sorulmaz: seçim plana kodla eklenip sorgu tekrar çalıştırılır.
      * Planda o alan için başka bir filtre varsa (kullanıcı değiştirmiş ya da iki değer istemiş) dokunulmaz.
      */
+    const commentRules = async (plan: Json): Promise<string[]> => {
+      // konuşmada daha önce seçilen değer (Senaryo = Revize) varsayılandan önce gelir
+      for (const f of missingDefaults(plan, md.fields).filter((x) => !wantsAll(question, x))) {
+        const pin = pins.find((p) => p.field === f.name && !p.negate);
+        if (pin) for (const m of (plan.measures ?? []) as Json[]) if (AssistantService.addPivotFilter(plan, String(m.field), pin)) break;
+      }
+      const warnings = await this.query.applyCommentRules(ctx, req.appId, plan, md.fields, question);
+      if (warnings.length) trace.commentRules = warnings;
+      return [...((plan.defaulted ?? []) as DefaultUse[]).map(defaultNote), ...warnings].map((x) => `↳ ${x}`);
+    };
     const runPlan = async (plan: Json): Promise<Json> => {
       for (let i = 0; ; i++) {
         try {
@@ -27532,6 +27651,10 @@ export class AssistantService {
           understood = [...withInheritance(understoodLines(dec), dec.items, built.inherits), ...phraseNotes.map((x) => `↳ ${x}`)];
           if (phraseNotes.length) trace.phraseNotes = phraseNotes;
         }
+        if (built.action === 'run') {
+          const lines = await commentRules(built.plan as unknown as Json);
+          understood = [...understood.filter((x) => !lines.includes(x)), ...lines];
+        }
         // plan hazır: teknik dil sekmesi plan satırlarıyla güncellenir
         if (built.action === 'run') emit({ type: 'understood', lines: understood, plan: built.plan });
         if (built.action === 'clarify') return done('clarify', { answer: built.question, question: built.question, options: built.options, understood });
@@ -27693,6 +27816,7 @@ export class AssistantService {
       }
 
       planner.plan = AssistantService.withSplitSort(planner.plan, split);
+      await commentRules(planner.plan as Json);
       // 5) compile_and_run (v1'de "Şöyle anladım" plandan, sorgudan önce gösterilir)
       emit({ type: 'understood', lines: [], plan: planner.plan });
       t = Date.now();
@@ -29495,7 +29619,7 @@ export class MetadataService {
     applyTablePivots(fields, tables);
     applyTableConcatenated(fields, tables);
     const comments = new Map(raw.map((f) => [f.name, parseFieldComment(f.comment?.trim() ? f.comment : dict[f.name])]));
-    for (const w of applyUnits(fields, comments, raw.map((f) => f.name))) this.log.warn(`${info.appId}: ${w}`);
+    for (const w of applyUnits(fields, comments, raw.map((f) => f.name), this.cfg.metadata.directionWords)) this.log.warn(`${info.appId}: ${w}`);
     fields.sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'tr'));
 
     if (withSamples) {
@@ -29616,6 +29740,7 @@ export async function possibleValues(
 <<<<<<<<<< BUNDLE END: src/services/possible-values.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/services/query.service.ts >>>>>>>>>>
+import { normalize } from '../core/text/normalize';
 import { FieldMeta } from '../core/metadata/types';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
@@ -29623,6 +29748,8 @@ import { MEMBER_LABEL, PlanCompiler } from '../core/compiler/plan-compiler';
 import { clusterAverage, KMEANS_RE } from '../core/compiler/cluster';
 import { ParsedPlanInput, parsePlan } from '../core/compiler/plan-parser';
 import { aggrEstimates, analyzeSteps, StepBuilder, tooComplex } from '../core/compiler/steps';
+import { directionOf } from '../core/metadata/unit';
+import { addDefault, defaultNote, DefaultUse, missingDefaults, qualityAsked, qualitySlots, wantsAll } from '../core/structure/comment-rules';
 import { readUnits, sameUnit, UnitResult } from '../core/compiler/units';
 import { computeVerdict } from '../core/compiler/verdict';
 import { CompiledPlan, CompiledSort, ExtraSet, PlanFilter, PlanGuard } from '../core/compiler/plan-types';
@@ -29787,12 +29914,13 @@ export class QueryService {
   }
 
   /** Planı ayrıştırır; adımlar varsa çözer (gerekirse ara sorguları çalıştırır), derler ve Engine ile doğrular. */
-  private async prepare(ctx: QlikContext, appId: string, planInput: unknown, box = false): Promise<{ compiled: CompiledPlan; steps?: StepsReport; divisors: PlanCompiler['emptyCounts'] }> {
+  private async prepare(ctx: QlikContext, appId: string, planInput: unknown, box = false): Promise<{ compiled: CompiledPlan; steps?: StepsReport; divisors: PlanCompiler['emptyCounts']; defaulted?: DefaultUse[]; notes: string[] }> {
     const md = await this.metadata.getMetadata(ctx, appId, { includeSamples: false });
     const parsed = parsePlan(planInput);
     const compiler = new PlanCompiler(md.fields, this.cfg.compiler);
     compiler.useAnchorFrom(parsed);
     compiler.wantBox = box;
+    const ruleWarnings = await this.applyCommentRules(ctx, appId, parsed, md.fields);
     await this.checkPivots(ctx, appId, parsed, md.fields);
     let extra: ExtraSet[] = [];
     let steps: StepsReport | undefined;
@@ -29816,6 +29944,14 @@ export class QueryService {
       const limits = new Map(need.map((x) => [x.dimension, vals.slice(at, (at += x.expressions.length))]));
       const dimensions = parsed.dimensions.map((d, i) => (limits.has(i) ? { ...d, bins: { ...d.bins, limits: limits.get(i)! } } : d));
       compiled = compiler.compile({ ...parsed, dimensions }, extra);
+    }
+    compiled.warnings.unshift(...(parsed.defaulted ?? []).map(defaultNote), ...ruleWarnings);
+    const notes: string[] = [];
+    for (const m of compiled.measures) {
+      const base = m.base === undefined || !['value', 'previous', 'diff', 'pct'].includes(m.role ?? '') ? undefined : parsed.measures[m.base];
+      const better = base && (await this.betterOf(ctx, appId, md.fields, base.field, [...parsed.filters, ...(base.filters ?? [])]));
+      if (better === 'high' || better === 'low') m.better = better;
+      else if (better) notes.push(`'${m.label}' yönü kullanılmadı: ${better}.`);
     }
     for (const m of compiled.measures) this.checkAggr(m.expression, md.fields, { measure: m.label });
     for (const d of compiled.dimensions) if (d.expression) this.checkAggr(d.expression, md.fields, { dimension: d.label });
@@ -29869,7 +30005,58 @@ export class QueryService {
         'Plan alanlarını get_metadata ile kontrol edip planı düzelterek tekrar deneyin.',
       );
     }
-    return { compiled, steps, divisors: compiler.emptyCounts };
+    return { compiled, steps, divisors: compiler.emptyCounts, defaulted: parsed.defaulted, notes };
+  }
+
+  /**
+   * Yorumdaki varsayilan= ve yon= plana işlenir (yerinde). Aynı plan ikinci kez verilirse değişmez.
+   * question verilirse (/ask) "tüm senaryolar" ve "en kötü 5" sorudan okunur.
+   */
+  async applyCommentRules(ctx: QlikContext, appId: string, plan: Record<string, any>, fields: FieldMeta[], question?: string): Promise<string[]> {
+    const warnings: string[] = [];
+    if (question) {
+      const no = fields.filter((f) => f.defaults?.length && wantsAll(question, f)).map((f) => f.name);
+      if (no.length) plan.noDefaults = no;
+      const q = qualityAsked(question);
+      if (q) plan.quality = q;
+    }
+    for (const f of missingDefaults(plan, fields)) {
+      // yazım farkı ya da veride olmayan değer sonucu sessizce 0 yapmasın
+      const all = f.cardinality <= 500 ? await this.qlik.getFieldValues(ctx, appId, f.name, 500).catch(() => undefined) : undefined;
+      const values = all ? f.defaults!.map((v) => all.find((x) => x === v) ?? all.find((x) => normalize(x) === normalize(v))).filter((x): x is string => x !== undefined) : f.defaults!;
+      if (values.length === f.defaults!.length) addDefault(plan, f, values, fields);
+      else warnings.push(`'${f.label}' için yorumda yazılı varsayılan değer veride yok (${f.defaults!.join(', ')}); uygulanmadı.`);
+    }
+    if (plan.quality) {
+      for (const s of qualitySlots(plan)) {
+        if (!s.measure) continue;
+        const better = await this.betterOf(ctx, appId, fields, s.measure.field, s.filters as PlanFilter[]);
+        const label = fields.find((f) => f.name === s.measure!.field)?.label ?? s.measure.field;
+        if (better === 'high' || better === 'low') {
+          s.set((better === 'high') === (plan.quality === 'best') ? 'desc' : 'asc');
+          if (better === 'low') warnings.push(`'${label}' için düşük değer iyi kabul edildi.`);
+        } else if (better) warnings.push(`'${label}' için iyi/kötü sıralaması yapılamadı: ${better}. Sıralama yalnızca sayısal değere göredir.`);
+      }
+    }
+    return warnings;
+  }
+
+  /** Ölçünün yönü: 'high' / 'low'; belirlenemiyorsa nedeni; yorumda yön yoksa undefined */
+  private async betterOf(ctx: QlikContext, appId: string, fields: FieldMeta[], field: string, filters: PlanFilter[]): Promise<string | undefined> {
+    const d = fields.find((f) => f.name === field)?.direction;
+    if (!d) return undefined;
+    if (d.value) return d.value;
+    try {
+      const r = await this.withTimeout(possibleValues(this.qlik, ctx, appId, fields, d.field!, filters.filter((f) => Array.isArray(f?.values)), { max: 20 }), 'Yön sorgusu');
+      const dirs = new Set(r.values.map((v) => directionOf(v, this.cfg.metadata?.directionWords)));
+      const unknown = r.values.find((v) => !directionOf(v, this.cfg.metadata?.directionWords));
+      if (unknown !== undefined) return `yön alanındaki '${unknown}' değeri tanınmadı`;
+      return dirs.size === 1 ? [...dirs][0] : dirs.size ? 'kayıtların bir kısmında yüksek, bir kısmında düşük değer iyi' : 'yön alanı boş';
+    } catch (e: any) {
+      if (e?.code === 'CANCELLED') throw e;
+      this.log.warn(`Yön okunamadı ${appId}/${field}: ${e?.message ?? e}`);
+      return 'yön okunamadı';
+    }
   }
 
   /**
@@ -30212,7 +30399,7 @@ export class QueryService {
   }
 
   async compileAndRun(ctx: QlikContext, appId: string, planInput: unknown, opts: CompileRunOptions = {}) {
-    const { compiled, steps, divisors } = await this.prepare(ctx, appId, planInput);
+    const { compiled, steps, divisors, defaulted, notes } = await this.prepare(ctx, appId, planInput);
     if (!opts.dryRun) compiled.warnings.push(...(await this.emptyNotes(ctx, appId, divisors)));
     const guarded = !!compiled.guards?.length;
     const base = {
@@ -30226,6 +30413,7 @@ export class QueryService {
         : {}),
       dimensions: compiled.dimensions,
       warnings: [...new Set(compiled.warnings)],
+      ...(defaulted?.length ? { defaults: defaulted } : {}),
       ...(compiled.topNPer ? { topNPer: compiled.topNPer.field } : {}),
       ...(compiled.others ? { others: { column: compiled.dimensions[compiled.others.dimension].label, value: OTHERS_LABEL } } : {}),
       ...(steps ? { steps } : {}),
@@ -30337,6 +30525,7 @@ export class QueryService {
     return {
       ...base,
       warnings: [...base.warnings, ...(grouped?.warnings ?? []), ...multi.warnings, ...(unit?.warnings ?? [])],
+      ...(notes.length || unit?.notes.length ? { debugNotes: [...notes, ...(unit?.notes ?? [])] } : {}),
       ...(unit ? { units: unit.units, scaled: unit.scaled } : {}),
       ...(unit?.mixed.length ? { mixedUnits: unit.mixed } : {}),
       ...(grouped?.clusters ? { clusters: grouped.clusters } : {}),
@@ -41484,9 +41673,9 @@ const N2 = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 const S3 = new Intl.NumberFormat('tr-TR', { maximumSignificantDigits: 3 });
 
 /** 12.5 + "milyon TL" → "12,5 milyon TL" · 12.5 + "%" → "%12,5" · 0,00012 gibi küçük değer 0 görünmez */
-export function unitCell(v: number, text: string, signed = false): string {
+export function unitCell(v: number, text: string, signed = false, decimals?: number): string {
   const a = Math.abs(v);
-  const n = (a !== 0 && a < 0.01 ? S3 : N2).format(a);
+  const n = decimals !== undefined ? a.toLocaleString('tr-TR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : (a !== 0 && a < 0.01 ? S3 : N2).format(a);
   const s = v < 0 ? '-' : signed && v > 0 ? '+' : '';
   if (text === '%') return `${s}%${n}`;
   return `${s}${n}${text ? ` ${text}` : ''}`;
@@ -41503,14 +41692,14 @@ export function displayResult(result: Json): Json {
   const role = new Map(((result.measures ?? []) as Json[]).map((m) => [String(m.label), m.role]));
   const show = (row: Json, cells: Record<string, ScaledCell> | undefined): Json => {
     const out = { ...row };
-    for (const [k, c] of Object.entries(cells ?? {})) out[k] = unitCell(c[0], c[1], role.get(k) === 'diff');
+    for (const [k, c] of Object.entries(cells ?? {})) out[k] = unitCell(c[0], c[1], role.get(k) === 'diff', c[2]);
     return out;
   };
   const rows = ((result.rows ?? []) as Json[]).map((r, i) => show(r, scaled.rows[i]));
   const { units: _u, scaled: _s, ...rest } = result;
   const flat = (label: string, v: unknown, signed = false) => {
     const u = units[label];
-    return typeof v === 'number' && u?.uniform ? unitCell(v / (u.scale || 1), u.text ?? '', signed) : v;
+    return typeof v === 'number' && u?.uniform ? unitCell(v / (u.scale || 1), u.text ?? '', signed, u.decimals) : v;
   };
   const dims = ((result.columns ?? []) as Json[]).filter((c) => c.kind === 'dimension').map((c) => String(c.name));
   const keyOf = (r: Json) => dims.map((d) => String(r[d] ?? '(boş)')).join(' / ') || 'Toplam';
@@ -41520,7 +41709,7 @@ export function displayResult(result: Json): Json {
     const byKey = new Map(((result.rows ?? []) as Json[]).map((r, i) => [keyOf(r), scaled.rows[i]?.[m]]));
     const item = (x: Json, label = m): Json => {
       const c = dims.length && label === m ? byKey.get(x.label) : undefined;
-      return { ...x, value: c ? unitCell(c[0], c[1]) : flat(label, x.value), ...(x.diff !== undefined ? { diff: flat(m, x.diff, true) } : {}) };
+      return { ...x, value: c ? unitCell(c[0], c[1], false, c[2]) : flat(label, x.value), ...(x.diff !== undefined ? { diff: flat(m, x.diff, true) } : {}) };
     };
     return {
       ...v,
@@ -41547,6 +41736,7 @@ export function displayResult(result: Json): Json {
 
 <<<<<<<<<< BUNDLE FILE: src/core/compiler/units.ts >>>>>>>>>>
 import { FieldUnit } from '../metadata/types';
+import { numberFormat } from '../metadata/unit';
 import { CompiledMeasure, CompiledPlan } from './plan-types';
 
 /**
@@ -41563,6 +41753,7 @@ import { CompiledMeasure, CompiledPlan } from './plan-types';
 export const UNIT_LABEL = '__birim';
 export const SCALE_LABEL = '__olcek';
 export const SCALED_LABEL = '__deger';
+export const FORMAT_LABEL = '__bicim';
 /** Birim kolonunda: bu hücrede birden fazla birim var */
 export const MANY_UNITS = '__cok';
 
@@ -41596,6 +41787,9 @@ export interface MeasureUnitPlan {
   scale?: number;
   scaleCol?: number;
   valueCol?: number;
+  /** Ondalık sayısı: sabit ya da biçim metninin okunduğu kolon (fmt=[Alan]) */
+  decimals?: number;
+  fmtCol?: number;
   /** Uyarıda önerilecek kırılım (birim alanının adı) */
   hint?: string;
 }
@@ -41637,21 +41831,40 @@ export function buildUnitPlan(specs: UnitSpec[], labelOf: (field: string) => str
     return columns.length - 1;
   };
   const measures = specs.map((s): MeasureUnitPlan => {
+    // biçim alanı "yüzde" diyorsa birim '%', ölçek 0,01'dir (0,85 → %85)
+    const pct = (b: UnitBase, yes: string, no: string) => `If(WildMatch(${br(b.def.fmtField!)}, '*%*', '*yüzde*', '*yuzde*', '*percent*') > 0, ${yes}, ${no})`;
+    const unitArg = (b: UnitBase) => {
+      const u = b.def.unitField ? br(b.def.unitField) : `'${(b.def.unit ?? '').replace(/'/g, "''")}'`;
+      return b.def.fmtField ? pct(b, `'%'`, u) : u;
+    };
+    const scaleArg = (b: UnitBase) => {
+      const k = b.def.scaleField ? br(b.def.scaleField) : String(b.def.scale ?? 1);
+      return b.def.fmtField ? pct(b, '0.01', k) : k;
+    };
     const args = (b: UnitBase) => (b.set ? `${b.set} ` : '');
-    const count = (b: UnitBase, f: string) => `Count(${args(b)}DISTINCT ${b.total ?? ''}${br(f)})`;
-    const only = (b: UnitBase, f: string) => `Only(${args(b)}${b.total ?? ''}${br(f)})`;
+    const count = (b: UnitBase, f: string) => `Count(${args(b)}DISTINCT ${b.total ?? ''}${f})`;
+    const only = (b: UnitBase, f: string) => `Only(${args(b)}${b.total ?? ''}${f})`;
     const has = (b: UnitBase) => `Alt(${b.guard}, 0) <> 0`;
     const divided = s.sources.some((b) => b.def.scaled);
     const sources = s.sources.map((b): UnitSource => ({
-      ...(b.def.unitField ? { unitCol: col(UNIT_LABEL, `If(${has(b)}, If(${count(b, b.def.unitField)} > 1, '${MANY_UNITS}', ${only(b, b.def.unitField)}))`, 'text') } : b.def.unit ? { unit: b.def.unit } : {}),
-      ...(!divided ? {} : b.def.scaleField ? { scaleCol: col(SCALE_LABEL, `If(${has(b)}, If(${count(b, b.def.scaleField)} > 1, -1, ${only(b, b.def.scaleField)}))`) } : b.def.scale ? { scale: b.def.scale } : {}),
+      ...(b.def.unitField || b.def.fmtField ? { unitCol: col(UNIT_LABEL, `If(${has(b)}, If(${count(b, unitArg(b))} > 1, '${MANY_UNITS}', ${only(b, unitArg(b))}))`, 'text') } : b.def.unit ? { unit: b.def.unit } : {}),
+      ...(!divided ? {} : b.def.scaleField ? { scaleCol: col(SCALE_LABEL, `If(${has(b)}, If(${count(b, br(b.def.scaleField))} > 1, -1, ${only(b, br(b.def.scaleField))}))`) } : b.def.scale ? { scale: b.def.scale } : {}),
     }));
     const out: MeasureUnitPlan = { index: s.index, carry: s.carry, across: s.across, bases: s.bases, divided, sources };
     const hint = s.sources.map((b) => b.def.unitField).find((x) => x);
     if (hint) out.hint = labelOf(hint);
-    if (!s.carry || divided) return out;
+    if (!s.carry) return out;
+    const fmt = s.sources.find((b) => b.def.fmtField);
+    if (fmt) out.fmtCol = col(FORMAT_LABEL, `If(${has(fmt)}, ${only(fmt, br(fmt.def.fmtField!))})`, 'text');
+    const dec = s.sources.find((b) => b.def.decimals !== undefined)?.def.decimals;
+    if (dec !== undefined) out.decimals = dec;
+    if (divided) {
+      // ölçeğe bölünmüş tutulan değerde yalnızca yüzde çevrilir
+      if (fmt) out.valueCol = col(SCALED_LABEL, `(${s.expression}) / Alt(${only(fmt, pct(fmt, '0.01', '1'))}, 1)`);
+      return out;
+    }
     const fixed = s.sources.find((b) => b.def.scale)?.def.scale;
-    const byField = s.sources.filter((b) => b.def.scaleField).map((b) => `If(${has(b)} and ${only(b, b.def.scaleField!)} > 0, ${only(b, b.def.scaleField!)})`);
+    const byField = s.sources.filter((b) => b.def.scaleField || b.def.fmtField).map((b) => `If(${has(b)} and ${only(b, scaleArg(b))} > 0, ${only(b, scaleArg(b))})`);
     if (byField.length) {
       const list = [...new Set(byField)].join(', ');
       out.scaleCol = col(SCALE_LABEL, new Set(byField).size > 1 ? `Alt(${list})` : list);
@@ -41670,14 +41883,14 @@ const WORDS: Array<[number, string]> = [[1e12, 'trilyon'], [1e9, 'milyar'], [1e6
 /** 1000000, "TL" → "milyon TL" · 1, "kg" → "kg" · 100, "TL" → "× 100 TL". Birim ölçeği zaten içeriyorsa ("Milyon TL") yinelenmez */
 export function unitText(scale: number | null | undefined, unit: string | null | undefined): string {
   const u = (unit ?? '').trim();
-  if (!scale || scale === 1) return u;
+  if (!scale || scale === 1 || u === '%') return u;
   const word = WORDS.find(([n]) => n === scale)?.[1];
   if (word && new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'u').test(u.toLocaleLowerCase('tr-TR'))) return u;
   return [word ?? `× ${scale.toLocaleString('tr-TR')}`, u].filter(Boolean).join(' ');
 }
 
-/** Gösterilecek hücre: [ölçeğe bölünmüş değer, "milyon TL"] */
-export type ScaledCell = [number, string];
+/** Gösterilecek hücre: [ölçeğe bölünmüş değer, "milyon TL", ondalık sayısı?] */
+export type ScaledCell = [number, string, number?];
 export interface MeasureUnit {
   /** Bütün satırlarda aynı mı; grafik ve kolon başlığı yalnızca aynıysa birim yazar */
   uniform: boolean;
@@ -41686,6 +41899,8 @@ export interface MeasureUnit {
   scale?: number;
   /** Değer modele bölünmüş yüklenmiş */
   divided?: boolean;
+  /** Gösterilecek ondalık sayısı (fmt=) */
+  decimals?: number;
 }
 export interface UnitResult {
   units: Record<string, MeasureUnit>;
@@ -41693,6 +41908,8 @@ export interface UnitResult {
   /** Karışık birim nedeniyle gösterilmeyen değerler */
   mixed: Array<{ measure: string; rows: number; total: boolean }>;
   warnings: string[];
+  /** Yalnızca debug panelinde görünür (tanınmayan biçim değeri) */
+  notes: string[];
 }
 
 type Cell = string | number | null | undefined;
@@ -41727,8 +41944,10 @@ export function readUnits(
     if (!m.carry || typeof value !== 'number') return undefined;
     const k = m.divided ? r.scales[0] : m.scaleCol !== undefined ? aux(m.scaleCol) : m.scale;
     const v = m.valueCol !== undefined ? aux(m.valueCol) : value;
-    if (typeof v !== 'number') return [value, unitText(1, r.units[0])];
-    return [v, unitText(typeof k === 'number' && k > 0 ? k : 1, r.units[0])];
+    const d = m.fmtCol !== undefined ? numberFormat(aux(m.fmtCol))?.decimals : m.decimals;
+    const dec: [number?] = d === undefined ? [] : [d];
+    if (typeof v !== 'number') return [value, unitText(1, r.units[0]), ...dec];
+    return [v, unitText(typeof k === 'number' && k > 0 ? k : 1, r.units[0]), ...dec];
   };
 
   const units: UnitResult['units'] = {};
@@ -41736,6 +41955,7 @@ export function readUnits(
   const scaledTotals: Record<string, ScaledCell> = {};
   const mixed: UnitResult['mixed'] = [];
   const warnings: string[] = [];
+  const notes: string[] = [];
   const texts = new Map<MeasureUnitPlan, Set<string>>();
 
   for (const m of plan.measures) {
@@ -41787,13 +42007,19 @@ export function readUnits(
   for (const [m, set] of texts) {
     const family = [...texts].filter(([x]) => x.bases.some((b) => m.bases.includes(b))).flatMap(([, s]) => [...s]);
     const label = compiled.measures[m.index].label;
+    if (m.fmtCol !== undefined) {
+      const odd = [...new Set(rows.map((r) => r[nd + nm + m.fmtCol!]).filter((v) => v !== null && v !== undefined && v !== '' && !numberFormat(v)).map(String))];
+      if (odd.length) notes.push(`'${compiled.measures[m.index].label}' biçim alanındaki değer tanınmadı, uygulanmadı: ${odd.slice(0, 3).join(', ')}.`);
+    }
     const uniform = set.size <= 1 && new Set(family).size <= 1;
     const text = [...set][0] ?? family[0] ?? '';
     const i = scaledRows.findIndex((r) => r[label] && r[label][0]);
-    const scale = m.divided ? 1 : (m.scale ?? (m.scaleCol !== undefined && i >= 0 ? Number(rows[i][nd + nm + m.scaleCol]) || 1 : 1));
-    units[label] = { uniform, ...(uniform ? { text, scale } : {}), ...(m.divided ? { divided: true } : {}) };
+    const decs = new Set(scaledRows.filter((r) => r[label]).map((r) => r[label][2]));
+    const decimals = decs.size === 1 ? [...decs][0] : undefined;
+    const scale = m.divided ? (text === '%' && m.valueCol !== undefined ? 0.01 : 1) : (m.scale ?? (m.scaleCol !== undefined && i >= 0 ? Number(rows[i][nd + nm + m.scaleCol]) || 1 : 1));
+    units[label] = { uniform, ...(uniform ? { text, scale, ...(decimals !== undefined ? { decimals } : {}) } : {}), ...(m.divided ? { divided: true } : {}) };
   }
-  return { units, scaled: { rows: scaledRows, ...(totals ? { totals: scaledTotals } : {}) }, mixed, warnings: [...new Set(warnings)] };
+  return { units, scaled: { rows: scaledRows, ...(totals ? { totals: scaledTotals } : {}) }, mixed, warnings: [...new Set(warnings)], notes: [...new Set(notes)] };
 }
 
 /** Kıyaslanan satırların birimi farklıysa karar verilemez (TL ile USD büyüklük olarak kıyaslanmaz) */
@@ -41820,7 +42046,9 @@ export function unitTextExpression(expression: string, plan: UnitPlan, m: Measur
     ...(m.sources.length > 1 && m.sources.every((s) => s.unitCol !== undefined) ? [`${x(m.sources[0].unitCol!)} <> ${x(m.sources[1].unitCol!)}`] : []),
     ...m.sources.flatMap((s) => (s.scaleCol !== undefined ? [`${x(s.scaleCol)} = -1`] : [])),
   ];
-  const text = `Dual(Num(Round(${v}, 0.01)) & ' ' & ${word} & ${u}, ${expression})`;
+  const num = `Num(Round(${v}, 0.01))`;
+  // yüzde işareti Türkçede sayının önündedir ve ölçek kelimesi almaz
+  const text = src.unitCol === undefined && src.unit !== '%' ? `Dual(${num} & ' ' & ${word} & ${u}, ${expression})` : `Dual(If(${u} = '%', '%' & ${num}, ${num} & ' ' & ${word} & ${u}), ${expression})`;
   return bad.length ? `If(${bad.join(' or ')}, Null(), ${text})` : text;
 }
 
@@ -41830,7 +42058,9 @@ export const scaledExpression = (m: CompiledMeasure, u: MeasureUnit | undefined)
 <<<<<<<<<< BUNDLE END: src/core/compiler/units.ts >>>>>>>>>>
 
 <<<<<<<<<< BUNDLE FILE: src/core/metadata/unit.ts >>>>>>>>>>
-import { FieldMeta, FieldUnit, ParsedComment } from './types';
+import { normalize } from '../text/normalize';
+import { fmtOf } from './field-classifier';
+import { FieldDirection, FieldMeta, FieldUnit, ParsedComment } from './types';
 
 const bracketed = (v: string) => /^\[(.+)\]$/.exec(v.trim())?.[1].replace(/]]/g, ']').trim();
 const fold = (v: string) => v.trim().toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
@@ -41871,15 +42101,83 @@ export function resolveUnit(p: Pick<ParsedComment, 'unit' | 'scale' | 'scaled'>,
   return { ...(Object.keys(u).length ? { unit: u } : {}), warnings };
 }
 
+/** Yön alanındaki kuruma özel yazımlar (config metadata.directionWords), ör. { "high": ["Y"], "low": ["D", 0] } */
+export interface DirectionWords {
+  high?: Array<string | number>;
+  low?: Array<string | number>;
+}
+
+/** Yön metni: "yüksek", "düşük iyi", "high", "+", "1" / "-1" … Tanınmazsa undefined */
+export function directionOf(v: string | number | null | undefined, words: DirectionWords = {}): 'high' | 'low' | undefined {
+  const t = normalize(String(v ?? ''));
+  const raw = String(v ?? '').trim();
+  // ayardan verilen eşleme (metadata.directionWords) yerleşik yazımlardan önce gelir
+  const own = (l?: Array<string | number>) => (l ?? []).some((x) => String(x).trim() === raw || (normalize(String(x)) !== '' && normalize(String(x)) === t));
+  if (own(words.high) !== own(words.low)) return own(words.high) ? 'high' : 'low';
+  if (/^(\+|\+?1|[↑▲])$/.test(raw)) return 'high';
+  if (/^(-|-1|[↓▼])$/.test(raw)) return 'low';
+  const high = /(^| )(yuksek\w*|high\w*|artan|artis|yukari|buyuk\w*|up|max\w*|pozitif|positive)( |$)/.test(t);
+  const low = /(^| )(dusuk\w*|low\w*|azalan|azalis|asagi|kucuk\w*|down|min\w*|negatif|negative)( |$)/.test(t);
+  return high === low ? undefined : high ? 'high' : 'low';
+}
+
+/** Sayı biçimi: "#.##0,00" → 2 ondalık · "0,0%" → yüzde, 1 ondalık · "yüzde" · "2" → 2 ondalık · "adet" → 0 · "tutar" → 2. Anlaşılmazsa undefined */
+export function numberFormat(v: string | number | null | undefined): { percent: boolean; decimals?: number } | undefined {
+  const s = String(v ?? '').trim();
+  if (!s) return undefined;
+  if (/^[0-6]$/.test(s)) return { percent: false, decimals: Number(s) };
+  const t = normalize(s);
+  const percent = /%/.test(s) || /yuzde|percent/.test(t);
+  const mask = /[#0][#0.,\s]*/.exec(s)?.[0].trim().replace(/[.,]$/, '');
+  if (mask && /0/.test(mask)) {
+    const at = Math.max(mask.lastIndexOf('.'), mask.lastIndexOf(','));
+    const tail = at < 0 ? '' : mask.slice(at + 1);
+    // tek tür ayraçtan sonra üç hane binliktir (#.##0); iki ayraç varsa sondaki ondalıktır (#.##0,000)
+    const thousands = tail.length === 3 && /#/.test(mask) && !(mask.includes('.') && mask.includes(','));
+    return { percent, decimals: thousands ? 0 : Math.min(tail.length, 6) };
+  }
+  if (/^(adet|tam ?sayi|integer|sayi)$/.test(t)) return { percent, decimals: 0 };
+  if (/^(tutar|para|money|ondalik|decimal)$/.test(t)) return { percent, decimals: 2 };
+  return percent ? { percent } : undefined;
+}
+
+/** yon= → sabit yön ya da yönün okunacağı alan */
+export function resolveDirection(v: string | undefined, names: string[], words?: DirectionWords): { direction?: FieldDirection; warnings: string[] } {
+  if (!v) return { warnings: [] };
+  const b = bracketed(v);
+  const fixed = b ? undefined : directionOf(v, words);
+  if (fixed) return { direction: { value: fixed }, warnings: [] };
+  const f = names.find((n) => n === (b ?? v)) ?? names.find((n) => fold(n) === fold(b ?? v));
+  return f ? { direction: { field: f }, warnings: [] } : { warnings: [`yon=${v}: "yüksek" ya da "düşük" değil ve böyle bir alan yok; yön uygulanmayacak.`] };
+}
+
+/** Sayısal alanın fmt= anahtarını birim tanımına ekler: yüzde = 100 ile çarpılıp % birimiyle yazılan değer */
+export function withNumberFormat(u: FieldUnit | undefined, fmt: string | undefined, names: string[]): { unit?: FieldUnit; warnings: string[] } {
+  const same = { ...(u ? { unit: u } : {}), warnings: [] as string[] };
+  if (!fmt) return same;
+  const b = bracketed(fmt);
+  const field = names.find((n) => n === (b ?? fmt)) ?? names.find((n) => fold(n) === fold(b ?? fmt));
+  if (field) return { unit: { ...u, fmtField: field }, warnings: [] };
+  if (b) return { ...same, warnings: [`fmt=${fmt}: böyle bir alan yok; biçim uygulanmayacak.`] };
+  const n = numberFormat(fmt);
+  if (!n) return { ...same, warnings: [`fmt=${fmt}: sayı biçimi anlaşılamadı (ör. #.##0,00 ya da 0,0%); biçim uygulanmayacak.`] };
+  const d = n.decimals !== undefined ? { decimals: n.decimals } : {};
+  return { unit: n.percent ? { unit: '%', scale: 0.01, ...d } : { ...u, ...d }, warnings: [] };
+}
+
 /** Alanların ham unit/scale metinlerini uygulamanın alan adlarıyla çözer */
-export function applyUnits(fields: FieldMeta[], comments: Map<string, Pick<ParsedComment, 'unit' | 'scale' | 'scaled'>>, names: string[]): string[] {
+export function applyUnits(fields: FieldMeta[], comments: Map<string, Pick<ParsedComment, 'unit' | 'scale' | 'scaled' | 'direction' | 'extra'>>, names: string[], words?: DirectionWords): string[] {
   const out: string[] = [];
   for (const f of fields) {
     const c = comments.get(f.name);
-    if (!c || (!c.unit && !c.scale)) continue;
-    const r = resolveUnit(c, names);
-    if (r.unit) f.unit = r.unit;
-    out.push(...r.warnings.map((w) => `'${f.name}' yorumu: ${w}`));
+    if (!c) continue;
+    const r = c.unit || c.scale ? resolveUnit(c, names) : { warnings: [] as string[] };
+    // tarih alanında fmt tarih biçimidir (bkz. FieldMeta.fmt)
+    const n = withNumberFormat(r.unit, f.role === 'measure' ? fmtOf(c.extra) : undefined, names);
+    const d = resolveDirection(c.direction, names, words);
+    if (n.unit) f.unit = n.unit;
+    if (d.direction) f.direction = d.direction;
+    out.push(...[...r.warnings, ...n.warnings, ...d.warnings].map((w) => `'${f.name}' yorumu: ${w}`));
   }
   return out;
 }
@@ -42074,7 +42372,7 @@ describe('servis ve ekran (mock)', () => {
   it('tek KPI: grafik ve eksen adı birimli, değerler ölçekli', async () => {
     const plan = { ...byKpi, dimensions: [{ field: 'SUBE' }], filters: [{ field: 'KPI_ADI', op: 'in', values: ['Tahsilat Hacmi'] }] };
     const r = await run(plan);
-    expect(r.units['Gerçekleşen']).toEqual({ uniform: true, text: 'milyon TL', scale: 1e6 });
+    expect(r.units['Gerçekleşen']).toEqual({ uniform: true, text: 'milyon TL', scale: 1e6, decimals: 2 });
     const p = C.profile(r, plan);
     expect(p.rows[0]['Gerçekleşen']).toBeCloseTo(r.rows[0]['Gerçekleşen'] / 1e6, 6);
     const o = C.buildOption(p, 'bar', C.defaultState(p), {});
@@ -42138,4 +42436,318 @@ describe('özet metni', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/units.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/core/structure/comment-rules.ts >>>>>>>>>>
+import { FieldMeta } from '../metadata/types';
+import { normalize } from '../text/normalize';
+
+/**
+ * Yorumdaki varsayilan= ve yon= anahtarlarının plana uygulanması. Kodla yapılır, LLM'e bırakılmaz.
+ * Plan hem ham JSON (LLM çıktısı) hem ayrıştırılmış plan olabilir; yerinde değiştirilir.
+ */
+type J = Record<string, any>;
+const list = (x: unknown): J[] => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') : []);
+const names = (f: FieldMeta) => [...new Set([f.label, f.name, ...f.syn].map(normalize).filter((x) => x.length > 1))];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** "tüm senaryolar", "senaryoların hepsi", "her senaryo": kullanıcı varsayılanı istemiyor */
+export function wantsAll(question: string, f: FieldMeta): boolean {
+  const q = normalize(question);
+  return names(f).some((n) => new RegExp(`(^| )(tum|butun|her|hangi) ${esc(n)}|(^| )${esc(n)}\\p{L}* (hepsi|tumu|tamami|farketmez|fark etmez)`, 'u').test(q));
+}
+
+export interface DefaultUse { field: string; label: string; values: string[] }
+
+/** Varsayılanı olan ve planda hiç geçmeyen alanlar; yalnızca aynı tablodaki ölçüler için */
+export function missingDefaults(plan: J, fields: FieldMeta[]): FieldMeta[] {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const steps = list(plan.steps);
+  const used = [...list(plan.measures), ...steps.map((s) => s.measure).filter((x) => x), ...(plan.nested?.inner ? [plan.nested.inner] : [])].map((m) => byName.get(m.field)).filter((f): f is FieldMeta => !!f);
+  const skip = new Set<string>([
+    ...list(plan.dimensions).map((d) => d.field),
+    ...[plan, ...list(plan.measures), ...steps].flatMap((x) => list(x.filters).map((f) => f.field)),
+    ...steps.map((s) => s.field),
+    ...(Array.isArray(plan.noDefaults) ? plan.noDefaults : []),
+  ]);
+  return fields.filter((f) => f.defaults?.length && !skip.has(f.name) && used.some((m) => m.name !== f.name && m.tables.some((t) => f.tables.includes(t))));
+}
+
+/** Varsayılan değeri, alanla aynı tablodaki ölçülerin geçtiği yerlere filtre olarak ekler */
+export function addDefault(plan: J, d: FieldMeta, values: string[], fields: FieldMeta[]): void {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const mine = (name: unknown) => !!byName.get(String(name))?.tables.some((t) => d.tables.includes(t));
+  const flt = () => ({ field: d.name, op: 'in', values: [...values] });
+  const put = (x: J) => (x.filters = [...list(x.filters), flt()]);
+  const ms = list(plan.measures);
+  const steps = list(plan.steps);
+  if (!steps.length && (plan.nested || ms.every((m) => mine(m.field)))) put(plan);
+  else {
+    ms.filter((m) => mine(m.field)).forEach(put);
+    steps.filter((s) => s.measure && mine(s.measure.field)).forEach(put);
+  }
+  plan.defaulted = [...list(plan.defaulted), { field: d.name, label: d.label, values: [...values] }];
+}
+
+export const defaultNote = (d: DefaultUse): string => `'${d.label}' belirtilmediği için varsayılan değer kullanıldı: ${d.values.join(', ')}.`;
+
+/** Soruda iyi/kötü sıralaması istenmiş mi ("en kötü 5 şube", "en başarılı takım"); ikisi birden varsa belirsizdir */
+export function qualityAsked(question: string): 'best' | 'worst' | undefined {
+  const q = normalize(question);
+  const best = /(^| )en (iyi|basarili|olumlu|verimli)/.test(q);
+  const worst = /(^| )en (kotu|basarisiz|olumsuz|zayif|sorunlu)/.test(q);
+  return best === worst ? undefined : best ? 'best' : 'worst';
+}
+
+/** İyi/kötü sıralamasının geçtiği yerler: ana sıralama, yoksa ilk N seçen adımlar. set(yön) sıralama yönünü yazar */
+export function qualitySlots(plan: J): Array<{ measure?: J; filters: J[]; set: (d: 'asc' | 'desc') => void }> {
+  const ms = list(plan.measures);
+  const calcs = list(plan.calcs);
+  const byId = (id: unknown): J | undefined => {
+    const m = ms.find((x) => x.id === id);
+    const c = m ? undefined : calcs.find((x) => x.id === id);
+    // fark ve % değişim ölçünün yönünü taşır; oran, pay ve sıra taşımaz
+    return m ?? (c && ['diff', 'pct', 'movingAvg', 'cumulative'].includes(c.kind) ? ms.find((x) => x.id === c.left) : undefined);
+  };
+  const steps = list(plan.steps).filter((s) => s.topN || s.topPct);
+  if (!plan.topN && steps.length) {
+    return steps.map((s) => ({ measure: s.measure ?? byId(s.measureRef), filters: [...list(plan.filters), ...list(s.filters)], set: (d) => void (s.direction = d) }));
+  }
+  if (!list(plan.dimensions).length || plan.sort?.by === 'dimension') return [];
+  const s = plan.sort ?? {};
+  const i = Math.max(0, ms.findIndex((m) => s.field && m.field === s.field));
+  const m = s.column ? ms.find((x) => x.label === s.column) : s.ref ? byId(s.ref) : ms[Number(s.index) > 0 ? Number(s.index) : i];
+  return [{ measure: s.on === 'ratio' ? undefined : m, filters: [...list(plan.filters), ...list(m?.filters)], set: (d) => void (plan.sort = { by: 'measure', index: 0, ...(plan.sort ?? {}), direction: d }) }];
+}
+
+<<<<<<<<<< BUNDLE END: src/core/structure/comment-rules.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/comment-rules.spec.ts >>>>>>>>>>
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { loadConfig } from '../src/config/app-config';
+import { unitCell } from '../src/core/answer/units';
+import { PlanCompiler } from '../src/core/compiler/plan-compiler';
+import { parsePlan } from '../src/core/compiler/plan-parser';
+import { readUnits } from '../src/core/compiler/units';
+import { parseFieldComment } from '../src/core/metadata/comment-parser';
+import { FieldMeta } from '../src/core/metadata/types';
+import { directionOf, numberFormat, resolveDirection, withNumberFormat } from '../src/core/metadata/unit';
+import { missingDefaults, qualityAsked, qualitySlots, wantsAll } from '../src/core/structure/comment-rules';
+import { ChatMessage, ChatOptions, ChatResult, LlmClient } from '../src/llm/llm-client';
+import { QLIK_GATEWAY } from '../src/qlik/qlik-gateway';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const C = require('../public/charts.js');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const P = require('../public/pivot.js');
+
+const f = (name: string, role: FieldMeta['role'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name, label: name, syn: [], role, priority: 3, cardinality: 10, tags: [], tables: ['T'], source: 'comment', ...extra,
+});
+
+describe('COMMENT: yon, fmt, varsayilan', () => {
+  it('yön yazımları; tanınmayan tahmin edilmez; ayardan genişler', () => {
+    for (const v of ['yüksek', 'Yüksek iyi', 'HIGH', 'artan', '1', '+', '▲', 'higher is better']) expect([v, directionOf(v)]).toEqual([v, 'high']);
+    for (const v of ['düşük', 'DÜŞÜK', 'low', 'azalan', '-1', '↓']) expect([v, directionOf(v)]).toEqual([v, 'low']);
+    for (const v of ['', null, '0', 'yeşil', 'D', 'yüksek/düşük']) expect(directionOf(v)).toBeUndefined();
+    expect(directionOf('D', { low: ['D'], high: ['Y'] })).toBe('low');
+    expect(directionOf(0, { low: [0] })).toBe('low');
+  });
+  it('yon= sabit ya da alan', () => {
+    expect(resolveDirection('[YON]', ['YON']).direction).toEqual({ field: 'YON' });
+    expect(resolveDirection('düşük', ['YON']).direction).toEqual({ value: 'low' });
+    expect(resolveDirection('[YOK]', ['YON'])).toMatchObject({ warnings: [expect.stringContaining('böyle bir alan yok')] });
+    for (const k of ['yon', 'yön', 'YÖN', 'direction', 'DIRECTION']) expect(parseFieldComment(`${k}=[YON]`).direction).toBe('[YON]');
+    expect(parseFieldComment('varsayilan=Bütçe, Revize').defaults).toEqual(['Bütçe', 'Revize']);
+  });
+  it('sayı biçimi: ondalık sayısı, maske, kelime', () => {
+    const t: Array<[string | number, unknown]> = [
+      ['2', { percent: false, decimals: 2 }], [0, { percent: false, decimals: 0 }], ['#.##0,00', { percent: false, decimals: 2 }], ['#,##0.0', { percent: false, decimals: 1 }],
+      ['#.##0', { percent: false, decimals: 0 }], ['#,##0.000', { percent: false, decimals: 3 }], ['0,0%', { percent: true, decimals: 1 }], ['%', { percent: true }], ['Yüzde', { percent: true }],
+      ['adet', { percent: false, decimals: 0 }], ['bilinmeyen', undefined], ['', undefined],
+    ];
+    for (const [v, want] of t) expect([v, numberFormat(v)]).toEqual([v, want]);
+    expect(withNumberFormat({ unitField: 'B' }, '[F]', ['F']).unit).toEqual({ unitField: 'B', fmtField: 'F' });
+    expect(withNumberFormat(undefined, '0,0%', []).unit).toEqual({ unit: '%', scale: 0.01, decimals: 1 });
+    expect(withNumberFormat(undefined, 'abc', []).warnings[0]).toMatch(/anlaşılamadı/);
+  });
+  it('gösterim: yuvarlama yalnızca metinde', () => {
+    expect(unitCell(12.456, 'milyon TL', false, 1)).toBe('12,5 milyon TL');
+    expect(unitCell(12, 'milyon TL', false, 2)).toBe('12,00 milyon TL');
+    expect(unitCell(85.04, '%', true, 1)).toBe('+%85,0');
+  });
+});
+
+describe('biçim alandan okunur (derleyici ve hücreler)', () => {
+  const F = [
+    f('Tutar', 'measure', { agg: 'sum', tags: ['$numeric'], unit: { unitField: 'Birim', scaleField: 'Olcek', fmtField: 'Bicim' } }),
+    f('Hedef', 'measure', { agg: 'sum', tags: ['$numeric'], unit: { unitField: 'Birim', scaleField: 'Olcek', scaled: true, fmtField: 'Bicim' } }),
+    f('Kpi', 'dimension'), f('Birim', 'dimension'), f('Olcek', 'dimension'), f('Bicim', 'dimension'),
+  ];
+  const compile = (field: string) => new PlanCompiler(F).compile(parsePlan({ measures: [{ field, label: field }], dimensions: [{ field: 'Kpi' }] }));
+  it('yüzde satırında birim %, ölçek 0,01; öteki satırda alanlardan', () => {
+    const c = compile('Tutar');
+    const col = Object.fromEntries(c.units!.columns.map((x) => [x.label.replace(/\d+$/, ''), x.expression]));
+    expect(col.__birim).toContain("Only({1<[Tutar]={\"*\"}>} If(WildMatch([Bicim], '*%*'");
+    expect(col.__olcek).toContain('0.01, [Olcek])');
+    expect(col.__bicim).toContain('[Bicim]');
+    const at = (r: Record<string, unknown>) => c.units!.columns.map((x) => r[x.label.replace(/\d+$/, '')] as never);
+    const rows = [
+      ['Hacim', 12_456_000, ...at({ __birim: 'TL', __olcek: 1e6, __deger: 12.456, __bicim: '1' })],
+      ['Oran', 0.8512, ...at({ __birim: '%', __olcek: 0.01, __deger: 85.12, __bicim: '0,0%' })],
+      ['Tuhaf', 5, ...at({ __birim: 'kg', __olcek: 1, __deger: 5, __bicim: 'xyz' })],
+    ];
+    const u = readUnits(c.units!, c, 1, rows as never);
+    expect(u.scaled.rows.map((r) => unitCell(r.Tutar[0], r.Tutar[1], false, r.Tutar[2]))).toEqual(['12,5 milyon TL', '%85,1', '5 kg']);
+    expect(rows[0][1]).toBe(12_456_000); // hesap ve eşik tam değerle
+    expect(u.notes.join()).toContain('xyz');
+    expect(u.warnings.join()).not.toContain('xyz');
+  });
+  it('bölünmüş kolonda yalnızca yüzde satırı çevrilir', () => {
+    const c = compile('Hedef');
+    const v = c.units!.columns.find((x) => x.label.startsWith('__deger'))!.expression;
+    expect(v).toMatch(/0\.01, 1\)/);
+    expect(v).not.toContain('[Olcek]');
+  });
+});
+
+describe('sorudan ve plandan kurallar', () => {
+  const F = [f('Tutar', 'measure', { tables: ['K'] }), f('Olay', 'measure', { tables: ['O'] }), f('Senaryo', 'dimension', { tables: ['K'], syn: ['plan'], defaults: ['Bütçe'] }), f('Sube', 'dimension', { tables: ['K'] })];
+  it('varsayılan yalnız aynı tablodaki ölçüde ve alan hiç geçmiyorsa', () => {
+    const need = (p: object) => missingDefaults({ measures: [{ field: 'Tutar' }], dimensions: [], filters: [], ...p }, F).map((x) => x.name);
+    expect(need({})).toEqual(['Senaryo']);
+    expect(need({ measures: [{ field: 'Olay' }] })).toEqual([]);
+    expect(need({ measures: [] })).toEqual([]);
+    expect(need({ dimensions: [{ field: 'Senaryo' }] })).toEqual([]);
+    expect(need({ filters: [{ field: 'Senaryo', op: 'in', values: ['Revize'] }] })).toEqual([]);
+    expect(need({ noDefaults: ['Senaryo'] })).toEqual([]);
+  });
+  it('"tüm senaryolar" varsayılanı kapatır', () => {
+    for (const q of ['tüm senaryolarda tutar', 'senaryoların hepsi için tutar', 'her senaryo dahil']) expect([q, wantsAll(q, F[2])]).toEqual([q, true]);
+    expect(wantsAll('tüm şubelerde tutar', F[2])).toBe(false);
+  });
+  it('en iyi / en kötü; sıralamanın dayandığı ölçü', () => {
+    expect(qualityAsked('en kötü 5 şube')).toBe('worst');
+    expect(qualityAsked('En başarılı takımlar')).toBe('best');
+    expect(qualityAsked('en çok satan 5 şube')).toBeUndefined();
+    expect(qualityAsked('en iyi ve en kötü şube')).toBeUndefined();
+    const plan: any = { measures: [{ field: 'Olay', id: 'm1' }, { field: 'Tutar', id: 'm2' }], calcs: [{ id: 'c1', kind: 'pct', left: 'm2', right: 'm1' }], dimensions: [{ field: 'Sube' }], filters: [], sort: { by: 'measure', ref: 'c1' }, topN: 5 };
+    expect(qualitySlots(plan)[0].measure).toMatchObject({ field: 'Tutar' });
+    expect(qualitySlots({ measures: [], dimensions: [{ field: 'Sube' }], steps: [{ id: 's1', topN: 5, measure: { field: 'Tutar' } }] })[0].measure).toMatchObject({ field: 'Tutar' });
+  });
+});
+
+class FakeLlm implements LlmClient {
+  calls: Array<{ step: string; messages: ChatMessage[] }> = [];
+  constructor(private readonly script: Record<string, unknown>) {}
+  async chat(messages: ChatMessage[], opts: ChatOptions): Promise<ChatResult> {
+    this.calls.push({ step: opts.step, messages });
+    const next = structuredClone(this.script[opts.step]);
+    return opts.json ? { text: JSON.stringify(next), json: next, elapsedMs: 1 } : { text: String(next), elapsedMs: 1 };
+  }
+}
+async function makeApp(llm?: LlmClient): Promise<INestApplication> {
+  process.env.QLIK_MODE = 'mock';
+  const cfg = loadConfig(path.join(__dirname, '..'));
+  delete process.env.QLIK_MODE;
+  cfg.assistant.pipeline = 'v1';
+  cfg.rejections.enabled = false;
+  const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg, undefined, llm)] }).compile();
+  const app = mod.createNestApplication();
+  app.useGlobalFilters(new ToolErrorFilter(true));
+  await app.init();
+  return app;
+}
+
+describe('servis (mock)', () => {
+  let app: INestApplication;
+  beforeAll(async () => void (app = await makeApp()));
+  afterAll(() => app.close());
+  afterEach(() => jest.restoreAllMocks());
+  const run = async (plan: unknown) => (await request(app.getHttpServer()).post('/tools/compile_and_run').send({ appId: 'demo-kpi', plan })).body;
+  const kpi = (v: string) => ({ field: 'KPI_ADI', op: 'in', values: [v] });
+  const bySube = (v: string, extra: object = {}) => ({ measures: [{ field: 'GERCEKLESEN', label: 'G' }], dimensions: [{ field: 'SUBE' }], filters: [kpi(v)], ...extra });
+  const vals = (r: any, m = 'G') => r.rows.map((x: any) => x[m]);
+  const sorted = (v: number[], d: number) => [...v].sort((a, b) => d * (a - b));
+
+  it('varsayılan filtre kendiliğinden eklenir, yazımı veriden alınır, yanıtta belirtilir', async () => {
+    const r = await run(bySube('Tahsilat Hacmi'));
+    expect(r.measures[0].expression).toContain("[SENARYO]={'Fiili'}");
+    expect(r.defaults).toEqual([{ field: 'SENARYO', label: 'Senaryo', values: ['Fiili'] }]);
+    expect(r.warnings.join()).toContain("'Senaryo' belirtilmediği için varsayılan değer kullanıldı: Fiili.");
+    const t = await run(bySube('Tahsilat Hacmi', { filters: [kpi('Tahsilat Hacmi'), { field: 'SENARYO', op: 'in', values: ['Tahmin'] }] }));
+    expect(t.measures[0].expression).not.toContain('Fiili');
+    expect(t.defaults).toBeUndefined();
+  });
+  it('veride olmayan varsayılan sonucu sıfırlamaz', async () => {
+    jest.spyOn(app.get(QLIK_GATEWAY) as any, 'getFieldValues').mockResolvedValue(['Plan']);
+    const r = await run(bySube('Tahsilat Hacmi'));
+    expect(r.measures[0].expression).not.toContain('SENARYO');
+    expect(r.warnings.join()).toMatch(/varsayılan değer veride yok/);
+  });
+  it('en kötü: yön alandan; düşük iyi ise büyükten küçüğe', async () => {
+    const high = await run(bySube('Tahsilat Hacmi', { quality: 'worst', topN: 3 }));
+    expect(vals(high)).toEqual(sorted(vals(high), 1));
+    expect(high.measures[0].better).toBe('high');
+    const low = await run(bySube('Atık Miktarı', { quality: 'worst', topN: 3 }));
+    expect(vals(low)).toEqual(sorted(vals(low), -1));
+    expect(low.measures[0].better).toBe('low');
+    expect(low.warnings.join()).toContain('düşük değer iyi kabul edildi');
+    const best = await run({ measures: [{ field: 'SIKAYET', label: 'Ş' }], dimensions: [{ field: 'SUBE' }], quality: 'best' });
+    expect(vals(best, 'Ş')).toEqual(sorted(vals(best, 'Ş'), 1));
+  });
+  it('satırların yönü farklıysa sıralama yapılamadığı söylenir; tanınmayan yön debug notundadır', async () => {
+    const plan = { measures: [{ field: 'GERCEKLESEN', label: 'G' }], dimensions: [{ field: 'KPI_ADI' }] };
+    expect((await run({ ...plan, quality: 'worst' })).warnings.join()).toMatch(/iyi\/kötü sıralaması yapılamadı: kayıtların bir kısmında/);
+    const plain = await run(plan);
+    expect(plain.warnings.join()).not.toMatch(/yön/i);
+    expect(plain.debugNotes.join()).toMatch(/yönü kullanılmadı/);
+  });
+  it('yüzde ve ondalık: tablo, grafik, çapraz tablo', async () => {
+    const r = await run(bySube('Takipteki Kredi Oranı'));
+    expect(r.units.G).toMatchObject({ uniform: true, text: '%', scale: 0.01, decimals: 1 });
+    expect(r.scaled.rows[0].G[0]).toBeCloseTo(r.rows[0].G * 100, 6);
+    const fixed = await run({ measures: [{ field: 'SIKAYET', label: 'Ş' }], dimensions: [] });
+    expect(fixed.units['Ş']).toMatchObject({ text: '%', scale: 0.01, decimals: 1 });
+    expect(C.kpiItems(C.profile(r, bySube('x')))).toBeDefined();
+    const o = C.buildOption(C.profile(r, bySube('x')), 'bar', C.defaultState(C.profile(r, bySube('x'))), {});
+    expect(JSON.stringify(o)).toContain('G (%)');
+    const px = { measures: [{ field: 'GERCEKLESEN', label: 'G' }], dimensions: [{ field: 'KPI_ADI' }, { field: 'SUBE' }] };
+    const html = P.render(await run(px), px, { rows: ['KPI'], cols: ['Şube'] }, String).html;
+    expect(html).toMatch(/>%\d+(\.\d+)*,\d</);
+    expect(html).toMatch(/\d+,\d\d milyon TL</);
+  });
+  it('Qlik tablosunda yüzde işareti sayının önündedir', async () => {
+    const plan = { measures: [{ field: 'GERCEKLESEN', label: 'G' }], dimensions: [{ field: 'KPI_ADI' }] };
+    const r = await run(plan);
+    const b = (await request(app.getHttpServer()).post('/chart/qlik').send({ appId: 'demo-kpi', key: 'k-pct', plan, rows: r.rows, units: r.units, chart: { type: 'table', title: 'T' } })).body;
+    expect(b.ok).toBe(true);
+  });
+
+  it('/ask: "en kötü" ve varsayılan LLM\'den bağımsızdır; "tüm senaryolar" kapatır', async () => {
+    const llm = new FakeLlm({
+      splitter: { intent: 'query', multiPart: false, queryType: ['grouped'], measures: [{ text: 'şikayet oranı', field: 'SIKAYET', agg: 'avg' }], dimensions: [], values: [], sort: { direction: '', topN: 0, on: '', by: '' } },
+      planner: { action: 'run', question: '', options: [], plan: { queryType: ['grouped'], measures: [{ field: 'SIKAYET', agg: 'avg', label: 'Şikayet Oranı' }], dimensions: [{ field: 'SUBE', timeGrain: '' }], filters: [], sort: { by: 'measure', index: 0, direction: 'asc', on: '' }, topN: 2 } },
+      summarizer: 'Sonuç.',
+    });
+    const a = await makeApp(llm);
+    const ask = async (question: string) => (await request(a.getHttpServer()).post('/ask').send({ appId: 'demo-kpi', question, debug: true })).body;
+    const r = await ask('şikayet oranı en kötü 2 şube');
+    expect(r.plan.sort.direction).toBe('desc');
+    expect(vals(r.result, 'Şikayet Oranı')).toEqual(sorted(vals(r.result, 'Şikayet Oranı'), -1));
+    expect(r.answer).toContain("> 'Senaryo' belirtilmediği için varsayılan değer kullanıldı: Fiili.");
+    expect(r.explain.natural.join('\n')).toContain('Varsayılan: Senaryo = Fiili');
+    expect(r.result.measures[0].better).toBe('low');
+    const all = await ask('tüm senaryolarda şikayet oranı en iyi 2 şube');
+    expect(JSON.stringify(all.plan)).not.toContain('Fiili');
+    expect(all.plan.sort.direction).toBe('asc');
+    await a.close();
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/comment-rules.spec.ts >>>>>>>>>>
 
