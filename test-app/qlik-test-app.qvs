@@ -450,6 +450,7 @@ LOAD * INLINE [
 //  Nereden okunacağı COMMENT'te: unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet
 //  Biçim ve yön de kolondadır: fmt=[KpiFormat]; yon=[KpiYon]
 //  KpiVersiyon: her KPI Kesin ve Geçici olarak iki kez vardır; varsayilan=Kesin
+//  KpiAciklama, KpiDipnot: KPI'a göre değişen metinler: desc=[KpiAciklama]; dipnot=[KpiDipnot]
 //  Diğer tablolara ve takvime bağlı DEĞİLDİR.
 // =====================================================================
 KpiKarne:
@@ -483,6 +484,18 @@ Takipteki Kredi Tutarı|Kuzey|Geçici|TL|1000000|1|düşük|45000000|40
 Takipteki Kredi Tutarı|Güney|Geçici|TL|1000000|1|düşük|70000000|60
 Takipteki Kredi Oranı|Kuzey|Geçici||1|0,0%|düşük|0,02|0,02
 Takipteki Kredi Oranı|Güney|Geçici||1|0,0%|düşük|0,033|0,03
+] (delimiter is '|');
+
+LEFT JOIN (KpiKarne)
+LOAD * INLINE [
+KpiAdi|KpiAciklama|KpiDipnot
+Tahsilat Hacmi|Dönem içinde tahsil edilen toplam tutar|Kısıt: iptal edilen işlemler hariçtir.
+Kredi Bakiyesi|Dönem sonu nakdi kredi bakiyesi|Kısıt: gayrinakdi krediler dahil değildir.
+İhracat Geliri|Yurt dışı satışlardan elde edilen gelir|
+Kağıt Tüketimi|Şubelerin kağıt kullanımı|
+Atık Miktarı|Bertarafa gönderilen toplam atık|Kısıt: yalnızca lisanslı firmalara teslim edilen atık.
+Takipteki Kredi Tutarı|Takipteki kredilerin toplam tutarı|Kısıt: gayrinakdi krediler dahil değildir.
+Takipteki Kredi Oranı|Takipteki kredilerin toplam kredilere oranı|Kısıt: gayrinakdi krediler dahil değildir.
 ] (delimiter is '|');
 
 
@@ -537,8 +550,8 @@ KpiOlcek|label=KPI Ölçeği; role=dimension; desc=Gösterimde değerin bölüne
 KpiFormat|label=KPI Biçimi; role=dimension; desc=Ondalık sayısı ya da sayı deseni
 KpiYon|label=KPI Yönü; role=dimension; desc=Yüksek mi düşük mü iyi
 KpiVersiyon|label=Versiyon; syn=versiyon; role=dimension; varsayilan=Kesin; desc=Kesin ya da Geçici KPI değerleri
-KpiGerceklesen|label=Gerçekleşen; syn=gerçekleşen,kpi sonucu; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; fmt=[KpiFormat]; yon=[KpiYon]; desc=KPI'ın gerçekleşen değeri
-KpiHedef|label=KPI Hedefi; syn=kpi hedefi; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; fmt=[KpiFormat]; desc=KPI'ın hedef değeri
+KpiGerceklesen|label=Gerçekleşen; syn=gerçekleşen,kpi sonucu; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; fmt=[KpiFormat]; yon=[KpiYon]; desc=[KpiAciklama]; dipnot=[KpiDipnot]
+KpiHedef|label=KPI Hedefi; syn=kpi hedefi; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; fmt=[KpiFormat]; desc=KPI'ın hedef değeri; dipnot=Hedefler yıl başında onaylanır; yıl içinde değişmez.
 ] (delimiter is '|');
 
 COMMENT FIELDS USING AlanSozlugu;
@@ -549,7 +562,7 @@ COMMENT FIELD Tarih WITH 'label=Tarih; syn=gün,zaman,dönem,kayıt tarihi; role
 // Serbest metin yorum (yapısal değil -> tamamı desc)
 COMMENT FIELD TarifeTipi WITH 'Tarifenin ödeme modeli: faturalı, faturasız ya da kurumsal';
 
-// Tablo yorumları (servis kullanmaz, model okunurluğu için)
+// Tablo yorumları (servis pivot=, fact= ve dipnot= parçalarını okur, gerisi model okunurluğu için)
 COMMENT TABLE Olaylar   WITH 'Olay (incident) kayıtları - fact';
 COMMENT TABLE Talepler  WITH 'Müşteri talepleri - fact';
 COMMENT TABLE Izinler   WITH 'Çalışan izinleri - fact';
@@ -557,7 +570,7 @@ COMMENT TABLE Calisma   WITH 'Çalışan x ay çalışma saatleri - fact';
 // Crosstable sabit kolonları tablo bazında bir bilgidir -> tablo yorumuna yazılır.
 // Servis bu tablodaki ölçülere (HedefDeger) pivot=HedefTipi,Senaryo uygular.
 COMMENT TABLE Hedefler  WITH 'Takım hedefleri (crosstable, dikey) - fact; pivot=HedefTipi,Senaryo';
-COMMENT TABLE KpiKarne  WITH 'KPI karnesi (birim ve ölçek ayrı kolonda) - fact';
+COMMENT TABLE KpiKarne  WITH 'KPI karnesi (birim ve ölçek ayrı kolonda) - fact; dipnot=Kaynak: Kurumsal veri ambarı, KPI veri martı; her gün 07:00 itibarıyla yenilenir.';
 COMMENT TABLE Link      WITH 'Fact tablolarını ortak boyutlara bağlayan link tablosu';
 COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 

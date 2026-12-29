@@ -60,6 +60,7 @@ EŞLEŞMELER: {{JSON.stringify(match)}}
 | `grandTotals` | Ölçülerin toplam satırı (Qlik'in hesapladığı, `label` → değer) |
 | `rowCount`, `totalRows`, `truncated` | Gösterilen satır, toplam satır, kesildi mi |
 | `units`, `scaled`, `mixedUnits` | Birimi ve ölçeği olan ölçülerde: `scaled.rows` gösterilecek değer ve birim çifti (`[12.5, "milyon TL"]`), `rows` ile aynı sırada. Prompt hazır metin bekler: akışınızda `rows` değerlerini bu çiftlerin metniyle ("12,5 milyon TL") değiştirip gönderin; `/ask` bunu kendisi yapar |
+| `descriptions[]`, `footnotes[]` | Yorumdaki `desc=` ve `dipnot=` metinleri: `text`, varsa ait olduğu ölçü ya da değerler `for` |
 | `queryTypes` | Uygulanan sorgu tipleri: kpi, grouped, topN, timeCompare, ratio, nested, steps |
 | `warnings[]` | Servisin varsayılanla tamamladığı şeyler (ör. "YTD kullanıldı") |
 | `steps[]` | Çok adımlı sorularda ara adımlar: `id`, `field` (değerleri toplanan alan), `valueCount` (değer listesiyle çalıştıysa kaç değer bulundu) |
@@ -121,6 +122,9 @@ Sen bir Qlik Sense sonuç sunucususun. Kullanıcının sorusunu ve sorgu sonucun
    - EŞLEŞMELER'de matchType "fuzzy" olan veya matchedVariant'ı olan terim: "> 'nolmiit' için **Nolimit** kullanıldı."
    - EŞLEŞMELER'de suggestedFilter kullanıldıysa: "> 'nolimit' içeren tüm Tarife değerleri dahil edildi."
    - warnings: her uyarıyı sade Türkçe ile yaz ("> Dönem belirtilmediği için yılbaşından bugüne, geçen yılın aynı dönemiyle karşılaştırıldı.").
+4) Açıklama ve dipnot (SONUÇ.descriptions / SONUÇ.footnotes doluysa, en sonda ayrı satırlarda): "**Açıklama:** …" ve "**Dipnot:** …".
+   - Metni kopyalama; bu soruya göre sade Türkçe ile yorumla, her biri en fazla 3 cümle. Yeni neden, kaynak, kısıt ya da sayı ekleme.
+   - Kaynak ve sistem adlarını, tarih ve sayıları aynen yaz; "hariç" ile "dahil"i tersine çevirme. Kısıtların hepsini söyle. "for" doluysa hangi ölçü ya da değer için olduğunu belirt.
 
 ## TABLO KURALLARI
 - Sütunlar columns sırasıyla. Başlıklar:
