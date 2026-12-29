@@ -721,7 +721,7 @@ Grafik araç çubuğundaki **Qlik'e gönder** düğmesi (çapraz tabloda tablo �
   | Fark | barchart, renk ifadesi (eksi kırmızı, artı yeşil) |
   | Çizgi, alan, çoklu çizgi | linechart |
   | Halka | piechart (donut) |
-  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez) |
+  | Dağılım, kabarcık | scatterplot (tek boyut; ikinci boyut gönderilmez). Kümelemede nokta rengi küme ifadesinden gelir |
   | Isı haritası | pivot-table, hücre rengi değere göre koyulaşır (ölçek yanıttaki en büyük değer) |
   | Çapraz tablo / düz tablo | pivot-table (ekrandaki satır/sütun yerleşimi) / table |
 
@@ -1143,6 +1143,29 @@ Gereken ayar: uygulamada yılı da içeren bir ay alanı (ör. `Date(MonthStart(
 | Her ay için ayrı ayrı | ölçü `having: {measure: "m1", op: ">=", value: 3}`, kırılım YilAy | Ocak 9, Şubat 3, … |
 
 `every`, kapsamda kaydı bulunan ay sayısını ön sorguda bulur ve koşulun o kadar ayda sağlanmasını ister; kaydı olmayan ay koşulu bozar. "Her ay 3 günden az" gibi sıfırın da sağladığı koşulda ise ihlal eden ay aranır. `having` yalnızca bir kırılımda ve `countDistinct` ile çalışır; dönem karşılaştırmasıyla birlikte kullanılamaz (`HAVING_COMPARE`).
+
+### 13) Kümeleme (benzerliğe göre gruplama)
+
+"Takımları olay sayısı ve çalışma süresine göre 3 gruba ayır". Eşit gruptan farkı: birden fazla ölçüye birlikte bakar, grupların kalabalığı eşit olmak zorunda değildir. Hesap Qlik'in k-means fonksiyonlarıyladır; servis küme hesaplamaz.
+
+```json
+{ "measures": [{ "id": "m1", "field": "OlayNo", "agg": "countDistinct" }, { "id": "m2", "field": "CalismaSaat", "agg": "sum" }],
+  "calcs": [{ "id": "c1", "kind": "cluster", "left": "m1", "right": "m2", "over": "Takim", "n": 3 }], "show": ["m1", "m2", "c1"] }
+```
+
+| Durum | İfade |
+|---|---|
+| 1 ya da 2 ölçü | `KMeans2D(3, m1, m2, 'zscore')` (tek ölçüde ikinci koordinat aynı ölçüdür) |
+| 3 – 5 ölçü (`with: ["m3"]`) | `KMeansND(3, 20, m1/Stdev, m2/Stdev, m3/Stdev)`. ND'nin normalleştirme parametresi olmadığı için her ölçü kendi standart sapmasına bölünür |
+| Küme sayısı söylenmemiş | `n: 0`: sayıyı Qlik seçer, nota yazılır. Elle 2 – 10 |
+
+- **Sunucu sürümü:** Kullanılan biçim Qlik Sense Enterprise on Windows'ta **Şubat 2021** ve sonrasında var (fonksiyonlar Eylül 2020, otomatik sayı Kasım 2020, normalleştirme Şubat 2021). Sunucu ifadeyi kabul etmezse `KMEANS_UNAVAILABLE` ile açıklama döner ve eşit grup önerilir.
+- **Kaydı olmayan varlık** kümelere girmez; hepsi 0 olan noktalar kümeleri kaydırırdı. Yanıtta yazar.
+- **Küme adları:** Qlik yalnızca numara verir. "Küme 1", ilk ölçünün ortalaması en yüksek kümedir. Küme ortalamaları ikinci bir Qlik sorgusudur ve yanıtın başındaki küme tablosunu kod yazar; LLM yalnızca kümeleri bu ortalamalarla anlatır.
+- **Ortalamalar yazılmazsa:** satırlar `query.maxRows` sınırında kesildiyse ya da üye listesi `steps.maxExpressionLength` sınırını aştıysa kümeler yine gösterilir, neden nota yazılır.
+- **Grafik:** kümeye göre renklenen dağılım (500 noktaya kadar), üç ölçüde kabarcık da sunulur. Qlik'e gönderimde renk ifadeyle verilir.
+- K-means başlangıç noktalarına duyarlıdır: birbirine yakın kümelerde sınırdaki birkaç varlık veri yenilenince yer değiştirebilir.
+- Ölçü söylenmemişse ("müşterileri kümele") chat hangi ölçülere göre olduğunu sorar. Dönem karşılaştırması, sıra, kümülatif, aralık ve "Diğerleri" ile aynı soruda yapılamaz (`CLUSTER_WITH_OTHER_CALC`); tek kırılım gerekir (`CLUSTER_DIMS`).
 
 ---
 

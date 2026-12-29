@@ -467,3 +467,13 @@ Beklenen sayılar script'in veri üretimi Python'da aynen yürütülerek bulundu
 - **S96. "Yüksek, orta ve düşük öncelikli olaylar"** → sınıflama DEĞİL, değer filtresi (Olay Önceliği).
 - **S97. "Ocak 2026'da çalışan başına ortalama talep sayısı"** → 50 / 30 = **1,67**; talebi olmayan 3 çalışan 0 sayılır, notta 30'a bölündüğü yazar. Devamında "yalnızca talebi olan çalışanlara göre" → 50 / 27 = **1,85**.
 - **S98. S93'te "Aylık ortalamada" seçilip "yalnızca izin kullandığı aylara göre" dendikten sonra "izin kullanmadığı ayları da say"** → yeniden **0**.
+
+## 12) Kümeleme
+
+Sunucunun Şubat 2021 ya da daha yeni olması gerekir. Sayılar aynı yöntemle (k-means, z-skor) Python'da bulundu; Qlik'in başlangıç noktaları farklı olduğu için sınırdaki birkaç çalışan başka kümeye düşebilir.
+
+- **S99. "2026'da çalışanları talep sayısı ve izin gününe göre 3 kümeye ayır"** → üç küme, yaklaşık 7 / 12 / 11 çalışan: ortalama 21,6 talep ve 16,1 gün · 18,6 talep ve 9,1 gün · 16,8 talep ve 14,0 gün. Küme özeti tablosu üstte, varsayılan grafik kümeye göre renkli Dağılım. Şule Doğan ve Çağrı Kurt Küme 1'dedir.
+- **S100. S99'dan sonra "4 küme yap"** → aynı soru 4 kümeyle; ardından "çalışma süresini de ekle" → üç ölçü (`KMeansND`), Kabarcık seçeneği de çıkar.
+- **S101. "2026'da benzer takımları olay sayısı ve çalışma süresine göre grupla"** → küme sayısını Qlik seçer, notta yazar.
+- **S102. "Çalışanları kümele"** → hangi ölçülere göre olduğu sorulur.
+- **S103. "2026'da çalışanları izin gününe göre 4 eşit gruba böl"** → kümeleme DEĞİL, eşit grup (S85).

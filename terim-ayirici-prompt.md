@@ -261,6 +261,7 @@ multiPart = true: soru, her biri kendi ölçüsü, dönemi veya filtresi olan B�
     ağırlıklı ortalama, değerleri tek hücrede listeleme, N'inci kayıt ("sondan ikinci talebi")
   - ölçüye göre dağılım: histogram ("izin günlerinin histogramı", "ortalama aylık izin kullanımının dağılımı"), birebir değer ("1, 2, 3 kez talep açan kaç müşteri"),
     eşit grup ("4 eşit gruba böl", "yüksek, orta, düşük diye ayır"), ortalamanın üstü ve altı karşılaştırması, yüzdelik dilim ("en iyi %25'lik dilim")
+  - kümeleme: varlıkları birden fazla ölçüye göre benzerliğine göre gruplama ("takımları olay sayısı ve çalışma süresine göre 3 gruba ayır", "benzer müşterileri grupla")
   - dönem başına koşul: "en az bir ayda 3 gün ve üstü", "istisnasız her ayda", "her ay için ayrı ayrı kaç kişi"
 multiPart = false: tek parçacık. Tek ya da birden çok ölçü aynı dönem ve filtreyle, kırılım, sıralama/ilk N, dönem karşılaştırması (bu yıl / geçen yıl), basit oran veya pay, evet/hayır,
   ve condition ile yazılan tek koşullu sayım ("76'dan fazla talep açan takım sayısı", "aylık ortalama izni 1 günden fazla olan çalışan sayısı"): koşulu sağlayan varlıkların kendisi sayılıyorsa tek parçacıktır.
