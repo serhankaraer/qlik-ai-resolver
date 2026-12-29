@@ -24,6 +24,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Bilgi soruları (uygulama hakkında)](#bilgi-soruları-uygulama-hakkında)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
+- [Yanlış cevap bildirme (/bildirimler)](#yanlış-cevap-bildirme-bildirimler)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -104,6 +105,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
 Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
@@ -199,6 +201,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | POST | `/ask/stream` | `/ask` ile aynı parametreler; aşamaları ve süreleri Server-Sent Events olarak canlı yayınlar |
 | GET | `/apps` | Erişilebilir stream ve uygulamalar (`Global.GetDocList` + `GetStreamList`) |
 | GET | `/ui` (`/` buraya yönlenir) | Chat ekranı |
+| GET | `/bildirimler` | Bildirim inceleme ekranı |
+| POST | `/feedback` | Bildirim gönderir (herkes). Yönetici uçları: `GET /feedback`, `GET/DELETE /feedback/:id`, `POST /feedback/:id/status`, `GET/POST /feedback/tests`, `DELETE /feedback/tests/:id`; yönetici olmayana 403 `FORBIDDEN` |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -747,6 +751,39 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
 > **Not:** Uygulama listesi servis kullanıcısının (`qlik.auth.userId`) görebildiği uygulamalardır. Kullanıcı bazlı yetki (section access) `IdentityResolver` değiştirildiğinde listeye de yansır. Arada bir reverse proxy varsa `/ask/stream` için yanıt tamponlamayı kapatın (nginx: `proxy_buffering off;`); servis zaten `X-Accel-Buffering: no` başlığını gönderir.
 
 ---
+
+## Yanlış cevap bildirme (/bildirimler)
+
+**Kullanıcı.** Her yanıtın altında **Yanlış cevap bildir**, üstte **Dışa aktar** düğmesi vardır. İkisi de aynı pencereyi açar: ekrandaki sorular işaret kutularıyla listelenir, işaretlenen her soruya "Ne yanlış?" ve "Beklediğiniz cevap" yazılabilir. **Gönder** sunucuya kaydeder, **Dosya olarak indir** aynı içeriği JSON dosyası olarak verir. Hata veren, durdurulan ve "Otomatik (ajan)" ile sorulan sorular da bildirilebilir. "Yeni konuşma" listeyi boşaltır.
+
+**Dosyada ne var?** Soru, "Şöyle anladım", cevap, plan, Qlik ifadeleri, debug kaydı (LLM adımları ve çağrılar), uygulama, servis sürümü, model, kullanıcı adı ve notlar. İki seçenek:
+
+| Seçenek | Varsayılan | Kapalıyken |
+|---|---|---|
+| Önceki mesajları da ekle | açık | Aynı konuşmadaki önceki mesajlar dosyaya girmez (soru tamamlayıcının isteği dahil) |
+| Sonuç satırlarını ekle | kapalı | Sonuç satırları, toplamlar, cevaptaki tablolar, alanların örnek değerleri ve ifadelere yazılmış ara küme değerleri çıkarılır. Özetleyici gibi satır alan adımların isteği ve tanınmayan adımların içeriği de çıkarılır |
+
+Soruda, eşleşen değerlerde, netleştirme seçeneklerinde ve cevap **cümlesinde** geçen değerler her durumda kalır.
+
+**Yönetici.** `/bildirimler` ekranında sunucudaki bildirimler listelenir ya da kullanıcının dosyası açılır (düğmeyle veya sürükleyip bırakarak). Soru, kullanıcının gördüğü haliyle ve debug kaydıyla görünür.
+
+- **Yeniden çalıştır:** Soruyu güncel sürümde çalıştırır, eski ve yeni planı yan yana, farklar renkli gösterir. Boş bloklar, anahtar ve filtre sırası fark sayılmaz; yalnız ölçü adı değiştiyse plan aynı sayılır. Soru önceki mesajlarla, kullanıcının yazdığı haliyle ya da tamamlanmış haliyle gönderilebilir. Uygulama önce kimliğiyle, bulunamazsa adıyla seçilir; elle değiştirilebilir. Sorgu yöneticinin yetkisiyle çalışır, sayılar kullanıcınınkinden farklı olabilir.
+- **Test sorusu olarak kaydet:** Güncel sonucun durumu ve planı "beklenen" olarak kaydedilir. **Test soruları** sekmesindeki **Tümünü çalıştır** hepsini sırayla çalıştırır ve planı değişenleri işaretler. **İndir** seti JSON olarak verir.
+- Önceki mesajlar metin olarak gönderilir; seçenek düğmesiyle verilen cevap ya da "tüm listeyi göster" gibi komutlar canlı sohbetteki kısa yolla değil, soru tamamlayıcı LLM ile işlenir.
+
+**Kim görebilir?** Bildirim göndermek herkese açıktır. Sunucudaki bildirimleri ve test sorularını yalnız yönetici görür:
+
+```json
+"feedback": { "admins": ["SIRKET\\serhan"], "adminKey": "" }
+```
+
+- `identity.mode` `qps` ya da `header` ise `admins` listesindeki kullanıcı. Sohbet ekranında ona **Bildirimler** bağlantısı çıkar.
+- `static` modda herkes servis kullanıcısı olarak göründüğü için `admins` geçerli değildir. `adminKey` (ya da `FEEDBACK_ADMIN_KEY`) tanımlayın; ekran anahtarı sorar ve sekme kapanana kadar hatırlar. Anahtar her modda kullanılabilir.
+- İkisi de boşsa sunucudaki bildirimleri kimse göremez. Dosya açma ve yeniden çalıştırma herkese açıktır; ikisi de açan kişinin kendi yetkisiyle çalışır.
+
+Kayıtlar `feedback.dir` (varsayılan `./data/feedback`) altında kayıt başına bir JSON dosyasıdır; kalıcı bir diske yönlendirin. Bildirimler kendiliğinden silinmez, ekrandan silinir. Sınır: `maxReports` (2000), `maxMb` (20). Kapatmak için `feedback.enabled: false`.
+
+**Güvenlik.** İçe alınan dosya güvenilmeyen girdidir: yalnız bilinen alanlar beklenen türleriyle okunur, ekrana kaçışlı yazılır. Dosyadaki plan hiçbir zaman çalıştırılmaz ya da Qlik'e gönderilmez; yeniden çalıştırmada yalnız soru metni ve önceki mesajlar gider. Sunucuda kullanıcı adı dosyadan değil doğrulanmış oturumdan yazılır; dosyadan açılan bildirimde görünen ad doğrulanmamıştır.
 
 ## Plan şeması (compile_and_run)
 

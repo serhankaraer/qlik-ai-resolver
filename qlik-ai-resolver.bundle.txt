@@ -1,5 +1,5 @@
 # qlik-ai-resolver bundle
-# Dosya sayısı: 134
+# Dosya sayısı: 140
 # Geri açmak için: node unbundle.js qlik-ai-resolver.bundle.txt [hedef-klasör]
 
 <<<<<<<<<< BUNDLE FILE: .gitignore >>>>>>>>>>
@@ -322,6 +322,15 @@ QMC > Certificates > Export ile alınan `client.pem`, `client_key.pem`, `root.pe
     "enabled": true,
     "path": "./logs/rejections.jsonl",
     "_aciklama": "Reddedilen her soru (NEEDS_MODEL_CHANGE: modelde alan/ilişki yok, NOT_SUPPORTED_YET: ifadeyle yazılabilir ama derleyicide kalıp yok veya sınır aşıldı, OUT_OF_SCOPE: neden/tahmin/senaryo) bu JSONL dosyasına bir satır olarak yazılır. Ortam değişkeni: REJECTION_LOG_PATH (boş = kapalı)."
+  },
+  "feedback": {
+    "enabled": true,
+    "dir": "./data/feedback",
+    "admins": [],
+    "adminKey": "",
+    "maxReports": 2000,
+    "maxMb": 20,
+    "_aciklama": "Yanlış cevap bildirimleri. Kullanıcı sohbetten sunucuya gönderir ya da dosya olarak indirir; yönetici /bildirimler ekranında açar. admins: bildirimleri görebilen kullanıcılar ('DOMAIN\\\\kullanici'; identity.mode qps ya da header iken). adminKey: static modda kullanıcı ayırt edilemediği için ekranda sorulan yönetici anahtarı. İkisi de boşsa sunucudaki bildirimleri kimse göremez, dosya açma çalışır. dir: bildirimler ve test soruları (kayıt başına bir JSON). maxReports: sunucuda tutulacak en çok bildirim. maxMb: tek bildirimin en büyük boyutu. Ortam: FEEDBACK_ENABLED, FEEDBACK_DIR, FEEDBACK_ADMINS (virgülle), FEEDBACK_ADMIN_KEY"
   },
   "assistant": {
     "prompts": {
@@ -8933,6 +8942,8 @@ CMD ["node", "dist/main.js"]
   const trPct = (v) => (typeof v === 'number' ? '%' + (v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) : v == null ? '–' : String(v));
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const str = (v) => (v == null || v === '' ? '(boş)' : String(v));
+  /** Kendi yazdığımız ipucu (tooltip) HTML'dir: veri değerleri kaçışlı yazılır */
+  const html = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /** Ölçü ifadesinden toplanabilirlik: Sum/Count toplanır (yığma, pasta anlamlı); Avg/Min/Max/oran toplanmaz */
   function additiveOf(m) {
@@ -9288,7 +9299,7 @@ CMD ["node", "dist/main.js"]
         ...base,
         legend: legend(true),
         grid: grid(topFor(true), 8),
-        tooltip: { trigger: 'item', formatter: (x) => `${x.value[2]}${d1 ? ` · ${x.seriesName}` : ''}<br>${dn(mx.label)}: ${F(mx)(x.value[0])}<br>${dn(my.label)}: ${F(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${dn(ms.label)}: ${F(ms)(x.value[3])}` : ''}` },
+        tooltip: { trigger: 'item', formatter: (x) => `${html(x.value[2])}${d1 ? ` · ${html(x.seriesName)}` : ''}<br>${html(dn(mx.label))}: ${F(mx)(x.value[0])}<br>${html(dn(my.label))}: ${F(my)(x.value[1])}${ms && type === 'bubble' ? `<br>${html(dn(ms.label))}: ${F(ms)(x.value[3])}` : ''}` },
         xAxis: { type: 'value', name: axName(st.xName, dn(mx.label)), scale: true, axisLabel: { formatter: F(mx), hideOverlap: true } },
         yAxis: { type: 'value', name: axName(st.yName, dn(my.label)), scale: true, axisLabel: { formatter: F(my), hideOverlap: true } },
         series,
@@ -9307,7 +9318,7 @@ CMD ["node", "dist/main.js"]
         const vals = data.map((x) => x[2]).filter((x) => x !== null);
         return {
           ...base,
-          tooltip: { position: 'top', formatter: (x) => `${xs[x.value[0]]} · ${ss[x.value[1]]}<br>${dn(m.label)}: ${F(m)(x.value[2])}` },
+          tooltip: { position: 'top', formatter: (x) => `${html(xs[x.value[0]])} · ${html(ss[x.value[1]])}<br>${html(dn(m.label))}: ${F(m)(x.value[2])}` },
           grid: grid(st.title ? 48 : 12, 64),
           xAxis: { type: 'category', data: xs, name: axName(st.xName, dn(d0.name)), splitArea: { show: true }, axisLabel: catLabel(xs.length, false) },
           yAxis: { type: 'category', data: ss, name: axName(st.yName, dn(d1.name)), splitArea: { show: true }, axisLabel: catLabel(ss.length, true) },
@@ -9858,6 +9869,8 @@ CMD ["node", "dist/main.js"]
 </main>
 <script src="ui/charts.js"></script>
 <script src="ui/pivot.js"></script>
+<script src="ui/feedback.js"></script>
+<script src="ui/feedback-ui.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -10117,6 +10130,8 @@ CMD ["node", "dist/main.js"]
   /** Tabloları yatay kaydırma kutusuna sarar */
   const wrapTables = (html) => html.replace(/<table[\s\S]*?<\/table>/g, (t) => `<div class="tbl${(t.match(/<tr/g) || []).length > 25 ? ' long' : ''}">${t}</div>`);
   function showEmpty() {
+    if (QaFeedbackUi.review) return; // bildirim inceleme ekranı kendi içeriğini çizer
+    QaFeedbackUi.clear();
     $('messages').innerHTML = `<div class="empty"><h2>Uygulamadaki verilere soru sorun</h2>
       <div>Yukarıdan stream ve uygulama seçin, sonra sorunuzu yazın.</div>
       <div class="examples">
@@ -10187,6 +10202,9 @@ CMD ["node", "dist/main.js"]
     const t0 = performance.now();
     let current = null;
     const done = [];
+    // bildirim / dışa aktarma için bu turun kaydı
+    const picked = state.apps.find((a) => a.id === appId);
+    const turn = { conversationId: state.conversationId, at: new Date().toISOString(), question, viaAgent, run, app: viaAgent ? {} : { id: appId, title: picked?.title, lastReloadTime: picked?.lastReloadTime } };
     const tick = setInterval(() => {
       const el = bot.querySelector('.stage-now');
       if (el && current) el.textContent = `${current} … ${fmtMs(performance.now() - t0)}`;
@@ -10252,6 +10270,7 @@ CMD ["node", "dist/main.js"]
       if (!final) throw new Error('Sunucu yanıtı tamamlanmadı.');
       if (final.type === 'error') {
         run.status = `hata: ${final.error.code}`;
+        Object.assign(turn, { status: 'error', error: final.error });
         bot.classList.add('error');
         bot.innerHTML = `<strong>Sorgu çalıştırılamadı.</strong> ${esc(final.error.message)}${final.error.hint ? `<div class="meta">${esc(final.error.hint)}</div>` : ''}`;
         return;
@@ -10261,16 +10280,19 @@ CMD ["node", "dist/main.js"]
       run.status = d.status === 'rejected' && d.rejection ? `reddedildi (${d.rejection.code})` : d.status;
       if (Array.isArray(d.trace?.validation) && d.trace.validation.length) addEvent(run, { type: 'validation', attempts: d.trace.validation, soft: d.trace.validationSoft, asked: d.status === 'clarify' ? d.validation : undefined });
       if (d.rejection) addEvent(run, { type: 'rejection', code: d.rejection.code, reason: d.rejection.reason, logged: d.rejection.logged, detail: d.error?.message });
+      Object.assign(turn, { status: d.status, data: d, app: { ...turn.app, ...(d.app || {}) } });
       renderBot(bot, d, question, total);
     } catch (e) {
       if (ac.signal.aborted) {
         run.status = 'durduruldu';
+        Object.assign(turn, { status: 'stopped', stopped: current || 'başlangıç' });
         run.total = performance.now() - t0;
         addEvent(run, { type: 'call', kind: 'ui', name: 'Kullanıcı durdurdu', ms: run.total, ok: false, response: { sonAşama: current } });
         bot.classList.add('stopped');
         bot.textContent = `Durduruldu${current ? ` (${current} aşamasında)` : ''}. Düzeltmeyi yazabilirsiniz (ör. "hayır, tüm kanallarda"); durdurulan soru bağlam olarak kullanılır.`;
       } else {
         run.status = 'hata';
+        Object.assign(turn, { status: 'error', error: { code: 'NETWORK', message: e.message } });
         bot.classList.add('error');
         bot.textContent = `Bağlantı hatası: ${e.message}`;
       }
@@ -10278,6 +10300,8 @@ CMD ["node", "dist/main.js"]
       clearInterval(tick);
       if (state.ac === ac) state.ac = null;
       renderRun(run);
+      turn.totalMs = run.total;
+      QaFeedbackUi.attach(bot, turn);
       setBusy(false);
       scrollDown();
       if (state.pending) {
@@ -10407,6 +10431,7 @@ CMD ["node", "dist/main.js"]
   // LLM: sorudan grafik başlığı + ayırt edici kısa seri adları (tek çağrı; aynı soru ve adlar için sayfa boyunca saklanır)
   const labelCache = new Map();
   async function labelChart(box) {
+    if (box.closest('.msg')?._readonly) return; // içe alınan bildirimin içeriği LLM'e gönderilmez
     const c = box._c;
     const limit = (chartCfg && chartCfg.shortNameLength) || 30;
     const meas = new Set(c.p.meas.map((m) => m.label));
@@ -10791,7 +10816,7 @@ CMD ["node", "dist/main.js"]
     return { type: 'pivot', title: QaCharts.titleCase((d.resolvedQuestion || bot._question || '').replace(/\s*\?+\s*$/, '')), showTitle: true, pivot: bot._pv.layout, dimLabels, measureLabels, catSort: 'auto' };
   }
   async function sendToQlik(bot, holder, btn, chart) {
-    if (!bot || !holder) return;
+    if (!bot || !holder || bot._readonly) return; // içe alınan bildirimdeki plan çalıştırılmaz
     const d = bot._data;
     if (!bot._qaKey) bot._qaKey = 'qa-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
     const body = { appId: bot._appId, key: bot._qaKey, question: d.resolvedQuestion || bot._question || '', plan: d.plan, chart, rows: (d.result && d.result.rows) || [] };
@@ -10862,7 +10887,7 @@ CMD ["node", "dist/main.js"]
       html += md(d.answer || '');
     }
     bot.innerHTML = wrapTables(html);
-    bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => ask(b.textContent)));
+    bot.querySelectorAll('.options button').forEach((b) => (b.onclick = () => { if (!bot._readonly) ask(b.textContent); }));
     if (pivot) {
       bot._pv = { layout: QaPivot.defaultLayout(d.result, d.plan), flat: !!d.view?.sortAsked };
       drawPivot(bot);
@@ -10979,6 +11004,7 @@ CMD ["node", "dist/main.js"]
   function autosize() { const t = $('question'); t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }
   $('question').addEventListener('input', autosize);
 
+  QaFeedbackUi.init({ $, esc, md, fmtMs, addMsg, renderBot, newRun, addEvent, renderRun, state, agentUrl: AGENT });
   showEmpty();
   loadApps();
 })();
@@ -11246,6 +11272,7 @@ LLM hiçbir zaman Qlik ifadesi yazmaz, sadece JSON plan üretir. Tırnak kaçı�
 - [Bilgi soruları (uygulama hakkında)](#bilgi-soruları-uygulama-hakkında)
 - [v2: kısa cümlelere ayırma ve kodla doğrulama](#v2-kısa-cümlelere-ayırma-ve-kodla-doğrulama)
 - [Chat ekranı (/ui)](#chat-ekranı-ui)
+- [Yanlış cevap bildirme (/bildirimler)](#yanlış-cevap-bildirme-bildirimler)
 - [Plan şeması (compile_and_run)](#plan-şeması-compile_and_run)
 - [Sorgu tipleri (queryType)](#sorgu-tipleri-querytype)
 - [Dinamik Tool tanımları (Admin UI)](#dinamik-tool-tanımları-admin-ui)
@@ -11326,6 +11353,7 @@ node config-diff.js yeni.json ortam.json --local config/local.json       # yaln�
 | `query.defaultRows / maxRows` | Dönen satır sayısı sınırları |
 | `steps.*` | Çok adımlı planların sınırları ve karmaşıklık puanı: `maxSteps`, `maxDepth`, `maxInnerValues`, `maxExpressionLength`, `engineTimeoutMs`, `maxScore`, `inlineMaxScore`, `mode`, `inheritTime`, `inheritFilters`, `score.*` (bkz. [Çok adımlı sorgular](#7-steps-çok-adımlı--n-seviyeli-sorgular)) |
 | `assistant.tooComplex` | Sınır aşıldığında kullanıcıya giden sade mesaj (`answer`) ve nedene göre daraltma önerisi (`hints.<REASON>`) |
+| `feedback.*` | Yanlış cevap bildirimleri: `admins`, `adminKey`, `dir`, `maxReports`, `maxMb` (bkz. [Yanlış cevap bildirme](#yanlış-cevap-bildirme-bildirimler)) |
 | `server.errorsAsHttp200` | `true` ise iş hataları HTTP 200 ve `ok:false` ile döner (LLM hatayı okuyup düzeltebilsin diye) |
 
 Ortam değişkenleri: `PORT`, `QLIK_MODE`, `QLIK_ENGINE_URL`, `QLIK_AUTH_TYPE`, `QLIK_CERT_DIR`, `QLIK_USER_DIRECTORY`, `QLIK_USER_ID`, `QLIK_REJECT_UNAUTHORIZED`, `QLIK_MOCK_FIXTURE`, `CONFIG_FILE`. LLM ayarları için (`LLM_URL`, `LLM_HEADERS`, …) bkz. [Tek uçtan soru-cevap](#tek-uçtan-soru-cevap-ask).
@@ -11421,6 +11449,8 @@ Tüm araç uçları **düz (flat) JSON** kabul eder. Dizi ve nesne parametreleri
 | POST | `/ask/stream` | `/ask` ile aynı parametreler; aşamaları ve süreleri Server-Sent Events olarak canlı yayınlar |
 | GET | `/apps` | Erişilebilir stream ve uygulamalar (`Global.GetDocList` + `GetStreamList`) |
 | GET | `/ui` (`/` buraya yönlenir) | Chat ekranı |
+| GET | `/bildirimler` | Bildirim inceleme ekranı |
+| POST | `/feedback` | Bildirim gönderir (herkes). Yönetici uçları: `GET /feedback`, `GET/DELETE /feedback/:id`, `POST /feedback/:id/status`, `GET/POST /feedback/tests`, `DELETE /feedback/tests/:id`; yönetici olmayana 403 `FORBIDDEN` |
 | GET | `/health` (`?deep=true` Engine bağlantısını da test eder) | |
 | POST | `/cache/refresh` | `{ appId?, closeSessions? }`: cache temizler, alias ve sözlük dosyalarını yeniden okur |
 | GET | `/cache/stats` | Cache ve açık oturum istatistikleri |
@@ -11969,6 +11999,39 @@ data: {"type":"error","at":12,"error":{"code":"MISSING_PARAM","message":"…"}}
 > **Not:** Uygulama listesi servis kullanıcısının (`qlik.auth.userId`) görebildiği uygulamalardır. Kullanıcı bazlı yetki (section access) `IdentityResolver` değiştirildiğinde listeye de yansır. Arada bir reverse proxy varsa `/ask/stream` için yanıt tamponlamayı kapatın (nginx: `proxy_buffering off;`); servis zaten `X-Accel-Buffering: no` başlığını gönderir.
 
 ---
+
+## Yanlış cevap bildirme (/bildirimler)
+
+**Kullanıcı.** Her yanıtın altında **Yanlış cevap bildir**, üstte **Dışa aktar** düğmesi vardır. İkisi de aynı pencereyi açar: ekrandaki sorular işaret kutularıyla listelenir, işaretlenen her soruya "Ne yanlış?" ve "Beklediğiniz cevap" yazılabilir. **Gönder** sunucuya kaydeder, **Dosya olarak indir** aynı içeriği JSON dosyası olarak verir. Hata veren, durdurulan ve "Otomatik (ajan)" ile sorulan sorular da bildirilebilir. "Yeni konuşma" listeyi boşaltır.
+
+**Dosyada ne var?** Soru, "Şöyle anladım", cevap, plan, Qlik ifadeleri, debug kaydı (LLM adımları ve çağrılar), uygulama, servis sürümü, model, kullanıcı adı ve notlar. İki seçenek:
+
+| Seçenek | Varsayılan | Kapalıyken |
+|---|---|---|
+| Önceki mesajları da ekle | açık | Aynı konuşmadaki önceki mesajlar dosyaya girmez (soru tamamlayıcının isteği dahil) |
+| Sonuç satırlarını ekle | kapalı | Sonuç satırları, toplamlar, cevaptaki tablolar, alanların örnek değerleri ve ifadelere yazılmış ara küme değerleri çıkarılır. Özetleyici gibi satır alan adımların isteği ve tanınmayan adımların içeriği de çıkarılır |
+
+Soruda, eşleşen değerlerde, netleştirme seçeneklerinde ve cevap **cümlesinde** geçen değerler her durumda kalır.
+
+**Yönetici.** `/bildirimler` ekranında sunucudaki bildirimler listelenir ya da kullanıcının dosyası açılır (düğmeyle veya sürükleyip bırakarak). Soru, kullanıcının gördüğü haliyle ve debug kaydıyla görünür.
+
+- **Yeniden çalıştır:** Soruyu güncel sürümde çalıştırır, eski ve yeni planı yan yana, farklar renkli gösterir. Boş bloklar, anahtar ve filtre sırası fark sayılmaz; yalnız ölçü adı değiştiyse plan aynı sayılır. Soru önceki mesajlarla, kullanıcının yazdığı haliyle ya da tamamlanmış haliyle gönderilebilir. Uygulama önce kimliğiyle, bulunamazsa adıyla seçilir; elle değiştirilebilir. Sorgu yöneticinin yetkisiyle çalışır, sayılar kullanıcınınkinden farklı olabilir.
+- **Test sorusu olarak kaydet:** Güncel sonucun durumu ve planı "beklenen" olarak kaydedilir. **Test soruları** sekmesindeki **Tümünü çalıştır** hepsini sırayla çalıştırır ve planı değişenleri işaretler. **İndir** seti JSON olarak verir.
+- Önceki mesajlar metin olarak gönderilir; seçenek düğmesiyle verilen cevap ya da "tüm listeyi göster" gibi komutlar canlı sohbetteki kısa yolla değil, soru tamamlayıcı LLM ile işlenir.
+
+**Kim görebilir?** Bildirim göndermek herkese açıktır. Sunucudaki bildirimleri ve test sorularını yalnız yönetici görür:
+
+```json
+"feedback": { "admins": ["SIRKET\\serhan"], "adminKey": "" }
+```
+
+- `identity.mode` `qps` ya da `header` ise `admins` listesindeki kullanıcı. Sohbet ekranında ona **Bildirimler** bağlantısı çıkar.
+- `static` modda herkes servis kullanıcısı olarak göründüğü için `admins` geçerli değildir. `adminKey` (ya da `FEEDBACK_ADMIN_KEY`) tanımlayın; ekran anahtarı sorar ve sekme kapanana kadar hatırlar. Anahtar her modda kullanılabilir.
+- İkisi de boşsa sunucudaki bildirimleri kimse göremez. Dosya açma ve yeniden çalıştırma herkese açıktır; ikisi de açan kişinin kendi yetkisiyle çalışır.
+
+Kayıtlar `feedback.dir` (varsayılan `./data/feedback`) altında kayıt başına bir JSON dosyasıdır; kalıcı bir diske yönlendirin. Bildirimler kendiliğinden silinmez, ekrandan silinir. Sınır: `maxReports` (2000), `maxMb` (20). Kapatmak için `feedback.enabled: false`.
+
+**Güvenlik.** İçe alınan dosya güvenilmeyen girdidir: yalnız bilinen alanlar beklenen türleriyle okunur, ekrana kaçışlı yazılır. Dosyadaki plan hiçbir zaman çalıştırılmaz ya da Qlik'e gönderilmez; yeniden çalıştırmada yalnız soru metni ve önceki mesajlar gider. Sunucuda kullanıcı adı dosyadan değil doğrulanmış oturumdan yazılır; dosyadan açılan bildirimde görünen ad doğrulanmamıştır.
 
 ## Plan şeması (compile_and_run)
 
@@ -13616,6 +13679,7 @@ import { Controller, Get, Header, Inject, Redirect } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import * as fs from 'fs';
 import * as path from 'path';
+import { serviceVersion } from '../common/version';
 
 /** Basit chat ekranı: GET /ui (public/chat.html). Göreli yollar kullandığı için globalPrefix ile de çalışır. */
 @Controller()
@@ -13635,12 +13699,43 @@ export class UiController {
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-cache')
   page() {
-    if (!this.html || process.env.NODE_ENV === 'development') {
-      // ekran ayarları (ajan adresi) sayfaya gömülür
-      const conf = JSON.stringify({ agentUrl: this.cfg.ui?.agentUrl ?? '' }).replace(/</g, '\\u003c');
-      this.html = fs.readFileSync(this.file(), 'utf8').replace('<script src="ui/charts.js"></script>', `<script>window.QA_CONFIG = ${conf};</script>\n<script src="ui/charts.js"></script>`);
-    }
-    return this.html;
+    return this.render(false);
+  }
+
+  /** Bildirim inceleme ekranı: aynı sayfa, review ayarıyla (public/feedback-ui.js). Sunucudaki kayıtlar yönetici ister. */
+  @Get('bildirimler')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  reviewPage() {
+    return this.render(true);
+  }
+
+  private render(review: boolean): string {
+    if (!this.html || process.env.NODE_ENV === 'development') this.html = fs.readFileSync(this.file(), 'utf8');
+    // ekran ayarları (ajan adresi, bildirimler, sürüm) sayfaya gömülür
+    const conf = JSON.stringify({
+      agentUrl: this.cfg.ui?.agentUrl ?? '',
+      review,
+      feedback: { enabled: this.cfg.feedback.enabled, maxMb: this.cfg.feedback.maxMb },
+      service: { version: serviceVersion(), model: this.cfg.llm.model },
+    }).replace(/</g, '\\u003c');
+    const tag = '<script src="ui/charts.js"></script>';
+    return this.html.replace(tag, () => `<script>window.QA_CONFIG = ${conf};</script>\n${tag}`);
+  }
+
+  /** Bildirim dosyası biçimi ve ekranı (public/feedback.js testlerde Node'dan da kullanılır) */
+  @Get('ui/feedback.js')
+  @Header('Content-Type', 'application/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  feedbackJs() {
+    return fs.readFileSync(this.file().replace(/chat\.html$/, 'feedback.js'), 'utf8');
+  }
+
+  @Get('ui/feedback-ui.js')
+  @Header('Content-Type', 'application/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  feedbackUiJs() {
+    return fs.readFileSync(this.file().replace(/chat\.html$/, 'feedback-ui.js'), 'utf8');
   }
 
   /** ECharts kütüphanesi (npm paketi echarts/dist/echarts.min.js); grafik düğmesine basılınca yüklenir */
@@ -13706,6 +13801,8 @@ import { MatchService } from './services/match.service';
 import { ChartController } from './api/chart.controller';
 import { MetadataService } from './services/metadata.service';
 import { QueryService } from './services/query.service';
+import { FeedbackController } from './api/feedback.controller';
+import { FeedbackService } from './services/feedback.service';
 import { IndexController } from './api/index.controller';
 import { IndexBuilderService } from './services/index-builder.service';
 import { IndexStoreService } from './services/index-store.service';
@@ -13716,7 +13813,7 @@ export class AppModule {
   static forRoot(cfg: AppConfig, gateway?: QlikGateway, llm?: LlmClient, identity?: IdentityResolver): DynamicModule {
     return {
       module: AppModule,
-      controllers: [ToolsController, AdminController, AssistantController, UiController, ChartController, IndexController],
+      controllers: [ToolsController, AdminController, AssistantController, UiController, ChartController, IndexController, FeedbackController],
       providers: [
         { provide: APP_CONFIG, useValue: cfg },
         {
@@ -13737,6 +13834,7 @@ export class AppModule {
         InfoService,
         AssistantService,
         RejectionLogService,
+        FeedbackService,
       ],
       exports: [AccessService, AppListService, IDENTITY_RESOLVER, IndexStoreService, IndexBuilderService, MetadataService, MatchService, QueryService, AssistantService, RejectionLogService, QLIK_GATEWAY],
     };
@@ -13764,8 +13862,8 @@ export class ToolErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     if (exception instanceof ToolError) {
-      // kimlik hatası her zaman 401: tarayıcı/ajan giriş sayfasına yönlendirebilsin
-      const status = exception.code === 'AUTH_REQUIRED' ? 401 : this.errorsAsHttp200 ? 200 : 400;
+      // kimlik hatası her zaman 401: tarayıcı/ajan giriş sayfasına yönlendirebilsin; yetki hatası (bildirim yönetimi) 403
+      const status = exception.code === 'AUTH_REQUIRED' ? 401 : exception.code === 'FORBIDDEN' ? 403 : this.errorsAsHttp200 ? 200 : 400;
       return res.status(status).json({
         ok: false,
         error: { code: exception.code, ...(exception.reason ? { reason: exception.reason } : {}), message: exception.message, hint: exception.hint, details: exception.details },
@@ -13944,6 +14042,8 @@ export interface AppConfig {
   };
   /** Reddedilen sorular (NEEDS_MODEL_CHANGE / NOT_SUPPORTED_YET / OUT_OF_SCOPE) JSONL kaydı */
   rejections: { enabled: boolean; path: string };
+  /** Yanlış cevap bildirimleri: admins 'DOMAIN\\kullanici'; adminKey kimlik modu static iken (ya da ek olarak) yönetici anahtarı */
+  feedback: { enabled: boolean; dir: string; admins: string[]; adminKey: string; maxReports: number; maxMb: number };
   /** Yanıt grafikleri (ECharts): kurum teması ve yazarak düzenleme istemi */
   /**
    * Disk indeksi (match_values ve metadata): uygulama başına, reload zamanına göre klasör. Değerler ve ters dizin
@@ -14140,6 +14240,12 @@ export function loadConfig(root = process.cwd()): AppConfig {
     cfg.rejections.enabled = env.REJECTION_LOG_PATH !== '';
   }
 
+  cfg.feedback = { enabled: true, dir: './data/feedback', admins: [], adminKey: '', maxReports: 2000, maxMb: 20, ...((cfg as Partial<AppConfig>).feedback ?? {}) };
+  if (env.FEEDBACK_ENABLED !== undefined) cfg.feedback.enabled = env.FEEDBACK_ENABLED !== 'false' && env.FEEDBACK_ENABLED !== '0';
+  if (env.FEEDBACK_DIR) cfg.feedback.dir = env.FEEDBACK_DIR;
+  if (env.FEEDBACK_ADMINS !== undefined) cfg.feedback.admins = env.FEEDBACK_ADMINS.split(',').map((x) => x.trim()).filter(Boolean);
+  if (env.FEEDBACK_ADMIN_KEY !== undefined) cfg.feedback.adminKey = env.FEEDBACK_ADMIN_KEY;
+
   // Göreli yolları proje köküne göre çöz
   const abs = (p?: string | null) => (p ? path.resolve(root, p) : p);
   cfg.qlik.auth.certDir = abs(cfg.qlik.auth.certDir) as string;
@@ -14157,6 +14263,7 @@ export function loadConfig(root = process.cwd()): AppConfig {
   }
   cfg.llm.tls.caFile = abs(cfg.llm.tls.caFile);
   cfg.rejections.path = abs(cfg.rejections.path) as string;
+  cfg.feedback.dir = abs(cfg.feedback.dir) as string;
   cfg.charts = {
     theme: null,
     themeFile: null,
@@ -22874,6 +22981,8 @@ async function bootstrap() {
   const h = cfg.server.https;
   const httpsOptions = h?.certFile && h?.keyFile ? { cert: fs.readFileSync(h.certFile), key: fs.readFileSync(h.keyFile), ...(h.caFile ? { ca: fs.readFileSync(h.caFile) } : {}) } : undefined;
   const app = await NestFactory.create(AppModule.forRoot(cfg), { bodyParser: false, ...(httpsOptions ? { httpsOptions } : {}) });
+  // bildirimler debug kaydını da taşır: yalnız bu uçta daha büyük gövde
+  app.use(`${cfg.server.globalPrefix ? `/${cfg.server.globalPrefix.replace(/^\/+|\/+$/g, '')}` : ''}/feedback`, json({ limit: `${cfg.feedback.maxMb}mb` }));
   app.use(json({ limit: cfg.server.bodyLimit }));
   app.useGlobalFilters(new ToolErrorFilter(cfg.server.errorsAsHttp200));
   if (cfg.server.globalPrefix) app.setGlobalPrefix(cfg.server.globalPrefix);
@@ -36774,4 +36883,1434 @@ describe('bilgi soruları (/ask, sahte LLM, mock Qlik)', () => {
 });
 
 <<<<<<<<<< BUNDLE END: test/info.e2e.spec.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: public/feedback-ui.js >>>>>>>>>>
+/*
+ * Yanlış cevap bildirimi ekranları (window.QaFeedbackUi). Dosya biçimi ve karşılaştırma feedback.js'te (QaReport).
+ *
+ * - Sohbet (/ui): yanıt altındaki "Yanlış cevap bildir" ve üstteki "Dışa aktar" aynı pencereyi açar.
+ * - İnceleme (/bildirimler, QA_CONFIG.review): dosya açma, sunucudaki bildirimler, yeniden çalıştırma, test soruları.
+ *
+ * c: chat.html'in verdiği araçlar { $, esc, md, fmtMs, addMsg, renderBot, newRun, addEvent, renderRun, state, agentUrl }
+ * İçe alınan bildirim güvenilmeyen girdidir: QaReport.parse'tan geçer ve ekrana yalnız esc / md / renderBot ile yazılır.
+ */
+(function () {
+  const CSS = `
+  .fb-btn { font-size: 12px; padding: 2px 10px; }
+  .fb-btn.sent { color: var(--accent); border-color: var(--accent); }
+  .fb-ov { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 60; }
+  .fb-dlg { background: #fff; border-radius: 10px; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .fb-dlg header { border-radius: 10px 10px 0 0; justify-content: space-between; }
+  .fb-dlg header h2 { font-size: 15px; margin: 0; }
+  .fb-body { overflow: auto; padding: 12px 16px; flex: 1; }
+  .fb-body p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .fb-all { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; color: var(--muted); }
+  .fb-row { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }
+  .fb-row.on { border-color: var(--accent); background: #fbfefd; }
+  .fb-row > label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; cursor: pointer; }
+  .fb-row input[type=checkbox], .fb-opts input, .fb-all input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+  .fb-q { font-weight: 600; overflow-wrap: anywhere; }
+  .fb-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .fb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 10px 10px 36px; }
+  .fb-fields[hidden] { display: none; }
+  .fb-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .fb-fields textarea { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; resize: vertical; min-height: 54px; color: var(--text); }
+  .fb-opts { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .fb-opts label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .fb-foot { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .fb-msg { flex: 1; min-width: 160px; font-size: 13px; color: var(--muted); }
+  .fb-msg.err { color: var(--err); } .fb-msg.ok { color: var(--ok); }
+  #fbSide { width: 320px; flex: none; border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  #fbSide .top { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  #fbSide .drop { border: 1px dashed #b9c1cb; border-radius: 8px; padding: 10px; text-align: center; font-size: 13px; color: var(--muted); }
+  #fbSide .drop button { margin-bottom: 4px; }
+  .fb-over .drop { border-color: var(--accent) !important; background: var(--accent-soft); }
+  #fbSide .tabs { display: flex; gap: 4px; }
+  #fbSide .tabs button { flex: 1; font-size: 13px; }
+  #fbSide .tabs button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #fbList { flex: 1; overflow: auto; padding: 8px; }
+  .fb-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 13px; }
+  .fb-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .fb-card.done { opacity: .65; }
+  .fb-card .open { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .fb-card .open:hover { text-decoration: underline; background: none; }
+  .fb-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  .fb-acts button { font-size: 12px; padding: 2px 8px; }
+  .fb-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: #eef0f3; color: var(--muted); }
+  .fb-tag.new { background: #fff4c2; color: #5b4b00; } .fb-tag.ok { background: #e3f6ee; color: #0b6e4f; } .fb-tag.bad { background: var(--err-soft); color: var(--err); }
+  .fb-key { display: flex; gap: 6px; } .fb-key input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+  .fb-head, .fb-note, .fb-run { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; max-width: 1100px; }
+  .fb-note { background: #fffbea; border-color: #f0e2a8; } .fb-note b { display: block; font-size: 12px; } .fb-note div { white-space: pre-wrap; overflow-wrap: anywhere; } .fb-note div + b { margin-top: 6px; }
+  .fb-ctx { margin: 0 0 12px; font-size: 13px; color: var(--muted); } .fb-ctx div { white-space: pre-wrap; margin: 4px 0; overflow-wrap: anywhere; }
+  .fb-sep { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
+  .fb-ctl { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; } .fb-ctl label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+  .fb-diff { width: 100%; border-collapse: collapse; table-layout: fixed; font: 11.5px/1.45 var(--mono); margin-top: 8px; border: 1px solid var(--border); }
+  .fb-diff th { font: 600 12px system-ui, sans-serif; text-align: left; padding: 5px 8px; background: #f3f5f7; }
+  .fb-diff td { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+  .fb-diff th + th, .fb-diff td + td { border-left: 1px solid var(--border); }
+  .fb-diff .l { background: #fdecea; } .fb-diff .r { background: #e6f6ec; } .fb-diff .none { background: #f3f5f7; }
+  .fb-verdict { margin: 10px 0 4px; font-weight: 600; }
+  body.fb-review #composer, body.fb-review header > label, body.fb-review #newChat, body.fb-review #appMeta { display: none; }
+  body.fb-review .qk, body.fb-review .chart-box .ct-edit { display: none; }
+  body.fb-review .options button { pointer-events: none; opacity: .7; }
+  @media (max-width: 900px) { #fbSide { width: 240px; } .fb-fields { grid-template-columns: 1fr; } }
+  `;
+
+  const STATUS = { answered: 'cevaplandı', clarify: 'soru soruldu', info: 'bilgi', rejected: 'reddedildi', smalltalk: 'sohbet', out_of_scope: 'konu dışı', no_app: 'uygulama bulunamadı', error: 'hata', stopped: 'durduruldu' };
+  const conf = window.QA_CONFIG || {};
+  const fb = conf.feedback || {};
+  const el = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+  const when = (s) => { const d = new Date(s); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }); };
+  function saveJson(data, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  let c;
+  const KEY = 'qa.adminKey';
+  /** Sunucu çağrısı; hata mesajı Error olarak döner */
+  async function api(path, opts = {}) {
+    const key = sessionStorage.getItem(KEY);
+    const headers = { ...(opts.body ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-admin-key': key } : {}) };
+    const res = await fetch(`feedback${path}`, { ...opts, headers });
+    const j = await res.json().catch(() => null);
+    if (!j || !j.ok) throw new Error((j && j.error && j.error.message) || `HTTP ${res.status}`);
+    return j;
+  }
+
+  // ==================== sohbet: bildirme ve dışa aktarma ====================
+  let turns = [];
+  const statusOf = (t) => STATUS[t.status] || t.status || '';
+
+  /** Her sorudan sonra çağrılır: bot balonuna düğme ekler */
+  function attach(bot, turn) {
+    if (!fb.enabled || conf.review) return;
+    turn.id = `t${Date.now().toString(36)}${turns.length}`;
+    turn.bot = bot;
+    turns.push(turn);
+    const b = el('<button type="button" class="fb-btn">Yanlış cevap bildir</button>');
+    b.onclick = () => openDialog(turn.id);
+    turn.btn = b;
+    let meta = [...bot.children].filter((x) => x.classList.contains('meta')).pop();
+    if (!meta) { meta = el('<div class="meta"></div>'); bot.append(meta); }
+    const details = meta.querySelector('details');
+    if (details) details.before(b); else meta.append(b);
+    refreshExport();
+  }
+  function clear() { turns = []; refreshExport(); }
+  function refreshExport() { const b = c && c.$('fbExport'); if (b) b.disabled = !turns.length; }
+
+  function openDialog(preselect) {
+    const { esc } = c;
+    const prev = document.activeElement;
+    const rows = turns.map((t) => {
+      const on = t.id === preselect;
+      const app = t.app && t.app.title ? ` · ${esc(t.app.title)}` : '';
+      return `<div class="fb-row${on ? ' on' : ''}" data-t="${t.id}"><label><input type="checkbox" class="sel"${on ? ' checked' : ''}><span><span class="fb-q">${esc(t.question)}</span><br><span class="fb-sub">${esc(when(t.at))} · ${esc(statusOf(t))}${app}${t.sent ? ' · bildirildi' : ''}</span></span></label>` +
+        `<div class="fb-fields"${on ? '' : ' hidden'}><label>Ne yanlış? (isteğe bağlı)<textarea class="note" maxlength="5000">${esc(t.note || '')}</textarea></label><label>Beklediğiniz cevap (isteğe bağlı)<textarea class="exp" maxlength="5000">${esc(t.expected || '')}</textarea></label></div></div>`;
+    }).join('');
+    const ov = el(`<div class="fb-ov"><div class="fb-dlg" role="dialog" aria-modal="true" aria-labelledby="fbTitle"><header><h2 id="fbTitle">Soruları bildir veya dışa aktar</h2><button type="button" data-a="close" aria-label="Kapat">✕</button></header>
+      <div class="fb-body"><p>Paylaşmak istediğiniz soruları işaretleyin.</p>
+        <label class="fb-all"><input type="checkbox" class="all"> Tümünü seç</label>${rows}
+        <div class="fb-opts">
+          <label><input type="checkbox" class="ctx" checked><span>Önceki mesajları da ekle<br><span class="fb-sub">Aynı konuşmada, işaretlediğiniz sorudan önceki en çok 6 soru ve cevap metni. "Peki geçen yıl?" gibi soruları anlamak için gerekir.</span></span></label>
+          <label><input type="checkbox" class="rows"><span>Sonuç satırlarını ekle<br><span class="fb-sub">İşaretlemezseniz tablolar ve alanların örnek değerleri çıkarılır. Sorudaki, eşleşen değerlerdeki ve cevap cümlesindeki bilgiler her durumda kalır.</span></span></label>
+        </div></div>
+      <div class="fb-foot"><span class="fb-msg" role="status"></span><button type="button" data-a="file">Dosya olarak indir</button><button type="button" class="primary" data-a="send">Gönder</button></div></div></div>`);
+    document.body.append(ov);
+    const q = (s) => ov.querySelector(s);
+    const boxes = () => [...ov.querySelectorAll('.fb-row')];
+    const msg = (t, cls = '') => { q('.fb-msg').textContent = t; q('.fb-msg').className = `fb-msg ${cls}`; };
+    const sync = () => {
+      const on = boxes().filter((r) => r.querySelector('.sel').checked);
+      boxes().forEach((r) => { const v = r.querySelector('.sel').checked; r.classList.toggle('on', v); r.querySelector('.fb-fields').hidden = !v; });
+      q('.all').checked = on.length === boxes().length;
+      q('.all').indeterminate = on.length > 0 && on.length < boxes().length;
+      ov.querySelectorAll('[data-a=file],[data-a=send]').forEach((b) => (b.disabled = !on.length));
+      msg(on.length ? `${on.length} soru seçildi.` : 'En az bir soru işaretleyin.');
+    };
+    // yazılan notlar pencere kapanıp açılınca kaybolmasın
+    const keep = () => boxes().forEach((r) => { const t = turns.find((x) => x.id === r.dataset.t); if (t) { t.note = r.querySelector('.note').value; t.expected = r.querySelector('.exp').value; } });
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') return close();
+      if (ev.key !== 'Tab') return;
+      const f = [...ov.querySelectorAll('button:not(:disabled), input, textarea')].filter((x) => x.offsetParent);
+      const edge = ev.shiftKey ? f[0] : f[f.length - 1];
+      if (document.activeElement === edge) { ev.preventDefault(); (ev.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+    };
+    function close() { keep(); document.removeEventListener('keydown', onKey); ov.remove(); if (prev && prev.focus) prev.focus(); }
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('mousedown', (ev) => { if (ev.target === ov) close(); });
+    ov.addEventListener('change', (ev) => {
+      if (ev.target.classList.contains('all')) boxes().forEach((r) => (r.querySelector('.sel').checked = ev.target.checked));
+      sync();
+    });
+    ov.addEventListener('click', async (ev) => {
+      const a = ev.target.closest('[data-a]');
+      if (!a) return;
+      if (a.dataset.a === 'close') return close();
+      keep();
+      const selected = boxes().filter((r) => r.querySelector('.sel').checked).map((r) => { const t = turns.find((x) => x.id === r.dataset.t); return { id: t.id, note: t.note.trim(), expected: t.expected.trim() }; });
+      const plain = turns.map(({ bot, btn, run, sent, note, expected, ...t }) => ({ ...t, events: run ? run.events : [] }));
+      const report = QaReport.build({ turns: plain, selected, includeRows: q('.rows').checked, includeContext: q('.ctx').checked, service: conf.service, user: c.$('who').textContent || undefined });
+      if (a.dataset.a === 'file') {
+        saveJson(report, QaReport.fileName(report));
+        return msg('Dosya indirildi. Yöneticinize iletebilirsiniz.', 'ok');
+      }
+      const body = JSON.stringify(report);
+      if (new Blob([body]).size > (fb.maxMb || 20) * 1024 * 1024) return msg(`Bildirim ${fb.maxMb} MB sınırını aşıyor. Daha az soru seçin ya da dosya olarak indirin.`, 'err');
+      a.disabled = true;
+      msg('Gönderiliyor…');
+      try {
+        await api('', { method: 'POST', body });
+        selected.forEach((s) => { const t = turns.find((x) => x.id === s.id); if (t) { t.sent = true; t.btn.textContent = 'Bildirildi ✓'; t.btn.classList.add('sent'); } });
+        msg('Bildiriminiz gönderildi, teşekkürler.', 'ok');
+      } catch (e) {
+        a.disabled = false;
+        msg(`Gönderilemedi: ${e.message} Dosya olarak indirebilirsiniz.`, 'err');
+      }
+    });
+    sync();
+    const first = (preselect && ov.querySelector(`[data-t="${preselect}"] .note`)) || ov.querySelector('.sel');
+    if (first) { first.focus(); first.closest('.fb-row').scrollIntoView({ block: 'nearest' }); }
+  }
+
+  // ==================== inceleme ekranı ====================
+  const R = { admin: false, tab: 'reports', reports: [], tests: [], openId: null, results: {}, running: false };
+
+  /** /ask/stream (ya da ajan) çağrısı: olaylar debug paneline, sonuç geri */
+  async function runQuestion({ appId, question, history, viaAgent }, title) {
+    const run = c.newRun(title);
+    const t0 = performance.now();
+    const url = viaAgent ? `${c.agentUrl}/agent/ask/stream` : 'ask/stream';
+    const conversationId = `bildirim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(viaAgent ? {} : { appId, ...(history && history.length ? { history } : {}) }), question, conversationId, debug: true }) });
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', final = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, k).split('\n').find((x) => x.startsWith('data: '));
+          buf = buf.slice(k + 2);
+          if (!line) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (ev.type === 'result' || ev.type === 'error') final = ev;
+          else if (['stage', 'call', 'question', 'understood'].includes(ev.type)) c.addEvent(run, ev);
+        }
+      }
+      if (!final) throw new Error('Sunucu yanıtı tamamlanmadı.');
+      run.total = performance.now() - t0;
+      run.status = final.type === 'error' ? `hata: ${final.error.code}` : STATUS[final.data.status] || final.data.status;
+      c.renderRun(run);
+      return final.type === 'error' ? { status: 'error', error: final.error, total: run.total, run } : { status: final.data.status, data: final.data, total: run.total, run };
+    } catch (e) {
+      run.total = performance.now() - t0;
+      run.status = 'hata';
+      c.renderRun(run);
+      return { status: 'error', error: { code: 'NETWORK', message: e.message }, total: run.total, run };
+    }
+  }
+
+  /** Bildirimdeki kayıt → sohbet yanıtı görünümü (renderBot'un beklediği biçim) */
+  const asData = (it) => ({ status: it.status, resolvedQuestion: it.resolvedQuestion, explain: it.explain, understood: it.understood, prompt: it.prompt, question: it.clarifyQuestion, options: it.options, answer: it.answer, plan: it.plan, result: it.result, trace: it.trace, rejection: it.rejection, view: it.view, app: it.app.id || it.app.title ? it.app : undefined });
+  function drawAnswer(parent, x) {
+    const bot = el('<div class="msg bot"></div>');
+    parent.append(bot);
+    if (x.stoppedAt) { bot.classList.add('stopped'); bot.textContent = `Kullanıcı durdurdu (${x.stoppedAt}).`; }
+    else if (x.status === 'error') { bot.classList.add('error'); bot.innerHTML = `<strong>Sorgu çalıştırılamadı.</strong> ${c.esc((x.error && x.error.message) || '')}`; }
+    else c.renderBot(bot, x.data, x.question, x.total);
+    bot._readonly = true;
+    return bot;
+  }
+  function diffHtml(cmp, left, right) {
+    const cell = (v, same, side) => `<td class="${v === null ? 'none' : same ? '' : side}">${v === null ? '' : c.esc(v)}</td>`;
+    if (!cmp.lines.length) return '';
+    const table = `<table class="fb-diff"><thead><tr><th>${left}</th><th>${right}</th></tr></thead><tbody>${cmp.lines.map((x) => `<tr>${cell(x.l, x.same, 'l')}${cell(x.r, x.same, 'r')}</tr>`).join('')}</tbody></table>`;
+    // fark yoksa plan kapalı durur
+    return cmp.lines.every((x) => x.same) ? `<details class="fb-ctx"><summary>Planı göster</summary>${table}</details>` : table;
+  }
+  function verdict(cmp, old, now, appChanged) {
+    const s = (x) => STATUS[x] || x || '-';
+    const parts = [];
+    if (!cmp.statusSame) parts.push(`Durum değişti: ${s(old.status)} → ${s(now.status)}.`);
+    if (appChanged) parts.push('Uygulama farklı.');
+    parts.push(!old.plan && !now.plan ? 'İki cevapta da plan yok.' : cmp.planSame ? (cmp.labelsOnly ? 'Plan aynı, yalnız ölçü adları farklı.' : 'Plan aynı.') : 'Plan değişti.');
+    return parts.join(' ');
+  }
+
+  /** Uygulama listesi: bildirimdeki uygulama önce id, sonra ad ile bulunur (dosya başka ortamdan gelebilir) */
+  function appOptions(app) {
+    const apps = c.state.apps || [];
+    const hit = apps.find((a) => a.id === app.id) || apps.find((a) => app.title && a.title === app.title);
+    const names = new Map((c.state.streams || []).map((s) => [s.id, s.name]));
+    return (hit ? '' : '<option value="">Uygulama seçin</option>') + (c.agentUrl ? '<option value="__agent__">Otomatik (ajan seçer)</option>' : '') +
+      apps.map((a) => `<option value="${c.esc(a.id)}"${a === hit ? ' selected' : ''}>${c.esc(a.title)}${names.get(a.streamId) ? ` (${c.esc(names.get(a.streamId))})` : ''}</option>`).join('');
+  }
+
+  function drawItem(it, n, reportId) {
+    const { esc } = c;
+    const m = c.$('messages');
+    if (n) m.append(el('<hr class="fb-sep">'));
+    if (it.context.length) m.append(el(`<details class="fb-ctx"><summary>Önceki mesajlar (${it.context.length})</summary>${it.context.map((x) => `<div><b>${x.role === 'user' ? 'Kullanıcı' : 'Asistan'}:</b> ${esc(x.content)}</div>`).join('')}</details>`));
+    m.append(el(`<div class="msg user">${esc(it.question)}</div>`));
+    const run = c.newRun(it.question);
+    run.status = `${STATUS[it.status] || it.status} (bildirimdeki kayıt)`;
+    run.total = it.totalMs == null ? 0 : it.totalMs;
+    it.events.forEach((e) => c.addEvent(run, e));
+    drawAnswer(m, { ...it, data: asData(it), total: it.totalMs })._run = run;
+    if (it.note || it.expected) m.append(el(`<div class="fb-note">${it.note ? `<b>Kullanıcının notu</b><div>${esc(it.note)}</div>` : ''}${it.expected ? `<b>Beklediği cevap</b><div>${esc(it.expected)}</div>` : ''}</div>`));
+    const canCtx = it.context.length > 0;
+    const box = el(`<div class="fb-run"><div class="fb-ctl"><label>Uygulama<select class="app">${appOptions(it.app)}</select></label>
+      <label>Soru<select class="mode">${canCtx ? '<option value="ctx">Önceki mesajlarla birlikte</option>' : ''}<option value="own">Kullanıcının yazdığı hali</option>${it.resolvedQuestion && it.resolvedQuestion !== it.question ? '<option value="full">Tamamlanmış hali</option>' : ''}</select></label>
+      <button type="button" class="primary go">Yeniden çalıştır</button><span class="fb-sub st"></span></div><div class="out"></div></div>`);
+    m.append(box);
+    const go = box.querySelector('.go');
+    go.onclick = async () => {
+      const appId = box.querySelector('.app').value;
+      const st = box.querySelector('.st');
+      if (!appId) { st.textContent = 'Önce uygulama seçin.'; return; }
+      const viaAgent = appId === '__agent__';
+      const mode = box.querySelector('.mode').value;
+      const question = mode === 'full' || (viaAgent && it.resolvedQuestion) ? it.resolvedQuestion : it.question;
+      const history = mode === 'ctx' && !viaAgent ? it.context : undefined;
+      go.disabled = true;
+      st.textContent = 'Güncel sürümde çalışıyor…';
+      const now = await runQuestion({ appId, question, history, viaAgent }, `Yeniden: ${question}`);
+      go.disabled = false;
+      st.textContent = '';
+      const out = box.querySelector('.out');
+      out.innerHTML = '';
+      const newPlan = now.data && now.data.plan;
+      const cmp = QaReport.compare({ status: it.status, plan: it.plan }, { status: now.status, plan: newPlan });
+      const usedApp = viaAgent ? (now.data && now.data.app) || {} : (c.state.apps || []).find((a) => a.id === appId) || { id: appId };
+      out.append(el(`<div class="fb-verdict">${esc(verdict(cmp, it, { status: now.status, plan: newPlan }, viaAgent && !!it.app.id && usedApp.id !== it.app.id))}</div>`));
+      out.append(el('<div class="fb-sub">Güncel cevap (sizin yetkinizle; sayılar kullanıcınınkinden farklı olabilir):</div>'));
+      drawAnswer(out, { status: now.status, data: now.data, error: now.error, question, total: now.total })._run = now.run;
+      const d = diffHtml(cmp, 'Bildirimdeki plan', 'Güncel plan');
+      if (d) out.append(el(d));
+      if (R.admin && now.status !== 'error' && usedApp.id) {
+        const save = el('<div class="fb-acts"><button type="button">Güncel sonucu test sorusu olarak kaydet</button><span class="fb-sub"></span></div>');
+        save.querySelector('button').onclick = async (ev) => {
+          ev.target.disabled = true;
+          try {
+            await api('/tests', { method: 'POST', body: JSON.stringify({ appId: usedApp.id, appTitle: usedApp.title || '', question, history, expected: { status: now.status, plan: newPlan }, note: it.note, reportId }) });
+            save.querySelector('span').textContent = 'Kaydedildi. Beklenen plan: güncel plan.';
+            loadLists();
+          } catch (e) { ev.target.disabled = false; save.querySelector('span').textContent = e.message; }
+        };
+        out.append(save);
+      }
+    };
+  }
+
+  function showReport(raw, info) {
+    const m = c.$('messages');
+    let rep;
+    try { rep = QaReport.parse(raw); } catch (e) { m.innerHTML = ''; c.addMsg('bot error', c.esc(e.message)); return; }
+    m.innerHTML = '';
+    c.$('clearDebug').click();
+    const by = (info.summary && info.summary.user) || rep.user;
+    const meta = [when(rep.createdAt), by && `${by}${info.summary ? '' : ' (dosyada yazan)'}`, rep.service.version && `sürüm ${rep.service.version}${rep.service.version === (conf.service || {}).version ? ' (güncel)' : ` (şu an ${(conf.service || {}).version || '?'})`}`, rep.service.model, rep.includesRows ? 'sonuç satırları var' : 'sonuç satırları yok'].filter(Boolean);
+    m.append(el(`<div class="fb-head"><b>${c.esc(info.name)}</b><div class="fb-sub">${c.esc(meta.join(' · '))}</div></div>`));
+    rep.items.forEach((it, i) => drawItem(it, i, info.summary && info.summary.id));
+    m.scrollTop = 0;
+  }
+
+  // ---------- test soruları ----------
+  async function runTest(t) {
+    const now = await runQuestion({ appId: t.appId, question: t.question, history: t.history }, `Test: ${t.question}`);
+    const cmp = QaReport.compare(t.expected, { status: now.status, plan: now.data && now.data.plan });
+    R.results[t.id] = { now, cmp };
+    drawList();
+    return R.results[t.id];
+  }
+  function showTest(t) {
+    const m = c.$('messages');
+    const r = R.results[t.id];
+    m.innerHTML = '';
+    m.append(el(`<div class="fb-head"><b>${c.esc(t.question)}</b><div class="fb-sub">${c.esc([t.appTitle || t.appId, `kaydedildi ${when(t.at)}`, `sürüm ${t.version}`].join(' · '))}</div>${t.note ? `<div class="fb-sub">Not: ${c.esc(t.note)}</div>` : ''}</div>`));
+    if (t.history) m.append(el(`<details class="fb-ctx"><summary>Önceki mesajlar (${t.history.length})</summary>${t.history.map((x) => `<div><b>${x.role === 'user' ? 'Kullanıcı' : 'Asistan'}:</b> ${c.esc(x.content)}</div>`).join('')}</details>`));
+    const now = r ? { status: r.now.status, plan: r.now.data && r.now.data.plan } : t.expected;
+    if (r) {
+      m.append(el(`<div class="fb-verdict">${c.esc(verdict(r.cmp, t.expected, now))}</div>`));
+      drawAnswer(m, { status: r.now.status, data: r.now.data, error: r.now.error, question: t.question, total: r.now.total })._run = r.now.run;
+    }
+    const d = diffHtml(QaReport.compare(t.expected, now), 'Beklenen plan', r ? 'Güncel plan' : 'Henüz çalıştırılmadı');
+    if (d) m.append(el(d));
+    m.scrollTop = 0;
+  }
+
+  // ---------- sol liste ----------
+  function drawList() {
+    const { esc } = c;
+    const box = c.$('fbList');
+    document.querySelectorAll('#fbSide .tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === R.tab));
+    if (!R.admin) {
+      box.innerHTML = '<p class="fb-sub">Sunucudaki bildirimleri yalnız yönetici görebilir. Dosya açma herkese açıktır.</p><form class="fb-key"><input type="password" placeholder="Yönetici anahtarı" autocomplete="off" aria-label="Yönetici anahtarı"><button type="submit">Aç</button></form><p class="fb-sub err"></p>';
+      box.querySelector('form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        sessionStorage.setItem(KEY, box.querySelector('input').value.trim());
+        await loadLists();
+        if (!R.admin) { sessionStorage.removeItem(KEY); box.querySelector('.err').textContent = 'Anahtar kabul edilmedi.'; }
+      };
+      return;
+    }
+    if (R.tab === 'reports') {
+      box.innerHTML = R.reports.map((r) => `<div class="fb-card${r.id === R.openId ? ' on' : ''}${r.status === 'resolved' ? ' done' : ''}" data-id="${esc(r.id)}">
+        <button type="button" class="open">${esc(r.questions[0] || '')}${r.count > 1 ? ` (+${r.count - 1} soru)` : ''}</button>
+        <div class="fb-sub">${esc([when(r.at), r.user, r.apps.join(', ')].filter(Boolean).join(' · '))}</div>${r.notes[0] ? `<div class="fb-sub">"${esc(r.notes[0])}"</div>` : ''}
+        <div class="fb-acts"><span class="fb-tag ${r.status === 'new' ? 'new' : 'ok'}">${r.status === 'new' ? 'Yeni' : 'Çözüldü'}</span><button type="button" data-a="status">${r.status === 'new' ? 'Çözüldü yap' : 'Yeniden aç'}</button><button type="button" data-a="del">Sil</button></div></div>`).join('') || '<p class="fb-sub">Henüz bildirim yok.</p>';
+      return;
+    }
+    const res = (t) => { const r = R.results[t.id]; return !r ? '' : r.cmp.same ? '<span class="fb-tag ok">Aynı</span>' : '<span class="fb-tag bad">Farklı</span>'; };
+    const ran = R.tests.filter((t) => R.results[t.id]);
+    box.innerHTML = (R.tests.length ? `<div class="fb-acts" style="margin:0 0 8px"><button type="button" data-a="all"${R.running ? ' disabled' : ''}>${R.running ? 'Çalışıyor…' : 'Tümünü çalıştır'}</button><button type="button" data-a="dl">İndir</button>${ran.length ? `<span class="fb-sub">${ran.filter((t) => R.results[t.id].cmp.same).length} / ${ran.length} aynı</span>` : ''}</div>` : '') +
+      (R.tests.map((t) => `<div class="fb-card${t.id === R.openId ? ' on' : ''}" data-id="${esc(t.id)}"><button type="button" class="open">${esc(t.question)}</button><div class="fb-sub">${esc(t.appTitle || t.appId)}</div>
+        <div class="fb-acts">${res(t)}<button type="button" data-a="run"${R.running ? ' disabled' : ''}>Çalıştır</button><button type="button" data-a="del">Sil</button></div></div>`).join('') || '<p class="fb-sub">Henüz test sorusu yok. Bir bildirimi yeniden çalıştırıp doğru sonucu kaydedin.</p>');
+  }
+  async function onList(ev) {
+    const card = ev.target.closest('.fb-card');
+    const a = ev.target.closest('[data-a]');
+    const act = a && a.dataset.a;
+    try {
+      if (act === 'dl') return saveJson({ kind: 'qlik-ai-test-sorulari', createdAt: new Date().toISOString(), items: R.tests }, 'test-sorulari.json');
+      if (act === 'all' || act === 'run') {
+        if (R.running) return;
+        R.running = true;
+        drawList();
+        // sırayla: LLM servisine aynı anda çok istek gitmesin
+        const list = act === 'all' ? [...R.tests] : R.tests.filter((t) => t.id === card.dataset.id);
+        try { for (const t of list) await runTest(t); } finally { R.running = false; }
+        if (act === 'run' && list[0]) { R.openId = list[0].id; showTest(list[0]); }
+        return drawList();
+      }
+      if (!card) return;
+      const id = card.dataset.id;
+      if (act === 'del') {
+        // iki adımlı silme: ilk basış onay ister
+        if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Silinsin mi? Evet'; return; }
+        await api(`${R.tab === 'tests' ? '/tests' : ''}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (R.openId === id) { R.openId = null; empty(); }
+        return loadLists();
+      }
+      if (act === 'status') {
+        const r = R.reports.find((x) => x.id === id);
+        await api(`/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status: r.status === 'new' ? 'resolved' : 'new' }) });
+        return loadLists();
+      }
+      if (ev.target.closest('.open')) {
+        R.openId = id;
+        drawList();
+        if (R.tab === 'tests') return showTest(R.tests.find((t) => t.id === id));
+        const j = await api(`/${encodeURIComponent(id)}`);
+        if (R.openId === id) showReport(j.report, { name: 'Sunucudaki bildirim', summary: j.summary });
+      }
+    } catch (e) { c.$('messages').innerHTML = ''; c.addMsg('bot error', c.esc(e.message)); }
+  }
+  async function loadLists() {
+    try {
+      const me = await api('/me');
+      R.admin = me.admin;
+      if (me.admin) [R.reports, R.tests] = (await Promise.all([api(''), api('/tests')])).map((x) => x.items);
+    } catch (e) { R.admin = false; }
+    drawList();
+  }
+  function empty() {
+    c.$('messages').innerHTML = '<div class="empty"><h2>Bildirimleri inceleyin</h2><div>Soldan bir bildirim seçin ya da kullanıcının gönderdiği dosyayı açın. Dosyayı pencereye sürükleyip bırakabilirsiniz.</div></div>';
+  }
+  async function openFile(f) {
+    if (!f) return;
+    R.openId = null;
+    drawList();
+    const max = 50;
+    if (f.size > max * 1024 * 1024) { c.$('messages').innerHTML = ''; c.addMsg('bot error', `Dosya çok büyük (en çok ${max} MB).`); return; }
+    showReport(await f.text(), { name: f.name });
+  }
+
+  function initReview() {
+    document.body.classList.add('fb-review');
+    document.title = 'Bildirimler';
+    document.querySelector('header h1').textContent = 'Bildirimler';
+    document.querySelector('header .spacer').after(el('<a href="ui">Sohbete dön</a>'));
+    const side = el(`<aside id="fbSide"><div class="top"><div class="drop"><button type="button" class="primary" id="fbOpen">Dosya aç</button><br>ya da dosyayı buraya bırakın<input type="file" id="fbFile" accept=".json,application/json" hidden></div>
+      <div class="tabs"><button type="button" data-tab="reports">Bildirimler</button><button type="button" data-tab="tests">Test soruları</button></div></div><div id="fbList"></div></aside>`);
+    document.querySelector('main').prepend(side);
+    c.$('fbOpen').onclick = () => c.$('fbFile').click();
+    c.$('fbFile').onchange = (ev) => { openFile(ev.target.files[0]); ev.target.value = ''; };
+    side.querySelector('.tabs').onclick = (ev) => { const b = ev.target.closest('[data-tab]'); if (b) { R.tab = b.dataset.tab; drawList(); } };
+    c.$('fbList').addEventListener('click', onList);
+    document.addEventListener('dragover', (ev) => { if ([...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); document.body.classList.add('fb-over'); } });
+    document.addEventListener('dragleave', (ev) => { if (!ev.relatedTarget) document.body.classList.remove('fb-over'); });
+    document.addEventListener('drop', (ev) => { document.body.classList.remove('fb-over'); if (ev.dataTransfer.files.length) { ev.preventDefault(); openFile(ev.dataTransfer.files[0]); } });
+    empty();
+    loadLists();
+  }
+
+  function init(tools) {
+    c = tools;
+    if (!fb.enabled) return;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+    if (conf.review) return initReview();
+    const b = el('<button type="button" id="fbExport" title="Soruları işaretleyip gönderin ya da dosya olarak indirin" disabled>Dışa aktar</button>');
+    b.onclick = () => openDialog();
+    c.$('newChat').before(b);
+    api('/me').then((j) => { if (j.admin) b.before(el('<a href="bildirimler">Bildirimler</a>')); }).catch(() => {});
+  }
+
+  window.QaFeedbackUi = { init, attach, clear, review: !!conf.review };
+})();
+
+<<<<<<<<<< BUNDLE END: public/feedback-ui.js >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: public/feedback.js >>>>>>>>>>
+/*
+ * Yanlış cevap bildirimi: dosya biçimi, arındırma, içe alma ve plan karşılaştırma. Ekran kodu feedback-ui.js'tedir.
+ * Tarayıcıda window.QaReport, Node'da (testler) module.exports.
+ *
+ * - build: seçilen sorulardan tek bir JSON üretir. includeRows=false iken sonuç satırları, alanların örnek değerleri ve
+ *   ara kümenin değerleri çıkarılır. Tanınmayan LLM adımı / çağrının içeriği de çıkarılır (varsayılan: gizle).
+ * - parse: içe alınan dosya GÜVENİLMEYEN girdidir. Yalnız bilinen alanlar, beklenen türleriyle alınır.
+ *   Dosyadaki plan hiçbir zaman çalıştırılmaz; yeniden çalıştırmada yalnız soru metni gönderilir.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.QaReport = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  const KIND = 'qlik-ai-bildirim';
+  const FORMAT = 1;
+  const MAX_ITEMS = 100;
+  const MAX_CONTEXT = 6;
+  const REMOVED = '(veri içerebileceği için dosyaya eklenmedi)';
+
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const mapStrings = (v, f) => {
+    if (typeof v === 'string') return f(v);
+    if (Array.isArray(v)) return v.map((x) => mapStrings(x, f));
+    if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapStrings(x, f)]));
+    return v;
+  };
+  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
+  const drop = (o, keys) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !keys.includes(k)));
+
+  // ---------- arındırma ----------
+  /** Markdown tablolarını çıkarır; yerine not yazılır */
+  function stripTables(text, rows) {
+    const out = [];
+    let inTable = false;
+    for (const l of String(text == null ? '' : text).split(/\r?\n/)) {
+      if (/^\s*\|/.test(l)) {
+        if (!inTable) out.push(`> Tablo dosyaya eklenmedi${rows ? ` (${rows} satır)` : ''}.`);
+        inTable = true;
+      } else {
+        inTable = false;
+        out.push(l);
+      }
+    }
+    return out.join('\n');
+  }
+
+  const LITERAL = `(?:'(?:[^']|'')*'|"(?:[^"]|"")*")`;
+  const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** İfadelere yazılmış ara küme değerlerini ({'Ayşe','Mehmet',…}) sayısıyla değiştirir */
+  function valueListCleaner(steps) {
+    const items = (steps || []).filter((x) => x && x.mode === 'values');
+    const lit = new RegExp(LITERAL, 'g');
+    const body = `((?:${LITERAL}|[^{}'"])*)`;
+    const any = new RegExp(`(=\\s*)\\{${body}\\}`, 'g');
+    const own = items.map((x) => {
+      // alan adındaki ] ifadede ]] yazılır
+      const names = [`\\[${rx(String(x.field).replace(/\]/g, ']]'))}\\]`, rx(String(x.field))].join('|');
+      return { re: new RegExp(`((?:${names})\\s*[-+*/]?=\\s*)\\{${body}\\}`, 'g'), count: x.valueCount, values: new Set((x.values || []).map(String)) };
+    });
+    const unq = (s) => s.slice(1, -1).replace(/''/g, "'").replace(/""/g, '"');
+    return (s) => {
+      if (s.indexOf('{') < 0) return s;
+      let t = s;
+      for (const o of own) {
+        t = t.replace(o.re, (all, head, list) => {
+          const vals = (list.match(lit) || []).map(unq);
+          const loose = vals.length ? vals : list.split(',').map((x) => x.trim()).filter(Boolean);
+          return loose.length === o.count || loose.some((v) => o.values.has(v)) ? `${head}{… ${loose.length} değer …}` : all;
+        });
+      }
+      return t.replace(any, (all, head, list) => {
+        const n = (list.match(lit) || []).length;
+        return n > 10 ? `${head}{… ${n} değer …}` : all;
+      });
+    };
+  }
+
+  /** Alan satırındaki örnek değerler: "… | ör=Ege / Akdeniz | desc=…" */
+  const stripSamples = (line) => String(line).replace(/ \| ör=[\s\S]*?(?= \| (?:desc|pivot)=|$)/, ' | ör=(çıkarıldı)');
+
+  /** Sorgu sonucu: satırlar yerine satır sayısı. Bilinmeyen alanlar alınmaz. */
+  function slimResult(r) {
+    if (!isObj(r)) return r;
+    const out = pick(r, ['ok', 'appId', 'columns', 'dimensions', 'measures', 'setExpression', 'sort', 'totalRows', 'rowCount', 'warnings', 'view', 'anchor', 'dryRun', 'mock', 'error']);
+    out.rows = [];
+    out.rowsRemoved = Array.isArray(r.rows) ? r.rows.length : 0;
+    if (isObj(r.steps)) out.steps = { ...r.steps, items: (r.steps.items || []).map((x) => drop(x, ['values'])) };
+    return out;
+  }
+
+  // içinde sonuç satırı bulunmayan çağrılar; listede olmayanın istek ve yanıtı çıkarılır
+  const SAFE_LLM = ['rewriter', 'splitter', 'planner', 'decomposer', 'structurer', 'router', 'appQuestion'];
+  const SAFE_AGENT = ['list_apps', 'find_app', 'choose_app', 'app_question', 'ask'];
+  function slimEvent(e, answer) {
+    if (e.type !== 'call') return e;
+    if (e.kind === 'llm') {
+      if (SAFE_LLM.includes(e.name)) return mapStrings(e, (s) => stripTables(s));
+      return { ...e, ...(e.request !== undefined ? { request: REMOVED } : {}), ...(e.response !== undefined ? { response: e.name === 'summarizer' && answer ? answer : REMOVED } : {}) };
+    }
+    if (e.kind === 'endpoint') {
+      if (e.name === 'get_metadata') return { ...e, ...(isObj(e.response) ? { response: { ...drop(e.response, ['samples']), ...(Array.isArray(e.response.fields) ? { fields: e.response.fields.map((x) => (typeof x === 'string' ? stripSamples(x) : drop(x, ['samples']))) } : {}) } } : {}) };
+      if (e.name === 'compile_and_run') return { ...e, ...(e.response !== undefined ? { response: slimResult(e.response) } : {}) };
+      if (e.name === 'match_values') return e;
+    }
+    if (e.kind === 'agent' && (SAFE_AGENT.includes(e.name) || String(e.name).startsWith('Uygulama: '))) return e;
+    if (e.kind === 'ui') return e;
+    return { ...e, ...(e.request !== undefined ? { request: REMOVED } : {}), ...(e.response !== undefined ? { response: REMOVED } : {}) };
+  }
+
+  /** Bağlam kapalıysa önceki konuşma soru tamamlayıcının isteğinde de kalmaz */
+  function dropContext(item) {
+    if (item.trace && item.trace.rewrite) item.trace.rewrite = drop(item.trace.rewrite, ['history']);
+    item.events = item.events.map((e) => (e.type === 'call' && e.kind === 'llm' && e.name === 'rewriter' ? { ...e, request: '(önceki mesajlar dosyaya eklenmedi)' } : e));
+    return item;
+  }
+
+  /**
+   * turn: { id, conversationId, at, question, app:{id,title}, viaAgent, data?, error?, stopped?, events, totalMs, status }
+   * data: /ask/stream sonucunun kendisi
+   */
+  function buildItem(turn, opts) {
+    const clone = JSON.parse(JSON.stringify(turn));
+    const d = clone.data || {};
+    const rows = d.result && Array.isArray(d.result.rows) ? d.result.rows.length : 0;
+    const answer = opts.includeRows || !d.answer ? d.answer : stripTables(d.answer, rows);
+    let item = {
+      id: String(clone.id),
+      at: clone.at,
+      conversationId: clone.conversationId,
+      app: clone.app || {},
+      viaAgent: !!clone.viaAgent,
+      question: clone.question,
+      resolvedQuestion: d.resolvedQuestion,
+      status: clone.status || d.status,
+      note: opts.note || '',
+      expected: opts.expected || '',
+      totalMs: clone.totalMs,
+      stoppedAt: clone.stopped,
+      error: clone.error || d.error,
+      ...pick(d, ['understood', 'explain', 'prompt', 'options', 'plan', 'rejection', 'view', 'clarifyKind', 'infoKind']),
+      clarifyQuestion: d.question,
+      answer,
+      result: d.result && !opts.includeRows ? slimResult(d.result) : d.result,
+      trace: d.trace,
+      ...(opts.includeRows && d.info ? { info: d.info } : {}),
+      events: (clone.events || []).map((e) => (opts.includeRows ? e : slimEvent(e, answer))),
+    };
+    if (!opts.includeRows) {
+      if (item.trace) item.trace = mapStrings(drop(item.trace, ['info']), (s) => stripTables(s));
+      const clean = valueListCleaner(d.result && d.result.steps && d.result.steps.items);
+      const keep = pick(item, ['question', 'note', 'expected']);
+      item = { ...mapStrings(item, clean), ...keep };
+    }
+    if (!opts.includeContext) dropContext(item);
+    return JSON.parse(JSON.stringify(item));
+  }
+
+  /** Aynı konuşmada bu sorudan önceki mesajlar (en çok 6 tur); tablolar girmez */
+  function contextOf(turns, turn) {
+    const before = turns.slice(0, turns.indexOf(turn)).filter((t) => t.conversationId === turn.conversationId).slice(-MAX_CONTEXT);
+    const out = [];
+    for (const t of before) {
+      out.push({ role: 'user', content: t.question });
+      const d = t.data || {};
+      let a = d.status === 'clarify' ? [d.question || d.answer || '', d.options && d.options.length ? `Seçenekler: ${d.options.join(', ')}` : ''].filter(Boolean).join(' ') : stripTables(d.answer || '').replace(/^> Tablo dosyaya eklenmedi.*$/gm, '').trim();
+      if (t.stopped) a = '(kullanıcı bu soruyu durdurdu)';
+      else if (t.error) a = '(cevap verilemedi)';
+      if (a) out.push({ role: 'assistant', content: a });
+    }
+    return out;
+  }
+
+  /** selected: [{ id, note, expected }] */
+  function build({ turns, selected, includeRows = false, includeContext = true, service, user }) {
+    const items = [];
+    for (const t of turns) {
+      const s = selected.find((x) => x.id === t.id);
+      if (!s) continue;
+      const item = buildItem(t, { includeRows, includeContext, note: s.note, expected: s.expected });
+      const context = includeContext ? contextOf(turns, t) : [];
+      items.push(context.length ? { ...item, context } : item);
+    }
+    return { kind: KIND, format: FORMAT, createdAt: new Date().toISOString(), service: service || {}, ...(user ? { user } : {}), includesRows: !!includeRows, items };
+  }
+
+  const fileName = (report) => `bildirim-${String(report.createdAt).slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}.json`;
+
+  // ---------- içe alma (güvenilmeyen girdi) ----------
+  const S = (v, max = 200000) => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');
+  const N = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+  const strs = (v, max = 500) => list(v, max).map((x) => S(x)).filter(Boolean);
+  /** Serbest JSON (istek, yanıt, plan): derinlik sınırıyla kopyalanır; ekranda yalnız kaçışlı metin olarak gösterilir */
+  function plain(v, depth = 0) {
+    if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (depth > 40) return '…';
+    if (Array.isArray(v)) return v.map((x) => plain(x, depth + 1));
+    if (!isObj(v)) return undefined;
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[k] = plain(x, depth + 1);
+    return o;
+  }
+  const issues = (v) => list(v, 200).filter(isObj).map((x) => ({ code: S(x.code), stage: S(x.stage), message: S(x.message) }));
+
+  function parseEvent(e) {
+    if (!isObj(e)) return undefined;
+    const at = N(e.at);
+    switch (e.type) {
+      case 'stage':
+        return { type: 'stage', stage: S(e.stage), label: S(e.label), at };
+      case 'question':
+        return { type: 'question', text: S(e.text), original: S(e.original), rewritten: e.rewritten === true, at };
+      case 'understood':
+        return { type: 'understood', lines: strs(e.lines), natural: strs(e.natural), technical: strs(e.technical), at };
+      case 'rejection':
+        return { type: 'rejection', code: S(e.code), reason: S(e.reason), detail: S(e.detail), logged: !!e.logged };
+      case 'validation':
+        return { type: 'validation', attempts: list(e.attempts, 20).filter(isObj).map((a) => ({ issues: issues(a.issues) })), soft: issues(e.soft), asked: issues(e.asked) };
+      case 'call': {
+        const out = { type: 'call', kind: ['llm', 'endpoint', 'agent', 'ui'].includes(e.kind) ? e.kind : 'ui', name: S(e.name, 300), ms: N(e.ms), ok: e.ok !== false, at };
+        if (e.request !== undefined) out.request = plain(e.request);
+        if (e.response !== undefined) out.response = plain(e.response);
+        if (e.error) out.error = S(e.error);
+        if (e.truncated) out.truncated = S(e.truncated);
+        if (N(e.ttftMs) !== undefined) out.ttftMs = e.ttftMs;
+        if (isObj(e.usage)) out.usage = plain(e.usage);
+        return out;
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  function parseResult(r) {
+    if (!isObj(r)) return undefined;
+    const out = plain(r);
+    out.columns = list(r.columns, 200).filter(isObj).map((c) => ({ ...plain(c), name: S(c.name), kind: c.kind === 'measure' ? 'measure' : 'dimension' }));
+    out.rows = list(r.rows, 5000).filter(isObj).map((row) => Object.fromEntries(out.columns.map((c) => [c.name, ['string', 'number'].includes(typeof row[c.name]) ? row[c.name] : null])));
+    out.measures = list(r.measures, 200).filter(isObj).map((m) => ({ ...plain(m), label: S(m.label), expression: S(m.expression) }));
+    out.totalRows = N(r.totalRows);
+    out.rowsRemoved = N(r.rowsRemoved);
+    if (r.steps !== undefined) {
+      out.steps = { ...(isObj(r.steps) ? plain(r.steps) : {}), items: list(isObj(r.steps) ? r.steps.items : [], 50).filter(isObj).map((x) => ({ ...plain(x), id: S(x.id), field: S(x.field), mode: x.mode === 'inline' ? 'inline' : 'values', expression: S(x.expression), valueCount: N(x.valueCount) || 0 })) };
+    }
+    return out;
+  }
+
+  function parseItem(x, i) {
+    if (!isObj(x) || !S(x.question).trim()) throw new Error(`Dosyadaki ${i + 1}. kayıtta soru yok.`);
+    const app = isObj(x.app) ? x.app : {};
+    const ex = isObj(x.explain) ? x.explain : undefined;
+    const err = isObj(x.error) ? { code: S(x.error.code), reason: S(x.error.reason), message: S(x.error.message), hint: S(x.error.hint) } : undefined;
+    const tr = isObj(x.trace) ? plain(x.trace) : undefined;
+    if (tr && isObj(tr.timings)) tr.timings = Object.fromEntries(Object.entries(tr.timings).filter(([, v]) => N(v) !== undefined));
+    return {
+      id: S(x.id, 100) || `k${i + 1}`,
+      at: S(x.at, 40),
+      conversationId: S(x.conversationId, 200),
+      app: { id: S(app.id, 200), title: S(app.title, 300), lastReloadTime: S(app.lastReloadTime, 40), reason: S(app.reason, 200), detail: S(app.detail, 500) },
+      viaAgent: x.viaAgent === true,
+      question: S(x.question, 10000),
+      resolvedQuestion: S(x.resolvedQuestion, 10000),
+      status: S(x.status, 40),
+      note: S(x.note, 5000),
+      expected: S(x.expected, 5000),
+      totalMs: N(x.totalMs),
+      stoppedAt: S(x.stoppedAt, 200),
+      error: err,
+      understood: strs(x.understood),
+      explain: ex ? { natural: strs(ex.natural), technical: strs(ex.technical) } : undefined,
+      prompt: S(x.prompt),
+      clarifyQuestion: S(x.clarifyQuestion),
+      options: strs(x.options, 100),
+      plan: isObj(x.plan) ? plain(x.plan) : undefined,
+      rejection: isObj(x.rejection) ? { code: S(x.rejection.code, 60), reason: S(x.rejection.reason, 100), logged: !!x.rejection.logged } : undefined,
+      view: isObj(x.view) ? { sortAsked: x.view.sortAsked === true } : undefined,
+      answer: S(x.answer),
+      result: parseResult(x.result),
+      trace: tr,
+      events: list(x.events, 500).map(parseEvent).filter(Boolean),
+      context: list(x.context, MAX_CONTEXT * 2).filter(isObj).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: S(m.content, 10000) })).filter((m) => m.content.trim()),
+    };
+  }
+
+  /** Dosya metni ya da nesne → doğrulanmış bildirim; geçersizse kullanıcıya gösterilecek Error */
+  function parse(input) {
+    let j = input;
+    if (typeof input === 'string') {
+      try {
+        j = JSON.parse(input.replace(/^\uFEFF/, ''));
+      } catch (e) {
+        throw new Error('Dosya okunamadı: geçerli bir JSON değil.');
+      }
+    }
+    if (!isObj(j) || j.kind !== KIND) throw new Error('Bu dosya bir soru bildirimi değil.');
+    if (!(Number(j.format) >= 1) || Number(j.format) > FORMAT) throw new Error(`Dosya biçimi desteklenmiyor (sürüm ${S(j.format, 20) || '?'}). Servisi güncelleyin.`);
+    if (!Array.isArray(j.items) || !j.items.length) throw new Error('Dosyada soru yok.');
+    if (j.items.length > MAX_ITEMS) throw new Error(`Dosyada çok fazla soru var (${j.items.length}, en çok ${MAX_ITEMS}).`);
+    const s = isObj(j.service) ? j.service : {};
+    return { kind: KIND, format: FORMAT, createdAt: S(j.createdAt, 40), service: { version: S(s.version, 60), model: S(s.model, 100) }, user: S(j.user, 200), includesRows: j.includesRows === true, items: j.items.map(parseItem) };
+  }
+
+  // ---------- plan karşılaştırma ----------
+  const ZERO_IS_EMPTY = ['n', 'year', 'month', 'topN', 'index'];
+  /** Boş bloklar atılır, anahtarlar ve VE ile bağlı filtreler sıralanır: yazım sırası fark sayılmaz */
+  function normalizePlan(v, key, noLabels) {
+    if (Array.isArray(v)) {
+      const xs = v.map((x) => normalizePlan(x, undefined, noLabels)).filter((x) => x !== undefined);
+      if (!xs.length) return undefined;
+      return key === 'filters' || key === 'values' ? xs.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : xs;
+    }
+    if (isObj(v)) {
+      const e = Object.keys(v).sort().filter((k) => !(noLabels && k === 'label')).map((k) => [k, normalizePlan(v[k], k, noLabels)]).filter(([, x]) => x !== undefined);
+      return e.length ? Object.fromEntries(e) : undefined;
+    }
+    if (v === null || v === undefined || v === '' || (v === 0 && ZERO_IS_EMPTY.includes(key))) return undefined;
+    return v;
+  }
+
+  /** İki metnin satır satır hizalanmış farkı: [{ l, r, same }] (olmayan taraf null) */
+  function diffLines(a, b) {
+    const n = a.length, m = b.length;
+    if (n * m > 4e6) return Array.from({ length: Math.max(n, m) }, (_, i) => ({ l: a[i] === undefined ? null : a[i], r: b[i] === undefined ? null : b[i], same: a[i] === b[i] }));
+    const t = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0, dl = [], dr = [];
+    const flush = () => {
+      for (let k = 0; k < Math.max(dl.length, dr.length); k++) out.push({ l: k < dl.length ? dl[k] : null, r: k < dr.length ? dr[k] : null, same: false });
+      dl = []; dr = [];
+    };
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i] === b[j]) { flush(); out.push({ l: a[i++], r: b[j++], same: true }); }
+      else if (j >= m || (i < n && t[i + 1][j] >= t[i][j + 1])) dl.push(a[i++]);
+      else dr.push(b[j++]);
+    }
+    flush();
+    return out;
+  }
+
+  /**
+   * old / now: { status, plan }. same: durum ve plan aynı (ölçü adları hariç); labelsOnly: yalnız ölçü adları farklı.
+   * Planı olmayan cevapta (soru sorma, ret, bilgi) yalnız durum karşılaştırılır.
+   */
+  function compare(old, now) {
+    const text = (p) => { const x = normalizePlan(p); return x ? JSON.stringify(x, null, 2).split('\n') : []; };
+    const key = (p) => JSON.stringify(normalizePlan(p, undefined, true) || null);
+    const statusSame = (old.status || '') === (now.status || '');
+    const planSame = key(old.plan) === key(now.plan);
+    const lines = diffLines(text(old.plan), text(now.plan));
+    return { same: statusSame && planSame, statusSame, planSame, labelsOnly: planSame && lines.some((x) => !x.same), lines };
+  }
+
+  return { KIND, FORMAT, build, contextOf, parse, compare, normalizePlan, diffLines, stripTables, fileName };
+});
+
+<<<<<<<<<< BUNDLE END: public/feedback.js >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/api/feedback.controller.ts >>>>>>>>>>
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { ToolError } from '../core/util/errors';
+import { IDENTITY_RESOLVER, IdentityResolver } from '../qlik/identity';
+import { QlikContext } from '../qlik/qlik-gateway';
+import { FeedbackService } from '../services/feedback.service';
+
+export const ADMIN_KEY_HEADER = 'x-ai-admin-key';
+
+/**
+ * Yanlış cevap bildirimleri. POST /feedback herkese açık (kimlik çözülür); diğer uçlar yönetici ister, değilse 403 FORBIDDEN.
+ * Test soruları: /feedback/tests (":id" uçlarından önce tanımlı olmalı).
+ */
+@Controller('feedback')
+export class FeedbackController {
+  constructor(
+    @Inject(IDENTITY_RESOLVER) private readonly identity: IdentityResolver,
+    private readonly feedback: FeedbackService,
+  ) {}
+
+  private key(req: Request): string | undefined {
+    const v = req.headers[ADMIN_KEY_HEADER];
+    return Array.isArray(v) ? v[0] : v;
+  }
+
+  private async user(req: Request): Promise<QlikContext> {
+    const ctx = await this.identity.resolve(req.headers);
+    if (!this.feedback.enabled) throw new ToolError('FEEDBACK_DISABLED', 'Bildirim özelliği kapalı (feedback.enabled).');
+    return ctx;
+  }
+
+  private async admin(req: Request): Promise<QlikContext> {
+    const ctx = await this.user(req);
+    if (!this.feedback.isAdmin(ctx, this.key(req))) throw new ToolError('FORBIDDEN', 'Bildirimleri yalnız yönetici görebilir.');
+    return ctx;
+  }
+
+  @Get('me')
+  async me(@Req() req: Request) {
+    const ctx = await this.identity.resolve(req.headers);
+    return { ok: true, enabled: this.feedback.enabled, admin: this.feedback.enabled && this.feedback.isAdmin(ctx, this.key(req)) };
+  }
+
+  @Post()
+  @HttpCode(200)
+  async submit(@Body() body: unknown, @Req() req: Request) {
+    return { ok: true, ...(await this.feedback.submit(await this.user(req), body)) };
+  }
+
+  @Get()
+  async list(@Req() req: Request) {
+    await this.admin(req);
+    return { ok: true, items: await this.feedback.list() };
+  }
+
+  @Get('tests')
+  async tests(@Req() req: Request) {
+    await this.admin(req);
+    return { ok: true, items: await this.feedback.tests() };
+  }
+
+  @Post('tests')
+  @HttpCode(200)
+  async addTest(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    const ctx = await this.admin(req);
+    return { ok: true, test: await this.feedback.addTest(ctx, body ?? {}) };
+  }
+
+  @Delete('tests/:id')
+  async removeTest(@Param('id') id: string, @Req() req: Request) {
+    await this.admin(req);
+    await this.feedback.remove('tests', id);
+    return { ok: true, id };
+  }
+
+  @Get(':id')
+  async get(@Param('id') id: string, @Req() req: Request) {
+    await this.admin(req);
+    return { ok: true, ...(await this.feedback.get(id)) };
+  }
+
+  @Post(':id/status')
+  @HttpCode(200)
+  async status(@Param('id') id: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    await this.admin(req);
+    return { ok: true, summary: await this.feedback.setStatus(id, body?.status) };
+  }
+
+  @Delete(':id')
+  async remove(@Param('id') id: string, @Req() req: Request) {
+    await this.admin(req);
+    await this.feedback.remove('reports', id);
+    return { ok: true, id };
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/api/feedback.controller.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/common/version.ts >>>>>>>>>>
+import { createHash } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/**
+ * Çalışan sürüm: package.json sürümü + kod ve prompt dosyalarının özeti ("0.1.0+3fa9c1d2"). Bundle ile kurulumda git
+ * bilgisi olmadığından, bir bildirimin hangi kodla üretildiği bu özetten anlaşılır. Ayar dosyaları özete girmez.
+ */
+let cached: string | undefined;
+
+export function serviceVersion(): string {
+  if (cached) return cached;
+  const root = path.join(__dirname, '..', '..');
+  const h = createHash('sha256');
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(js|ts|html|txt)$/.test(e.name) && !e.name.endsWith('.d.ts')) h.update(e.name).update(fs.readFileSync(p));
+    }
+  };
+  let v = '0';
+  try {
+    v = String(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version ?? '0');
+    walk(path.join(__dirname, '..'));
+    walk(path.join(root, 'public'));
+    walk(path.join(root, 'config', 'prompts'));
+  } catch {
+    /* okunamayan dosya sürümü engellemesin */
+  }
+  return (cached = `${v}+${h.digest('hex').slice(0, 8)}`);
+}
+
+<<<<<<<<<< BUNDLE END: src/common/version.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: src/services/feedback.service.ts >>>>>>>>>>
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { randomBytes, timingSafeEqual } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import { serviceVersion } from '../common/version';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { ToolError } from '../core/util/errors';
+import { parseUser, userContext } from '../qlik/identity';
+import { QlikContext } from '../qlik/qlik-gateway';
+
+type Json = Record<string, any>;
+
+export const REPORT_KIND = 'qlik-ai-bildirim';
+export type ReportStatus = 'new' | 'resolved';
+
+/** Listede gösterilen özet (raporun tamamı ayrı dosyada) */
+export interface ReportSummary {
+  id: string;
+  at: string;
+  /** Bildiren kullanıcı; kimlik modu static ise bilinmez */
+  user?: string;
+  status: ReportStatus;
+  version: string;
+  includesRows: boolean;
+  count: number;
+  apps: string[];
+  questions: string[];
+  notes: string[];
+}
+
+export interface TestQuestion {
+  id: string;
+  at: string;
+  by?: string;
+  appId: string;
+  appTitle: string;
+  question: string;
+  /** Soru önceki mesajlara dayanıyorsa birlikte gönderilen geçmiş */
+  history?: Array<{ role: string; content: string }>;
+  /** Beklenen durum ve plan (kaydedildiği andaki doğru sonuç) */
+  expected: { status: string; plan?: unknown };
+  note?: string;
+  reportId?: string;
+  version: string;
+}
+
+const ID = /^\d{14}-[0-9a-f]{12}$/;
+const newId = () => `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${randomBytes(6).toString('hex')}`;
+const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+/**
+ * Yanlış cevap bildirimleri ve bunlardan biriken test soruları: feedback.dir altında kayıt başına bir JSON dosyası.
+ * Gönderme herkese açıktır; okuma, durum değiştirme, silme ve test soruları yalnız yöneticiye (bkz. isAdmin).
+ */
+@Injectable()
+export class FeedbackService {
+  private readonly log = new Logger('Feedback');
+
+  constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+
+  get enabled(): boolean {
+    return this.cfg.feedback.enabled;
+  }
+
+  /**
+   * Yönetici: feedback.admins listesindeki doğrulanmış kullanıcı ya da feedback.adminKey'i bilen.
+   * Servis kullanıcısı (static mod, anonymous=service) listede olsa bile yönetici sayılmaz: o bağlamda herkes aynı görünür.
+   */
+  isAdmin(ctx: QlikContext, key?: string): boolean {
+    const f = this.cfg.feedback;
+    if (f.adminKey && key) {
+      const a = Buffer.from(key);
+      const b = Buffer.from(f.adminKey);
+      if (a.length === b.length && timingSafeEqual(a, b)) return true;
+    }
+    if (ctx.isService) return false;
+    return f.admins.some((x) => {
+      const u = parseUser(String(x));
+      return !!u && userContext(u.userDirectory, u.userId).identityKey === ctx.identityKey;
+    });
+  }
+
+  private dir(kind: 'reports' | 'tests'): string {
+    return path.join(this.cfg.feedback.dir, kind);
+  }
+
+  private file(kind: 'reports' | 'tests', id: string, ext = '.json'): string {
+    // kimlik dosya adına girer: yalnız kendi ürettiğimiz biçim kabul edilir
+    if (!ID.test(id)) throw new ToolError('NOT_FOUND', 'Kayıt bulunamadı.');
+    return path.join(this.dir(kind), id + ext);
+  }
+
+  /** Yarım dosya kalmasın: önce geçici ada yazılır */
+  private async writeJson(file: string, data: unknown): Promise<void> {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+    await fs.promises.writeFile(tmp, JSON.stringify(data), { encoding: 'utf8', mode: 0o600 });
+    await fs.promises.rename(tmp, file);
+  }
+
+  private async readJson<T>(file: string): Promise<T> {
+    try {
+      return JSON.parse(await fs.promises.readFile(file, 'utf8')) as T;
+    } catch (e: any) {
+      if (e?.code !== 'ENOENT') this.log.warn(`Okunamadı (${file}): ${e?.message}`);
+      throw new ToolError('NOT_FOUND', 'Kayıt bulunamadı.');
+    }
+  }
+
+  private async ids(kind: 'reports' | 'tests', ext: string): Promise<string[]> {
+    const names = await fs.promises.readdir(this.dir(kind)).catch(() => [] as string[]);
+    return names.filter((n) => n.endsWith(ext) && ID.test(n.slice(0, -ext.length))).map((n) => n.slice(0, -ext.length)).sort().reverse();
+  }
+
+  private async readAll<T>(kind: 'reports' | 'tests', ext: string): Promise<T[]> {
+    const out: T[] = [];
+    for (const id of await this.ids(kind, ext)) {
+      try {
+        out.push(await this.readJson<T>(this.file(kind, id, ext)));
+      } catch {
+        /* bozuk kayıt listeyi engellemesin */
+      }
+    }
+    return out;
+  }
+
+  async submit(ctx: QlikContext, report: unknown): Promise<{ id: string }> {
+    const f = this.cfg.feedback;
+    if (!isObj(report) || report.kind !== REPORT_KIND || !Array.isArray(report.items) || !report.items.length || report.items.length > 100 || report.items.some((x: unknown) => !isObj(x) || !str(x.question, 10))) {
+      throw new ToolError('INVALID_PARAM', 'Bildirim biçimi geçersiz.');
+    }
+    if ((await this.ids('reports', '.meta.json')).length >= f.maxReports) {
+      throw new ToolError('FEEDBACK_FULL', `Sunucudaki bildirim sınırı doldu (${f.maxReports}). Bildirimi dosya olarak indirip iletebilirsiniz.`);
+    }
+    const id = newId();
+    const user = ctx.isService ? undefined : ctx.identityKey;
+    const items = report.items as Json[];
+    const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+    const summary: ReportSummary = {
+      id,
+      at: new Date().toISOString(),
+      ...(user ? { user } : {}),
+      status: 'new',
+      version: serviceVersion(),
+      includesRows: report.includesRows === true,
+      count: items.length,
+      apps: uniq(items.map((x) => str(x.app?.title, 200) || str(x.app?.id, 200))).slice(0, 10),
+      questions: items.map((x) => str(x.question, 300)).slice(0, 10),
+      notes: uniq(items.map((x) => str(x.note, 300))).slice(0, 10),
+    };
+    // kullanıcı adı istemciden değil doğrulanmış oturumdan yazılır
+    const { user: _claimed, ...rest } = report;
+    void _claimed;
+    await this.writeJson(this.file('reports', id), { ...rest, ...(user ? { user } : {}) });
+    await this.writeJson(this.file('reports', id, '.meta.json'), summary);
+    this.log.log(`Yeni bildirim ${id}: ${items.length} soru${user ? ` (${user})` : ''}`);
+    return { id };
+  }
+
+  list(): Promise<ReportSummary[]> {
+    return this.readAll<ReportSummary>('reports', '.meta.json');
+  }
+
+  async get(id: string): Promise<{ summary: ReportSummary; report: unknown }> {
+    return { summary: await this.readJson<ReportSummary>(this.file('reports', id, '.meta.json')), report: await this.readJson(this.file('reports', id)) };
+  }
+
+  async setStatus(id: string, status: unknown): Promise<ReportSummary> {
+    if (status !== 'new' && status !== 'resolved') throw new ToolError('INVALID_PARAM', "'status' new ya da resolved olmalı.");
+    const file = this.file('reports', id, '.meta.json');
+    const next = { ...(await this.readJson<ReportSummary>(file)), status } as ReportSummary;
+    await this.writeJson(file, next);
+    return next;
+  }
+
+  async remove(kind: 'reports' | 'tests', id: string): Promise<void> {
+    const main = this.file(kind, id);
+    await this.readJson(main);
+    if (kind === 'reports') await fs.promises.rm(this.file(kind, id, '.meta.json'), { force: true });
+    await fs.promises.rm(main, { force: true });
+  }
+
+  tests(): Promise<TestQuestion[]> {
+    return this.readAll<TestQuestion>('tests', '.json');
+  }
+
+  async addTest(ctx: QlikContext, body: Json): Promise<TestQuestion> {
+    const appId = str(body?.appId, 200);
+    const question = str(body?.question, 10_000);
+    const exp = isObj(body?.expected) ? body.expected : {};
+    const status = str(exp.status, 40);
+    if (!appId || !question || !status) throw new ToolError('INVALID_PARAM', "'appId', 'question' ve 'expected.status' zorunlu.");
+    const history = (Array.isArray(body.history) ? body.history : [])
+      .filter((m: unknown) => isObj(m) && str(m.content, 1))
+      .slice(-12)
+      .map((m: Json) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: str(m.content, 10_000) }));
+    const t: TestQuestion = {
+      id: newId(),
+      at: new Date().toISOString(),
+      ...(ctx.isService ? {} : { by: ctx.identityKey }),
+      appId,
+      appTitle: str(body.appTitle, 300),
+      question,
+      ...(history.length ? { history } : {}),
+      expected: { status, ...(isObj(exp.plan) ? { plan: exp.plan } : {}) },
+      ...(str(body.note, 5000) ? { note: str(body.note, 5000) } : {}),
+      ...(ID.test(String(body.reportId)) ? { reportId: String(body.reportId) } : {}),
+      version: serviceVersion(),
+    };
+    await this.writeJson(this.file('tests', t.id), t);
+    return t;
+  }
+}
+
+<<<<<<<<<< BUNDLE END: src/services/feedback.service.ts >>>>>>>>>>
+
+<<<<<<<<<< BUNDLE FILE: test/feedback.spec.ts >>>>>>>>>>
+/**
+ * Yanlış cevap bildirimi: dosya üretimi ve arındırma (public/feedback.js), güvenilmeyen dosyanın içe alınması,
+ * plan karşılaştırma ve sunucu uçları (kimin görebildiği dahil).
+ */
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { ToolErrorFilter } from '../src/common/tool-error.filter';
+import { AppConfig, loadConfig } from '../src/config/app-config';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const QaReport = require('../public/feedback.js');
+
+const SECRET = ['Gizli Kişi 1', 'Gizli Kişi 2', 'Gizli Kişi 3'];
+const IN = `{'${SECRET.join("','")}'}`;
+const result = {
+  columns: [{ name: 'Çalışan', kind: 'dimension' }, { name: 'İzin', kind: 'measure' }],
+  rows: SECRET.map((s, i) => ({ Çalışan: s, İzin: 71001 + i })),
+  grandTotals: { İzin: 71999 },
+  totalRows: 3,
+  measures: [{ label: 'İzin', expression: `Sum({1<[Calisan]=${IN},[Statu]={'Açık'}>} [IzinGun])` }],
+  steps: { score: 3, items: [{ id: 's1', field: 'Calisan', mode: 'values', expression: 'Count([OlayNo])', valueCount: 3, values: SECRET }] },
+};
+const table = `| Çalışan | İzin |\n|---|---:|\n${SECRET.map((s) => `| ${s} | 71.001 |`).join('\n')}`;
+const call = (kind: string, name: string, request: unknown, response: unknown) => ({ type: 'call', kind, name, ms: 5, ok: true, request, response, at: 1 });
+const turns = () => [
+  { id: 'a', conversationId: 'k1', at: '2026-12-29T06:00:00Z', question: 'izin alan çalışanlar', status: 'answered', app: { id: 'demo', title: 'Demo' }, data: { status: 'answered', answer: `Üç kişi var.\n\n${table}`, result }, events: [] },
+  { id: 'x', conversationId: 'baska', at: '2026-12-29T06:01:00Z', question: 'başka konuşma', status: 'answered', app: {}, data: { status: 'answered', answer: 'ilgisiz' }, events: [] },
+  {
+    id: 'b', conversationId: 'k1', at: '2026-12-29T06:02:00Z', question: 'peki açık olanlar', status: 'answered', app: { id: 'demo', title: 'Demo' }, totalMs: 1200,
+    data: {
+      status: 'answered', resolvedQuestion: 'açık olayı olan çalışanların izni', answer: `Toplam üç satır.\n\n${table}\n\nNot.`, plan: { filters: [{ field: 'Statu', op: 'in', values: ['Açık'] }] }, result,
+      explain: { natural: ['izin günü'], technical: [`Set: [Calisan]=${IN}`] },
+      trace: { rewrite: { history: `Kullanıcı: önceki soru\n${table}`, question: 'q' }, timings: { totalMs: 5 }, info: { x: SECRET } },
+    },
+    events: [
+      { type: 'stage', stage: 'metadata', label: 'Alanlar', at: 0 },
+      call('llm', 'rewriter', { user: `ÖNCEKİ KONUŞMA:\nönceki soru\n${table}` }, { question: 'q' }),
+      call('endpoint', 'get_metadata', { appId: 'demo' }, { fields: [`Calisan | label=Çalışan | role=dimension | card=3 | ör=${SECRET.join(' / ')} | desc=Kişi adı`] }),
+      call('endpoint', 'match_values', { terms: ['açık'] }, { results: [{ term: 'açık', matches: [{ value: 'Açık' }] }] }),
+      call('endpoint', 'compile_and_run', { plan: {} }, result),
+      call('llm', 'summarizer', { user: `SONUÇ: ${JSON.stringify(result.rows)}` }, `Toplam üç satır.\n\n${table}`),
+      call('llm', 'ilerideki_adim', { rows: SECRET }, SECRET),
+      call('llm', 'Grafik başlığı ve seri adları (POST /chart/names)', { names: SECRET }, { names: SECRET }),
+    ],
+  },
+];
+const build = (o: object = {}) => QaReport.build({ turns: turns(), selected: [{ id: 'b', note: 'sayı yanlış', expected: '5' }], service: { version: 'v' }, ...o });
+
+describe('bildirim dosyası', () => {
+  it('varsayılan: yalnız seçilen soru; sonuç satırı, örnek değer ve ara küme değeri hiçbir yerde kalmaz', () => {
+    const r = build();
+    expect(r.items.map((x: any) => x.question)).toEqual(['peki açık olanlar']);
+    const text = JSON.stringify(r);
+    for (const s of SECRET) expect(text).not.toContain(s);
+    expect(text).not.toMatch(/7100\d|71\.001|71999/);
+    // inceleme için gerekenler durur
+    const it = r.items[0];
+    expect(it).toMatchObject({ note: 'sayı yanlış', expected: '5', plan: { filters: [{ values: ['Açık'] }] }, result: { rowsRemoved: 3, totalRows: 3 } });
+    expect(it.result.measures[0].expression).toBe("Sum({1<[Calisan]={… 3 değer …},[Statu]={'Açık'}>} [IzinGun])");
+    expect(it.answer).toContain('Toplam üç satır.');
+    expect(it.answer).toContain('> Tablo dosyaya eklenmedi (3 satır).');
+    expect(it.answer).toContain('Not.');
+    expect(it.events[2].response.fields[0]).toBe('Calisan | label=Çalışan | role=dimension | card=3 | ör=(çıkarıldı) | desc=Kişi adı');
+    expect(it.events[3].response.results[0].matches[0].value).toBe('Açık');
+  });
+
+  it('bağlam aynı konuşmadan gelir; kapatılınca önceki mesajlar hiç girmez', () => {
+    expect(build().items[0].context).toEqual([{ role: 'user', content: 'izin alan çalışanlar' }, { role: 'assistant', content: 'Üç kişi var.' }]);
+    const off = JSON.stringify(build({ includeContext: false }));
+    expect(off).not.toContain('izin alan çalışanlar');
+    expect(off).not.toContain('önceki soru');
+  });
+
+  it('satırlar istenirse eklenir', () => {
+    const r = build({ includeRows: true });
+    expect(r.includesRows).toBe(true);
+    expect(r.items[0].result.rows).toHaveLength(3);
+    expect(r.items[0].answer).toContain(SECRET[0]);
+  });
+
+  it('dışa alınan dosya içe alınınca aynı içerik görünür', () => {
+    const r = build();
+    const p = QaReport.parse(JSON.stringify(r));
+    expect(p.items[0]).toMatchObject({ question: r.items[0].question, answer: r.items[0].answer, plan: r.items[0].plan, context: r.items[0].context, note: 'sayı yanlış' });
+    expect(p.items[0].events).toHaveLength(r.items[0].events.length);
+  });
+});
+
+describe('içe alma (güvenilmeyen dosya)', () => {
+  const file = (over: object) => JSON.stringify({ kind: 'qlik-ai-bildirim', format: 1, items: [{ question: 'q', ...over }] });
+  it.each([
+    ['{bozuk', /geçerli bir JSON değil/],
+    ['{"a":1}', /soru bildirimi değil/],
+    ['null', /soru bildirimi değil/],
+    ['{"kind":"qlik-ai-bildirim","format":9,"items":[{"question":"q"}]}', /desteklenmiyor/],
+    ['{"kind":"qlik-ai-bildirim","format":1,"items":[]}', /soru yok/],
+    ['{"kind":"qlik-ai-bildirim","format":1,"items":[{"question":""}]}', /1\. kayıtta soru yok/],
+  ])('%s reddedilir', (text, re) => {
+    expect(() => QaReport.parse(text)).toThrow(re);
+  });
+
+  it('beklenmeyen türler atılır, __proto__ taşınmaz', () => {
+    const p = QaReport.parse(
+      file({ totalMs: '<img>', events: [{ type: 'call', kind: '"><img>', ms: 'x', name: { a: 1 } }, { type: 'bilinmeyen' }, 5], options: 'metin', result: { columns: 'x', rows: [1], totalRows: '9' }, context: [{ role: 'system', content: 'c' }] }).replace('"options"', '"plan":{"__proto__":{"kirli":1},"a":1},"options"'),
+    );
+    const it0 = p.items[0];
+    expect(it0.events).toEqual([{ type: 'call', kind: 'ui', name: '', ms: undefined, ok: true, at: undefined }]);
+    expect(it0).toMatchObject({ totalMs: undefined, options: [], context: [{ role: 'user', content: 'c' }] });
+    expect(it0.result).toMatchObject({ columns: [], rows: [], totalRows: undefined });
+    expect(Object.keys(it0.plan)).toEqual(['a']);
+    expect(({} as any).kirli).toBeUndefined();
+  });
+});
+
+describe('plan karşılaştırma', () => {
+  const f = (field: string, v: string) => ({ field, op: 'in', values: [v] });
+  it('boş bloklar, anahtar ve filtre sırası fark sayılmaz', () => {
+    const a = { status: 'answered', plan: { measures: [{ agg: 'sum', field: 'A' }], filters: [f('X', '1'), f('Y', '2')], topN: 0, sort: { by: '' } } };
+    const b = { status: 'answered', plan: { filters: [f('Y', '2'), f('X', '1')], measures: [{ field: 'A', agg: 'sum' }] } };
+    expect(QaReport.compare(a, b)).toMatchObject({ same: true, labelsOnly: false });
+  });
+  it('yalnız ölçü adı farklıysa aynı sayılır; koşul değeri 0 korunur; durum değişikliği farktır', () => {
+    const p = (label: string, value = 0) => ({ status: 'answered', plan: { measures: [{ field: 'A', agg: 'sum', label }], condition: { op: '>', value } } });
+    expect(QaReport.compare(p('Bir'), p('İki'))).toMatchObject({ same: true, labelsOnly: true });
+    expect(QaReport.compare(p('Bir', 0), p('Bir', 5)).same).toBe(false);
+    expect(JSON.stringify(QaReport.normalizePlan(p('a').plan))).toContain('"value":0');
+    expect(QaReport.compare({ status: 'clarify' }, { status: 'answered' }).same).toBe(false);
+  });
+  it('satırlar hizalanır', () => {
+    expect(QaReport.diffLines(['a', 'b', 'c'], ['a', 'x', 'c', 'd'])).toEqual([
+      { l: 'a', r: 'a', same: true }, { l: 'b', r: 'x', same: false }, { l: 'c', r: 'c', same: true }, { l: null, r: 'd', same: false },
+    ]);
+  });
+});
+
+describe('sunucu uçları', () => {
+  let app: INestApplication;
+  let dir: string;
+  const h = (u: string) => ({ 'x-ai-user': `SIRKET\\${u}`, 'x-ai-secret': 's' });
+  async function start(over: (c: AppConfig) => void) {
+    process.env.QLIK_MODE = 'mock';
+    const cfg = loadConfig(path.join(__dirname, '..'));
+    delete process.env.QLIK_MODE;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qar-fb-'));
+    cfg.feedback = { ...cfg.feedback, dir, admins: ['sirket\\SERHAN'], adminKey: '' };
+    over(cfg);
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(cfg)] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new ToolErrorFilter(true));
+    await app.init();
+    return app.getHttpServer();
+  }
+  afterEach(async () => {
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const header = (c: AppConfig) => { c.identity.mode = 'header'; c.identity.sharedSecret = 's'; };
+
+  it('herkes gönderir, yalnız yönetici görür; kullanıcı adı oturumdan yazılır', async () => {
+    const s = await start(header);
+    await request(s).post('/feedback').send(build()).expect(401);
+    const sent = await request(s).post('/feedback').set(h('ayse')).send({ ...build(), user: 'SIRKET\\baskasi' }).expect(200);
+    const id = sent.body.id;
+    for (const u of ['ayse', 'mehmet']) {
+      expect((await request(s).get('/feedback').set(h(u)).expect(403)).body.error.code).toBe('FORBIDDEN');
+      await request(s).get(`/feedback/${id}`).set(h(u)).expect(403);
+      await request(s).post(`/feedback/${id}/status`).set(h(u)).send({ status: 'resolved' }).expect(403);
+      await request(s).delete(`/feedback/${id}`).set(h(u)).expect(403);
+      await request(s).get('/feedback/tests').set(h(u)).expect(403);
+      await request(s).post('/feedback/tests').set(h(u)).send({}).expect(403);
+      expect((await request(s).get('/feedback/me').set(h(u))).body).toMatchObject({ enabled: true, admin: false });
+    }
+    const list = await request(s).get('/feedback').set(h('serhan')).expect(200);
+    expect(list.body.items).toMatchObject([{ id, user: 'SIRKET\\ayse', status: 'new', count: 1, notes: ['sayı yanlış'] }]);
+    const one = await request(s).get(`/feedback/${id}`).set(h('serhan')).expect(200);
+    expect(one.body.report.user).toBe('SIRKET\\ayse');
+    expect(QaReport.parse(one.body.report).items[0].question).toBe('peki açık olanlar');
+    await request(s).post(`/feedback/${id}/status`).set(h('serhan')).send({ status: 'resolved' }).expect(200);
+    expect((await request(s).get('/feedback').set(h('serhan'))).body.items[0].status).toBe('resolved');
+    await request(s).delete(`/feedback/${id}`).set(h('serhan')).expect(200);
+    expect(fs.readdirSync(path.join(dir, 'reports'))).toEqual([]);
+  });
+
+  it('static mod: servis kullanıcısı listede olsa da yönetici değildir, anahtar gerekir', async () => {
+    const s = await start((c) => { c.feedback.admins = [`${c.qlik.auth.userDirectory}\\${c.qlik.auth.userId}`]; c.feedback.adminKey = 'anahtar'; });
+    await request(s).get('/feedback').expect(403);
+    await request(s).get('/feedback').set('x-ai-admin-key', 'yanlis1').expect(403);
+    await request(s).get('/feedback').set('x-ai-admin-key', 'anahtar').expect(200);
+  });
+
+  it('anahtar tanımlı değilse boş anahtar kabul edilmez', async () => {
+    const s = await start(() => undefined);
+    await request(s).get('/feedback').set('x-ai-admin-key', '').expect(403);
+  });
+
+  it('test soruları: kaydet, listele, sil', async () => {
+    const s = await start(header);
+    const t = await request(s).post('/feedback/tests').set(h('serhan')).send({ appId: 'demo', question: 'q', history: [{ role: 'user', content: 'önce' }], expected: { status: 'answered', plan: { a: 1 } } }).expect(200);
+    expect((await request(s).get('/feedback/tests').set(h('serhan'))).body.items).toMatchObject([{ question: 'q', by: 'SIRKET\\serhan', history: [{ role: 'user', content: 'önce' }], expected: { plan: { a: 1 } } }]);
+    await request(s).delete(`/feedback/tests/${t.body.test.id}`).set(h('serhan')).expect(200);
+    expect((await request(s).get('/feedback/tests').set(h('serhan'))).body.items).toEqual([]);
+  });
+
+  it('geçersiz gövde, yol kaçışı, sınır ve kapalı özellik', async () => {
+    const s = await start((c) => { header(c); c.feedback.maxReports = 1; });
+    for (const b of [{}, { kind: 'qlik-ai-bildirim', items: [] }, { kind: 'qlik-ai-bildirim', items: [{ question: 5 }] }]) {
+      expect((await request(s).post('/feedback').set(h('ayse')).send(b)).body.error.code).toBe('INVALID_PARAM');
+    }
+    fs.writeFileSync(path.join(dir, 'disarida.json'), '{}');
+    for (const id of ['..%2Fdisarida', '%2e%2e%2fdisarida']) expect((await request(s).get(`/feedback/${id}`).set(h('serhan'))).body.ok).toBe(false);
+    await request(s).delete('/feedback/..%2Fdisarida').set(h('serhan'));
+    expect(fs.existsSync(path.join(dir, 'disarida.json'))).toBe(true);
+    await request(s).post('/feedback').set(h('ayse')).send(build());
+    expect((await request(s).post('/feedback').set(h('ayse')).send(build())).body.error.code).toBe('FEEDBACK_FULL');
+    const page = await request(s).get('/bildirimler').expect(200);
+    expect(page.text).toContain('"review":true');
+    expect((await request(s).get('/ui')).text).toContain('"review":false');
+  });
+});
+
+<<<<<<<<<< BUNDLE END: test/feedback.spec.ts >>>>>>>>>>
 
