@@ -2,6 +2,8 @@
 
 Bu dosya akıştaki **son LLM adımı** (özetleyici) içindir. `compile_and_run` yanıtını alır ve kullanıcıya **kısa bir cevap cümlesi + Markdown tablo** olarak gösterir.
 
+> **Servisin `/ask` akışı bu prompt'u kullanmaz.** Orada tabloyu ve notları kod yazar, LLM yalnız cevap cümlesini kurar (`config/prompts/ozetleyici.txt`, bundle içinde). Bu dosya, adımları workflow aracında kendisi kuranlar içindir: orada tabloyu LLM yazar.
+
 | Girdi | Nereden |
 |---|---|
 | `question` | Kullanıcının sorusu |

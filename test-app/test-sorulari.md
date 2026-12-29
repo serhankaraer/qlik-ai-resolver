@@ -36,6 +36,8 @@
 | [18. Grafikler](#b18) | [18.1](#s18-1), [18.2](#s18-2), [18.3](#s18-3), [18.4](#s18-4), [18.5](#s18-5), [18.6](#s18-6) |
 | [19. Bilgi soruları](#b19) | [19.1](#s19-1), [19.2](#s19-2), [19.3](#s19-3), [19.4](#s19-4), [19.5](#s19-5), [19.6](#s19-6), [19.7](#s19-7) |
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
+| [21. Devam önerileri](#b21) | [21.1](#s21-1), [21.2](#s21-2), [21.3](#s21-3), [21.4](#s21-4), [21.5](#s21-5) |
+| [22. Yanıt düzeni ve Ayarlar](#b22) | [22.1](#s22-1), [22.2](#s22-2), [22.3](#s22-3), [22.4](#s22-4) |
 | [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
@@ -1028,6 +1030,61 @@ Yanıtın durumu `rejected` olur ve `logs/rejections.jsonl` dosyasına yazılır
 
 Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnızca sade mesajı görür; kod ve neden yanıtın `rejection` / `error` alanında, debug panelinde ("RET" satırı) ve JSONL kaydındadır. Kayıtları görmek için: `GET /rejections?code=NOT_SUPPORTED_YET`.
 
+<a id="b21"></a>
+## 21. Devam önerileri
+
+Yanıtın altındaki düğmeler. Hepsinde debug panelinde düğmenin kaydında LLM sayısı 0 olmalı.
+
+<a id="s21-1"></a>
+### 21.1. "2026'da olay sayısı" sorusundan sonra "Olay Önceliği bazında" ⏳
+
+**Kontrol:** Üç düğme çıkar: Olay Önceliği bazında, Bir önceki yılla kıyasla, Aylara göre. Kırılımın toplamı ilk yanıttaki sayıya eşittir.
+
+<a id="s21-2"></a>
+### 21.2. 21.1 numaralı sorudan sonra ilk satırın düğmesi ("Orta: Tarife bazında" gibi) ⏳
+
+**Kontrol:** Toplam satırı, 21.1'deki ilk satırın sayısına eşittir. "Şöyle anladım"da öncelik filtresi görünür.
+
+<a id="s21-3"></a>
+### 21.3. "2026'da olay sayısı" yanıtındaki "Bir önceki yılla kıyasla" ⏳
+
+**Kontrol:** Güncel sütunu ilk yanıtla, önceki sütunu "2025'te olay sayısı" sorusunun cevabıyla aynıdır.
+
+<a id="s21-4"></a>
+### 21.4. "2026'da en çok izin kullanan 5 çalışan" sorusundan sonra "En düşük 5" ⏳
+
+**Kontrol:** Farklı beş çalışan, azdan çoğa sıralı gelir. İzni hiç olmayan çalışan listede yer almaz.
+
+<a id="s21-5"></a>
+### 21.5. Ayarlar panelinde devam önerilerini kapatıp yeni soru sorma ⏳
+
+**Kontrol:** Var olan öneriler gizlenir, yeni yanıtta öneri çıkmaz; sayfa yenilenince tercih korunur.
+
+<a id="b22"></a>
+## 22. Yanıt düzeni ve Ayarlar
+
+Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri yükleme zamanı. Tablo, grafik ve "Şöyle anladım" altta açılıp kapanır.
+
+<a id="s22-1"></a>
+### 22.1. "2026'da olay sayısı" ⏳
+
+**Kontrol:** Büyük yazılan sayı, cümledeki sayı ve Qlik'teki değer aynıdır. Kapsam "2026 yılı", veri yükleme zamanı uygulamanın son yüklenmesidir. Tek sayı için ayrıca tablo çıkmaz.
+
+<a id="s22-2"></a>
+### 22.2. "Geçen yıla göre olay sayısı en çok artan 3 takım" ⏳
+
+**Kontrol:** Ana sayı ilk takımın güncel değeridir; altındaki önceki değer, fark ve yüzde tablonun ilk satırıyla aynıdır.
+
+<a id="s22-3"></a>
+### 22.3. Birkaç farklı soruda cümle denetimi ⏳
+
+**Kontrol:** Cümledeki her sayı tabloda ya da ana sayıda vardır. Debug'da `summarizer` iki kez çalıştıysa ikinci isteğin sonunda "ÖNCEKİ HATA" yazar; bu sık oluyorsa hangi sayının reddedildiğini bildirin.
+
+<a id="s22-4"></a>
+### 22.4. Ayarlar panelinde Kısa, Standart, Ayrıntılı ⏳
+
+**Kontrol:** Kısa'da ayrıntılar kapanır, Standart'ta tablo, Ayrıntılı'da tablo, grafik ve "Şöyle anladım" açık gelir. Sayfa yenilenince seçim korunur. Telefonda cümle ve ana sayı kaydırmadan görünür.
+
 <a id="b23"></a>
 ## 23. Birim, ölçek, biçim, yön ve varsayılan
 
@@ -1056,7 +1113,7 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 <a id="s23-3"></a>
 ### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
 
-**Beklenen:** Kuzey **12,50 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,50 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+**Beklenen:** ana sayı **12,50 milyon TL** (Kuzey), birimiyle büyük yazılır. Kuzey **12,50 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,50 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
 
 <a id="s23-4"></a>
 ### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
