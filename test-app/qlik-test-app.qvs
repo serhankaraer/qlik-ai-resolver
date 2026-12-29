@@ -10,11 +10,13 @@
 //          reload aynı veriyi üretir ve test-sorulari.md'deki beklenen
 //          cevaplar birebir tutar.
 //  Model : 4 fact (Olaylar, Talepler, Izinler, Calisma) ortak boyutlara
-//          tek bir LINK tablosu üzerinden bağlanır. 5. fact Hedefler
-//          (crosstable) yalnızca Takim'a bağlıdır. KpiKarne bağımsızdır.
+//          tek bir LINK tablosu üzerinden bağlanır. 5. fact KpiKarne
+//          (gerçekleşen + hedef) yalnızca Takim'a bağlıdır; takım ve bölge
+//          bazlı KPI'lar vardır. Takvime bağlanmaz: bağlansaydı
+//          Takim ─ Calisan ─ Link ─ Tarih üzerinden döngü oluşurdu.
 //          -> sentetik anahtar yok, döngü (circular reference) yok.
 //
-// Hedefler ─ Takim ── Calisan ──┐
+// KpiKarne ─ Takim ── Calisan ──┐
 //                               │ CalisanNo
 //  Oncelik ─┐                   │
 //  Tarife ──┼─ Olaylar ─┐       │
@@ -56,8 +58,8 @@ SET LongDayNames='Pazartesi;Salı;Çarşamba;Perşembe;Cuma;Cumartesi;Pazar';
 //  vAI_Sahip   : uygulamadan sorumlu ekip
 // ---------------------------------------------------------------------
 LET vAI_Aktif = 'Evet';
-LET vAI_Konu = 'Olay, Talep, İzin, Çalışma';
-LET vAI_Aciklama = 'Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım hedefleri.';
+LET vAI_Konu = 'Olay, Talep, İzin, Çalışma, KPI';
+LET vAI_Aciklama = 'Test uygulaması: olay ve talep kayıtları, çalışan izinleri ve çalışma saatleri, takım ve bölge KPI gerçekleşenleri ile hedefleri.';
 LET vAI_AnaApp = 'Olay Sayısı';
 LET vAI_Sahip = 'AI ekibi';
 
@@ -92,6 +94,19 @@ LOAD * INLINE [
 5, Faturalama, Ege
 6, Çağrı Merkezi, Akdeniz
 7, İş Zekâsı, Ege
+];
+
+// Bölge bazlı KPI satırlarının bağlandığı kayıtlar: Bolge dolu, Takim NULL.
+// Böylece bölge KPI'sı hiçbir takıma yazılmaz ama Bolge ile süzülür ve kırılır.
+// Bu null'lar takım sayımına girmesin diye Takim yorumunda nulls=skip vardır.
+Concatenate (Takim)
+LOAD * INLINE [
+%TakimNo, Bolge
+101, Marmara
+102, İç Anadolu
+103, Doğu Anadolu
+104, Ege
+105, Akdeniz
 ];
 
 // Türkçe karakterli isimler (İ, ı, ş, ğ, ç, ö, ü) -> normalizasyon testi.
@@ -411,91 +426,170 @@ LOAD
 AUTOGENERATE $(vGunSayisi);
 
 
-///$tab Hedefler
-// =====================================================================
-//  HEDEFLER (CROSSTABLE, dikey fact)
-//  Geniş tablo (her hedef tipi bir kolon) CROSSTABLE ile dikeye çevrilir:
-//  %TakimNo, Senaryo, HedefTipi, HedefDeger. Tüm hedefler 2026 içindir.
-//  HedefDeger tek başına toplanırsa anlamsızdır (olay kapatma + talep karşılama,
-//  bütçe + revize toplanır). Bu yüzden TABLO yorumunda pivot=HedefTipi,Senaryo var:
-//  servis bu iki alanda tek değer seçilmemişse kullanıcıya sorar.
-//  Takvime bağlı DEĞİLDİR (Yil seçimi hedefleri süzmez).
-// =====================================================================
-Hedefler:
-CROSSTABLE (HedefTipi, HedefDeger, 2)
-LOAD * INLINE [
-%TakimNo, Senaryo, Olay Kapatma, Talep Karşılama
-1, Bütçe, 250, 90
-1, Revize, 270, 95
-2, Bütçe, 200, 80
-2, Revize, 210, 85
-3, Bütçe, 230, 85
-3, Revize, 220, 80
-4, Bütçe, 300, 70
-4, Revize, 320, 75
-5, Bütçe, 210, 88
-5, Revize, 215, 90
-6, Bütçe, 320, 110
-6, Revize, 330, 115
-7, Bütçe, 180, 75
-7, Revize, 190, 80
-];
-
-
 ///$tab KPI Karnesi
 // =====================================================================
-//  KPI KARNESİ: her KPI'ın birimi ve ölçeği farklı, ikisi de ayrı kolonda.
-//  KpiGerceklesen HAM değerdir (12500000 -> "12,5 milyon TL").
-//  KpiHedef ölçeğe BÖLÜNMÜŞ saklanır (14 -> "14 milyon TL").
+//  KPI KARNESİ (birleştirilmiş fact): gerçekleşenler ve hedefler tek tabloda.
+//  Modele %TakimNo ile bağlanır; bir KPI ya takım ya bölge bazında tutulur:
+//    Takım: Tahsilat Hacmi, İhracat Geliri, Kağıt Tüketimi, Olay Kapatma,
+//           Talep Karşılama  (%TakimNo 1-7; bölgesi takımdan gelir, toplanır)
+//    Bölge: Kredi Bakiyesi, Atık Miktarı, Takipteki Kredi Tutarı,
+//           Takipteki Kredi Oranı  (%TakimNo 101-105; Takim boştur)
+//  Aynı KPI iki seviyede birden tutulmaz, yoksa bölge toplamı iki kat çıkardı.
+//
+//  Gerçekleşen satırı: KpiVersiyon = Kesin / Geçici, Senaryo boş
+//  Hedef satırı      : Senaryo = Bütçe / Revize; hedef versiyona göre değişmez,
+//                      bu yüzden iki versiyonda da aynı değerle durur
+//                      (varsayilan=Kesin hedefi elemesin)
+//  KpiHedef tek başına toplanamaz -> alan yorumunda pivot=KpiAdi,Senaryo.
+//  Tablo yorumuna yazılmaz: orada olsaydı KpiGerceklesen için de Senaryo sorulurdu.
+//
+//  Olay Kapatma ve Talep Karşılama'nın gerçekleşeni elle yazılmaz; Olaylar ve
+//  Talepler'den sayılır (2026, statü Tamamlandı; Geçici = Ekim sonuna kadar).
+//
+//  KpiGerceklesen HAM değerdir (4500000 -> "4,50 milyon TL").
+//  KpiHedef ölçeğe BÖLÜNMÜŞ saklanır (5 -> "5 milyon TL").
 //  Nereden okunacağı COMMENT'te: unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet
 //  Biçim ve yön de kolondadır: fmt=[KpiFormat]; yon=[KpiYon]
-//  KpiVersiyon: her KPI Kesin ve Geçici olarak iki kez vardır; varsayilan=Kesin
 //  KpiAciklama, KpiDipnot: KPI'a göre değişen metinler: desc=[KpiAciklama]; dipnot=[KpiDipnot]
-//  Diğer tablolara ve takvime bağlı DEĞİLDİR.
+//  Bütün değerler 2026 yılına aittir. Takvime bağlı DEĞİLDİR (Yil seçimi KPI dönemini süzmez).
 // =====================================================================
-KpiKarne:
+
+// Geniş tablo (her değer türü bir kolon) CROSSTABLE ile dikeye çevrilir
+KpiDeger_Tmp:
+CROSSTABLE (DegerTuru, Deger, 2)
 LOAD * INLINE [
-KpiAdi|KpiSube|KpiVersiyon|KpiBirim|KpiOlcek|KpiFormat|KpiYon|KpiGerceklesen|KpiHedef
-Tahsilat Hacmi|Kuzey|Kesin|TL|1000000|#.##0,00|yüksek|12500000|14
-Tahsilat Hacmi|Güney|Kesin|TL|1000000|#.##0,00|yüksek|8250000|8
-Kredi Bakiyesi|Kuzey|Kesin|TL|1000000000|#.##0,0|yüksek|3400000000|4
-Kredi Bakiyesi|Güney|Kesin|TL|1000000000|#.##0,0|yüksek|2100000000|2
-İhracat Geliri|Kuzey|Kesin|USD|1000000|#.##0,0|yüksek|4200000|4
-İhracat Geliri|Güney|Kesin|USD|1000000|#.##0,0|yüksek|1900000|3
-Kağıt Tüketimi|Kuzey|Kesin|kg|1000|1|düşük|18600|20
-Kağıt Tüketimi|Güney|Kesin|kg|1000|1|düşük|7400|8
-Atık Miktarı|Kuzey|Kesin|ton|1|0|düşük|42|40
-Atık Miktarı|Güney|Kesin|ton|1|0|düşük|31|30
-Takipteki Kredi Tutarı|Kuzey|Kesin|TL|1000000|1|düşük|45600000|40
-Takipteki Kredi Tutarı|Güney|Kesin|TL|1000000|1|düşük|71300000|60
-Takipteki Kredi Oranı|Kuzey|Kesin||1|0,0%|düşük|0,021|0,02
-Takipteki Kredi Oranı|Güney|Kesin||1|0,0%|düşük|0,034|0,03
-Tahsilat Hacmi|Kuzey|Geçici|TL|1000000|#.##0,00|yüksek|11000000|14
-Tahsilat Hacmi|Güney|Geçici|TL|1000000|#.##0,00|yüksek|7000000|8
-Kredi Bakiyesi|Kuzey|Geçici|TL|1000000000|#.##0,0|yüksek|3300000000|4
-Kredi Bakiyesi|Güney|Geçici|TL|1000000000|#.##0,0|yüksek|2000000000|2
-İhracat Geliri|Kuzey|Geçici|USD|1000000|#.##0,0|yüksek|4000000|4
-İhracat Geliri|Güney|Geçici|USD|1000000|#.##0,0|yüksek|1800000|3
-Kağıt Tüketimi|Kuzey|Geçici|kg|1000|1|düşük|18000|20
-Kağıt Tüketimi|Güney|Geçici|kg|1000|1|düşük|7000|8
-Atık Miktarı|Kuzey|Geçici|ton|1|0|düşük|41|40
-Atık Miktarı|Güney|Geçici|ton|1|0|düşük|30|30
-Takipteki Kredi Tutarı|Kuzey|Geçici|TL|1000000|1|düşük|45000000|40
-Takipteki Kredi Tutarı|Güney|Geçici|TL|1000000|1|düşük|70000000|60
-Takipteki Kredi Oranı|Kuzey|Geçici||1|0,0%|düşük|0,02|0,02
-Takipteki Kredi Oranı|Güney|Geçici||1|0,0%|düşük|0,033|0,03
+%TakimNo|KpiAdi|Kesin|Geçici|Bütçe|Revize
+1|Tahsilat Hacmi|4500000|4000000|5|5
+2|Tahsilat Hacmi|3250000|3000000|3|4
+3|Tahsilat Hacmi|2750000|2500000|3|3
+4|Tahsilat Hacmi|1500000|1000000|2|2
+5|Tahsilat Hacmi|3600000|3000000|4|4
+6|Tahsilat Hacmi|2900000|2500000|3|3
+7|Tahsilat Hacmi|2250000|2000000|2|3
+1|İhracat Geliri|1400000|1300000|1,5|2
+2|İhracat Geliri|1600000|1500000|1,5|2
+3|İhracat Geliri|300000|300000|0,5|0,5
+4|İhracat Geliri|400000|400000|0,5|0,5
+5|İhracat Geliri|900000|800000|1|1
+6|İhracat Geliri|500000|500000|1|1
+7|İhracat Geliri|1000000|1000000|1|1
+1|Kağıt Tüketimi|4200|4000|4|4
+2|Kağıt Tüketimi|3100|3000|4|3
+3|Kağıt Tüketimi|3900|3800|4|4
+4|Kağıt Tüketimi|2800|2700|3|3
+5|Kağıt Tüketimi|5200|5000|5|5
+6|Kağıt Tüketimi|4300|4100|5|4
+7|Kağıt Tüketimi|2500|2400|3|3
+1|Olay Kapatma|||250|270
+2|Olay Kapatma|||200|210
+3|Olay Kapatma|||230|220
+4|Olay Kapatma|||300|320
+5|Olay Kapatma|||210|215
+6|Olay Kapatma|||320|330
+7|Olay Kapatma|||180|190
+1|Talep Karşılama|||90|95
+2|Talep Karşılama|||80|85
+3|Talep Karşılama|||85|80
+4|Talep Karşılama|||70|75
+5|Talep Karşılama|||88|90
+6|Talep Karşılama|||110|115
+7|Talep Karşılama|||75|80
+101|Kredi Bakiyesi|2100000000|2000000000|2|2,5
+102|Kredi Bakiyesi|1200000000|1200000000|1,5|1,5
+103|Kredi Bakiyesi|400000000|400000000|0,5|0,5
+104|Kredi Bakiyesi|1000000000|900000000|1|1
+105|Kredi Bakiyesi|800000000|800000000|1|1
+101|Atık Miktarı|24|23|22|22
+102|Atık Miktarı|14|14|14|13
+103|Atık Miktarı|8|8|8|8
+104|Atık Miktarı|15|15|14|13
+105|Atık Miktarı|12|11|12|12
+101|Takipteki Kredi Tutarı|38200000|38000000|30|35
+102|Takipteki Kredi Tutarı|21400000|21000000|20|20
+103|Takipteki Kredi Tutarı|12600000|12000000|10|12
+104|Takipteki Kredi Tutarı|26900000|26500000|25|26
+105|Takipteki Kredi Tutarı|17800000|17500000|15|17
+101|Takipteki Kredi Oranı|0,018|0,018|0,02|0,018
+102|Takipteki Kredi Oranı|0,018|0,017|0,02|0,018
+103|Takipteki Kredi Oranı|0,032|0,031|0,025|0,03
+104|Takipteki Kredi Oranı|0,027|0,026|0,025|0,025
+105|Takipteki Kredi Oranı|0,022|0,022|0,02|0,02
 ] (delimiter is '|');
 
+KpiKarne:
+NoConcatenate
+LOAD
+    %TakimNo,
+    KpiAdi,
+    DegerTuru                                                    as KpiVersiyon,
+    Deger                                                        as KpiGerceklesen
+RESIDENT KpiDeger_Tmp
+WHERE Match(DegerTuru, 'Kesin', 'Geçici') AND Len(Trim(Deger)) > 0;
+
+// Hedefler: iki versiyon için aynı satırlar
+FOR EACH vKpiVersiyon IN 'Kesin', 'Geçici'
+    Concatenate (KpiKarne)
+    LOAD
+        %TakimNo,
+        KpiAdi,
+        '$(vKpiVersiyon)'                                        as KpiVersiyon,
+        DegerTuru                                                as Senaryo,
+        Deger                                                    as KpiHedef
+    RESIDENT KpiDeger_Tmp
+    WHERE Match(DegerTuru, 'Bütçe', 'Revize') AND Len(Trim(Deger)) > 0;
+NEXT vKpiVersiyon
+
+DROP TABLE KpiDeger_Tmp;
+
+// Olay Kapatma ve Talep Karşılama gerçekleşeni: fact'lerden sayılır
+KpiSayim_Tmp:
+NoConcatenate
+LOAD %LinkKey, OlayNo as KayitNo, 'Olay Kapatma' as KpiAdi RESIDENT Olaylar;
+Concatenate (KpiSayim_Tmp)
+LOAD %LinkKey, TalepNo as KayitNo, 'Talep Karşılama' as KpiAdi RESIDENT Talepler;
+
+INNER JOIN (KpiSayim_Tmp)
+LOAD %LinkKey, CalisanNo, Tarih
+RESIDENT Link
+WHERE %StatuKod = 4 AND Year(Tarih) = 2026;
+
+LEFT JOIN (KpiSayim_Tmp)
+LOAD CalisanNo, %TakimNo RESIDENT Calisan;
+
+Concatenate (KpiKarne)
+LOAD
+    %TakimNo,
+    KpiAdi,
+    'Kesin'                                                      as KpiVersiyon,
+    Count(KayitNo)                                               as KpiGerceklesen
+RESIDENT KpiSayim_Tmp
+GROUP BY %TakimNo, KpiAdi;
+
+Concatenate (KpiKarne)
+LOAD
+    %TakimNo,
+    KpiAdi,
+    'Geçici'                                                     as KpiVersiyon,
+    Count(KayitNo)                                               as KpiGerceklesen
+RESIDENT KpiSayim_Tmp
+WHERE Tarih < MakeDate(2026,11,1)
+GROUP BY %TakimNo, KpiAdi;
+
+DROP TABLE KpiSayim_Tmp;
+
+// KPI'ın birimi, ölçeği, biçimi, yönü ve metinleri. Değerle aynı tabloda olmalıdır -> JOIN
 LEFT JOIN (KpiKarne)
 LOAD * INLINE [
-KpiAdi|KpiAciklama|KpiDipnot
-Tahsilat Hacmi|Dönem içinde tahsil edilen toplam tutar|Kısıt: iptal edilen işlemler hariçtir.
-Kredi Bakiyesi|Dönem sonu nakdi kredi bakiyesi|Kısıt: gayrinakdi krediler dahil değildir.
-İhracat Geliri|Yurt dışı satışlardan elde edilen gelir|
-Kağıt Tüketimi|Şubelerin kağıt kullanımı|
-Atık Miktarı|Bertarafa gönderilen toplam atık|Kısıt: yalnızca lisanslı firmalara teslim edilen atık.
-Takipteki Kredi Tutarı|Takipteki kredilerin toplam tutarı|Kısıt: gayrinakdi krediler dahil değildir.
-Takipteki Kredi Oranı|Takipteki kredilerin toplam kredilere oranı|Kısıt: gayrinakdi krediler dahil değildir.
+KpiAdi|KpiBirim|KpiOlcek|KpiFormat|KpiYon|KpiAciklama|KpiDipnot
+Tahsilat Hacmi|TL|1000000|#.##0,00|yüksek|Dönem içinde tahsil edilen toplam tutar|Kısıt: iptal edilen işlemler hariçtir.
+Kredi Bakiyesi|TL|1000000000|#.##0,0|yüksek|Dönem sonu nakdi kredi bakiyesi|Kısıt: gayrinakdi krediler dahil değildir.
+İhracat Geliri|USD|1000000|#.##0,0|yüksek|Yurt dışı satışlardan elde edilen gelir|
+Kağıt Tüketimi|kg|1000|1|düşük|Takımların kağıt kullanımı|
+Atık Miktarı|ton|1|0|düşük|Bertarafa gönderilen toplam atık|Kısıt: yalnızca lisanslı firmalara teslim edilen atık.
+Takipteki Kredi Tutarı|TL|1000000|1|düşük|Takipteki kredilerin toplam tutarı|Kısıt: gayrinakdi krediler dahil değildir.
+Takipteki Kredi Oranı||1|0,0%|düşük|Takipteki kredilerin toplam kredilere oranı|Kısıt: gayrinakdi krediler dahil değildir.
+Olay Kapatma|adet|1|0|yüksek|2026'da tamamlanan olay kaydı sayısı|Kısıt: iptal edilen kayıtlar sayılmaz.
+Talep Karşılama|adet|1|0|yüksek|2026'da tamamlanan talep sayısı|Kısıt: iptal edilen kayıtlar sayılmaz.
 ] (delimiter is '|');
 
 
@@ -525,14 +619,12 @@ CalisanNo|label=Çalışan No; syn=çalışan numarası,personel no; role=key; a
 Calisan|label=Çalışan; syn=personel,kişi,eleman,çalışan adı; role=dimension
 Sicil|label=Sicil No; syn=sicil,sicil numarası; role=dimension; desc=BE-XXXX biçiminde personel sicili
 İşe Giriş Tarihi|label=İşe Giriş Tarihi; syn=işe başlama,giriş tarihi; role=date; priority=2; fmt=DD MMMM YYYY
-Takim|label=Takım; syn=ekip,grup,birim,departman; role=dimension
+Takim|label=Takım; syn=ekip,grup,birim,departman; role=dimension; nulls=skip
 Bolge|label=Bölge; syn=region,lokasyon; role=dimension
 Statu|label=Statü; syn=durum,status,kayıt durumu; role=dimension
 StatuGrubu|label=Statü Grubu; syn=açık/kapalı,durum grubu; role=dimension; desc=Açık (Açık+İşlemde+Beklemede) / Kapalı (Tamamlandı+İptal Edildi)
 Oncelik|label=Olay Önceliği; syn=öncelik,olay önceliği,priority,aciliyet,önem; role=dimension; desc=Olay (incident) kayıtlarının önceliği; talepler için Talep Önceliği alanını kullanın
 TalepOnceligi|label=Talep Önceliği; syn=talep önceliği,talep aciliyeti,öncelik; role=dimension; desc=Müşteri taleplerinin önceliği; olaylar için Olay Önceliği alanını kullanın
-HedefDeger|label=Hedef; syn=hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; desc=Takım bazında 2026 hedefleri; Hedef Tipi ve Senaryo seçilmeden toplanamaz
-HedefTipi|label=Hedef Tipi; syn=hedef türü; role=dimension
 Senaryo|label=Senaryo; syn=bütçe senaryosu,plan versiyonu; role=dimension; desc=Bütçe (ilk plan) veya Revize (güncellenmiş plan)
 Tarife|label=Tarife; syn=paket,ürün,tarife adı; role=dimension
 Talep Kanalı|label=Talep Kanalı; syn=kanal,channel,başvuru kanalı; role=dimension
@@ -543,15 +635,14 @@ Ceyrek|label=Çeyrek; syn=quarter,dönem; role=dimension
 Ay|label=Ay; syn=ay adı; role=dimension; desc=Yıldan bağımsız ay (Ocak..Aralık)
 YilAy|label=Yıl-Ay; syn=aylık,ay bazında,dönem; role=dimension; desc=Yıl ile birlikte ay (Oca 2026)
 Gun|label=Haftanın Günü; syn=gün adı,hafta günü; role=dimension
-KpiAdi|label=KPI; syn=kpi,kpi adı,gösterge; role=dimension
-KpiSube|label=KPI Şubesi; syn=şube; role=dimension
+KpiAdi|label=KPI; syn=kpi,kpi adı,gösterge,hedef tipi,hedef türü; role=dimension
 KpiBirim|label=KPI Birimi; syn=para birimi,ölçü birimi; role=dimension
 KpiOlcek|label=KPI Ölçeği; role=dimension; desc=Gösterimde değerin bölüneceği sayı
 KpiFormat|label=KPI Biçimi; role=dimension; desc=Ondalık sayısı ya da sayı deseni
 KpiYon|label=KPI Yönü; role=dimension; desc=Yüksek mi düşük mü iyi
 KpiVersiyon|label=Versiyon; syn=versiyon; role=dimension; varsayilan=Kesin; desc=Kesin ya da Geçici KPI değerleri
 KpiGerceklesen|label=Gerçekleşen; syn=gerçekleşen,kpi sonucu; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; fmt=[KpiFormat]; yon=[KpiYon]; desc=[KpiAciklama]; dipnot=[KpiDipnot]
-KpiHedef|label=KPI Hedefi; syn=kpi hedefi; role=measure; agg=sum; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; fmt=[KpiFormat]; desc=KPI'ın hedef değeri; dipnot=Hedefler yıl başında onaylanır; yıl içinde değişmez.
+KpiHedef|label=KPI Hedefi; syn=kpi hedefi,hedef,hedef değer,target,hedeflenen; role=measure; agg=sum; pivot=KpiAdi,Senaryo; unit=[KpiBirim]; scale=[KpiOlcek]; scaled=evet; fmt=[KpiFormat]; desc=KPI'ın 2026 hedefi; dipnot=Hedefler yıl başında onaylanır; yıl içinde değişmez.
 ] (delimiter is '|');
 
 COMMENT FIELDS USING AlanSozlugu;
@@ -567,10 +658,8 @@ COMMENT TABLE Olaylar   WITH 'Olay (incident) kayıtları - fact';
 COMMENT TABLE Talepler  WITH 'Müşteri talepleri - fact';
 COMMENT TABLE Izinler   WITH 'Çalışan izinleri - fact';
 COMMENT TABLE Calisma   WITH 'Çalışan x ay çalışma saatleri - fact';
-// Crosstable sabit kolonları tablo bazında bir bilgidir -> tablo yorumuna yazılır.
-// Servis bu tablodaki ölçülere (HedefDeger) pivot=HedefTipi,Senaryo uygular.
-COMMENT TABLE Hedefler  WITH 'Takım hedefleri (crosstable, dikey) - fact; pivot=HedefTipi,Senaryo';
-COMMENT TABLE KpiKarne  WITH 'KPI karnesi (birim ve ölçek ayrı kolonda) - fact; dipnot=Kaynak: Kurumsal veri ambarı, KPI veri martı; her gün 07:00 itibarıyla yenilenir.';
+// fact=concatenated: hedef satırlarında gerçekleşen, gerçekleşen satırlarında Senaryo boştur; boşlar sayılmaz.
+COMMENT TABLE KpiKarne  WITH 'Takım ve bölge KPI karnesi, gerçekleşen ve hedef (birim ve ölçek ayrı kolonda); fact=concatenated; dipnot=Kaynak: Kurumsal veri ambarı, KPI veri martı; her gün 07:00 itibarıyla yenilenir.';
 COMMENT TABLE Link      WITH 'Fact tablolarını ortak boyutlara bağlayan link tablosu';
 COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 
@@ -578,8 +667,9 @@ COMMENT TABLE Takvim    WITH 'Ana takvim (Tarih)';
 ///$tab Kontrol
 // =====================================================================
 //  KONTROL: reload penceresinde beklenen değerlerle karşılaştırın.
-//    Olaylar=1899  Talepler=1420  Izinler=600  Calisma=1050  Hedefler=28
+//    Olaylar=1899  Talepler=1420  Izinler=600  Calisma=1050  KpiKarne=330
 //    Link=4743  Toplam IzinGun=1231  Toplam CalismaSaat=168005
+//    KpiGerceklesen (Kesin): Olay Kapatma=447  Talep Karşılama=334
 // =====================================================================
 Kontrol_Tmp:
 LOAD Sum(IzinGun) as K_IzinGun RESIDENT Izinler;
@@ -596,11 +686,12 @@ LET vK_Talep  = NoOfRows('Talepler');
 LET vK_Izin   = NoOfRows('Izinler');
 LET vK_Calism = NoOfRows('Calisma');
 LET vK_Link   = NoOfRows('Link');
+LET vK_Kpi    = NoOfRows('KpiKarne');
 
-TRACE ==== KONTROL (beklenen: Olaylar=1899, Talepler=1420, Izinler=600, Calisma=1050, Link=4743, IzinGun=1231, CalismaSaat=168005) ====;
-TRACE Olaylar=$(vK_Olay)  Talepler=$(vK_Talep)  Izinler=$(vK_Izin)  Calisma=$(vK_Calism)  Link=$(vK_Link);
+TRACE ==== KONTROL (beklenen: Olaylar=1899, Talepler=1420, Izinler=600, Calisma=1050, Link=4743, KpiKarne=330, IzinGun=1231, CalismaSaat=168005) ====;
+TRACE Olaylar=$(vK_Olay)  Talepler=$(vK_Talep)  Izinler=$(vK_Izin)  Calisma=$(vK_Calism)  Link=$(vK_Link)  KpiKarne=$(vK_Kpi);
 TRACE IzinGun toplam=$(vK_IzinGun)  CalismaSaat toplam=$(vK_Saat);
 
 // Script değişkenlerini uygulamada bırakmamak için temizle
-LET vK_IzinGun=; LET vK_Saat=; LET vK_Olay=; LET vK_Talep=; LET vK_Izin=; LET vK_Calism=; LET vK_Link=;
+LET vK_IzinGun=; LET vK_Saat=; LET vK_Olay=; LET vK_Talep=; LET vK_Izin=; LET vK_Calism=; LET vK_Link=; LET vK_Kpi=; LET vKpiVersiyon=;
 LET vP=; LET vA=; LET vBaslangic=; LET vGunSayisi=;

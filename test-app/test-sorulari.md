@@ -29,7 +29,7 @@
 | [11. İki ölçüyü ya da grubu kıyaslama](#b11) | [11.1](#s11-1), [11.2](#s11-2), [11.3](#s11-3), [11.4](#s11-4), [11.5](#s11-5), [11.6](#s11-6) |
 | [12. Bağlam zinciri ve durdurma](#b12) | [12.1](#s12-1), [12.2](#s12-2), [12.3](#s12-3), [12.4](#s12-4) |
 | [13. Kaydı olmayanlar ve hariç tutma](#b13) | [13.1](#s13-1), [13.2](#s13-2), [13.3](#s13-3), [13.4](#s13-4), [13.5](#s13-5), [13.6](#s13-6) |
-| [14. Hedefler (pivot alanlı tablo)](#b14) | [14.1](#s14-1), [14.2](#s14-2), [14.3](#s14-3) |
+| [14. Hedefler (zorunlu seçim)](#b14) | [14.1](#s14-1), [14.2](#s14-2), [14.3](#s14-3) |
 | [15. Aralıklar, gruplar ve histogram](#b15) | [15.1](#s15-1), [15.2](#s15-2), [15.3](#s15-3), [15.4](#s15-4), [15.5](#s15-5), [15.6](#s15-6), [15.7](#s15-7), [15.8](#s15-8), [15.9](#s15-9), [15.10](#s15-10), [15.11](#s15-11) |
 | [16. "Ayda N" koşulu](#b16) | [16.1](#s16-1), [16.2](#s16-2), [16.3](#s16-3), [16.4](#s16-4) |
 | [17. Kümeleme](#b17) | [17.1](#s17-1), [17.2](#s17-2), [17.3](#s17-3), [17.4](#s17-4), [17.5](#s17-5) |
@@ -38,7 +38,7 @@
 | [20. Ret ve sınır soruları](#b20) | [20.1](#s20-1), [20.2](#s20-2), [20.3](#s20-3), [20.4](#s20-4), [20.5](#s20-5), [20.6](#s20-6), [20.7](#s20-7), [20.8](#s20-8), [20.9](#s20-9), [20.10](#s20-10), [20.11](#s20-11), [20.12](#s20-12), [20.13](#s20-13) |
 | [21. Devam önerileri](#b21) | [21.1](#s21-1), [21.2](#s21-2), [21.3](#s21-3), [21.4](#s21-4), [21.5](#s21-5) |
 | [22. Yanıt düzeni ve Ayarlar](#b22) | [22.1](#s22-1), [22.2](#s22-2), [22.3](#s22-3), [22.4](#s22-4) |
-| [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13) |
+| [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13), [23.14](#s23-14), [23.15](#s23-15), [23.16](#s23-16), [23.17](#s23-17) |
 | [24. Alan açıklaması ve dipnot](#b24) | [24.1](#s24-1), [24.2](#s24-2), [24.3](#s24-3), [24.4](#s24-4), [24.5](#s24-5) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
@@ -56,6 +56,7 @@
 | Izinler | 600 satır |
 | Calisma | 1050 satır |
 | Link | 4743 satır |
+| KpiKarne | 330 satır |
 | Toplam IzinGun | 1231 |
 | Toplam CalismaSaat | 168005 |
 
@@ -65,14 +66,15 @@
 Veri modeli:
 
 ```
-Hedefler ─ Takim ── Calisan ──┐ CalisanNo
+KpiKarne ─ Takim ── Calisan ──┐ CalisanNo
 Oncelik ─┐         │
 Tarife ──┼─ Olaylar ─┐
            Talepler ─┼─ %LinkKey ─ Link ── Tarih ── Takvim
            Izinler ──┤               └── %StatuKod ── Statu
            Calisma ──┘
-KpiKarne (bağımsız tablo)
 ```
+
+`KpiKarne` KPI gerçekleşenlerini ve hedefleri birlikte tutar. KPI'ların bir kısmı takım, bir kısmı bölge bazındadır; bölge bazlı satırlar `Takim` tablosunda takımı boş, bölgesi dolu kayıtlara bağlanır. Takvime bağlı değildir, bütün değerler 2026'ya aittir: KPI sorularına yıl ya da ay yazmayın. Yıl yazılırsa takım KPI'ları süzülmez, bölge KPI'ları boş gelir.
 
 <a id="b2"></a>
 ## 2. Araç testi: get_metadata
@@ -84,9 +86,10 @@ KpiKarne (bağımsız tablo)
 | `Tarih` | role=date, priority=1 | tek tek `COMMENT FIELD ... WITH` |
 | `İşe Giriş Tarihi` | role=date, priority=2 | birden fazla tarih alanında öncelik: `time` alanı verilmezse `Tarih` seçilmeli |
 | `CalisanNo` | role=key, agg=countDistinct | iki tabloda geçen alan, yorumla key |
+| `Takim` | cardinality=7 | bölge KPI'larının takımı boş satırları sayıma girmez (`nulls=skip`) |
 | `Unvan` | role=dimension, source=heuristic | yorumsuz metin alan |
 | `Çözüm Süresi (saat)` | role=measure, agg=sum, source=heuristic | yorumsuz, tamsayı olmayan sayı; alan adında boşluk ve parantez |
-| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `fmtField: KpiFormat`; `KpiHedef`'te ayrıca `scaled: true`; `KpiGerceklesen`'de `direction: {field: KpiYon}`; `KpiVersiyon`'da `defaults: [Kesin]` ⏳ | birim ve ölçeğin başka alandan okunması |
+| `KpiGerceklesen`, `KpiHedef` | unit = `{unitField: KpiBirim, scaleField: KpiOlcek}`; `fmtField: KpiFormat`; `KpiHedef`'te ayrıca `scaled: true`; `pivot: [KpiAdi, Senaryo]`; `KpiGerceklesen`'de `direction: {field: KpiYon}`, `pivot` yok; `KpiVersiyon`'da `defaults: [Kesin]` ⏳ | birim ve ölçeğin başka alandan okunması |
 | `TarifeTipi` | desc = yorumun tamamı, rol sezgisel (dimension) | yapısal olmayan yorum |
 | `%LinkKey`, `%StatuKod`, `%TakimNo`, `%OncelikKod`, `%TarifeKod` | **listede yok** | `HidePrefix='%'` → `$hidden` |
 
@@ -796,22 +799,24 @@ s1 = 2025'te hastalık izni kullanan çalışanlar (23 kişi), s2 = 2026 Ocak–
 **Beklenen:** hangi kayıt olduğu söylenmediği için sorulur (Olay Sayısı, Talep Sayısı …).
 
 <a id="b14"></a>
-## 14. Hedefler (pivot alanlı tablo)
+## 14. Hedefler (zorunlu seçim)
+
+Hedefler `KpiKarne` tablosundadır (`KpiHedef`). Alan yorumundaki `pivot=KpiAdi,Senaryo` yüzünden KPI ve Senaryo ya tek değerle süzülmeli ya da kırılım olmalıdır. Yanıtların notunda `Kesin` versiyonun varsayıldığı da yazar; hedef iki versiyonda aynıdır.
 
 <a id="s14-1"></a>
 ### 14.1. Nolimit takımının olay kapatma hedefi ne?
 
-**Beklenen:** `Hedefler` tablo yorumunda `pivot=HedefTipi,Senaryo`; servis bunu tablodaki ölçüye (`HedefDeger`) uygular (get_metadata'da `HedefDeger` için `pivot` görünmeli). HedefTipi seçildi, **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250**, "Revize" → **270**.
+**Beklenen:** KPI seçildi (Olay Kapatma), **Senaryo seçilmedi** → **clarify**: "Bu ölçü için hangi Senaryo değerini kastettiniz?" seçenekler: Bütçe, Revize. "Bütçe" → **250 adet**, "Revize" → **270 adet**.
 
 <a id="s14-2"></a>
 ### 14.2. Takımlara göre bütçe senaryosundaki talep karşılama hedefleri
 
-**Beklenen:** iki pivot alanı da tek değer → çalışır: Nolimit 90, Kurumsal Satış 80, Bireysel Destek 85, Ağ Operasyon 70, Faturalama 88, Çağrı Merkezi 110, İş Zekâsı 75 (toplam 598).
+**Beklenen:** iki zorunlu alan da tek değer → çalışır (birim adet): Nolimit 90, Kurumsal Satış 80, Bireysel Destek 85, Ağ Operasyon 70, Faturalama 88, Çağrı Merkezi 110, İş Zekâsı 75 (toplam 598).
 
 <a id="s14-3"></a>
 ### 14.3. Takımların hedefleri
 
-**Beklenen:** HedefTipi ve Senaryo seçilmedi → clarify (önce Hedef Tipi). Hedef Tipi ve Senaryo kırılım (boyut) olarak istenirse ("takım, hedef tipi ve senaryoya göre hedefler") soru sorulmaz.
+**Beklenen:** KPI ve Senaryo seçilmedi → clarify (önce KPI, sonra Senaryo). KPI ve Senaryo kırılım (boyut) olarak istenirse ("KPI, takım ve senaryoya göre hedefler") soru sorulmaz.
 
 <a id="b15"></a>
 ## 15. Aralıklar, gruplar ve histogram
@@ -1089,7 +1094,12 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 <a id="b23"></a>
 ## 23. Birim, ölçek, biçim, yön ve varsayılan
 
-`KpiKarne` tablosu: birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır. Biçim `KpiFormat`, yön `KpiYon` kolonundadır. Soruda versiyon geçmezse `Kesin` alınır; bu, aşağıdaki her yanıtın notunda yazmalıdır.
+`KpiKarne` tablosu modele takım üzerinden bağlıdır:
+
+- **Takım bazlı:** Tahsilat Hacmi, İhracat Geliri, Kağıt Tüketimi, Olay Kapatma, Talep Karşılama. Bölgeye göre sorulunca takımlar toplanır.
+- **Bölge bazlı:** Kredi Bakiyesi, Atık Miktarı, Takipteki Kredi Tutarı, Takipteki Kredi Oranı. Takıma göre değeri yoktur.
+
+Birim `KpiBirim`, ölçek `KpiOlcek` kolonundan okunur. `KpiGerceklesen` ham, `KpiHedef` ölçeğe bölünmüş saklanır. Biçim `KpiFormat`, yön `KpiYon` kolonundadır. Soruda versiyon geçmezse `Kesin` alınır; bu, aşağıdaki her yanıtın notunda yazmalıdır.
 
 <a id="s23-1"></a>
 ### 23.1. Tahsilat Hacmi KPI'ının gerçekleşeni kaç? ⏳
@@ -1099,7 +1109,7 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 <a id="s23-2"></a>
 ### 23.2. KPI bazında gerçekleşen ve KPI hedefi ⏳
 
-**Beklenen:** aşağıdaki tablo. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. Oran satırı boştur: iki şubenin yüzdesi toplanmaz. **Grafik** düğmesi çıkmaz.
+**Beklenen:** hedefin senaryosu sorulur; "Bütçe" seçilince aşağıdaki tablo gelir. Gerçekleşen kolonu boş geliyorsa Senaryo filtresi yalnızca hedefe değil bütün sorguya yazılmıştır. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. Oran satırı boştur: bölgelerin yüzdesi toplanmaz. **Grafik** düğmesi çıkmaz.
 
 | KPI | Gerçekleşen | KPI Hedefi |
 |---|---:|---:|
@@ -1108,13 +1118,15 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 | Tahsilat Hacmi | 20,75 milyon TL | 22,00 milyon TL |
 | İhracat Geliri | 6,1 milyon USD | 7,0 milyon USD |
 | Kağıt Tüketimi | 26,0 bin kg | 28,0 bin kg |
+| Olay Kapatma | 447 adet | 1.690 adet |
+| Talep Karşılama | 334 adet | 598 adet |
 | Atık Miktarı | 73 ton | 70 ton |
 | Takipteki Kredi Oranı | – | – |
 
 <a id="s23-3"></a>
-### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
+### 23.3. Tahsilat Hacmi'nin takımlara göre gerçekleşeni ⏳
 
-**Beklenen:** ana sayı **12,50 milyon TL** (Kuzey), birimiyle büyük yazılır. Kuzey **12,50 milyon TL**, Güney **8,25 milyon TL**, toplam 20,75 milyon TL. Grafikte eksen adı "Gerçekleşen (milyon TL)", çubuklar 12,50 ve 8,25. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
+**Beklenen:** ana sayı **4,50 milyon TL** (Nolimit), birimiyle büyük yazılır. Nolimit 4,50, Faturalama 3,60, Kurumsal Satış 3,25, Çağrı Merkezi 2,90, Bireysel Destek 2,75, İş Zekâsı 2,25, Ağ Operasyon 1,50; toplam **20,75 milyon TL**. Grafikte eksen adı "Gerçekleşen (milyon TL)" olur. **Qlik'e gönder** ile oluşan nesnede de aynı sayılar olmalıdır.
 
 <a id="s23-4"></a>
 ### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
@@ -1124,32 +1136,32 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 <a id="s23-5"></a>
 ### 23.5. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam KPI hedefi ⏳
 
-**Beklenen:** sayı yazılmaz. Hedef bölünmüş saklandığından milyon ile milyar toplanamaz (28 yanlış olurdu); nedeni açıklanır.
+**Beklenen:** toplam yazılmaz (22 + 6 = 28 yanlış olurdu: biri milyon, öteki milyar). Hedef tek KPI için hesaplandığından hangi KPI'ın istendiği sorulur.
 
 <a id="s23-6"></a>
 ### 23.6. KPI gerçekleşenlerinin toplamı kaç? ⏳
 
-**Beklenen:** sayı yazılmaz; TL, USD, kg ve ton toplanamadığı açıklanır. "Kayıt bulunamadı" denmemelidir.
+**Beklenen:** sayı yazılmaz; TL, USD, kg, ton ve adet toplanamadığı açıklanır. "Kayıt bulunamadı" denmemelidir.
 
 <a id="s23-7"></a>
-### 23.7. KPI ve şubeye göre gerçekleşen ⏳
+### 23.7. KPI ve bölgeye göre gerçekleşen ⏳
 
-**Beklenen:** çapraz tablo; her hücre kendi birimiyle (Kredi Bakiyesi / Kuzey **3,4 milyar TL**, Kağıt Tüketimi / Güney **7,4 bin kg**). Sütun toplamı yoktur.
+**Beklenen:** çapraz tablo; her hücre kendi birimiyle (Kredi Bakiyesi / Marmara **2,1 milyar TL**, Kağıt Tüketimi / Ege **7,7 bin kg**). İki seviyedeki KPI'lar da dolu gelir. Sütun toplamı yoktur.
 
 <a id="s23-8"></a>
-### 23.8. Takipteki Kredi Tutarı KPI'ında gerçekleşeni en kötü şube ⏳
+### 23.8. Takipteki Kredi Tutarı KPI'ında gerçekleşeni en kötü bölge ⏳
 
-**Beklenen:** **Güney**, **71,3 milyon TL**. Yön kolonunda `düşük` yazar, bu yüzden en yüksek değer en kötüdür. "En iyi şube" sorulunca Kuzey, 45,6 milyon TL.
+**Beklenen:** **Marmara**, **38,2 milyon TL**. Yön kolonunda `düşük` yazar, bu yüzden en yüksek değer en kötüdür. "En iyi bölge" sorulunca Doğu Anadolu, 12,6 milyon TL.
 
 <a id="s23-9"></a>
-### 23.9. Tahsilat Hacmi KPI'ında gerçekleşeni en kötü şube ⏳
+### 23.9. Tahsilat Hacmi KPI'ında gerçekleşeni en kötü takım ⏳
 
-**Beklenen:** **Güney**, **8,25 milyon TL** (yön `yüksek`: en düşük değer en kötü).
+**Beklenen:** **Ağ Operasyon**, **1,50 milyon TL** (yön `yüksek`: en düşük değer en kötü).
 
 <a id="s23-10"></a>
-### 23.10. Takipteki Kredi Oranı'nın şubelere göre gerçekleşeni ⏳
+### 23.10. Takipteki Kredi Oranı'nın bölgelere göre gerçekleşeni ⏳
 
-**Beklenen:** Kuzey **%2,1**, Güney **%3,4**; toplam yazılmaz (kolonda 0,021 ve 0,034 durur, biçim `0,0%`). Kırılımsız sorulursa sayı yerine yüzdelerin toplanamayacağı açıklanır.
+**Beklenen:** Doğu Anadolu **%3,2**, Ege **%2,7**, Akdeniz **%2,2**, Marmara **%1,8**, İç Anadolu **%1,8**; toplam yazılmaz (kolonda 0,032 gibi durur, biçim `0,0%`). Kırılımsız sorulursa sayı yerine yüzdelerin toplanamayacağı açıklanır.
 
 <a id="s23-11"></a>
 ### 23.11. KPI bazında gerçekleşeni en kötü 3 KPI ⏳
@@ -1166,6 +1178,26 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 
 **Beklenen:** **38,75 milyon TL**. Varsayılan uygulanmaz.
 
+<a id="s23-14"></a>
+### 23.14. Bölgelere göre Tahsilat Hacmi'nin gerçekleşeni ⏳
+
+**Beklenen:** takım bazlı KPI bölgeye toplanır: Marmara **7,75**, Ege **5,85**, Akdeniz **2,90**, İç Anadolu **2,75**, Doğu Anadolu **1,50 milyon TL**; toplam 20,75.
+
+<a id="s23-15"></a>
+### 23.15. Marmara bölgesinin Kredi Bakiyesi gerçekleşeni ⏳
+
+**Beklenen:** **2,1 milyar TL**.
+
+<a id="s23-16"></a>
+### 23.16. Nolimit takımının Kredi Bakiyesi gerçekleşeni ⏳
+
+**Beklenen:** kayıt yok; bu KPI bölge bazındadır. Marmara'nın 2,1 milyar TL'si Nolimit'e yazılmamalıdır.
+
+<a id="s23-17"></a>
+### 23.17. Nolimit takımının Olay Kapatma gerçekleşeni ⏳
+
+**Beklenen:** **74 adet**; [4.1](#s4-1) ile aynı sayı, çünkü bu KPI olay kayıtlarından hesaplanır. Talep Karşılama sorulursa **54 adet**.
+
 <a id="b24"></a>
 ## 24. Alan açıklaması ve dipnot
 
@@ -1179,12 +1211,12 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 <a id="s24-2"></a>
 ### 24.2. KPI bazında gerçekleşen ⏳
 
-**Beklenen:** özgün metinde "Kredi Bakiyesi, Takipteki Kredi Tutarı, Takipteki Kredi Oranı" için tek satır (gayrinakdi krediler dahil değildir), Tahsilat Hacmi ve Atık Miktarı için kendi kısıtları, sonda KPI adı olmadan kaynak. Dipnotu olmayan KPI'lar listelenmez. Satırların sırası tablodaki sıraya göredir.
+**Beklenen:** özgün metinde "Kredi Bakiyesi, Takipteki Kredi Tutarı, Takipteki Kredi Oranı" için tek satır (gayrinakdi krediler dahil değildir), "Olay Kapatma, Talep Karşılama" için tek satır (iptal edilen kayıtlar sayılmaz), Tahsilat Hacmi ve Atık Miktarı için kendi kısıtları, sonda KPI adı olmadan kaynak. Dipnotu olmayan KPI'lar listelenmez. Satırların sırası tablodaki sıraya göredir.
 
 <a id="s24-3"></a>
 ### 24.3. Kağıt Tüketimi'nin gerçekleşeni ve KPI hedefi ⏳
 
-**Beklenen:** bu KPI'ın kendi dipnotu yoktur: yalnızca kaynak ve "KPI Hedefi" için hedeflerin yıl içinde değişmediği.
+**Beklenen:** senaryo sorulur, seçilince yanıt gelir. Bu KPI'ın kendi dipnotu yoktur: yalnızca kaynak ve "KPI Hedefi" için hedeflerin yıl içinde değişmediği.
 
 <a id="s24-4"></a>
 ### 24.4. Ayarlar panelinde Alan açıklamaları ve Dipnot ⏳
