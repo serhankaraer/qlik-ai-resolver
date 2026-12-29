@@ -468,6 +468,7 @@ Atık Miktarı|Güney|Kesin|ton|1|0|düşük|31|30
 Takipteki Kredi Tutarı|Kuzey|Kesin|TL|1000000|1|düşük|45600000|40
 Takipteki Kredi Tutarı|Güney|Kesin|TL|1000000|1|düşük|71300000|60
 Takipteki Kredi Oranı|Kuzey|Kesin||1|0,0%|düşük|0,021|0,02
+Takipteki Kredi Oranı|Güney|Kesin||1|0,0%|düşük|0,034|0,03
 Tahsilat Hacmi|Kuzey|Geçici|TL|1000000|#.##0,00|yüksek|11000000|14
 Tahsilat Hacmi|Güney|Geçici|TL|1000000|#.##0,00|yüksek|7000000|8
 Kredi Bakiyesi|Kuzey|Geçici|TL|1000000000|#.##0,0|yüksek|3300000000|4
@@ -481,6 +482,7 @@ Atık Miktarı|Güney|Geçici|ton|1|0|düşük|30|30
 Takipteki Kredi Tutarı|Kuzey|Geçici|TL|1000000|1|düşük|45000000|40
 Takipteki Kredi Tutarı|Güney|Geçici|TL|1000000|1|düşük|70000000|60
 Takipteki Kredi Oranı|Kuzey|Geçici||1|0,0%|düşük|0,02|0,02
+Takipteki Kredi Oranı|Güney|Geçici||1|0,0%|düşük|0,033|0,03
 ] (delimiter is '|');
 
 

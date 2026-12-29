@@ -160,10 +160,12 @@ label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
 - İlk satırda kolon ham değeri tutar (12500000 → "12,5 milyon TL"). İkincide değer bölünmüş saklanır (12,5 → "12,5 milyon TL").
 - Birim ve ölçek değerle **aynı satırda** (aynı tabloda) olmalıdır. Köşeli parantez önerilir: alan adı yanlışsa uyarı verilir. Parantezsiz yazılan ad modelde varsa alan, yoksa sabit birim sayılır.
 - Bölme ve okuma Qlik ifadesidir (`src/core/compiler/units.ts`); sorguya gizli yardımcı kolonlar eklenir. Ölçek kelimesi: 1000 = bin, 1000000 = milyon, 1000000000 = milyar, 1000000000000 = trilyon; başka sayılar "× 500" gibi yazılır.
-- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Ham değerde yalnızca ölçek farklıysa toplam doğrudur, ölçeksiz ve birimiyle yazılır. Bölünmüş değerde ölçek farklıysa toplanmaz.
+- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Birim aynı olsa da ölçekler farklıysa (milyon ile milyar) yine toplanmaz: ölçeği farklı kayıtlar farklı KPI'lardır.
+- Yüzde değerleri toplanmaz: `agg=sum` olan ölçüde birimi `%` olan (ya da `fmt` ile yüzde yazılan) birden fazla kayıt bir araya gelirse değer boş bırakılır ve nedeni yazılır. Tek kayıt varsa gösterilir. `agg=avg` gibi başka toplamalar etkilenmez.
 - Sayım, oran, pay ve yüzde birim almaz. Birimi farklı satırlar arasında pay, sıra ve birikimli toplam gösterilmez; iki farklı birim kıyaslanmaz.
 - "10 milyondan büyük olanlar" gibi eşikler ham değerle, bölünmüş kolonda ise saklanan değerle karşılaştırılır (ikincisinde uyarı yazılır). Histogram aralıklarının adları ham değerledir.
 - Birim alanı boş olan satırlar karışık sayılmaz.
+- Değerler veri ambarından her seviye için **hesaplanmış** geliyorsa `agg=only` yazın: servis hiçbir şeyi toplamaz, hazır değeri okur. Soruda seviye ya da dönem eksikse birden fazla değer kalır; o zaman değer yerine açıklama gösterilir.
 - Bu anahtarlar alan yorumuna (ya da merkezi sözlüğe) yazılır; `COMMENT TABLE` içinde okunmaz.
 
 **Sayı biçimi (`fmt`).** `fmt=[FORMAT]`: biçim satırdan satıra değişir, o alandan okunur. Alanda ondalık sayısı (`2`), desen (`#.##0,00`) ya da `yüzde` / `adet` / `tutar` bulunabilir.

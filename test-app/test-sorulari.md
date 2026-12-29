@@ -1041,7 +1041,7 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 <a id="s23-2"></a>
 ### 23.2. KPI bazında gerçekleşen ve KPI hedefi ⏳
 
-**Beklenen:** aşağıdaki tablo. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. **Grafik** düğmesi çıkmaz.
+**Beklenen:** aşağıdaki tablo. Toplam satırı yazılmaz, birimlerin farklı olduğu not edilir. Oran satırı boştur: iki şubenin yüzdesi toplanmaz. **Grafik** düğmesi çıkmaz.
 
 | KPI | Gerçekleşen | KPI Hedefi |
 |---|---:|---:|
@@ -1051,7 +1051,7 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 | İhracat Geliri | 6,1 milyon USD | 7,0 milyon USD |
 | Kağıt Tüketimi | 26,0 bin kg | 28,0 bin kg |
 | Atık Miktarı | 73 ton | 70 ton |
-| Takipteki Kredi Oranı | %2,1 | %2,0 |
+| Takipteki Kredi Oranı | – | – |
 
 <a id="s23-3"></a>
 ### 23.3. Tahsilat Hacmi'nin şubelere göre gerçekleşeni ⏳
@@ -1061,7 +1061,7 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 <a id="s23-4"></a>
 ### 23.4. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam gerçekleşeni ⏳
 
-**Beklenen:** **5.520.750.000 TL**. Birim aynı, ölçek farklı: ham değerler toplanabilir, ölçek kelimesi yazılmaz.
+**Beklenen:** sayı yazılmaz. Birim aynı ama ölçekler farklı (milyon, milyar): farklı KPI'lar toplanmaz, nedeni açıklanır.
 
 <a id="s23-5"></a>
 ### 23.5. Tahsilat Hacmi ve Kredi Bakiyesi'nin toplam KPI hedefi ⏳
@@ -1089,9 +1089,9 @@ Konu dışı sorular (hava durumu vb.) ve sohbet kaydedilmez. Kullanıcı yalnı
 **Beklenen:** **Güney**, **8,25 milyon TL** (yön `yüksek`: en düşük değer en kötü).
 
 <a id="s23-10"></a>
-### 23.10. Takipteki Kredi Oranı KPI'ının gerçekleşeni kaç? ⏳
+### 23.10. Takipteki Kredi Oranı'nın şubelere göre gerçekleşeni ⏳
 
-**Beklenen:** **%2,1** (kolonda 0,021 durur, biçim `0,0%`).
+**Beklenen:** Kuzey **%2,1**, Güney **%3,4**; toplam yazılmaz (kolonda 0,021 ve 0,034 durur, biçim `0,0%`). Kırılımsız sorulursa sayı yerine yüzdelerin toplanamayacağı açıklanır.
 
 <a id="s23-11"></a>
 ### 23.11. KPI bazında gerçekleşeni en kötü 3 KPI ⏳

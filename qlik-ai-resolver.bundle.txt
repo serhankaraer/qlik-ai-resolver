@@ -11911,10 +11911,12 @@ label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
 - İlk satırda kolon ham değeri tutar (12500000 → "12,5 milyon TL"). İkincide değer bölünmüş saklanır (12,5 → "12,5 milyon TL").
 - Birim ve ölçek değerle **aynı satırda** (aynı tabloda) olmalıdır. Köşeli parantez önerilir: alan adı yanlışsa uyarı verilir. Parantezsiz yazılan ad modelde varsa alan, yoksa sabit birim sayılır.
 - Bölme ve okuma Qlik ifadesidir (`src/core/compiler/units.ts`); sorguya gizli yardımcı kolonlar eklenir. Ölçek kelimesi: 1000 = bin, 1000000 = milyon, 1000000000 = milyar, 1000000000000 = trilyon; başka sayılar "× 500" gibi yazılır.
-- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Ham değerde yalnızca ölçek farklıysa toplam doğrudur, ölçeksiz ve birimiyle yazılır. Bölünmüş değerde ölçek farklıysa toplanmaz.
+- Farklı birimler (TL ile USD) toplanmaz: o hücre ya da toplam boş bırakılır ve nedeni yazılır. Birimler birbirine çevrilmez. Birim aynı olsa da ölçekler farklıysa (milyon ile milyar) yine toplanmaz: ölçeği farklı kayıtlar farklı KPI'lardır.
+- Yüzde değerleri toplanmaz: `agg=sum` olan ölçüde birimi `%` olan (ya da `fmt` ile yüzde yazılan) birden fazla kayıt bir araya gelirse değer boş bırakılır ve nedeni yazılır. Tek kayıt varsa gösterilir. `agg=avg` gibi başka toplamalar etkilenmez.
 - Sayım, oran, pay ve yüzde birim almaz. Birimi farklı satırlar arasında pay, sıra ve birikimli toplam gösterilmez; iki farklı birim kıyaslanmaz.
 - "10 milyondan büyük olanlar" gibi eşikler ham değerle, bölünmüş kolonda ise saklanan değerle karşılaştırılır (ikincisinde uyarı yazılır). Histogram aralıklarının adları ham değerledir.
 - Birim alanı boş olan satırlar karışık sayılmaz.
+- Değerler veri ambarından her seviye için **hesaplanmış** geliyorsa `agg=only` yazın: servis hiçbir şeyi toplamaz, hazır değeri okur. Soruda seviye ya da dönem eksikse birden fazla değer kalır; o zaman değer yerine açıklama gösterilir.
 - Bu anahtarlar alan yorumuna (ya da merkezi sözlüğe) yazılır; `COMMENT TABLE` içinde okunmaz.
 
 **Sayı biçimi (`fmt`).** `fmt=[FORMAT]`: biçim satırdan satıra değişir, o alandan okunur. Alanda ondalık sayısı (`2`), desen (`#.##0,00`) ya da `yüzde` / `adet` / `tutar` bulunabilir.
@@ -16514,6 +16516,7 @@ export class PlanCompiler {
             set: this.buildSet(b.filters, t, ignore, [], used, { extra: [...extra, { field: b.f.name, set: '{"*"}' }], ...(timeOffset ? { timeOffset } : {}) }),
             ...(total ? { total } : {}),
             def: unitOf(i)!,
+            ...(b.agg === 'sum' && !b.per ? { summed: b.f.name } : {}),
           });
           const cur = src(baseExpr[i], b.time);
           if (calc || !prevExpr.has(i) || m.role === 'value') return [cur];
@@ -26081,6 +26084,9 @@ export class MockGateway implements QlikGateway {
     };
   }
 
+  /** Testler: yüzde değerinde toplanan kayıt sayısı */
+  unitRecords?: number;
+
   /** Yön alanının, KPI filtresi altında mümkün değerleri (yon=[Alan]) */
   private directionRows(appId: string, req: HyperCubeRequest): HyperCubeResult | undefined {
     const ur = this.app(appId).unitRows;
@@ -26139,6 +26145,7 @@ export class MockGateway implements QlikGateway {
       const di = req.dimensions.findIndex((d) => d.field === ur.field);
       const own = di >= 0 && c.length ? [c[di]] : [...(m.expression.match(new RegExp(`\\[${ur.field}\\]=\\{([^}]*)\\}`))?.[1] ?? '').matchAll(/'([^']*)'/g)].map((x) => x[1]);
       const hit = (own.length ? own : Object.keys(ur.rows)).map((x) => ur.rows[x]).filter(Boolean);
+      if (m.label.startsWith('__kayit')) return hit.length === 1 && (hit[0][0] === '%' || /%/.test(hit[0][2] ?? '')) ? (this.unitRecords ?? 1) : null;
       const pctOf = (x: (typeof hit)[number]) => /%/.test(x[2] ?? '');
       const byFormat = m.expression.includes('WildMatch(') || req.measures.some((x) => x.label.startsWith('__bicim'));
       const us = new Set(hit.map((x) => (byFormat && pctOf(x) ? '%' : x[0])));
@@ -41746,14 +41753,15 @@ import { CompiledMeasure, CompiledPlan } from './plan-types';
  * yardımcı kolonlar eklenir (birim metni, ölçek sayısı, ölçeğe bölünmüş değer). Bölmeyi de Qlik yapar; burada yalnızca
  * hangi hücrenin gösterilebileceğine karar verilir:
  *  - bir hücrede birden fazla birim varsa (TL + USD) toplam anlamsızdır, değer gösterilmez
- *  - bölünmüş yüklenen değerlerde farklı ölçekler (bin + milyon) toplanmışsa da gösterilmez
- *  - ham değerde ölçekler farklıysa toplam doğrudur; ölçeksiz yazılır
+ *  - farklı ölçekler (bin + milyon) toplanmışsa da gösterilmez: ölçeği farklı kayıtlar farklı KPI'lardır
+ *  - yüzde (oran) toplanmaz: Sum birden fazla kaydı topluyorsa değer gösterilmez
  * rows / grandTotals ham değeri taşımaya devam eder (sıralama, eşik, Qlik'e gönderme); gösterilecek hali scaled içindedir.
  */
 export const UNIT_LABEL = '__birim';
 export const SCALE_LABEL = '__olcek';
 export const SCALED_LABEL = '__deger';
 export const FORMAT_LABEL = '__bicim';
+export const COUNT_LABEL = '__kayit';
 /** Birim kolonunda: bu hücrede birden fazla birim var */
 export const MANY_UNITS = '__cok';
 
@@ -41769,6 +41777,8 @@ interface UnitSource {
   unitCol?: number;
   scale?: number;
   scaleCol?: number;
+  /** Yüzde ise toplanan kayıt sayısı (yalnız agg=sum) */
+  countCol?: number;
 }
 
 export interface MeasureUnitPlan {
@@ -41807,6 +41817,8 @@ export interface UnitBase {
   /** Dönem sırası hesaplarında 'TOTAL ' ya da 'TOTAL <[Takım]> ': birim satırın değil bütün dönemlerin kaydından okunur */
   total?: string;
   def: FieldUnit;
+  /** Sum ile toplanan alan: yüzde değerleri birden fazlaysa toplanamaz */
+  summed?: string;
 }
 
 export interface UnitSpec {
@@ -41848,7 +41860,10 @@ export function buildUnitPlan(specs: UnitSpec[], labelOf: (field: string) => str
     const divided = s.sources.some((b) => b.def.scaled);
     const sources = s.sources.map((b): UnitSource => ({
       ...(b.def.unitField || b.def.fmtField ? { unitCol: col(UNIT_LABEL, `If(${has(b)}, If(${count(b, unitArg(b))} > 1, '${MANY_UNITS}', ${only(b, unitArg(b))}))`, 'text') } : b.def.unit ? { unit: b.def.unit } : {}),
-      ...(!divided ? {} : b.def.scaleField ? { scaleCol: col(SCALE_LABEL, `If(${has(b)}, If(${count(b, br(b.def.scaleField))} > 1, -1, ${only(b, br(b.def.scaleField))}))`) } : b.def.scale ? { scale: b.def.scale } : {}),
+      ...(b.summed && (b.def.unitField || b.def.fmtField || b.def.unit === '%')
+        ? { countCol: col(COUNT_LABEL, `If(${has(b)}${b.def.unitField || b.def.fmtField ? ` and ${only(b, unitArg(b))} = '%'` : ''}, Count(${args(b)}${b.total ?? ''}${br(b.summed)}))`) }
+        : {}),
+      ...(b.def.scaleField ? { scaleCol: col(SCALE_LABEL, `If(${has(b)}, If(${count(b, br(b.def.scaleField))} > 1, -1, ${only(b, br(b.def.scaleField))}))`) } : divided && b.def.scale ? { scale: b.def.scale } : {}),
     }));
     const out: MeasureUnitPlan = { index: s.index, carry: s.carry, across: s.across, bases: s.bases, divided, sources };
     const hint = s.sources.map((b) => b.def.unitField).find((x) => x);
@@ -41919,6 +41934,8 @@ interface Read {
   many: boolean;
   scales: number[];
   manyScales: boolean;
+  /** Birden fazla yüzde değeri toplanmış */
+  pctSum: boolean;
 }
 
 /**
@@ -41935,10 +41952,10 @@ export function readUnits(
   const nm = compiled.measures.length;
   const read = (m: MeasureUnitPlan, aux: (i: number) => Cell): Read => {
     const us = m.sources.map((s) => (s.unitCol !== undefined ? aux(s.unitCol) : s.unit)).filter((x): x is string | number => x !== null && x !== undefined && x !== '').map(String);
-    const ks = m.divided ? m.sources.map((s) => (s.scaleCol !== undefined ? aux(s.scaleCol) : s.scale)).filter((x): x is number => typeof x === 'number') : [];
+    const ks = m.sources.map((s) => (s.scaleCol !== undefined ? aux(s.scaleCol) : s.scale)).filter((x): x is number => typeof x === 'number');
     const units = [...new Set(us)];
     const scales = [...new Set(ks)];
-    return { units, many: units.includes(MANY_UNITS) || units.length > 1, scales, manyScales: scales.includes(-1) || scales.length > 1 };
+    return { units, many: units.includes(MANY_UNITS) || units.length > 1, scales, manyScales: scales.includes(-1) || scales.length > 1, pctSum: m.sources.some((s) => s.countCol !== undefined && Number(aux(s.countCol) ?? 0) > 1) };
   };
   const cellOf = (m: MeasureUnitPlan, value: Cell, r: Read, aux: (i: number) => Cell): ScaledCell | undefined => {
     if (!m.carry || typeof value !== 'number') return undefined;
@@ -41965,13 +41982,13 @@ export function readUnits(
     const tr = totals ? read(m, (i) => totals[nm + i]) : undefined;
     const seen = new Set(reads.flatMap((r) => r.units));
     const seenScales = new Set(reads.flatMap((r) => r.scales));
-    const differs = seen.size > 1 || !!tr?.many || (m.divided && (seenScales.size > 1 || !!tr?.manyScales));
+    const differs = seen.size > 1 || !!tr?.many || seenScales.size > 1 || !!tr?.manyScales;
     const hide = m.across && differs;
     let hidden = 0;
     const set = new Set<string>();
     rows.forEach((row, i) => {
       if (row[at] === null || row[at] === undefined) return;
-      if (hide || reads[i].many || reads[i].manyScales) {
+      if (hide || reads[i].many || reads[i].manyScales || reads[i].pctSum) {
         row[at] = null;
         hidden++;
         return;
@@ -41984,7 +42001,7 @@ export function readUnits(
     });
     let noTotal = false;
     if (totals && tr && totals[m.index] !== null && totals[m.index] !== undefined) {
-      if (hide || tr.many || tr.manyScales) {
+      if (hide || tr.many || tr.manyScales || tr.pctSum) {
         totals[m.index] = null;
         noTotal = true;
       } else {
@@ -41995,10 +42012,12 @@ export function readUnits(
     if (hidden || noTotal) mixed.push({ measure: cm.label, rows: hidden, total: noTotal });
     const by = m.hint ? `'${m.hint}' kırılımı ya da filtresi eklenirse` : 'Kayıtlar tek birime indirilirse';
     const why = seen.size > 1 || tr?.many || reads.some((r) => r.many) ? 'birimler' : 'ölçekler';
-    if (hidden) warnings.push(`'${cm.label}' ${rows.length > 1 && !hide ? `${hidden} satırda ` : ''}gösterilmedi: farklı ${why} bir arada hesaplanırsa sonuç anlamsız olur. ${by} her biri ayrı görülür.`);
+    const pct = !hide && (reads.some((r) => r.pctSum) || (!hidden && !!tr?.pctSum)) && !reads.some((r) => r.many || r.manyScales) && !(noTotal && (tr!.many || tr!.manyScales));
+    if (pct) warnings.push(hidden ? `'${cm.label}' ${rows.length > 1 ? `${hidden} satırda ` : ''}gösterilmedi: yüzde birimindeki değerler toplanamaz. Değerin tutulduğu seviyede (ör. tek şube, tek dönem) sorulursa görülür.` : `'${cm.label}' için toplam yazılmadı: yüzde birimindeki değerler toplanamaz.`);
+    else if (hidden) warnings.push(`'${cm.label}' ${rows.length > 1 && !hide ? `${hidden} satırda ` : ''}gösterilmedi: farklı ${why} bir arada hesaplanırsa sonuç anlamsız olur. ${by} her biri ayrı görülür.`);
     else if (noTotal && nd) warnings.push(`'${cm.label}' için toplam yazılmadı: satırlarda farklı ${why} var.`);
     const s = compiled.sort;
-    if (m.carry && differs && !hide && rows.length > 1 && s?.by === 'measure' && s.index === m.index) {
+    if (m.carry && (seen.size > 1 || m.divided) && differs && !hide && rows.length > 1 && s?.by === 'measure' && s.index === m.index) {
       warnings.push(`Satırların ${why === 'birimler' ? 'birimi' : 'ölçeği'} aynı değil; sıralama yalnızca sayısal değere göredir, değerler birbirine çevrilmedi.`);
     }
     if (m.carry) texts.set(m, set);
@@ -42263,6 +42282,8 @@ describe('derleyici', () => {
     const g = "Alt(Sum({1<[Kpi]={'A'}>} [Tutar]), 0) <> 0";
     expect(c.units!.columns.map((x) => x.expression)).toEqual([
       `If(${g}, If(Count(${S} DISTINCT [Birim]) > 1, '__cok', Only(${S} [Birim])))`,
+      `If(${g} and Only(${S} [Birim]) = '%', Count(${S} [Tutar]))`,
+      `If(${g}, If(Count(${S} DISTINCT [Olcek]) > 1, -1, Only(${S} [Olcek])))`,
       `If(${g} and Only(${S} [Olcek]) > 0, Only(${S} [Olcek]))`,
       `(Sum({1<[Kpi]={'A'}>} [Tutar])) / Alt(If(${g} and Only(${S} [Olcek]) > 0, Only(${S} [Olcek])), 1)`,
     ]);
@@ -42297,7 +42318,13 @@ describe('derleyici', () => {
 describe('hücrelerin yorumu', () => {
   // Tutar satırı: [Kpi, değer, birim, ölçek, bölünmüş]
   const c = compile({ measures: [{ field: 'Tutar', label: 'Tutar' }], dimensions: [{ field: 'Kpi' }] });
-  const run = (rows: any[][], totals?: any[]) => ({ r: readUnits(c.units!, c, 1, rows, totals), rows, totals });
+  // yardımcı kolonlar: birim, [yüzde kayıt sayısı], ölçek denetimi (-1: karışık), ölçek, bölünmüş değer
+  const aux = ([unit, k, v, n]: any[]) => [unit, n ?? null, k === -1 ? -1 : k, k === -1 ? null : k, v];
+  const run = (list: any[][], sum?: any[]) => {
+    const rows = list.map((x) => [x[0], x[1], ...aux(x.slice(2))]);
+    const totals = sum && [sum[0], ...aux(sum.slice(1))];
+    return { r: readUnits(c.units!, c, 1, rows, totals), rows, totals };
+  };
   it('her satır kendi birimi ve ölçeğiyle; karışık toplam boş', () => {
     const { r, totals } = run([['A', 5e6, 'TL', 1e6, 5], ['B', 3000, 'ton', 1000, 3]], [5003000, '__cok', null, 5003000]);
     expect(r.scaled.rows).toEqual([{ Tutar: [5, 'milyon TL'] }, { Tutar: [3, 'bin ton'] }]);
@@ -42311,10 +42338,23 @@ describe('hücrelerin yorumu', () => {
     expect(r.mixed).toEqual([{ measure: 'Tutar', rows: 1, total: false }]);
     expect(r.warnings.join()).toMatch(/farklı birimler.*Para Birimi/);
   });
-  it('ham değerde yalnızca ölçek farklıysa toplam doğrudur, ölçeksiz yazılır', () => {
-    const { r, rows } = run([['A', 5_300_000, 'TL', null, 5_300_000]]);
-    expect(rows[0][1]).toBe(5_300_000);
-    expect(r.scaled.rows[0].Tutar).toEqual([5_300_000, 'TL']);
+  it('birim aynı olsa da ölçek farklıysa toplanmaz (hücre ve genel toplam)', () => {
+    const one = run([['A', 5_300_000, 'TL', -1, 5_300_000]]);
+    expect(one.rows[0][1]).toBeNull();
+    expect(one.r.warnings.join()).toMatch(/farklı ölçekler/);
+    const two = run([['A', 5e6, 'TL', 1e6, 5], ['B', 3e9, 'TL', 1e9, 3]], [3_005_000_000, 'TL', -1, 3_005_000_000]);
+    expect(two.r.scaled.rows).toEqual([{ Tutar: [5, 'milyon TL'] }, { Tutar: [3, 'milyar TL'] }]);
+    expect(two.totals![0]).toBeNull();
+    expect(two.r.warnings.join()).toMatch(/toplam yazılmadı: satırlarda farklı ölçekler/);
+  });
+  it('yüzde toplanmaz: tek kayıtsa gösterilir, birden fazlaysa nedeni yazılır', () => {
+    const { r, rows, totals } = run([['A', 2.1, '%', 1, 2.1, 1], ['B', 3.4, '%', 1, 3.4, 1]], [5.5, '%', 1, 5.5, 2]);
+    expect(r.scaled.rows).toEqual([{ Tutar: [2.1, '%'] }, { Tutar: [3.4, '%'] }]);
+    expect([rows[0][1], totals![0]]).toEqual([2.1, null]);
+    expect(r.warnings).toEqual(["'Tutar' için toplam yazılmadı: yüzde birimindeki değerler toplanamaz."]);
+    const m = run([['A', 5.5, '%', 1, 5.5, 2]]);
+    expect(m.rows[0][1]).toBeNull();
+    expect(m.r.warnings.join()).toMatch(/gösterilmedi: yüzde birimindeki değerler toplanamaz/);
   });
   it('hepsi aynıysa uniform; 0 satırı bozmaz', () => {
     const { r } = run([['A', 5e6, 'TL', 1e6, 5], ['B', 0, null, null, 0]]);
@@ -42322,7 +42362,7 @@ describe('hücrelerin yorumu', () => {
   });
   it('bölünmüş değerde farklı ölçekler toplanamaz', () => {
     const h = compile({ measures: [{ field: 'Hedef', label: 'Hedef' }], dimensions: [{ field: 'Kpi' }] });
-    const rows: any[][] = [['A', 12.5, 'TL', 1e6], ['B', 7, 'TL', -1]];
+    const rows: any[][] = [['A', 12.5, 'TL', null, 1e6], ['B', 7, 'TL', null, -1]];
     const r = readUnits(h.units!, h, 1, rows);
     expect(r.scaled.rows[0].Hedef).toEqual([12.5, 'milyon TL']);
     expect(rows[1][1]).toBeNull();
