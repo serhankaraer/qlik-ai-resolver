@@ -10,7 +10,7 @@
 - ⏳ Gerçek uygulamada henüz doğrulanmadı. Doğruladığınızda işareti silin.
 - Planlar ve "Şöyle anladım" ayrıntıları soruların altında kapalı durur, tıklayınca açılır. Planlar `compile_and_run` için örnektir: LLM farklı ama eşdeğer bir plan üretebilir, önemli olan sayıdır. "Şöyle anladım" cümleleri de birebir aynı olmak zorunda değildir.
 - m1, m2 ölçüleri, s1, s2 ara kümeleri, c1 hesapları gösterir. Bu ayrıştırma `assistant.pipeline = "v2"` yolunda oluşur.
-- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 24. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
+- Yeni soruyu bölümünün sonuna, sıradaki numarayla ekleyin; içindekilere de yazın. Yeni konu 25. bölüm olur. Bölüm numaraları ve var olan soru numaraları değişmez.
 
 ## İçindekiler
 
@@ -39,6 +39,7 @@
 | [21. Devam önerileri](#b21) | [21.1](#s21-1), [21.2](#s21-2), [21.3](#s21-3), [21.4](#s21-4), [21.5](#s21-5) |
 | [22. Yanıt düzeni ve Ayarlar](#b22) | [22.1](#s22-1), [22.2](#s22-2), [22.3](#s22-3), [22.4](#s22-4) |
 | [23. Birim, ölçek, biçim, yön ve varsayılan](#b23) | [23.1](#s23-1), [23.2](#s23-2), [23.3](#s23-3), [23.4](#s23-4), [23.5](#s23-5), [23.6](#s23-6), [23.7](#s23-7), [23.8](#s23-8), [23.9](#s23-9), [23.10](#s23-10), [23.11](#s23-11), [23.12](#s23-12), [23.13](#s23-13) |
+| [24. Alan açıklaması ve dipnot](#b24) | [24.1](#s24-1), [24.2](#s24-2), [24.3](#s24-3), [24.4](#s24-4), [24.5](#s24-5) |
 | [Ek A. Yönlendirme ve tarih biçimi](#ek-a) |  |
 | [Ek B. Eski soru numaraları](#ek-b) |  |
 
@@ -1164,6 +1165,36 @@ Yanıtta sıra hep aynıdır: cümle, ana sayı, varsa kıyas, kapsam ve veri y�
 ### 23.13. Tüm versiyonlarda Tahsilat Hacmi'nin toplam gerçekleşeni ⏳
 
 **Beklenen:** **38,75 milyon TL**. Varsayılan uygulanmaz.
+
+<a id="b24"></a>
+## 24. Alan açıklaması ve dipnot
+
+`KpiKarne` tablosunun dipnotu tablo yorumundadır (kaynak). `KpiGerceklesen` için açıklama ve kısıt KPI'a göre değişir, `KpiAciklama` ve `KpiDipnot` kolonlarından okunur. Metinleri LLM soruya göre yorumlar; kelimeler farklı olabilir, **anlam ve kaynak adı aynı kalmalıdır**.
+
+<a id="s24-1"></a>
+### 24.1. Tahsilat Hacmi KPI'ının gerçekleşeni kaç? ⏳
+
+**Beklenen:** 23.1'deki sayı. Altında açık gelen **Dipnot**: kaynak kurumsal veri ambarı, KPI veri martı; 07:00; iptal edilen işlemler hariç. **Alan açıklamaları** kapalı gelir; açınca tahsil edilen toplam tutar olduğu yazar. İkisinde de "Özgün metin" açılır.
+
+<a id="s24-2"></a>
+### 24.2. KPI bazında gerçekleşen ⏳
+
+**Beklenen:** özgün metinde "Kredi Bakiyesi, Takipteki Kredi Tutarı, Takipteki Kredi Oranı" için tek satır (gayrinakdi krediler dahil değildir), Tahsilat Hacmi ve Atık Miktarı için kendi kısıtları, sonda KPI adı olmadan kaynak. Dipnotu olmayan KPI'lar listelenmez. Satırların sırası tablodaki sıraya göredir.
+
+<a id="s24-3"></a>
+### 24.3. Kağıt Tüketimi'nin gerçekleşeni ve KPI hedefi ⏳
+
+**Beklenen:** bu KPI'ın kendi dipnotu yoktur: yalnızca kaynak ve "KPI Hedefi" için hedeflerin yıl içinde değişmediği.
+
+<a id="s24-4"></a>
+### 24.4. Ayarlar panelinde Alan açıklamaları ve Dipnot ⏳
+
+**Kontrol:** İşaretler ekrandaki yanıtlara hemen uygulanır, sayfa yenilenince korunur. Kısa'da ikisi de kapalı, Standart'ta dipnot, Ayrıntılı'da ikisi de açıktır.
+
+<a id="s24-5"></a>
+### 24.5. Birkaç farklı soruda yorumun doğruluğu ⏳
+
+**Kontrol:** Yorumu "Özgün metin" ile karşılaştırın: kısıt atlanmamış, yeni bilgi eklenmemiş olmalı. Yorum yerine hep özgün metin geliyorsa debug'daki `trace.noteCheck` nedenini yazar.
 
 <a id="ek-a"></a>
 ## Ek A. Yönlendirme ve tarih biçimi

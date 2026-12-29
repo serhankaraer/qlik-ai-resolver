@@ -131,7 +131,8 @@ label=Ciro; syn=hasılat,gelir,satış; role=measure; agg=sum; priority=1; desc=
 | `role` | `measure`, `dimension`, `date`, `key` (Türkçe: `ölçü`, `boyut`, `tarih`, `anahtar`) | Yoksa sezgisel tahmin yapılır |
 | `agg` | `sum`, `avg`, `min`, `max`, `count`, `countDistinct`, `only`, `median`, `stdev`, `pNN` (yüzdelik, ör. `p90`) | Ölçünün varsayılan aggregation'ı. `only` için aşağıya bakın. Tanınmayan bir değer (ör. `mode`) yok sayılır ve varsayılan kullanılır; bu durum logda, `get_metadata` ve `compile_and_run` yanıtındaki `warnings` listesinde bildirilir |
 | `priority` | Sayı (küçük olan önce gelir) | Birden fazla tarih alanı varsa varsayılanı belirler |
-| `desc` | Serbest açıklama | Sonda yazılırsa içinde `;` kullanılabilir |
+| `desc` | Serbest açıklama ya da `[Alan]` | Sonda yazılırsa içinde `;` kullanılabilir. Yanıtın altında "Alan açıklamaları" olarak da gösterilir |
+| `dipnot` (eş: `footnote`) | Serbest metin (kaynak, kısıtlar) ya da `[Alan]` | Yanıtın altında dipnot olur (aşağıya bakın). Sonda yazılır, içinde `;` ve `=` kullanılabilir. Tablo yorumuna da yazılabilir |
 | `yon` (eş: `yön`, `direction`) | `yüksek`, `düşük` ya da `[Alan]` | Hangi yönün iyi olduğu. "En kötü 5 şube" sorusunda sıralamayı bu belirler (aşağıya bakın) |
 | `varsayilan` (eş: `varsayılan`, `default`) | Değer ya da virgülle ayrılmış değerler, ör. `Bütçe` | Boyut alanına yazılır: soruda bu alan geçmezse kendiliğinden filtre olur (aşağıya bakın) |
 | `fmt` (ölçüde) | Ondalık sayısı (`2`), desen (`#.##0,00`, `0,0%`), `yüzde`, `adet`, `tutar` ya da `[Alan]` | Sayının gösterim biçimi (aşağıya bakın) |
@@ -193,13 +194,27 @@ label=Hedef; role=measure; agg=sum; unit=[BIRIM]; scale=[OLCEK]; scaled=evet
 - `pivot=` ile zorunlu tutulan alanda varsayılan varsa kullanıcıya sorulmaz.
 - Değer veride yoksa uygulanmaz, uyarı yazılır.
 
+**Açıklama ve dipnot (`desc`, `dipnot`).** Qlik nesnelerindeki dipnotun karşılığıdır: verinin kaynağı, kısıtları, güncellenme sıklığı.
+
+```
+COMMENT TABLE KpiKarne WITH 'KPI karnesi; dipnot=Kaynak: Kurumsal veri ambarı; her gün yenilenir.';
+label=Ciro; role=measure; desc=KDV hariç net satış; dipnot=İadeler hariçtir; son 3 gün kesinleşmemiştir.
+label=Gerçekleşen; role=measure; desc=[KPI_ACIKLAMA]; dipnot=[KPI_DIPNOT]
+```
+
+- **Tablo yorumunda:** o tablonun bütün ölçülerine uygulanır. **Alan yorumunda:** yalnız o ölçü ya da kırılım için. İkisi de varsa ikisi de gösterilir, alanınki önce.
+- **`[Alan]`:** metin kayda göre değişir (her satır başka KPI). Sorunun filtreleri ve dönemiyle, isteği yapanın Qlik oturumunda okunur. Birden çok metin varsa hangi KPI'a ait olduğu yazılır. Metin kolonu değerle aynı tabloda olmalıdır. Kendi yorumu yoksa alan listesinden çıkarılır: uzun metinler LLM'e örnek değer olarak gitmez, değer aramasına karışmaz.
+- `desc` ve `dipnot` en sona yazılır. `dipnot=`tan sonraki her şey metindir; oraya yazılan `pivot=`, `unit=` gibi anahtarlar uygulanmaz ve logda uyarı çıkar. Tablo yorumunda `pivot=` ve `fact=` `dipnot`tan önce gelmelidir.
+- Birden fazla tabloda bulunan alan (ilişki anahtarı) üzerindeki sayımda tablo dipnotu gösterilmez: hangi tablonun kaynağı olduğu bilinemez.
+- `/ask` yanıtında bu metinleri **LLM soruya göre yorumlar**, bkz. [Açıklama ve dipnotun yorumu](#açıklama-ve-dipnotun-yorumu).
+
 **Tablo yorumu: crosstable (dikey) fact.** Değerin anlamı tablodaki sabit kolonlara bağlıysa (ör. `HedefDeger`, `HedefTipi` ve `Senaryo` seçilmeden toplanamaz) bu bilgi tablo bazındadır ve tablo yorumuna yazılır:
 
 ```
 COMMENT TABLE Hedefler WITH 'Takım hedefleri (crosstable) - fact; pivot=HedefTipi,Senaryo';
 ```
 
-Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile okur. Yorum serbest metin içerebilir; yalnızca `pivot=` (eş: `sabit=`, `fixed=`) parçası kullanılır. Tablodaki her ölçü alanına (`role=measure`) bu pivot atanır; pivot alanlarının kendisi ve anahtarlar etkilenmez. Bir ölçünün kendi yorumunda `pivot=` varsa o geçerlidir. Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar.
+Servis tablo yorumlarını `GetTablesAndKeys` → `TableRecord.qComment` ile okur. Yorum serbest metin içerebilir; `pivot=` (eş: `sabit=`, `fixed=`), `fact=` ve `dipnot=` parçaları kullanılır. Tablodaki her ölçü alanına (`role=measure`) bu pivot atanır; pivot alanlarının kendisi ve anahtarlar etkilenmez. Bir ölçünün kendi yorumunda `pivot=` varsa o geçerlidir. Ölçü kullanıldığında her pivot alanı ya tek değerle filtrelenmeli ya da kırılım olmalı; değilse servis `PIVOT_SELECTION_REQUIRED` döner ve `/ask` kullanıcıya hangi değeri kastettiğini sorar.
 
 **Null değerli alanlarda sayma:** `GetTablesAndKeys` her alan için tablo bazında `qnRows` ve `qnNonNulls` döndürür. Servis aradaki farkı null satır sayısı olarak toplar (`FieldMeta.nulls`). Alanda null varsa, o alan üzerindeki `count` ve `countDistinct` ölçüleri `Count(… Hash256([Alan]))` olarak yazılır. Böylece alan değeri null olan kayıtlar da sayılır. Bu davranış `compiler.hashNullCounts` ile tamamen kapatılabilir. Alan bazında `nulls=skip` ile kapatılır, `nulls=count` ile zorlanır.
 
@@ -384,6 +399,11 @@ Yanıttaki anahtarlar:
 - `scaled`: `{"rows": [{"Gerçekleşen": [12.5, "milyon TL"]}], "totals": {…}}`. Gösterilecek değer ve birimi, `rows` ile aynı sırada.
 - `mixedUnits`: `[{"measure", "rows", "total"}]`. Birim karıştığı için değeri boş bırakılan satır sayısı ve toplamın boş bırakılıp bırakılmadığı.
 
+Yorumda `desc=` ya da `dipnot=` varsa özgün metinleri de döner:
+
+- `descriptions`: `[{"label": "Gerçekleşen", "text": "…", "for": ["Tahsilat Hacmi"]}]`. `for` yalnızca metin bazı kırılım değerlerine aitse gelir.
+- `footnotes`: `[{"text": "…", "for": ["Ciro"]}]`. `for` yoksa dipnot sonucun tamamı içindir.
+
 `/ask` özetleyiciye değerleri hazır metin olarak verir ("12,5 milyon TL"). Kendi iş akışınızda özetleyici kullanıyorsanız `rows` yerine `scaled` değerlerini yazdırın.
 
 Hata örneği (LLM bunu okuyup planı düzeltir):
@@ -543,6 +563,15 @@ Her yanıt aynı sırayla gelir: tek cümle, ana sayı, varsa kıyas, kapsam ve 
 - **Kapsam:** plandaki filtreler ve dönem. Hiç koşul yoksa "Tüm kayıtlar"; ölçüye özel ya da ara listeli koşulda "soruya özel koşullar" yazar, ayrıntısı "Şöyle anladım"dadır. **Veri yükleme** uygulamanın Qlik'te son yüklendiği zamandır.
 - **Sayı denetimi:** LLM'in cümlesindeki her sayı sonuçta aranır. Yuvarlama kabul edilir ("1,2 milyar", "%24"); soruda, filtrede ya da satır adında geçen sayılar da geçerlidir. Sonuçta olmayan sayı, tersine çevrilmiş Evet/Hayır ya da ters yönlü "arttı / azaldı" varsa cümle `assistant.sentenceRetries` (1) kez yeniden yazdırılır, düzelmezse kodun cümlesi gösterilir (debug: `trace.sentenceCheck`). LLM hata verirse de sonuç kodun cümlesiyle gelir. Denetim sayının doğru satıra ait olduğunu kontrol etmez: sonuçta bulunan bir sayı yanlış ada yazılırsa yakalanmaz; doğru değer ana sayıda ve tablodadır. Birimi ve ölçeği olan değerde (`unit`, `scale`) sayı birimiyle birlikte denetlenir: "12,5 milyar TL" ya da "12,5" yazılırsa "12,5 milyon TL" ile eşleşmez. Birimi farklı satırlar arasında ana sayı seçilmez.
 - **API:** yanıttaki `answer` aynı bilgiyi tek Markdown metni olarak taşır; eski istemciler değişmeden çalışır.
+
+### Açıklama ve dipnotun yorumu
+
+Özetleyici LLM, sonuçtaki alanların `desc` ve `dipnot` metinlerini cevap cümlesiyle **aynı çağrıda** soruya göre yorumlar; ek LLM çağrısı yoktur (`core/answer/note-text.ts`).
+
+- **Denetim:** yorumdaki sayı ve özel adlar özgün metinde (ya da soruda) aranır, "Kaynak: …" adı korunmuş mu ve "hariç / dahil" tersine dönmüş mü bakılır. Tutmazsa özgün metin gösterilir; yeniden yazdırılmaz. Nedeni debug'da `trace.noteCheck` içindedir. Denetim bir kısıtın atlandığını yakalamaz; bu yüzden yorumun altında **Özgün metin** açılabilir.
+- **Özgün metin gösterilen durumlar:** denetim tutmadıysa, metinler toplam 4000 karakteri aşıyorsa, LLM yazmadıysa, tablo komutu ("tüm listeyi göster") ya da devam önerisi düğmesinde (bunlarda LLM çalışmaz).
+- **Ayar:** `assistant.interpretNotes: false` yorumu kapatır, her zaman özgün metin gösterilir. Ekranda açık gelip gelmeyeceği `ui.view.desc` ve `ui.view.footnote` ile, kullanıcı için **Ayarlar** panelindedir.
+- **API:** yorum yanıtta `notes: {desc, footnote}`, özgün metinler `result.descriptions` ve `result.footnotes` alanındadır. `answer` metnine eklenmez.
 
 ### Devam önerileri
 
@@ -746,7 +775,7 @@ Servis çalışırken tarayıcıda `http://<sunucu>:3000/ui` adresini açın (k�
 - **Durdurma ve devam:** Beklerken "Gönder" düğmesi "Durdur" olur ve soru kutusu açık kalır. "Durdur" isteği keser; mesajda "Durduruldu (… aşamasında)" yazar. Beklerken yeni bir soru yazıp Enter'a basmak da mevcut isteği durdurur ve yeni soruyu hemen gönderir. "Yeni konuşma" da süren isteği durdurur. Sunucu tarafında bağlantı kapanınca (`/ask/stream` ve `/ask`) süren LLM HTTP çağrısı kesilir, sonraki adımlar (match, plan, Qlik sorgusu, özet) başlamaz. Durdurulan soru geçmişe `stopped` olarak, durdurulduğu aşama ve o ana kadar gösterilen "Şöyle anladım" satırlarıyla yazılır; sonraki mesaj bir düzeltmeyse ("hayır, tüm kanallarda") soru tamamlayıcı onu durdurulan soruyla birleştirir, bambaşka bir soruysa durdurulan turu yok sayar. Chat ekranı konuşma kimliğini ilk sorudan önce kendisi üretir. O an Engine'de çalışan bir hiperküp hesabı yarıda kesilmez; bitince sonucu atılır (oturum paylaşıldığı için `AbortAll` kullanılmaz).
 - **Clarify:** Asistan soru sorarsa seçenekler buton olarak gelir. Butona basmak ya da cevabı yazmak aynı konuşmada devam eder (tamamlanan soru debug panelinde SORU satırında görünür). "Yeni konuşma" geçmişi siler.
 - **Kademeli netleştirme:** Seçenekler, soruda ve önceki netleştirmelerde kesinleşen seçimlere göre daraltılır: Bölge = Akdeniz ise il sorusunda yalnız Akdeniz illeri çıkar. Uyan tek değer kalırsa sorulmadan alınır ve "Şöyle anladım"da belirtilir. Uyan değerler her seferinde isteği yapanın Qlik oturumunda `Count({1<[Bölge]={'Akdeniz'}>} DISTINCT [İl])` ile okunur, önbelleğe alınmaz; bu yüzden section access kullanıcının oturumuyla kendiliğinden uygulanır (tek servis kullanıcısıyla çalışan kurulumda servis kullanıcısının yetkisi geçerlidir). Okunamazsa doğrulanmamış seçenek gösterilmez, değerin yazılması istenir. Ayarlar `assistant.clarifyOptions`: `narrow` (kapatmak için `false`), `maxOptions` (20; uyan değer daha çoksa liste yerine yazılması istenir), `candidateLimit` (200). v2'de bir ölçünün değerleri yalnız kendi filtreleriyle ve sonuç cümlesinin filtreleriyle daralır. Dönem filtresi seçenekleri daraltmaz.
-- **Ayarlar:** "Yanıt uzunluğu" Kısa (ayrıntılar kapalı), Standart (tablo açık) ya da Ayrıntılı (tablo, grafik ve "Şöyle anladım" açık) seçilir; üçü tek tek de işaretlenebilir. Devam önerileri de buradan açılıp kapanır. Seçimler tarayıcıda saklanır (`qa.view`, `qa.suggest`) ve ekrandaki yanıtlara hemen uygulanır (grafik yalnız yeni yanıtlarda kendiliğinden açılır). Başlangıç değeri sunucudaki `ui.view` ayarıdır.
+- **Ayarlar:** "Yanıt uzunluğu" Kısa (ayrıntılar kapalı), Standart (tablo ve dipnot açık) ya da Ayrıntılı (tablo, grafik, "Şöyle anladım", alan açıklamaları ve dipnot açık) seçilir; hepsi tek tek de işaretlenebilir. Devam önerileri de buradan açılıp kapanır. Seçimler tarayıcıda saklanır (`qa.view`, `qa.suggest`) ve ekrandaki yanıtlara hemen uygulanır (grafik yalnız yeni yanıtlarda kendiliğinden açılır). Başlangıç değeri sunucudaki `ui.view` ayarıdır.
 - **Devam önerileri:** Yanıtın altındaki düğmeler; üstteki **Ayarlar** panelinden gizlenir ve tercih tarayıcıda hatırlanır (bkz. [Devam önerileri](#devam-önerileri)). Yeni konuşma başlayınca ya da uygulama değişince eski düğmeler kalkar.
 - **Debug paneli** (sağda, "Debug" ile açılıp kapanır): Her soru için toplam süre, LLM toplamı ve endpoint toplamı. Altında zaman sırasıyla aşamalar ve çağrılar yer alır:
   - **LLM** (`rewriter`, `splitter`, `planner`, `summarizer`): süre, gönderilen kullanıcı mesajı, system prompt uzunluğu ve LLM'in yanıtı
@@ -1690,5 +1719,6 @@ src/
 - **Bilgi soruları** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 19. bölümdeki sorularla kontrol edin.
 - **Ölçüyü boyut yapan sorular** gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 15. ve 16. bölümlerdeki sorularla ve 4.12 ile kontrol edin.
 - **Birim, ölçek, biçim, yön ve varsayılan** (`unit`, `scale`, `scaled`, `fmt`, `yon`, `varsayilan`) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 23. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
+- **Açıklama ve dipnot** (`desc=[Alan]`, `dipnot`, LLM yorumu) gerçek LLM ve gerçek Engine ile henüz denenmedi; `test-app/test-sorulari.md` 24. bölümdeki sorularla kontrol edin. Mock uygulama: `demo-kpi`.
 - **v2** gerçek LLM ve gerçek Engine ile henüz denenmedi; inline gelişmiş arama içinde iki isimli ölçü kıyası ve `TOTAL <grup> Aggr(…)` ifadesi Qlik belgelerine göre yazıldı.
 - Sonraki adımlar: MCP sarmalayıcı, OMIT desteği, Prometheus metrikleri.
